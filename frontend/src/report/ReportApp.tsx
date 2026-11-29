@@ -23,16 +23,14 @@ import { AppHeader } from '@studio/common/components/AppHeader';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
 import { metaApi } from '@studio/common/lib/api';
-import { download, printHtml, safeName, toCsv } from '@studio/common/lib/export';
-import { reportToXlsx } from '@studio/common/lib/xlsx';
-import { serverExport } from '@studio/common/lib/schedule';
+import { safeName } from '@studio/common/lib/export';
 import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
-import { formatValue } from '@studio/common/lib/format';
 import { uid } from '@studio/common/lib/history';
 import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
 import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { ReportFilterDialog } from './ReportFilterDialog';
+import { RENDER_FORMATS, exportReport, type RenderFormat } from './render';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, describeReportFilter, isNumeric, newReport, paginate, reportExec } from '@studio/common/report/reportModel';
 
@@ -193,19 +191,10 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
     }
   };
 
-  const exportData = (kind: 'csv' | 'xls' | 'print') => {
-    if (!result.data) return;
-    const header = spec.columns.map((c) => c.caption);
-    const lines = result.lines.filter((l) => l.kind !== 'group-head');
-    const fmt = (l: (typeof lines)[number]) => spec.columns.map((c, i) => (i === 0 && l.kind !== 'data' && l.values[i] == null ? l.label ?? '' : formatValue(l.values[i], c.dataType, c.format)));
-    if (kind === 'csv') download(`${safeName(spec.title)}.csv`, toCsv([...spec.groups.map((g) => g.caption), ...header], result.data.rows), 'text/csv');
-    else if (kind === 'xls') reportToXlsx(`${safeName(spec.title)}.xlsx`, spec, result.lines).catch((e) => toast(String(e), 'error'));
-    else {
-      const html = `<table><thead><tr>${header.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${result.lines
-        .map((l) => (l.kind === 'group-head' ? `<tr><td colspan="${header.length}"><b>${l.label}</b></td></tr>` : `<tr>${fmt(l).map((v, i) => `<td class="${isNumeric(spec.columns[i].dataType) ? 'num' : ''}">${v}</td>`).join('')}</tr>`))
-        .join('')}</tbody></table>`;
-      if (!printHtml(spec.title, html)) toast('Allow pop-ups to print', 'error');
-    }
+  /** Every export is rendered by the Pentaho Reporting engine, with this run's prompt values (CWBA-88). */
+  const exportAs = (format: RenderFormat) => {
+    const run = withExec({ ...spec, filters: spec.filters.map((f) => (promptValues[f.id] ? { ...f, values: promptValues[f.id] } : f)) });
+    exportReport(format, run, promptValues, safeName(spec.title)).catch((e) => toast((e as Error).message, 'error'));
   };
 
   const sel = spec.columns.find((c) => c.id === selected) ?? null;
@@ -216,7 +205,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
     <div className="flex h-full flex-col">
       <AppHeader kind="report" title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
         onSchedule={() => setScheduleOpen(true)}
-        right={<Menu align="end" items={[{ label: 'CSV (data)', onSelect: () => exportData('csv') }, { label: 'Excel (.xlsx)', onSelect: () => exportData('xls') }, { label: 'PDF (server)', disabled: !spec.columns.length, onSelect: () => serverExport('pdf', withExec({ ...spec, filters: spec.filters.map((f) => (promptValues[f.id] ? { ...f, values: promptValues[f.id] } : f)) }), `${safeName(spec.title)}.pdf`).catch((e) => toast((e as Error).message, 'error')) }, { label: 'Print (browser)', onSelect: () => exportData('print') }]} trigger={<Button size="sm" variant="ghost"><Download size={15} /> Export</Button>} />}
+        right={<Menu align="end" items={RENDER_FORMATS.map(({ format, label }) => ({ label, disabled: !spec.columns.length, onSelect: () => exportAs(format) }))} trigger={<Button size="sm" variant="ghost"><Download size={15} /> Export</Button>} />}
       >
         {edit && (
           <>
