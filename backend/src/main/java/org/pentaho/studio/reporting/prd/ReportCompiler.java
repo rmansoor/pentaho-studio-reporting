@@ -113,6 +113,7 @@ public class ReportCompiler {
   /** Everything except the data source: structure, summaries and styling. Separate so tests can run it offline. */
   static void layout( MasterReport report, JsonNode file ) {
     JsonNode options = file.path( "options" );
+    pageSetup( report, options.path( "page" ) );
     Template t = Template.of( Json.text( options, "template", "clean" ) );
     boolean rowNumbers = options.path( "showRowNumbers" ).asBoolean( false );
     List<JsonNode> columns = new ArrayList<>();
@@ -173,6 +174,70 @@ public class ReportCompiler {
     // Without this the processor only refreshes an existing layout; with it, it generates the bands.
     report.setAttribute( AttributeNames.Wizard.NAMESPACE, AttributeNames.Wizard.ENABLE, Boolean.TRUE );
     WizardProcessorUtil.ensureWizardProcessorIsAdded( report, null );
+  }
+
+  // ---------------------------------------------------------------- page setup (CWBA-93)
+
+  /** Largest margin accepted, in points (100 mm): anything bigger leaves no room for the report. */
+  static final double MAX_MARGIN_PT = 283.5;
+
+  /**
+   * Paper size, orientation and margins from {@code options.page}
+   * ({"size": "A4|LETTER|LEGAL", "orientation": "portrait|landscape", "unit": "mm|in",
+   * "margins": {"top", "right", "bottom", "left"}}). Absent: the engine's default page.
+   */
+  static void pageSetup( MasterReport report, JsonNode page ) {
+    if ( page.isMissingNode() || page.isNull() || !page.isObject() ) {
+      return;
+    }
+    report.setPageDefinition( new org.pentaho.reporting.engine.classic.core.SimplePageDefinition( pageFormat( page ) ) );
+  }
+
+  static java.awt.print.PageFormat pageFormat( JsonNode page ) {
+    org.pentaho.reporting.engine.classic.core.util.PageFormatFactory f =
+      org.pentaho.reporting.engine.classic.core.util.PageFormatFactory.getInstance();
+    org.pentaho.reporting.engine.classic.core.util.PageSize size;
+    switch ( Json.text( page, "size", "A4" ) ) {
+      case "LETTER":
+        size = org.pentaho.reporting.engine.classic.core.util.PageSize.LETTER;
+        break;
+      case "LEGAL":
+        size = org.pentaho.reporting.engine.classic.core.util.PageSize.LEGAL;
+        break;
+      case "A4":
+        size = org.pentaho.reporting.engine.classic.core.util.PageSize.A4;
+        break;
+      default:
+        throw new Json.BadRequest( "Paper size must be A4, LETTER or LEGAL" );
+    }
+    boolean landscape = "landscape".equals( Json.text( page, "orientation", "portrait" ) );
+    String unit = Json.text( page, "unit", "mm" );
+    if ( !"mm".equals( unit ) && !"in".equals( unit ) ) {
+      throw new Json.BadRequest( "Margin unit must be mm or in" );
+    }
+    JsonNode m = page.path( "margins" );
+    double top = points( m, "top", unit ), right = points( m, "right", unit );
+    double bottom = points( m, "bottom", unit ), left = points( m, "left", unit );
+    java.awt.print.Paper paper = f.createPaper( size );
+    // Margins are stored against the portrait paper. In landscape the page is rotated: the viewed left edge is
+    // the paper's bottom, the viewed top is the paper's left, the right is the paper's top, the bottom its right.
+    if ( landscape ) {
+      f.setBorders( paper, right, top, left, bottom );
+    } else {
+      f.setBorders( paper, top, left, bottom, right );
+    }
+    return f.createPageFormat( paper, landscape ? java.awt.print.PageFormat.LANDSCAPE : java.awt.print.PageFormat.PORTRAIT );
+  }
+
+  static double points( JsonNode margins, String side, String unit ) {
+    double v = margins.path( side ).asDouble( "in".equals( unit ) ? 0.5 : 15 );
+    double pt = "in".equals( unit ) ? v * 72.0 : v * 72.0 / 25.4;
+    if ( !( pt >= 0 ) || pt > MAX_MARGIN_PT ) {
+      throw new Json.BadRequest( "Margins must be between 0 and 100 mm (4 in)" );
+    }
+    // The .prpt format stores page margins as whole points; rounding here keeps the server's output and the
+    // Report Designer copy identical (15 mm = 42.52 pt -> 43 pt).
+    return Math.round( pt );
   }
 
   static JsonNode checkCompilable( JsonNode file ) {

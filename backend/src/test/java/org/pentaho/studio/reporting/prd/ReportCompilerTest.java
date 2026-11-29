@@ -109,6 +109,47 @@ class ReportCompilerTest {
   }
 
   @Test
+  void pageSetupLandscapeA4With15mmMargins() {
+    java.awt.print.PageFormat pf = ReportCompiler.pageFormat( Json.parse(
+      "{\"size\":\"A4\",\"orientation\":\"landscape\",\"unit\":\"mm\",\"margins\":{\"top\":15,\"right\":15,\"bottom\":15,\"left\":15}}" ) );
+    assertEquals( 842, pf.getWidth(), 0.5 );   // landscape: wide
+    assertEquals( 595, pf.getHeight(), 0.5 );
+    double mm15 = 43;                           // 15 mm = 42.52 pt, rounded to whole points (the .prpt format)
+    assertEquals( mm15, pf.getImageableX(), 0.01 );
+    assertEquals( mm15, pf.getImageableY(), 0.01 );
+    assertEquals( 842 - 2 * mm15, pf.getImageableWidth(), 0.5 );
+  }
+
+  @Test
+  void landscapeMarginsLandOnTheSidesTheAuthorMeant() {
+    // asymmetric margins (inches): top 1, right 2, bottom 3, left 0.5
+    java.awt.print.PageFormat pf = ReportCompiler.pageFormat( Json.parse(
+      "{\"size\":\"LETTER\",\"orientation\":\"landscape\",\"unit\":\"in\",\"margins\":{\"top\":1,\"right\":2,\"bottom\":3,\"left\":0.5}}" ) );
+    assertEquals( 36, pf.getImageableX(), 0.01 );                                           // left 0.5 in
+    assertEquals( 72, pf.getImageableY(), 0.01 );                                           // top 1 in
+    assertEquals( 144, pf.getWidth() - pf.getImageableX() - pf.getImageableWidth(), 0.01 ); // right 2 in
+    assertEquals( 216, pf.getHeight() - pf.getImageableY() - pf.getImageableHeight(), 0.01 ); // bottom 3 in
+    java.awt.print.PageFormat portrait = ReportCompiler.pageFormat( Json.parse(
+      "{\"size\":\"LEGAL\",\"orientation\":\"portrait\",\"unit\":\"in\",\"margins\":{\"top\":1,\"right\":2,\"bottom\":3,\"left\":0.5}}" ) );
+    assertEquals( 612, portrait.getWidth(), 0.5 );
+    assertEquals( 1008, portrait.getHeight(), 0.5 );
+    assertEquals( 36, portrait.getImageableX(), 0.01 );
+    assertEquals( 72, portrait.getImageableY(), 0.01 );
+  }
+
+  @Test
+  void pageSetupIsValidatedAndOptional() {
+    assertThrows( Json.BadRequest.class, () -> ReportCompiler.pageFormat( Json.parse( "{\"size\":\"A3\"}" ) ) );
+    assertThrows( Json.BadRequest.class, () -> ReportCompiler.pageFormat( Json.parse( "{\"unit\":\"cm\"}" ) ) );
+    assertThrows( Json.BadRequest.class, () -> ReportCompiler.pageFormat( Json.parse( "{\"margins\":{\"top\":150}}" ) ) );
+    assertThrows( Json.BadRequest.class, () -> ReportCompiler.pageFormat( Json.parse( "{\"margins\":{\"top\":-1}}" ) ) );
+    MasterReport r = new MasterReport();
+    java.awt.print.PageFormat before = r.getPageDefinition().getPageFormat( 0 );
+    ReportCompiler.pageSetup( r, Json.parse( "{}" ).path( "page" ) );
+    assertEquals( before.getWidth(), r.getPageDefinition().getPageFormat( 0 ).getWidth(), 0.01 );
+  }
+
+  @Test
   void rowNumberColumnFitsTheRowLimit() {
     assertEquals( 43f, ReportCompiler.rowNumberWidth( 100 ), 0.001 );
     assertEquals( 40f, ReportCompiler.rowNumberWidth( 10 ), 0.001 );
