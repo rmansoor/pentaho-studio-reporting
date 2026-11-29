@@ -3,7 +3,6 @@ package org.pentaho.studio.reporting.prd;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.reporting.engine.classic.core.modules.output.pageable.pdf.PdfReportUtil;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.csv.CSVReportUtil;
-import org.pentaho.reporting.engine.classic.core.modules.output.table.html.HtmlReportUtil;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.rtf.RTFReportUtil;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.xls.ExcelReportUtil;
 import org.pentaho.reporting.engine.classic.core.modules.parser.bundle.writer.BundleWriter;
@@ -48,7 +47,7 @@ public final class ReportOutput {
         CSVReportUtil.createCSV( report, out, "UTF-8" );
         break;
       case "html":
-        HtmlReportUtil.createStreamHTML( report, out );
+        InlineHtml.stream( report, out );
         break;
       case "prpt":
         BundleWriter.writeReportToZipStream( report, out );

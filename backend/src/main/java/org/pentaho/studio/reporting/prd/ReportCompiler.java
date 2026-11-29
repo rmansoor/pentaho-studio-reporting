@@ -93,6 +93,13 @@ public class ReportCompiler {
    *                    use the values saved in the report.
    */
   public MasterReport compile( JsonNode file, Map<String, List<String>> paramValues ) throws Exception {
+    return compile( file, paramValues, null );
+  }
+
+  /**
+   * @param alert a line shown under the title for this run (a scheduled alert that fired), or null
+   */
+  public MasterReport compile( JsonNode file, Map<String, List<String>> paramValues, String alert ) throws Exception {
     JsonNode query = checkCompilable( file );
     Map<String, MetadataResource.Prompt> prompts = new LinkedHashMap<>();
     String mql = mql( query, prompts );
@@ -106,13 +113,60 @@ public class ReportCompiler {
       report.setQueryLimit( limit );
     }
     applyPrompts( report, prompts, labels( file ), paramValues );
-    layout( report, file );
+    ReportBands.Context ctx = new ReportBands.Context( java.time.ZonedDateTime.now(), sessionUser(),
+      ReportBands.filterSummary( file, paramValues ), alert, logo( file.path( "options" ).path( "bands" ) ) );
+    layout( report, file, ctx );
     return report;
+  }
+
+  static String sessionUser() {
+    org.pentaho.platform.api.engine.IPentahoSession s = org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession();
+    return s == null ? "" : s.getName();
+  }
+
+  /** Largest logo accepted. */
+  static final int MAX_LOGO_BYTES = 2 * 1024 * 1024;
+
+  /**
+   * The title band's logo, read from the repository as the current user (so repository permissions apply)
+   * and embedded in the report: it renders without a further lookup and travels into the .prpt copy.
+   */
+  static byte[] logo( JsonNode bands ) {
+    String path = Json.text( bands, "logo", null );
+    if ( path == null || path.isBlank() || !bands.path( "title" ).asBoolean( true ) ) {
+      return null;
+    }
+    if ( !path.toLowerCase( Locale.ROOT ).matches( ".*\\.(png|jpe?g|gif)$" ) ) {
+      throw new Json.BadRequest( "The logo must be a PNG, JPEG or GIF image" );
+    }
+    org.pentaho.platform.api.repository2.unified.IUnifiedRepository repo =
+      org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
+    org.pentaho.platform.api.repository2.unified.RepositoryFile f = repo == null ? null : repo.getFile( path );
+    if ( f == null || f.isFolder() ) {
+      throw new Json.BadRequest( "Logo not found: " + path );
+    }
+    if ( f.getFileSize() > MAX_LOGO_BYTES ) {
+      throw new Json.BadRequest( "The logo is larger than 2 MB" );
+    }
+    try ( java.io.InputStream in = repo.getDataForRead( f.getId(),
+      org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData.class ).getInputStream() ) {
+      return in.readAllBytes();
+    } catch ( java.io.IOException e ) {
+      throw new IllegalStateException( "Could not read the logo " + path, e );
+    }
   }
 
   /** Everything except the data source: structure, summaries and styling. Separate so tests can run it offline. */
   static void layout( MasterReport report, JsonNode file ) {
+    layout( report, file, new ReportBands.Context( java.time.ZonedDateTime.now(), "", ReportBands.filterSummary( file,
+      Collections.emptyMap() ), null, null ) );
+  }
+
+  static void layout( MasterReport report, JsonNode file, ReportBands.Context ctx ) {
     JsonNode options = file.path( "options" );
+    // Images (the title band's logo) inline as data: URIs in HTML, so the export and the print layout show them
+    // without a separate image request.
+    report.getReportConfiguration().setConfigProperty( "org.pentaho.reporting.engine.classic.core.modules.output.table.html.Base64Images", "true" );
     pageSetup( report, options.path( "page" ) );
     Template t = Template.of( Json.text( options, "template", "clean" ) );
     boolean rowNumbers = options.path( "showRowNumbers" ).asBoolean( false );
@@ -162,6 +216,7 @@ public class ReportCompiler {
     report.getDetailsFooter().setVisible( false );
     report.getDetailsHeader().setVisible( false );
     report.getPageHeader().addElement( headerRow( columns, widths, rowNumbers, t ) );
+    ReportBands.apply( report, file, ctx, t );
     report.getStyle().setStyleProperty( TextStyleKeys.FONT, "SansSerif" );
 
     DefaultWizardSpecification spec = new DefaultWizardSpecification();
