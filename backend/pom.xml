@@ -71,6 +71,14 @@
             <additionalClasspathElement>${pentaho.lib}/libformat-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/commons-vfs2-2.10.0.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/commons-lang3-3.18.0.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/poi-ooxml-5.5.1.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/poi-5.5.1.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/commons-compress-1.28.0.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/commons-io-2.21.0.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/log4j-api-2.25.5.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/xmlbeans-5.3.0.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/commons-collections4-4.4.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/poi-ooxml-full-5.5.1.jar</additionalClasspathElement>
           </additionalClasspathElements>
         </configuration>
       </plugin>

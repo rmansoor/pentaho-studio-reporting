@@ -1,0 +1,166 @@
+package org.pentaho.studio.reporting.prd;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.pentaho.reporting.engine.classic.core.MasterReport;
+import org.pentaho.reporting.engine.classic.core.ReportProcessingException;
+import org.pentaho.reporting.engine.classic.core.modules.output.pageable.base.PageableReportProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.pageable.base.SinglePageFlowSelector;
+import org.pentaho.reporting.engine.classic.core.modules.output.pageable.pdf.PdfReportUtil;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.csv.CSVReportUtil;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.html.AllItemsHtmlPrinter;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.html.FileSystemURLRewriter;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.html.HtmlReportUtil;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.html.PageableHtmlOutputProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.rtf.RTFReportUtil;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.xls.ExcelReportUtil;
+import org.pentaho.reporting.engine.classic.core.modules.parser.bundle.writer.BundleWriter;
+import org.pentaho.reporting.libraries.repository.ContentLocation;
+import org.pentaho.reporting.libraries.repository.DefaultNameGenerator;
+import org.pentaho.reporting.libraries.repository.stream.StreamRepository;
+import org.pentaho.studio.common.ExportSupport;
+import org.pentaho.studio.util.Json;
+
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Engine-rendered report output (CWBA-88): POST /pentaho/plugin/studio-reporting/api/report/render/{format}
+ * with body {"file": <.xtable incl. exec snapshot>, "params": {"<filter id>": ["value", ...]}}.
+ *
+ * <p>Every format goes through {@link ReportCompiler} and the Pentaho Reporting classic engine, so PDF, Excel,
+ * RTF, CSV and HTML show the same rows, groups and totals:</p>
+ * <ul>
+ *   <li>{@code pdf}, {@code xlsx} (numeric cells keep their number formats), {@code rtf}, {@code csv}</li>
+ *   <li>{@code html}: the whole report as one HTML document; with {@code ?page=N} (0-based) one page of the
+ *   paginated layout, and the response header {@code X-Page-Count} carries the number of pages (for the
+ *   editor's print-layout preview, CWBA-89).</li>
+ *   <li>{@code prpt}: the compiled report bundle, for Report Designer (CWBA-91).</li>
+ * </ul>
+ */
+@Path( "/studio-reporting/api/report" )
+public class ReportRenderResource {
+  private static final Log LOG = LogFactory.getLog( ReportRenderResource.class );
+  static final List<String> FORMATS = List.of( "pdf", "xlsx", "rtf", "csv", "html", "prpt" );
+
+  @POST
+  @Path( "/render/{format}" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  public Response render( @PathParam( "format" ) String format, @QueryParam( "page" ) Integer page, String body ) {
+    try {
+      if ( !FORMATS.contains( format ) ) {
+        return Json.error( 400, "Format must be one of " + String.join( ", ", FORMATS ) );
+      }
+      JsonNode req = Json.parse( body );
+      JsonNode file = req.path( "file" );
+      MasterReport report = new ReportCompiler().compile( file, params( req.path( "params" ) ) );
+      ByteArrayOutputStream buf = new ByteArrayOutputStream();
+      Integer pages = null;
+      String title = Json.text( file, "title", "report" );
+      switch ( format ) {
+        case "pdf":
+          PdfReportUtil.createPDF( report, buf );
+          break;
+        case "xlsx":
+          ExcelReportUtil.createXLSX( report, buf );
+          break;
+        case "rtf":
+          RTFReportUtil.createRTF( report, buf );
+          break;
+        case "csv":
+          CSVReportUtil.createCSV( report, buf, "UTF-8" );
+          break;
+        case "html":
+          if ( page == null ) {
+            HtmlReportUtil.createStreamHTML( report, buf );
+          } else {
+            pages = pagedHtml( report, page, buf );
+          }
+          break;
+        default:
+          BundleWriter.writeReportToZipStream( report, buf );
+          break;
+      }
+      Response r = ExportSupport.download( buf.toByteArray(), title, format, MIME.get( format ), "html".equals( format ) );
+      return pages == null ? r : Response.fromResponse( r ).header( "X-Page-Count", pages )
+        .header( "Access-Control-Expose-Headers", "X-Page-Count" ).build();
+    } catch ( Json.BadRequest e ) {
+      return Json.error( 400, e.getMessage() );
+    } catch ( SecurityException e ) {
+      return Json.error( 403, e.getMessage() );
+    } catch ( Exception e ) {
+      LOG.warn( "Report render failed", e );
+      return Json.error( 500, e.getClass().getSimpleName() + ": " + e.getMessage() );
+    }
+  }
+
+  static final Map<String, String> MIME = Map.of(
+    "pdf", "application/pdf",
+    "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "rtf", "application/rtf",
+    "csv", "text/csv; charset=UTF-8",
+    "html", "text/html; charset=UTF-8",
+    "prpt", "application/zip" );
+
+  /**
+   * One page of the paginated HTML layout, through the engine's pageable HTML processor (as the platform's
+   * report viewer does). The pageable processor writes one document per page, so a single stream holds one page.
+   *
+   * @param page 0-based page to render
+   * @return the number of pages
+   */
+  static int pagedHtml( MasterReport report, int page, OutputStream out ) throws ReportProcessingException {
+    StreamRepository repo = new StreamRepository( out );
+    ContentLocation root = repo.getRoot();
+    AllItemsHtmlPrinter printer = new AllItemsHtmlPrinter( report.getResourceManager() );
+    printer.setContentWriter( root, new DefaultNameGenerator( root, "index", "html" ) );
+    printer.setDataWriter( null, null );
+    printer.setUrlRewriter( new FileSystemURLRewriter() );
+    PageableHtmlOutputProcessor processor = new PageableHtmlOutputProcessor( report.getConfiguration() );
+    processor.setPrinter( printer );
+    PageableReportProcessor proc = new PageableReportProcessor( report, processor );
+    try {
+      proc.paginate();
+      int count = proc.getLogicalPageCount();
+      if ( page < 0 || page >= Math.max( 1, count ) ) {
+        throw new Json.BadRequest( "Page " + page + " is out of range (0.." + ( count - 1 ) + ")" );
+      }
+      processor.setFlowSelector( new SinglePageFlowSelector( page ) );
+      proc.processReport();
+      return proc.getLogicalPageCount();
+    } finally {
+      proc.close();
+    }
+  }
+
+  /** Prompt values for this run: {"name": ["v1", "v2"]} (a single string is accepted too). */
+  static Map<String, List<String>> params( JsonNode p ) {
+    Map<String, List<String>> out = new LinkedHashMap<>();
+    p.fields().forEachRemaining( e -> {
+      List<String> vs = new ArrayList<>();
+      if ( e.getValue().isArray() ) {
+        e.getValue().forEach( v -> {
+          if ( !v.isNull() ) {
+            vs.add( v.asText() );
+          }
+        } );
+      } else if ( !e.getValue().isNull() ) {
+        vs.add( e.getValue().asText() );
+      }
+      out.put( e.getKey(), vs );
+    } );
+    return out;
+  }
+}
