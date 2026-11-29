@@ -31,6 +31,7 @@ import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
 import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { ReportFilterDialog } from './ReportFilterDialog';
+import { PageSetup } from './PageSetup';
 import { PrintPreview } from './PrintPreview';
 import { PrptDialog } from './PrptDialog';
 import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, type RenderFormat } from './render';
@@ -490,6 +491,7 @@ function GeneralPanel({ spec, onChange }: { spec: ReportSpec; onChange: (p: Part
       <Toggle checked={o.distinct} onChange={(distinct) => opt({ distinct })} label="Remove duplicate rows" />
       <Toggle checked={o.showGrandTotal} onChange={(showGrandTotal) => opt({ showGrandTotal })} label="Grand total row" />
       <Toggle checked={o.showRowNumbers} onChange={(showRowNumbers) => opt({ showRowNumbers })} label="Row numbers" />
+      <PageSetup page={o.page} onChange={(page) => opt({ page })} />
     </div>
   );
 }
