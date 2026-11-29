@@ -82,12 +82,12 @@ final class ConditionalFormats {
           break;
         case "scale":
           if ( scaleBackground == null ) {
-            scaleBackground = scale( report, field, column, scope, r.path( "scale" ) );
+            scaleBackground = scale( report, field, column, scope, r.path( "scale" ), file, ctx );
           }
           break;
         default:
           if ( iconFormat == null ) {
-            String ratio = ratio( report, field, column, scope );
+            String ratio = ratio( report, field, column, scope, file, ctx );
             String base = basePattern( column );
             iconFormat = "=IF(NOT(ISNUMBER(" + field + "));\"" + base + "\";IF(" + ratio + ">=2/3;\"" + withIcon( ICON_ARROWS[ 0 ], base )
               + "\";IF(" + ratio + "<=1/3;\"" + withIcon( ICON_ARROWS[ 2 ], base ) + "\";\"" + withIcon( ICON_ARROWS[ 1 ], base ) + "\")))";
@@ -216,10 +216,11 @@ final class ConditionalFormats {
   }
 
   /** Background from low to high colour in five steps of the value's position between its group's min and max. */
-  static String scale( MasterReport report, String field, JsonNode column, Scope scope, JsonNode s ) {
+  static String scale( MasterReport report, String field, JsonNode column, Scope scope, JsonNode s, JsonNode file,
+                       ReportBands.Context ctx ) {
     String low = hex( Json.text( s, "low", "#fde0dc" ) );
     String high = hex( Json.text( s, "high", "#c8e6c9" ) );
-    String r = ratio( report, field, column, scope );
+    String r = ratio( report, field, column, scope, file, ctx );
     StringBuilder f = new StringBuilder();
     int steps = 5;
     for ( int i = 0; i < steps - 1; i++ ) {
@@ -232,8 +233,11 @@ final class ConditionalFormats {
   }
 
   /** ([value] - group min) / (group max - group min), from per-group total min/max functions (0.5 when flat). */
-  static String ratio( MasterReport report, String field, JsonNode column, Scope scope ) {
+  static String ratio( MasterReport report, String field, JsonNode column, Scope scope, JsonNode file, ReportBands.Context ctx ) {
     String col = Json.required( column, "column" );
+    if ( CalcColumns.isCalc( column ) ) {
+      return bakedRatio( field, column, scope, file, ctx );
+    }
     String min = "studio_cf_min_" + safe( col );
     String max = "studio_cf_max_" + safe( col );
     if ( !has( report, min ) ) {
@@ -249,6 +253,44 @@ final class ConditionalFormats {
       report.addExpression( fmax );
     }
     return "IF([" + max + "]=[" + min + "];0.5;(" + field + "-[" + min + "])/([" + max + "]-[" + min + "]))";
+  }
+
+  /**
+   * Ratio for a calculated column: the engine's total min/max functions see shares (% of total/group) before their
+   * totals are known, so each group's min and max come from the data pass, as for top/bottom thresholds.
+   */
+  static String bakedRatio( String field, JsonNode column, Scope scope, JsonNode file, ReportBands.Context ctx ) {
+    int valueIdx = queryIndex( file, Json.required( column, "column" ), "NONE" );
+    List<Integer> keyIdx = new ArrayList<>();
+    for ( int g = 0; g < scope.level; g++ ) {
+      keyIdx.add( queryIndex( file, scope.columns.get( g ), "NONE" ) );
+    }
+    Map<List<Object>, double[]> byGroup = new LinkedHashMap<>();
+    for ( List<Object> row : ctx.rows.get() ) {
+      Object v = row.get( valueIdx );
+      if ( v instanceof Number ) {
+        List<Object> key = new ArrayList<>();
+        keyIdx.forEach( k -> key.add( row.get( k ) ) );
+        double d = ( (Number) v ).doubleValue();
+        byGroup.merge( key, new double[] { d, d }, ( a, b ) -> new double[] { Math.min( a[ 0 ], b[ 0 ] ), Math.max( a[ 1 ], b[ 1 ] ) } );
+      }
+    }
+    if ( byGroup.size() > MAX_GROUPS ) {
+      throw new Json.BadRequest( "Colour scales and arrows on calculated columns support up to " + MAX_GROUPS + " groups" );
+    }
+    if ( byGroup.isEmpty() ) {
+      return "0.5";
+    }
+    List<String[]> mins = new ArrayList<>();
+    List<String[]> maxs = new ArrayList<>();
+    for ( Map.Entry<List<Object>, double[]> e : byGroup.entrySet() ) {
+      String cond = groupCondition( scope, e.getKey() );
+      mins.add( new String[] { cond, literal( e.getValue()[ 0 ] ) } );
+      maxs.add( new String[] { cond, literal( e.getValue()[ 1 ] ) } );
+    }
+    String min = scope.level == 0 ? mins.get( 0 )[ 1 ] : "(" + chain( mins, "0" ).substring( 1 ) + ")";
+    String max = scope.level == 0 ? maxs.get( 0 )[ 1 ] : "(" + chain( maxs, "0" ).substring( 1 ) + ")";
+    return "IF(" + max + "=" + min + ";0.5;(" + field + "-" + min + ")/(" + max + "-" + min + "))";
   }
 
   static String mix( String a, String b, double t ) {
@@ -314,6 +356,13 @@ final class ConditionalFormats {
 
   /** Position of a column in the saved query's selections (the rows' layout). */
   static int queryIndex( JsonNode file, String column, String aggregation ) {
+    // calculated columns come after the query fields in the rows (ReportCompiler.withCalc)
+    CalcColumns.Plan plan = CalcColumns.plan( file );
+    for ( int k = 0; k < plan.ordered.size(); k++ ) {
+      if ( plan.ordered.get( k ).name.equals( column ) ) {
+        return plan.fields.size() + k;
+      }
+    }
     int i = 0;
     int byColumn = -1;
     for ( JsonNode c : file.path( "exec" ).path( "query" ).path( "columns" ) ) {
@@ -380,7 +429,7 @@ final class ConditionalFormats {
   }
 
   static String literal( double d ) {
-    return d == Math.rint( d ) && Math.abs( d ) < 1e15 ? String.valueOf( (long) d ) : String.valueOf( d );
+    return d == Math.rint( d ) && Math.abs( d ) < 1e15 ? String.valueOf( (long) d ) : java.math.BigDecimal.valueOf( d ).toPlainString();
   }
 
   private static String safe( String s ) {

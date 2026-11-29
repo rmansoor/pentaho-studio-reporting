@@ -36,6 +36,7 @@
   <bean id="api" class="org.pentaho.platform.web.servlet.JAXRSPluginServlet"/>
   <bean class="org.pentaho.studio.reporting.meta.MetadataResource"/>
   <bean class="org.pentaho.studio.reporting.prd.ReportRenderResource"/>
+  <bean class="org.pentaho.studio.reporting.prd.FormulaResource"/>
   <bean class="org.pentaho.studio.reporting.SystemResource"/>
 
   <!-- Scheduler / Run in background: the scheduler looks up "<extension>.backgroundExecution" -->
