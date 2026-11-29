@@ -32,7 +32,7 @@ import { useFileDocument } from '@studio/common/lib/useFile';
 import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { ReportFilterDialog } from './ReportFilterDialog';
 import { PrintPreview } from './PrintPreview';
-import { RENDER_FORMATS, exportReport, type RenderFormat } from './render';
+import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, type RenderFormat } from './render';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, describeReportFilter, isNumeric, newReport, paginate, reportExec } from '@studio/common/report/reportModel';
 
@@ -376,6 +376,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
         title={spec.title}
         format={spec.options.scheduleFormat ?? 'pdf'}
         onFormat={(fmt) => set((s) => ({ ...s, options: { ...s.options, scheduleFormat: fmt } }))}
+        formats={SCHEDULE_FORMATS}
         params={spec.filters
           .filter((f) => f.op !== 'IS_NULL' && f.op !== 'NOT_NULL')
           .map((f) => ({

@@ -14,15 +14,9 @@ import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.reporting.engine.classic.core.ReportProcessingException;
 import org.pentaho.reporting.engine.classic.core.modules.output.pageable.base.PageableReportProcessor;
 import org.pentaho.reporting.engine.classic.core.modules.output.pageable.base.SinglePageFlowSelector;
-import org.pentaho.reporting.engine.classic.core.modules.output.pageable.pdf.PdfReportUtil;
-import org.pentaho.reporting.engine.classic.core.modules.output.table.csv.CSVReportUtil;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.html.AllItemsHtmlPrinter;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.html.FileSystemURLRewriter;
-import org.pentaho.reporting.engine.classic.core.modules.output.table.html.HtmlReportUtil;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.html.PageableHtmlOutputProcessor;
-import org.pentaho.reporting.engine.classic.core.modules.output.table.rtf.RTFReportUtil;
-import org.pentaho.reporting.engine.classic.core.modules.output.table.xls.ExcelReportUtil;
-import org.pentaho.reporting.engine.classic.core.modules.parser.bundle.writer.BundleWriter;
 import org.pentaho.reporting.libraries.repository.ContentLocation;
 import org.pentaho.reporting.libraries.repository.DefaultNameGenerator;
 import org.pentaho.reporting.libraries.repository.stream.StreamRepository;
@@ -53,7 +47,7 @@ import java.util.Map;
 @Path( "/studio-reporting/api/report" )
 public class ReportRenderResource {
   private static final Log LOG = LogFactory.getLog( ReportRenderResource.class );
-  static final List<String> FORMATS = List.of( "pdf", "xlsx", "rtf", "csv", "html", "prpt" );
+  static final List<String> FORMATS = ReportOutput.FORMATS;
 
   @POST
   @Path( "/render/{format}" )
@@ -69,29 +63,10 @@ public class ReportRenderResource {
       ByteArrayOutputStream buf = new ByteArrayOutputStream();
       Integer pages = null;
       String title = Json.text( file, "title", "report" );
-      switch ( format ) {
-        case "pdf":
-          PdfReportUtil.createPDF( report, buf );
-          break;
-        case "xlsx":
-          ExcelReportUtil.createXLSX( report, buf );
-          break;
-        case "rtf":
-          RTFReportUtil.createRTF( report, buf );
-          break;
-        case "csv":
-          CSVReportUtil.createCSV( report, buf, "UTF-8" );
-          break;
-        case "html":
-          if ( page == null ) {
-            HtmlReportUtil.createStreamHTML( report, buf );
-          } else {
-            pages = pagedHtml( report, page, buf );
-          }
-          break;
-        default:
-          BundleWriter.writeReportToZipStream( report, buf );
-          break;
+      if ( "html".equals( format ) && page != null ) {
+        pages = pagedHtml( report, page, buf );
+      } else {
+        ReportOutput.write( report, format, buf );
       }
       Response r = ExportSupport.download( buf.toByteArray(), title, format, MIME.get( format ), "html".equals( format ) );
       return pages == null ? r : Response.fromResponse( r ).header( "X-Page-Count", pages )
@@ -106,13 +81,7 @@ public class ReportRenderResource {
     }
   }
 
-  static final Map<String, String> MIME = Map.of(
-    "pdf", "application/pdf",
-    "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "rtf", "application/rtf",
-    "csv", "text/csv; charset=UTF-8",
-    "html", "text/html; charset=UTF-8",
-    "prpt", "application/zip" );
+  static final Map<String, String> MIME = ReportOutput.MIME;
 
   /**
    * One page of the paginated HTML layout, through the engine's pageable HTML processor (as the platform's

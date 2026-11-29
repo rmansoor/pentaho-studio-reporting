@@ -1,11 +1,32 @@
 package org.pentaho.studio.reporting;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.pentaho.studio.common.TableBackgroundAction;
 import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.render.TableData;
+import org.pentaho.studio.reporting.prd.ReportCompiler;
+import org.pentaho.studio.reporting.prd.ReportOutput;
 
-/** Scheduler / "Run in background" action for .xtable (bean {@code xtable.backgroundExecution}). */
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Scheduler / "Run in background" action for .xtable (bean {@code xtable.backgroundExecution}), rendered by the
+ * Pentaho Reporting engine (CWBA-90) so scheduled output matches the interactive exports.
+ *
+ * <ul>
+ *   <li>Formats: pdf (default), xlsx, rtf, csv, html, from job parameter "outputFormat" or the file's
+ *   options.scheduleFormat.</li>
+ *   <li>Per-schedule values ({@code studioParams}) replace the saved values of the matching filters and are also
+ *   passed as report-parameter values, exactly like interactive prompt values.</li>
+ *   <li>Alerts ({@code studioAlert}) are evaluated by the base class on the report's data (via
+ *   {@link ReportExecutor}, with the same values) before anything is rendered; when quiet, nothing is delivered.</li>
+ * </ul>
+ */
 public class ReportBackgroundAction extends TableBackgroundAction {
   @Override
   protected TableData table( JsonNode file, StudioParams params ) {
@@ -15,5 +36,44 @@ public class ReportBackgroundAction extends TableBackgroundAction {
   @Override
   protected String label() {
     return "Studio Reporting";
+  }
+
+  @Override
+  protected String[] formats() {
+    return new String[] { "pdf", "xlsx", "rtf", "csv", "html" };
+  }
+
+  @Override
+  protected String mimeType( String format ) {
+    return ReportOutput.MIME.getOrDefault( format, "application/pdf" );
+  }
+
+  @Override
+  protected void render( JsonNode file, TableData t, StudioParams params, String format, OutputStream out ) throws Exception {
+    ReportOutput.write( new ReportCompiler().compile( withValues( file, params ), values( file, params ) ), format, out );
+  }
+
+  /** The file with the schedule's values applied to its saved filters (as the interactive editor sends them). */
+  static JsonNode withValues( JsonNode file, StudioParams params ) {
+    ObjectNode copy = file.deepCopy();
+    ObjectNode exec = (ObjectNode) copy.path( "exec" );
+    if ( exec.has( "query" ) ) {
+      exec.set( "query", params.applyReport( exec.path( "query" ) ) );
+    }
+    return copy;
+  }
+
+  /** The schedule's values for this report's parameters, as report-parameter values (by filter id). */
+  static Map<String, List<String>> values( JsonNode file, StudioParams params ) {
+    Map<String, List<String>> out = new LinkedHashMap<>();
+    for ( JsonNode f : file.path( "exec" ).path( "query" ).path( "filters" ) ) {
+      String name = f.path( "param" ).asText( null );
+      if ( name != null && params.has( name ) ) {
+        List<String> vs = new ArrayList<>();
+        params.get( name ).forEach( v -> vs.add( v.c ) );
+        out.put( name, vs );
+      }
+    }
+    return out;
   }
 }
