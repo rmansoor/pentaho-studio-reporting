@@ -50,3 +50,22 @@ wizard-core generates the detail rows; groups, group headers, per-group summarie
 the column header (page header) are plain engine elements, so a saved `.prpt` opens in a stock Report
 Designer. Templates (Clean, Banded, Compact, Corporate) are band styles; prompts become MQL `[param:x]`
 parameters bound to report parameters. Tests boot the engine (surefire `additionalClasspathElements`).
+
+## Output parity suite (CWBA-92)
+
+One command checks that the Pentaho Reporting engine produces the same report as the pre-engine table renderer
+(`POST report/table`, which dashboards still use): every saved `.xtable` on the server, in CSV, XLSX, HTML and
+PDF. It compares group headers in order, every data row cell by cell (numbers as numbers, dates as dates) and the
+grand total; engine-only per-group summary rows are expected from the report spec. A failure prints the report,
+the format and the first differing row, and the exit code is 1.
+
+```sh
+python3 scripts/parity.py                                   # all reports on http://localhost:8090/pentaho
+python3 scripts/parity.py --folder "/home/admin/Studio split test" -v
+PENTAHO_URL=http://host:8080/pentaho PENTAHO_PASSWORD=… python3 scripts/parity.py --format csv --format xlsx
+python3 -m unittest discover -s scripts                     # offline self-tests of the comparison
+```
+
+Standard library only; PDF needs `pdftotext` (poppler) and is skipped without it. The fixture server is the
+:8090 sample server (Steel Wheels); its test reports live in `/home/admin/Studio split test`.
+

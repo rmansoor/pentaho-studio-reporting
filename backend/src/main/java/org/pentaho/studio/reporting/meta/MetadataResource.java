@@ -336,7 +336,33 @@ public class MetadataResource {
       q.getOrders().add( new Order( sel, "DESC".equalsIgnoreCase( Json.text( s, "dir", "ASC" ) )
         ? Order.Type.DESC : Order.Type.ASC ) );
     }
+    tieBreak( q );
     return q;
+  }
+
+  /**
+   * Makes the row order deterministic: after the requested sorts, every other selected column is sorted
+   * ascending. Without it, rows that tie on the requested sorts (e.g. the detail rows of a group) come back in
+   * whatever order the database picks, which can differ between two runs of the same query. With a row limit
+   * that even changes which rows are returned. The live view, exports, schedules and dashboards all build their
+   * query here, so they agree row for row (found by the CWBA-92 parity suite).
+   */
+  static void tieBreak( Query q ) {
+    java.util.Set<Selection> ordered = java.util.Collections.newSetFromMap( new java.util.IdentityHashMap<>() );
+    java.util.Set<String> orderedKeys = new java.util.HashSet<>();
+    for ( Order o : q.getOrders() ) {
+      ordered.add( o.getSelection() );
+      orderedKeys.add( key( o.getSelection() ) );
+    }
+    for ( Selection sel : q.getSelections() ) {
+      if ( !ordered.contains( sel ) && orderedKeys.add( key( sel ) ) ) {
+        q.getOrders().add( new Order( sel, Order.Type.ASC ) );
+      }
+    }
+  }
+
+  private static String key( Selection s ) {
+    return s.getLogicalColumn().getId() + "|" + ( s.getAggregationType() == null ? "NONE" : s.getAggregationType().name() );
   }
 
   private Map<String, Object> execute( Query q, int maxRows ) {
