@@ -420,6 +420,11 @@ public class MetadataResource {
     }
   }
 
+  /** The domain of a model the current user may read (access-checked, same as queries). */
+  public Domain readableDomain( String domainId, String modelId ) {
+    return resolve( domainId, modelId ).domain;
+  }
+
   private Resolved resolve( String domainId, String modelId ) {
     if ( domainId == null || modelId == null ) {
       throw new Json.BadRequest( "domain and model are required" );

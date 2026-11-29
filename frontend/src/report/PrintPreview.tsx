@@ -44,7 +44,8 @@ export function PrintPreview({ run, params }: { run: ReportSpec; params: Record<
   }, [q.data, page]);
 
   const go = (p: number) => setPage(Math.min(Math.max(0, p), pages - 1));
-  const html = q.data ? q.data.html.replace(/<head>/i, `<head>${PAPER_CSS}`) : '';
+  // The frame is sandboxed without scripts; drop the engine's script tags so they don't log blocked-script errors.
+  const html = q.data ? q.data.html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<head>/i, `<head>${PAPER_CSS}`) : '';
 
   return (
     <div className="absolute inset-0 z-10 flex flex-col bg-[#e9ecf2]" data-testid="print-layout">
