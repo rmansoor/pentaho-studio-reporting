@@ -12,6 +12,9 @@ export const RENDER_FORMATS: { format: RenderFormat; label: string }[] = [
   { format: 'html', label: 'Web page (HTML)' },
 ];
 
+/** Formats a scheduled report can be delivered in (rendered by the same engine, CWBA-90). */
+export const SCHEDULE_FORMATS = RENDER_FORMATS.map(({ format, label }) => ({ value: format as Exclude<RenderFormat, 'prpt'>, label }));
+
 /**
  * Renders a report through the engine: POST {plugin}/report/render/{format} with the report (including its
  * exec snapshot, so unsaved edits are exported as shown) and this run's prompt values.
