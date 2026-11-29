@@ -191,9 +191,8 @@ public class ReportCompiler {
 
   static void layout( MasterReport report, JsonNode file, ReportBands.Context ctx ) {
     JsonNode options = file.path( "options" );
-    // Images (the title band's logo) inline as data: URIs in HTML, so the export and the print layout show them
-    // without a separate image request.
-    report.getReportConfiguration().setConfigProperty( "org.pentaho.reporting.engine.classic.core.modules.output.table.html.Base64Images", "true" );
+    // Images (the logo, charts) are inlined as data: URIs by InlineHtml's data writer; the engine's own
+    // Base64Images option fails on chart images (HtmlTextExtractorHelper), so it stays off.
     pageSetup( report, options.path( "page" ) );
     Template t = Template.of( Json.text( options, "template", "clean" ) );
     boolean rowNumbers = options.path( "showRowNumbers" ).asBoolean( false );
@@ -207,6 +206,10 @@ public class ReportCompiler {
       }
     } );
     CalcColumns.addExpressions( report, plan );
+    // charts (CWBA-98) may use any query field and any valid calculated column
+    java.util.Set<String> chartFields = new java.util.HashSet<>( plan.fields );
+    plan.ordered.forEach( c -> chartFields.add( c.name ) );
+    ReportCharts.check( file, chartFields );
     List<JsonNode> groups = new ArrayList<>();
     file.path( "groups" ).forEach( groups::add );
     // Groups shown as a column (CWBA-97) lead the detail rows, header and summaries like ordinary columns.
@@ -229,10 +232,12 @@ public class ReportCompiler {
       rg.setFieldsArray( new String[] { Json.required( g, "column" ) } );
       rg.getHeader().addElement( groupHeader( g, i, t ) );
       groupOptions( report, rg, g, i );
+      ReportCharts.addTo( rg.getHeader(), ReportCharts.at( file, i, "header" ), file, t );
       if ( g.path( "showSummary" ).asBoolean( true ) && hasSummaries( columns ) ) {
         rg.getFooter().addElement( summaryRow( report, columns, widths, rowNumbers, groupName( i ),
           footerLabel( g ), t, false ) );
       }
+      ReportCharts.addTo( rg.getFooter(), ReportCharts.at( file, i, "footer" ), file, t );
       if ( parent == null ) {
         outer = rg;
       } else {
@@ -255,6 +260,10 @@ public class ReportCompiler {
     report.getDetailsHeader().setVisible( false );
     report.getPageHeader().addElement( headerRow( columns, widths, rowNumbers, t ) );
     ReportBands.apply( report, file, ctx, t );
+    List<Element> reportCharts = new ArrayList<>();
+    ReportCharts.at( file, -1, "header" ).forEach( c -> reportCharts.add( ReportCharts.element( c, file, t ) ) );
+    ReportBands.addAboveColumns( report, reportCharts );
+    ReportCharts.addTo( report.getReportFooter(), ReportCharts.at( file, -1, "footer" ), file, t );
     report.getStyle().setStyleProperty( TextStyleKeys.FONT, "SansSerif" );
 
     report.getItemBand().addElement( detailRow( report, file, columns, widths, rowNumbers, t, ctx ) );
@@ -932,6 +941,8 @@ public class ReportCompiler {
     final Color ink = new Color( 0x1A, 0x1D, 0x3A );
     final Color soft = new Color( 0x5B, 0x60, 0x79 );
     final Color line = new Color( 0xDD, 0xE2, 0xEA );
+    /** Chart series colours (CWBA-98), matching the editor's preview. */
+    String[] chartColors = { "#3d4ed8", "#e8833a", "#2a9d8f", "#c62828", "#8e44ad", "#f4b400" };
 
     private Template( String id ) {
       this.id = id;
@@ -969,6 +980,7 @@ public class ReportCompiler {
           t.groupBg = new Color( 0xE6, 0xE9, 0xF0 );
           t.groupFg = new Color( 0x1F, 0x2A, 0x44 );
           t.totalBg = new Color( 0xE1, 0xE4, 0xEF );
+          t.chartColors = new String[] { "#1f2a44", "#5b7db1", "#9aa9c4", "#c9a227", "#6b8f71", "#b04a4a" };
           break;
         default: // clean
           t.headFg = t.ink;

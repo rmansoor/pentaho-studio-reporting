@@ -37,6 +37,7 @@ import { BandsSetup } from './BandsSetup';
 import { PageSetup } from './PageSetup';
 import { RulesEditor } from './RulesEditor';
 import { CalcDialog } from './CalcDialog';
+import { ChartsEditor } from './ChartsEditor';
 import { PrintPreview } from './PrintPreview';
 import { PrptDialog } from './PrptDialog';
 import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, type RenderFormat } from './render';
@@ -328,7 +329,11 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                             <button className="text-ink-soft" title="Toggle sort" onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, sort: x.sort === 'ASC' ? 'DESC' : 'ASC' } : x)) }))}>{g.sort === 'ASC' ? '↑' : '↓'}</button>
                             <button className={cx('text-[10px]', g.showSummary ? 'text-accent' : 'text-ink-faint')} title="Group totals" onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, showSummary: !x.showSummary } : x)) }))}>Σ</button>
                             <GroupOptions group={g} onPatch={(p) => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, ...p } : x)) }))} />
-                            <button aria-label={`Remove group ${g.caption}`} onClick={() => set((s) => ({ ...s, groups: s.groups.filter((x) => x.id !== g.id) }))}><X size={12} /></button>
+                            <button aria-label={`Remove group ${g.caption}`} onClick={() => set((s) => {
+                              // charts of this group go with it; charts of inner groups move up a level (CWBA-98)
+                              const charts = s.charts?.filter((c) => c.group !== i).map((c) => (c.group > i ? { ...c, group: c.group - 1 } : c));
+                              return { ...s, groups: s.groups.filter((x) => x.id !== g.id), charts: charts?.length ? charts : undefined };
+                            })}><X size={12} /></button>
                           </span>
                         ))}
                         {!spec.groups.length && <span className="text-xs text-ink-faint">Drop a field to group rows</span>}
@@ -553,6 +558,7 @@ function GeneralPanel({ spec, onChange }: { spec: ReportSpec; onChange: (p: Part
       <Toggle checked={o.showRowNumbers} onChange={(showRowNumbers) => opt({ showRowNumbers })} label="Row numbers" />
       <PageSetup page={o.page} onChange={(page) => opt({ page })} />
       <BandsSetup bands={o.bands} onChange={(bands) => opt({ bands })} />
+      <ChartsEditor spec={spec} onChange={(charts) => onChange({ charts })} />
     </div>
   );
 }
