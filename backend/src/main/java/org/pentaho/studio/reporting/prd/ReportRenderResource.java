@@ -87,6 +87,30 @@ public class ReportRenderResource {
   static final Map<String, String> MIME = ReportOutput.MIME;
 
   /**
+   * The report as laid out by the pre-engine table renderer ({@link org.pentaho.studio.reporting.ReportExecutor},
+   * still behind the dashboards' {@code xtable.tableData} bean), as TableData JSON. Read-only; used by the
+   * old-vs-engine parity suite (CWBA-92, scripts/parity.py). Body {"file": <.xtable incl. exec>}.
+   */
+  @POST
+  @Path( "/table" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response table( String body ) {
+    try {
+      JsonNode file = Json.parse( body ).path( "file" );
+      String json = org.pentaho.studio.common.TableDataJson.write( new org.pentaho.studio.reporting.ReportExecutor().toTable( file ) );
+      return Response.ok( json, MediaType.APPLICATION_JSON ).header( "Cache-Control", "no-store" ).build();
+    } catch ( Json.BadRequest e ) {
+      return Json.error( 400, e.getMessage() );
+    } catch ( SecurityException e ) {
+      return Json.error( 403, e.getMessage() );
+    } catch ( Exception e ) {
+      LOG.warn( "Report table failed", e );
+      return Json.error( 500, e.getClass().getSimpleName() + ": " + e.getMessage() );
+    }
+  }
+
+  /**
    * Saves the report as a Report Designer bundle next to its .xtable (CWBA-91): POST
    * .../report/save-prpt with {"file": <.xtable incl. exec>, "path": "/home/admin/Sales.prpt"}. The .xtable
    * itself is never written; the copy is one-way. Responds {"path", "metadataEmbedded", "note"}.
