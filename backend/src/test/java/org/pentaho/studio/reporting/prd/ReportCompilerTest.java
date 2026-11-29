@@ -96,15 +96,26 @@ class ReportCompilerTest {
 
   @Test
   void summaryCellsLineUpWithDetailColumns() {
-    float[] w = ReportCompiler.widths( list( FLAT.path( "columns" ) ), true );
-    // 40 + 120 + 120 + 240 = 520 px -> percentages (negative = percent in the engine)
-    assertEquals( -40f * 100 / 520, w[ 0 ], 0.001 );
-    assertEquals( -240f * 100 / 520, w[ 3 ], 0.001 );
+    // FLAT has no row limit, so the row-number column is sized for 5 digits (61 px).
+    float[] w = ReportCompiler.widths( list( FLAT.path( "columns" ) ), true, ReportCompiler.rowNumberWidth( 0 ) );
+    // 61 + 120 + 120 + 240 = 541 px -> percentages (negative = percent in the engine)
+    assertEquals( -61f * 100 / 541, w[ 0 ], 0.001 );
+    assertEquals( -240f * 100 / 541, w[ 3 ], 0.001 );
     MasterReport r = layout( FLAT );
     Band grand = (Band) r.getReportFooter().getElement( 0 );
     for ( int i = 0; i < w.length; i++ ) {
       assertEquals( w[ i ], (Float) grand.getElement( i ).getStyle().getStyleProperty( ElementStyleKeys.MIN_WIDTH ), 0.001 );
     }
+  }
+
+  @Test
+  void rowNumberColumnFitsTheRowLimit() {
+    assertEquals( 43f, ReportCompiler.rowNumberWidth( 100 ), 0.001 );
+    assertEquals( 40f, ReportCompiler.rowNumberWidth( 10 ), 0.001 );
+    assertEquals( 52f, ReportCompiler.rowNumberWidth( 1000 ), 0.001 );
+    assertEquals( 61f, ReportCompiler.rowNumberWidth( 0 ), 0.001 ); // unlimited: 5 digits
+    float[] w = ReportCompiler.widths( list( FLAT.path( "columns" ) ), true, 52 );
+    assertEquals( -52f * 100 / 532, w[ 0 ], 0.001 );
   }
 
   @Test
