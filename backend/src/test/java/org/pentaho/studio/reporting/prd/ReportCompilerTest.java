@@ -91,7 +91,12 @@ class ReportCompilerTest {
     Band header = (Band) r.getPageHeader().getElement( 0 );
     assertEquals( 4, header.getElementCount() );
     assertEquals( "Sales", header.getElement( 3 ).getAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.VALUE ) );
-    assertEquals( Boolean.TRUE, r.getAttribute( AttributeNames.Wizard.NAMESPACE, AttributeNames.Wizard.ENABLE ) );
+    // detail row built by the compiler (no wizard): row number + one cell per column
+    Band detail = (Band) r.getItemBand().getElement( 0 );
+    assertEquals( "studio-detail", detail.getName() );
+    assertEquals( 4, detail.getElementCount() );
+    assertEquals( "'$'#,##0.00", detail.getElement( 3 ).getAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FORMAT_STRING ) );
+    assertNull( r.getAttribute( AttributeNames.Wizard.NAMESPACE, AttributeNames.Wizard.ENABLE ) );
   }
 
   @Test
@@ -221,9 +226,8 @@ class ReportCompilerTest {
     assertFalse( Arrays.stream( layout( withTemplate( "clean" ) ).getExpressions().getExpressions() )
       .anyMatch( e -> e instanceof RowBandingFunction ) );
     // Corporate upper-cases column captions.
-    assertEquals( "SALES", ReportCompiler.details( list( FLAT.path( "columns" ) ),
-      ReportCompiler.widths( list( FLAT.path( "columns" ) ), false ), false,
-      ReportCompiler.Template.of( "corporate" ) )[ 2 ].getDisplayName() );
+    Band header = (Band) layout( withTemplate( "corporate" ) ).getPageHeader().getElement( 0 );
+    assertEquals( "SALES", header.getElement( 3 ).getAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.VALUE ) );
   }
 
   @Test
