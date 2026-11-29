@@ -10,6 +10,7 @@ import {
   Code2,
   Database,
   Download,
+  FileText,
   Filter as FilterIcon,
   Italic,
   MoreHorizontal,
@@ -30,6 +31,7 @@ import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
 import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { ReportFilterDialog } from './ReportFilterDialog';
+import { PrintPreview } from './PrintPreview';
 import { RENDER_FORMATS, exportReport, type RenderFormat } from './render';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, describeReportFilter, isNumeric, newReport, paginate, reportExec } from '@studio/common/report/reportModel';
@@ -126,6 +128,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   const [queryDlg, setQueryDlg] = useState(false);
   const [dragLabel, setDragLabel] = useState<string | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [printLayout, setPrintLayout] = useState(false);
   const withExec = useCallback((s: ReportSpec): ReportSpec => ({ ...s, exec: reportExec(s) }), []);
   const { setPrepare } = file;
   useEffect(() => {
@@ -192,8 +195,9 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   };
 
   /** Every export is rendered by the Pentaho Reporting engine, with this run's prompt values (CWBA-88). */
+  /** The report as shown (unsaved edits, current prompt values), for the engine: exports and print layout. */
+  const run = useMemo(() => withExec({ ...spec, filters: spec.filters.map((f) => (promptValues[f.id] ? { ...f, values: promptValues[f.id] } : f)) }), [spec, promptValues, withExec]);
   const exportAs = (format: RenderFormat) => {
-    const run = withExec({ ...spec, filters: spec.filters.map((f) => (promptValues[f.id] ? { ...f, values: promptValues[f.id] } : f)) });
     exportReport(format, run, promptValues, safeName(spec.title)).catch((e) => toast((e as Error).message, 'error'));
   };
 
@@ -205,7 +209,10 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
     <div className="flex h-full flex-col">
       <AppHeader kind="report" title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
         onSchedule={() => setScheduleOpen(true)}
-        right={<Menu align="end" items={RENDER_FORMATS.map(({ format, label }) => ({ label, disabled: !spec.columns.length, onSelect: () => exportAs(format) }))} trigger={<Button size="sm" variant="ghost"><Download size={15} /> Export</Button>} />}
+        right={<>
+          <Button size="sm" variant={printLayout ? 'primary' : 'ghost'} aria-pressed={printLayout} disabled={!spec.columns.length} onClick={() => setPrintLayout((v) => !v)} title="Show the report paginated by the Pentaho Reporting engine"><FileText size={15} /> Print layout</Button>
+          <Menu align="end" items={RENDER_FORMATS.map(({ format, label }) => ({ label, disabled: !spec.columns.length, onSelect: () => exportAs(format) }))} trigger={<Button size="sm" variant="ghost"><Download size={15} /> Export</Button>} />
+        </>}
       >
         {edit && (
           <>
@@ -274,7 +281,10 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
               </div>
             )}
 
-            <div className="min-h-0 flex-1 overflow-auto p-4">
+            {/* The design view stays mounted under the print layout, so its selection and scroll survive the toggle. */}
+            <div className="relative flex min-h-0 flex-1 flex-col">
+            {printLayout && spec.columns.length > 0 && <PrintPreview run={run} params={promptValues} />}
+            <div className="min-h-0 flex-1 overflow-auto p-4" inert={printLayout || undefined}>
               <div className="mx-auto max-w-[1100px] rounded-[14px] border border-line bg-surface p-6 shadow-sm">
                 <div className="mb-1 flex items-baseline justify-between gap-4">
                   <h1 className="text-2xl font-semibold text-ink">{spec.title}</h1>
@@ -336,7 +346,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
               </div>
             </div>
 
-            <footer className="no-print flex items-center justify-between border-t border-line bg-surface px-4 py-1.5 text-xs text-ink-soft">
+            <footer className="no-print flex items-center justify-between border-t border-line bg-surface px-4 py-1.5 text-xs text-ink-soft" inert={printLayout || undefined}>
               <span>
                 {result.data ? `${result.data.rows.length.toLocaleString()} rows${result.data.truncated ? ` (limited to ${spec.options.rowLimit.toLocaleString()})` : ''} · ${result.data.elapsedMs ?? 0} ms` : ''}
                 {result.loading && <span className="ml-2 inline-block align-middle"><Spinner /></span>}
@@ -347,6 +357,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                 <IconButton label="Next page" disabled={page >= pages.length - 1} onClick={() => setPage((p) => p + 1)}><ChevronRight size={15} /></IconButton>
               </span>
             </footer>
+            </div>
           </main>
         </div>
         <DragOverlay dropAnimation={null}>{dragLabel && <div className="chip chip-measure shadow-lg">{dragLabel}</div>}</DragOverlay>

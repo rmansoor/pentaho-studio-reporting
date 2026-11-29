@@ -119,7 +119,7 @@ public class ReportCompiler {
     file.path( "columns" ).forEach( columns::add );
     List<JsonNode> groups = new ArrayList<>();
     file.path( "groups" ).forEach( groups::add );
-    float[] widths = widths( columns, rowNumbers );
+    float[] widths = widths( columns, rowNumbers, rowNumberWidth( options.path( "rowLimit" ).asInt( 0 ) ) );
 
     if ( rowNumbers ) {
       ItemCountFunction n = new ItemCountFunction();
@@ -265,11 +265,15 @@ public class ReportCompiler {
    * pixel widths become proportions, unset columns weigh 120 px, the row-number column 40 px.
    */
   static float[] widths( List<JsonNode> columns, boolean rowNumbers ) {
+    return widths( columns, rowNumbers, 40 );
+  }
+
+  static float[] widths( List<JsonNode> columns, boolean rowNumbers, float rowNumberPx ) {
     int n = columns.size() + ( rowNumbers ? 1 : 0 );
     float[] w = new float[ n ];
     int i = 0;
     if ( rowNumbers ) {
-      w[ i++ ] = 40;
+      w[ i++ ] = rowNumberPx;
     }
     for ( JsonNode c : columns ) {
       int px = c.path( "width" ).asInt( 0 );
@@ -283,6 +287,15 @@ public class ReportCompiler {
       w[ k ] = -( w[ k ] * 100f / sum );
     }
     return w;
+  }
+
+  /**
+   * Weight of the row-number column: wide enough for the largest row number the report can print
+   * (its row limit; 5 digits when unlimited), so "1000" doesn't wrap.
+   */
+  static float rowNumberWidth( int rowLimit ) {
+    int digits = String.valueOf( rowLimit > 0 ? rowLimit : 99999 ).length();
+    return Math.max( 40, 16 + 9 * digits );
   }
 
   static GroupDefinition[] groups( JsonNode file ) {
