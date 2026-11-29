@@ -152,29 +152,10 @@ public class ReportRenderResource {
    * @param page 0-based page to render
    * @return the number of pages
    */
-  static int pagedHtml( MasterReport report, int page, OutputStream out ) throws ReportProcessingException {
-    StreamRepository repo = new StreamRepository( out );
-    ContentLocation root = repo.getRoot();
-    AllItemsHtmlPrinter printer = new AllItemsHtmlPrinter( report.getResourceManager() );
-    printer.setContentWriter( root, new DefaultNameGenerator( root, "index", "html" ) );
-    printer.setDataWriter( null, null );
-    printer.setUrlRewriter( new FileSystemURLRewriter() );
-    PageableHtmlOutputProcessor processor = new PageableHtmlOutputProcessor( report.getConfiguration() );
-    processor.setPrinter( printer );
-    PageableReportProcessor proc = new PageableReportProcessor( report, processor );
-    try {
-      proc.paginate();
-      int count = proc.getLogicalPageCount();
-      if ( page < 0 || page >= Math.max( 1, count ) ) {
-        throw new Json.BadRequest( "Page " + page + " is out of range (0.." + ( count - 1 ) + ")" );
-      }
-      processor.setFlowSelector( new SinglePageFlowSelector( page ) );
-      proc.processReport();
-      return proc.getLogicalPageCount();
-    } finally {
-      proc.close();
-    }
+  static int pagedHtml( MasterReport report, int page, OutputStream out ) throws Exception {
+    return InlineHtml.page( report, page, out );
   }
+
 
   /** Prompt values for this run: {"name": ["v1", "v2"]} (a single string is accepted too). */
   static Map<String, List<String>> params( JsonNode p ) {

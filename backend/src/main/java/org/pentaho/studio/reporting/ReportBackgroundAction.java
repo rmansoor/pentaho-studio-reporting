@@ -50,7 +50,17 @@ public class ReportBackgroundAction extends TableBackgroundAction {
 
   @Override
   protected void render( JsonNode file, TableData t, StudioParams params, String format, OutputStream out ) throws Exception {
-    ReportOutput.write( new ReportCompiler().compile( withValues( file, params ), values( file, params ) ), format, out );
+    ReportOutput.write( new ReportCompiler().compile( withValues( file, params ), values( file, params ), alert( t ) ), format, out );
+  }
+
+  /** The fired alert's line ("Alert: Sales > 1000 ..."), which the base class put in front of the subtitle. */
+  public static String alert( TableData t ) {
+    String sub = t == null ? null : t.subtitle;
+    if ( sub == null || !sub.startsWith( "Alert: " ) ) {
+      return null;
+    }
+    int cut = sub.indexOf( "  ·  " );
+    return cut < 0 ? sub : sub.substring( 0, cut );
   }
 
   /** The file with the schedule's values applied to its saved filters (as the interactive editor sends them). */

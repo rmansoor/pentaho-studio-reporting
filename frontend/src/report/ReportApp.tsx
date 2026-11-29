@@ -31,6 +31,7 @@ import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
 import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { ReportFilterDialog } from './ReportFilterDialog';
+import { BandsSetup } from './BandsSetup';
 import { PageSetup } from './PageSetup';
 import { PrintPreview } from './PrintPreview';
 import { PrptDialog } from './PrptDialog';
@@ -492,6 +493,7 @@ function GeneralPanel({ spec, onChange }: { spec: ReportSpec; onChange: (p: Part
       <Toggle checked={o.showGrandTotal} onChange={(showGrandTotal) => opt({ showGrandTotal })} label="Grand total row" />
       <Toggle checked={o.showRowNumbers} onChange={(showRowNumbers) => opt({ showRowNumbers })} label="Row numbers" />
       <PageSetup page={o.page} onChange={(page) => opt({ page })} />
+      <BandsSetup bands={o.bands} onChange={(bands) => opt({ bands })} />
     </div>
   );
 }
