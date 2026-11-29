@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Button, Field, Modal, Select, Spinner, Toggle, inputCls } from '../components/ui';
-import { metaApi } from '../lib/api';
-import { uid } from '../lib/history';
-import type { MetaColumn, MetaOp, ReportFilter } from '../lib/types';
-import { OP_LABEL, opsFor } from './reportModel';
+import { Button, Field, Modal, Select, Spinner, Toggle, inputCls } from '@studio/common/components/ui';
+import { metaApi } from '@studio/common/lib/api';
+import { uid } from '@studio/common/lib/history';
+import type { MetaColumn, MetaOp, ReportFilter } from '@studio/common/lib/types';
+import { OP_LABEL, opsFor } from '@studio/common/report/reportModel';
 
 export function ReportFilterDialog({
   open,

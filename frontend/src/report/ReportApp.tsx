@@ -19,22 +19,22 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AppHeader } from '../components/AppHeader';
-import { FileDialog } from '../components/FileDialog';
-import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '../components/ui';
-import { metaApi } from '../lib/api';
-import { download, printHtml, safeName, toCsv } from '../lib/export';
-import { reportToXlsx } from '../lib/xlsx';
-import { serverExport } from '../lib/schedule';
-import { ScheduleDialog } from '../components/ScheduleDialog';
-import { formatValue } from '../lib/format';
-import { uid } from '../lib/history';
-import { studioUrl } from '../lib/route';
-import { useFileDocument } from '../lib/useFile';
-import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportSpec, SummaryType } from '../lib/types';
+import { AppHeader } from '@studio/common/components/AppHeader';
+import { FileDialog } from '@studio/common/components/FileDialog';
+import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
+import { metaApi } from '@studio/common/lib/api';
+import { download, printHtml, safeName, toCsv } from '@studio/common/lib/export';
+import { reportToXlsx } from '@studio/common/lib/xlsx';
+import { serverExport } from '@studio/common/lib/schedule';
+import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
+import { formatValue } from '@studio/common/lib/format';
+import { uid } from '@studio/common/lib/history';
+import { studioUrl } from '@studio/common/lib/route';
+import { useFileDocument } from '@studio/common/lib/useFile';
+import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { ReportFilterDialog } from './ReportFilterDialog';
-import { ReportTable, useReportResult } from './ReportView';
-import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, describeReportFilter, isNumeric, newReport, paginate, reportExec } from './reportModel';
+import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
+import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, describeReportFilter, isNumeric, newReport, paginate, reportExec } from '@studio/common/report/reportModel';
 
 export function ReportApp({ path, mode }: { path: string | null; mode: 'edit' | 'view' }) {
   const file = useFileDocument<ReportSpec>('report', path);

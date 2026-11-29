@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Analytics Studio - server side (JAX-RS) for the Pentaho Server plugin.
+  Studio Reporting - server side (JAX-RS, Metadata queries, Pentaho Reporting engine) for the
+  studio-reporting Pentaho Server plugin. Shared code comes from org.pentaho.studio:studio-common
+  (pentaho-studio-common/java; mvn install it first), which is bundled in the plugin's lib/.
 
   The platform APIs are compiled against the exact jars of the target server
   (`provided` semantics through system scope) so the plugin always matches the
@@ -12,7 +14,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>org.pentaho.studio</groupId>
-  <artifactId>analytics-studio-backend</artifactId>
+  <artifactId>studio-reporting-backend</artifactId>
   <version>0.1.0</version>
   <packaging>jar</packaging>
 
@@ -30,12 +32,10 @@
     <dependency><groupId>pentaho.sys</groupId><artifactId>pentaho-platform-extensions</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/pentaho-platform-extensions-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>pentaho-metadata</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/pentaho-metadata-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>pentaho-connections</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/pentaho-connections-${pentaho.version}.jar</systemPath></dependency>
-    <dependency><groupId>pentaho.sys</groupId><artifactId>olap4j</artifactId><version>1.2.0</version><scope>system</scope><systemPath>${pentaho.lib}/olap4j-1.2.0.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>jakarta.ws.rs-api</artifactId><version>3.1.0</version><scope>system</scope><systemPath>${pentaho.lib}/jakarta.ws.rs-api-3.1.0.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>jackson-databind</artifactId><version>${jackson.version}</version><scope>system</scope><systemPath>${pentaho.lib}/jackson-databind-${jackson.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>jackson-core</artifactId><version>${jackson.version}</version><scope>system</scope><systemPath>${pentaho.lib}/jackson-core-${jackson.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>jackson-annotations</artifactId><version>${jackson.version}</version><scope>system</scope><systemPath>${pentaho.lib}/jackson-annotations-${jackson.version}.jar</systemPath></dependency>
-    <dependency><groupId>pentaho.sys</groupId><artifactId>openpdf</artifactId><version>1.3.32</version><scope>system</scope><systemPath>${pentaho.lib}/openpdf-1.3.32.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>classic-core</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/classic-core-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>classic-core-platform-plugin</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/classic-core-platform-plugin-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>classic-extensions-pmd</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/classic-extensions-pmd-${pentaho.version}.jar</systemPath></dependency>
@@ -44,15 +44,15 @@
     <dependency><groupId>pentaho.sys</groupId><artifactId>libbase</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/libbase-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>librepository</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/librepository-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>libdocbundle</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/libdocbundle-${pentaho.version}.jar</systemPath></dependency>
-    <dependency><groupId>pentaho.sys</groupId><artifactId>jfreechart</artifactId><version>1.0.13</version><scope>system</scope><systemPath>${pentaho.lib}/jfreechart-1.0.13.jar</systemPath></dependency>
-    <dependency><groupId>pentaho.sys</groupId><artifactId>jcommon</artifactId><version>1.0.16</version><scope>system</scope><systemPath>${pentaho.lib}/jcommon-1.0.16.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>commons-logging</artifactId><version>1.3.5</version><scope>system</scope><systemPath>${pentaho.lib}/commons-logging-1.3.5.jar</systemPath></dependency>
 
+    <!-- Shared Studio code; its own platform deps are the server's (system scope), so nothing transitive. -->
+    <dependency><groupId>org.pentaho.studio</groupId><artifactId>studio-common</artifactId><version>0.1.0</version><exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.10.2</version><scope>test</scope></dependency>
   </dependencies>
 
   <build>
-    <finalName>analytics-studio-backend</finalName>
+    <finalName>studio-reporting-backend</finalName>
     <plugins>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
