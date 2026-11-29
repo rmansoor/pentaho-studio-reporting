@@ -3,6 +3,7 @@ package org.pentaho.studio.reporting.prd;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
@@ -65,6 +66,8 @@ public class ReportRenderResource {
       String title = Json.text( file, "title", "report" );
       if ( "html".equals( format ) && page != null ) {
         pages = pagedHtml( report, page, buf );
+      } else if ( "prpt".equals( format ) ) {
+        buf.write( new PrptExporter().export( file, params( req.path( "params" ) ) ).bytes );
       } else {
         ReportOutput.write( report, format, buf );
       }
@@ -82,6 +85,41 @@ public class ReportRenderResource {
   }
 
   static final Map<String, String> MIME = ReportOutput.MIME;
+
+  /**
+   * Saves the report as a Report Designer bundle next to its .xtable (CWBA-91): POST
+   * .../report/save-prpt with {"file": <.xtable incl. exec>, "path": "/home/admin/Sales.prpt"}. The .xtable
+   * itself is never written; the copy is one-way. Responds {"path", "metadataEmbedded", "note"}.
+   */
+  @POST
+  @Path( "/save-prpt" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response savePrpt( String body ) {
+    try {
+      JsonNode req = Json.parse( body );
+      String path = Json.required( req, "path" );
+      if ( !path.startsWith( "/" ) || !path.toLowerCase( java.util.Locale.ROOT ).endsWith( ".prpt" ) || path.contains( ".." ) ) {
+        throw new Json.BadRequest( "path must be an absolute repository path ending in .prpt" );
+      }
+      PrptExporter.Bundle b = new PrptExporter().export( req.path( "file" ), params( req.path( "params" ) ) );
+      try ( java.io.OutputStream os = new org.pentaho.platform.repository2.unified.fileio.RepositoryFileOutputStream( path ) ) {
+        os.write( b.bytes );
+      }
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put( "path", path );
+      out.put( "metadataEmbedded", b.metadataEmbedded );
+      out.put( "note", b.note );
+      return Json.ok( out );
+    } catch ( Json.BadRequest e ) {
+      return Json.error( 400, e.getMessage() );
+    } catch ( SecurityException e ) {
+      return Json.error( 403, e.getMessage() );
+    } catch ( Exception e ) {
+      LOG.warn( "Save as .prpt failed", e );
+      return Json.error( 500, e.getClass().getSimpleName() + ": " + e.getMessage() );
+    }
+  }
 
   /**
    * One page of the paginated HTML layout, through the engine's pageable HTML processor (as the platform's

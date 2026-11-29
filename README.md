@@ -35,6 +35,7 @@ platform and Jackson versions from it. plugin.xml, Spring or jar changes need a 
 |---|---|
 | `GET meta/models`, `GET meta/model`, `GET meta/values`, `POST meta/query` | Metadata models and queries (also used by studio-dashboards for report widgets and "report model column" filters) |
 | `POST report/render/{pdf\|xlsx\|rtf\|csv\|html\|prpt}` | Compile the report (`{"file": …, "params": {…}}`) and render it through the Pentaho Reporting engine (CWBA-88). `html?page=N` returns one page of the paginated layout with an `X-Page-Count` header; plain `html` is the whole report. `prpt` returns the bundle for Report Designer. Every editor export uses this. |
+| `POST report/save-prpt` | Save the report as a Report Designer file next to its `.xtable` (`{file, params, path}`); one-way copy, the `.xtable` is never written (CWBA-91). The domain's XMI is embedded when all its connections are JNDI, so Report Designer previews without edits; the bundle is stamped `<major>.0.0` so any Report Designer of the server's major version opens it. |
 | `GET system/status` | Health; (re)registers `.xtable` |
 
 ## Beans other plugins use

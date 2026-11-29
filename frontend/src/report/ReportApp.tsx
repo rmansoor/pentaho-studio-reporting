@@ -32,6 +32,7 @@ import { useFileDocument } from '@studio/common/lib/useFile';
 import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { ReportFilterDialog } from './ReportFilterDialog';
 import { PrintPreview } from './PrintPreview';
+import { PrptDialog } from './PrptDialog';
 import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, type RenderFormat } from './render';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, describeReportFilter, isNumeric, newReport, paginate, reportExec } from '@studio/common/report/reportModel';
@@ -129,6 +130,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   const [dragLabel, setDragLabel] = useState<string | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [printLayout, setPrintLayout] = useState(false);
+  const [prptOpen, setPrptOpen] = useState(false);
   const withExec = useCallback((s: ReportSpec): ReportSpec => ({ ...s, exec: reportExec(s) }), []);
   const { setPrepare } = file;
   useEffect(() => {
@@ -211,7 +213,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
         onSchedule={() => setScheduleOpen(true)}
         right={<>
           <Button size="sm" variant={printLayout ? 'primary' : 'ghost'} aria-pressed={printLayout} disabled={!spec.columns.length} onClick={() => setPrintLayout((v) => !v)} title="Show the report paginated by the Pentaho Reporting engine"><FileText size={15} /> Print layout</Button>
-          <Menu align="end" items={RENDER_FORMATS.map(({ format, label }) => ({ label, disabled: !spec.columns.length, onSelect: () => exportAs(format) }))} trigger={<Button size="sm" variant="ghost"><Download size={15} /> Export</Button>} />
+          <Menu align="end" items={[...RENDER_FORMATS.map(({ format, label }) => ({ label, disabled: !spec.columns.length, onSelect: () => exportAs(format) })), { label: 'Save a copy for Report Designer (.prpt)…', disabled: !spec.columns.length, onSelect: () => setPrptOpen(true) }]} trigger={<Button size="sm" variant="ghost"><Download size={15} /> Export</Button>} />
         </>}
       >
         {edit && (
@@ -369,6 +371,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
         <pre className="overflow-auto rounded-md bg-sunken p-3 font-mono text-xs">{JSON.stringify(result.body, null, 2)}</pre>
         {result.data?.constraints?.length ? <pre className="mt-2 overflow-auto rounded-md bg-sunken p-3 font-mono text-xs">{result.data.constraints.join('\n')}</pre> : null}
       </Modal>
+      <PrptDialog open={prptOpen} onClose={() => setPrptOpen(false)} path={file.path} dirty={file.dirty} run={run} params={promptValues} />
       <ScheduleDialog
         open={scheduleOpen}
         onClose={() => setScheduleOpen(false)}
