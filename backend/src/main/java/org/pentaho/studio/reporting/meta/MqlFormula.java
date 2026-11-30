@@ -34,6 +34,17 @@ public final class MqlFormula {
     return "[" + categoryId + "." + columnId + "]";
   }
 
+  /** A real calendar date (2024-02-30 is not). */
+  public static boolean validDate( String d ) {
+    try {
+      java.time.LocalDate.parse( d, java.time.format.DateTimeFormatter.ofPattern( "uuuu-MM-dd" )
+        .withResolverStyle( java.time.format.ResolverStyle.STRICT ) );
+      return true;
+    } catch ( java.time.format.DateTimeParseException e ) {
+      return false;
+    }
+  }
+
   static String literal( String v, Kind kind ) {
     if ( v == null ) {
       throw new Json.BadRequest( "Filter value must not be null" );
@@ -46,8 +57,8 @@ public final class MqlFormula {
         return v.trim();
       case DATE:
         String d = v.length() >= 10 ? v.substring( 0, 10 ) : v;
-        if ( !DATE.matcher( d ).matches() ) {
-          throw new Json.BadRequest( "Dates must be yyyy-MM-dd: " + v );
+        if ( !DATE.matcher( d ).matches() || !validDate( d ) ) {
+          throw new Json.BadRequest( "Not a valid date (yyyy-mm-dd): " + v );
         }
         return "DATEVALUE(\"" + d + "\")";
       case BOOLEAN:

@@ -29,6 +29,9 @@ public class ReportExecutor {
     if ( query.isMissingNode() || query.isNull() ) {
       throw new Json.BadRequest( "This report has no saved query yet. Open it in Studio Reporting and save it once." );
     }
+    // CWBA-103: prompts' formula defaults, as in engine runs (values given for this run still win: applyReport)
+    query = org.pentaho.studio.reporting.prd.ReportCompiler.withRunValues( query,
+      org.pentaho.studio.reporting.prd.PromptRules.resolve( f, java.util.Collections.emptyMap() ) );
     if ( org.pentaho.studio.reporting.prd.ReportCrosstab.isCrosstab( f ) ) {
       return crosstab( f, org.pentaho.studio.reporting.prd.ReportCrosstab.withCrosstabSort( query, f ), params );
     }

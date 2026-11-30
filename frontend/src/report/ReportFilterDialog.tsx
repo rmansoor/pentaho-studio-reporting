@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Button, Field, Modal, Select, Spinner, Toggle, inputCls } from '@studio/common/components/ui';
-import { metaApi } from '@studio/common/lib/api';
+import { metaApi, pluginApi, postJson } from '@studio/common/lib/api';
 import { uid } from '@studio/common/lib/history';
-import type { MetaColumn, MetaOp, ReportFilter } from '@studio/common/lib/types';
+import type { MetaColumn, MetaOp, ReportFilter, ReportPrompt, ReportPromptControl } from '@studio/common/lib/types';
 import { OP_LABEL, opsFor } from '@studio/common/report/reportModel';
 
 export function ReportFilterDialog({
@@ -14,6 +14,7 @@ export function ReportFilterDialog({
   column,
   existing,
   asPrompt,
+  others = [],
   onSave,
 }: {
   open: boolean;
@@ -23,8 +24,14 @@ export function ReportFilterDialog({
   column: MetaColumn | null;
   existing?: ReportFilter | null;
   asPrompt?: boolean;
+  /** The report's other filters (cascading prompts choose from their prompts). */
+  others?: ReportFilter[];
   onSave: (f: ReportFilter) => void;
 }) {
+  const [control, setControl] = useState<ReportPromptControl | ''>('');
+  const [dependsOn, setDependsOn] = useState<string[]>([]);
+  const [formula, setFormula] = useState('');
+  const [rules, setRules] = useState<NonNullable<ReportPrompt['validation']>>({});
   const dt = column?.dataType ?? 'STRING';
   const [op, setOp] = useState<MetaOp>('IN');
   const [values, setValues] = useState<string[]>([]);
@@ -45,7 +52,24 @@ export function ReportFilterDialog({
     setPrompt(!!existing?.prompt || !!asPrompt);
     setLabel(existing?.prompt?.label ?? column.name);
     setMulti(existing?.prompt?.multi ?? true);
+    setControl(existing?.prompt?.control ?? '');
+    setDependsOn(existing?.prompt?.dependsOn ?? []);
+    setFormula(existing?.prompt?.defaultFormula ?? '');
+    setRules(existing?.prompt?.validation ?? {});
   }, [open, column, existing, asPrompt, dt]);
+  // the default formula's value now (the server evaluates it again at each run, also for schedules)
+  const [debounced, setDebounced] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(formula.trim()), 400);
+    return () => clearTimeout(t);
+  }, [formula]);
+  const preview = useQuery({
+    queryKey: ['prompt-default', debounced, control, dt],
+    queryFn: () => postJson<{ values: string[] }>(`${pluginApi('report')}/formula/eval`, { formula: debounced, control, dataType: dt }),
+    enabled: open && prompt && !!debounced,
+    retry: false,
+  });
+  const promptOthers = others.filter((f) => f.prompt && f.id !== existing?.id);
 
   const listOp = op === 'IN' || op === 'NOT_IN';
   const noValue = op === 'IS_NULL' || op === 'NOT_NULL';
@@ -82,7 +106,16 @@ export function ReportFilterDialog({
                 dataType: dt,
                 op,
                 values: finalValues.filter((v) => v !== ''),
-                prompt: prompt ? { label: label.trim() || column.name, multi: listOp ? multi : false } : undefined,
+                prompt: prompt
+                  ? {
+                      label: label.trim() || column.name,
+                      multi: listOp ? multi : false,
+                      ...(control ? { control } : {}),
+                      ...(dependsOn.length ? { dependsOn } : {}),
+                      ...(formula.trim() ? { defaultFormula: formula.trim() } : {}),
+                      ...(Object.values(rules).some((v) => v) ? { validation: rules } : {}),
+                    }
+                  : undefined,
               });
               onClose();
             }}
@@ -132,6 +165,33 @@ export function ReportFilterDialog({
           <div className="mt-2 grid grid-cols-2 gap-2">
             <Field label="Prompt label"><input className={inputCls} value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
             {listOp && <div className="pt-5"><Toggle checked={multi} onChange={setMulti} label="Allow several values" /></div>}
+            <Field label="Control">
+              <Select value={control} onChange={(v) => setControl(v as ReportPromptControl | '')} options={[
+                { value: '', label: 'Automatic' },
+                ...(listOp || op === 'EQUAL' ? [{ value: 'dropdown', label: 'Drop-down' }, { value: 'list', label: 'List (several)' }, { value: 'radio', label: 'Radio buttons' }, { value: 'buttons', label: 'Toggle buttons' }, { value: 'checkbox', label: 'Check boxes' }] : []),
+                { value: 'text', label: 'Text' }, { value: 'textarea', label: 'Multi-line text' },
+                ...(date ? [{ value: 'date', label: 'Date picker' }, { value: 'datetime', label: 'Date and time' }] : []),
+              ]} />
+            </Field>
+            {promptOthers.length > 0 && (
+              <Field label="Choices depend on" hint="Cascading: only values that go with these prompts">
+                <Select value={dependsOn[0] ?? ''} onChange={(v) => setDependsOn(v ? [v] : [])} options={[{ value: '', label: 'Nothing' }, ...promptOthers.map((f) => ({ value: f.id, label: f.prompt!.label }))]} />
+              </Field>
+            )}
+            <div className="col-span-2">
+              <Field label="Default formula" hint="Evaluated each run, e.g. DATE(YEAR(TODAY());MONTH(TODAY());1) for the 1st of this month">
+                <input className={inputCls} value={formula} spellCheck={false} placeholder="Saved value" onChange={(e) => setFormula(e.target.value)} />
+              </Field>
+              {debounced && (preview.isError ? <p className="text-xs text-danger">{(preview.error as Error).message}</p>
+                : preview.data ? <p className="text-xs text-ink-soft">Today this is: {preview.data.values.join(', ') || '(empty)'}</p> : null)}
+            </div>
+            <div className="col-span-2 grid grid-cols-3 gap-2">
+              <div className="pt-5"><Toggle checked={!!rules.required} onChange={(v) => setRules({ ...rules, required: v || undefined })} label="Required" /></div>
+              <Field label="Minimum"><input className={inputCls} type={date ? 'date' : 'text'} value={rules.min ?? ''} onChange={(e) => setRules({ ...rules, min: e.target.value || undefined })} /></Field>
+              <Field label="Maximum"><input className={inputCls} type={date ? 'date' : 'text'} value={rules.max ?? ''} onChange={(e) => setRules({ ...rules, max: e.target.value || undefined })} /></Field>
+              {!date && dt !== 'NUMERIC' && <Field label="Pattern (regex)"><input className={inputCls} value={rules.pattern ?? ''} onChange={(e) => setRules({ ...rules, pattern: e.target.value || undefined })} /></Field>}
+              <div className="col-span-2"><Field label="Message when invalid"><input className={inputCls} value={rules.message ?? ''} placeholder="Explains what is allowed" onChange={(e) => setRules({ ...rules, message: e.target.value || undefined })} /></Field></div>
+            </div>
           </div>
         )}
       </div>

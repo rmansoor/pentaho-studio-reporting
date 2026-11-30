@@ -25,7 +25,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { AppHeader } from '@studio/common/components/AppHeader';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Pop, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
-import { metaApi } from '@studio/common/lib/api';
+import { metaApi, pluginApi, postJson } from '@studio/common/lib/api';
 import { safeName } from '@studio/common/lib/export';
 import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
 import { uid } from '@studio/common/lib/history';
@@ -43,6 +43,7 @@ import { LayoutEditor } from './CrosstabEditor';
 import { SubreportsEditor } from './SubreportsEditor';
 import { CrosstabTable } from '@studio/common/report/CrosstabTable';
 import { urlFilters } from '@studio/common/report/drill';
+import { cascadeWhere, dependents, promptControl, validatePrompt } from '@studio/common/report/prompts';
 import { PrintPreview } from './PrintPreview';
 import { PrptDialog } from './PrptDialog';
 import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, type RenderFormat } from './render';
@@ -157,7 +158,20 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
     if (Object.keys(fromUrl.promptValues).length) setPromptValues((v) => ({ ...fromUrl.promptValues, ...v }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const result = useReportResult(spec, promptValues, fromUrl.extraFilters.length ? fromUrl.extraFilters : undefined);
+  // CWBA-103: formula defaults (evaluated by the server, like scheduled runs) for prompts without a value yet
+  useEffect(() => {
+    for (const f of spec.filters) {
+      if (!f.prompt?.defaultFormula || fromUrl.promptValues[f.id]) continue;
+      postJson<{ values: string[] }>(`${pluginApi('report')}/formula/eval`, { formula: f.prompt.defaultFormula, control: f.prompt.control, dataType: f.dataType })
+        .then((r) => setPromptValues((v) => (v[f.id] ? v : { ...v, [f.id]: r.values })))
+        .catch((e) => toast(`${f.prompt?.label}: ${(e as Error).message}`, 'error'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spec.filters.map((f) => `${f.id}:${f.prompt?.defaultFormula ?? ''}`).join('|')]);
+  // invalid prompt values are shown with their message and not applied
+  const promptErrors = useMemo(() => Object.fromEntries(spec.filters.filter((f) => f.prompt && promptValues[f.id]).map((f) => [f.id, validatePrompt(f, promptValues[f.id])] as const).filter(([, m]) => m)), [spec.filters, promptValues]);
+  const validPromptValues = useMemo(() => Object.fromEntries(Object.entries(promptValues).filter(([id]) => !promptErrors[id])), [promptValues, promptErrors]);
+  const result = useReportResult(spec, validPromptValues, fromUrl.extraFilters.length ? fromUrl.extraFilters : undefined);
   const pages = useMemo(() => paginate(result.lines, spec.options.pageSize, spec.groups), [result.lines, spec.options.pageSize, spec.groups]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -230,7 +244,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
 
   /** Every export is rendered by the Pentaho Reporting engine, with this run's prompt values (CWBA-88). */
   /** The report as shown (unsaved edits, current prompt values), for the engine: exports and print layout. */
-  const run = useMemo(() => withExec({ ...spec, filters: [...spec.filters.map((f) => (promptValues[f.id] ? { ...f, values: promptValues[f.id] } : f)), ...fromUrl.extraFilters] }), [spec, promptValues, withExec, fromUrl]);
+  const run = useMemo(() => withExec({ ...spec, filters: [...spec.filters.map((f) => (validPromptValues[f.id] ? { ...f, values: validPromptValues[f.id] } : f)), ...fromUrl.extraFilters] }), [spec, validPromptValues, withExec, fromUrl]);
   const exportAs = (format: RenderFormat) => {
     exportReport(format, run, promptValues, safeName(spec.title)).catch((e) => toast((e as Error).message, 'error'));
   };
@@ -301,7 +315,15 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
           <main className="flex min-w-0 flex-1 flex-col">
             {(prompts.length > 0 || (edit && spec.filters.length > 0)) && (
               <div className="no-print flex flex-wrap items-end gap-3 border-b border-line bg-surface px-4 py-2">
-                {prompts.map((f) => <PromptControl key={f.id} spec={spec} filter={f} value={promptValues[f.id] ?? f.values} onChange={(v) => { setPromptValues((p) => ({ ...p, [f.id]: v })); setPage(0); }} />)}
+                {prompts.map((f) => (
+                  <PromptControl key={f.id} spec={spec} filter={f} values={promptValues} value={promptValues[f.id] ?? f.values} error={promptErrors[f.id] ?? null}
+                    onChange={(v) => {
+                      // a cascading prompt's dependents start over when it changes
+                      const reset = Object.fromEntries(dependents(f.id, spec.filters).map((id) => [id, [] as string[]]));
+                      setPromptValues((p) => ({ ...p, ...reset, [f.id]: v }));
+                      setPage(0);
+                    }} />
+                ))}
                 {edit && spec.filters.filter((f) => !f.prompt).map((f) => (
                   <span key={f.id} className="inline-flex items-center gap-1 rounded-full border border-line bg-sunken px-2.5 py-1 text-xs">
                     <FilterIcon size={12} className="text-ink-soft" />
@@ -424,7 +446,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
       </DndContext>
 
       <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
-      <ReportFilterDialog open={!!filterDlg} onClose={() => setFilterDlg(null)} domain={spec.domain} model={spec.model} column={filterDlg?.col ?? null} existing={filterDlg?.existing} asPrompt={filterDlg?.prompt} onSave={upsertFilter} />
+      <ReportFilterDialog open={!!filterDlg} onClose={() => setFilterDlg(null)} domain={spec.domain} model={spec.model} column={filterDlg?.col ?? null} existing={filterDlg?.existing} asPrompt={filterDlg?.prompt} others={spec.filters} onSave={upsertFilter} />
       <Modal open={queryDlg} onOpenChange={setQueryDlg} title="Report query" description="The structured query sent to the server and the MQL constraints it produced." width={720} footer={<Button variant="primary" onClick={() => setQueryDlg(false)}>Close</Button>}>
         <pre className="overflow-auto rounded-md bg-sunken p-3 font-mono text-xs">{JSON.stringify(result.body, null, 2)}</pre>
         {result.data?.constraints?.length ? <pre className="mt-2 overflow-auto rounded-md bg-sunken p-3 font-mono text-xs">{result.data.constraints.join('\n')}</pre> : null}
@@ -446,8 +468,13 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
             label: f.prompt?.label || f.caption,
             values: f.values.map((v) => ({ u: v, c: v })),
             op: f.op,
-            allowAll: true,
+            allowAll: !f.prompt?.validation?.required,
             source: { type: 'meta' as const, domain: spec.domain, model: spec.model, column: f.column },
+            // CWBA-103: the same controls, cascading, validation and formula default as the prompt bar
+            control: f.prompt ? promptControl(f) : undefined,
+            dependsOn: f.prompt?.dependsOn,
+            defaultFormula: f.prompt?.defaultFormula,
+            validate: f.prompt ? (vs: string[]) => validatePrompt(f, vs) : undefined,
           }))}
         alertFields={spec.columns.filter((c) => c.dataType === 'NUMERIC').map((c) => ({ key: c.column, label: c.caption }))}
       />
@@ -469,36 +496,103 @@ function ColumnTab({ c, selected, onSelect }: { c: ReportColumn; selected: boole
   );
 }
 
-function PromptControl({ spec, filter, value, onChange }: { spec: ReportSpec; filter: ReportFilter; value: string[]; onChange: (v: string[]) => void }) {
-  const listOp = filter.op === 'IN' || filter.op === 'NOT_IN' || filter.op === 'EQUAL';
-  const vals = useQuery({ queryKey: ['metaValues', spec.domain, spec.model, filter.column, ''], queryFn: () => metaApi.values(spec.domain, spec.model, filter.column, undefined, 500), enabled: listOp, staleTime: 600_000 });
+function PromptControl({ spec, filter, value, values, error, onChange }: { spec: ReportSpec; filter: ReportFilter; value: string[]; values: Record<string, string[]>; error: string | null; onChange: (v: string[]) => void }) {
+  const control = promptControl(filter);
+  const listed = ['dropdown', 'list', 'radio', 'buttons', 'checkbox'].includes(control);
+  const where = cascadeWhere(filter, spec.filters, values);
+  const vals = useQuery({
+    queryKey: ['metaValues', spec.domain, spec.model, filter.column, '', JSON.stringify(where)],
+    queryFn: () => metaApi.values(spec.domain, spec.model, filter.column, undefined, 500, where),
+    enabled: listed,
+    staleTime: 600_000,
+  });
+  const options = (vals.data?.values ?? []).map(String);
+  const multi = control === 'list' || control === 'checkbox' || (control === 'buttons' && filter.prompt?.multi);
+  const toggle = (v: string) => onChange(multi ? (value.includes(v) ? value.filter((x) => x !== v) : [...value, v]) : value[0] === v ? [] : [v]);
   const label = <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{filter.prompt?.label}</span>;
-  if (!listOp)
-    return (
-      <label className="block">
-        {label}
-        <input className={cx(inputCls, 'w-40')} type={filter.dataType === 'DATE' ? 'date' : 'text'} value={value[0] ?? ''} onChange={(e) => onChange(e.target.value ? [e.target.value, ...value.slice(1)] : [])} />
-      </label>
-    );
-  if (filter.prompt?.multi)
-    return (
-      <div>
-        {label}
-        <Menu
-          items={[{ label: 'All', checked: value.length === 0, onSelect: () => onChange([]) }, { separator: true }, ...(vals.data?.values ?? []).map((v) => ({ label: String(v), checked: value.includes(String(v)), onSelect: () => onChange(value.includes(String(v)) ? value.filter((x) => x !== String(v)) : [...value, String(v)]) }))]}
-          trigger={<button className={cx(inputCls, 'w-52 truncate text-left')}>{value.length ? value.join(', ') : 'All'}</button>}
-        />
-      </div>
-    );
-  return (
-    <label className="block">
-      {label}
-      <select className={cx(inputCls, 'w-52')} value={value[0] ?? ''} onChange={(e) => onChange(e.target.value ? [e.target.value] : [])}>
-        <option value="">All</option>
-        {vals.data?.values.map((v) => <option key={String(v)} value={String(v)}>{String(v)}</option>)}
-      </select>
-    </label>
-  );
+  const err = error ? <span className="mt-1 block text-[11px] text-danger" role="alert">{error}</span> : null;
+  const box = cx(inputCls, error && 'border-danger');
+  switch (control) {
+    case 'date':
+    case 'datetime':
+      return (
+        <label className="block">
+          {label}
+          <input className={cx(box, 'w-44')} type={control === 'datetime' ? 'datetime-local' : 'date'} aria-invalid={!!error} value={value[0] ?? ''}
+            onChange={(e) => onChange(e.target.value ? [e.target.value, ...value.slice(1)] : [])} />
+          {err}
+        </label>
+      );
+    case 'textarea':
+      return (
+        <label className="block">
+          {label}
+          <textarea className={cx(box, 'h-16 w-56')} aria-invalid={!!error} value={value.join('\n')} placeholder="One value per line"
+            onChange={(e) => onChange(e.target.value.split('\n').map((x) => x.trim()).filter(Boolean))} />
+          {err}
+        </label>
+      );
+    case 'radio':
+    case 'checkbox':
+      return (
+        <fieldset>
+          <legend>{label}</legend>
+          <div className="flex max-w-md flex-wrap gap-x-3 gap-y-1 text-sm">
+            {control === 'radio' && <label className="flex items-center gap-1"><input type="radio" checked={value.length === 0} onChange={() => onChange([])} />All</label>}
+            {options.map((o) => (
+              <label key={o} className="flex items-center gap-1">
+                <input type={control} name={filter.id} checked={value.includes(o)} onChange={() => (control === 'radio' ? onChange([o]) : toggle(o))} />{o}
+              </label>
+            ))}
+          </div>
+          {err}
+        </fieldset>
+      );
+    case 'buttons':
+      return (
+        <div>
+          {label}
+          <div className="flex max-w-lg flex-wrap gap-1" role="group" aria-label={filter.prompt?.label}>
+            <button type="button" className={cx('chip h-7 text-xs', value.length === 0 && 'chip-level')} aria-pressed={value.length === 0} onClick={() => onChange([])}>All</button>
+            {options.map((o) => (
+              <button key={o} type="button" className={cx('chip h-7 text-xs', value.includes(o) && 'chip-level')} aria-pressed={value.includes(o)} onClick={() => toggle(o)}>{o}</button>
+            ))}
+          </div>
+          {err}
+        </div>
+      );
+    case 'list':
+      return (
+        <div>
+          {label}
+          <Menu
+            items={[{ label: 'All', checked: value.length === 0, onSelect: () => onChange([]) }, { separator: true }, ...options.map((o) => ({ label: o, checked: value.includes(o), onSelect: () => toggle(o) }))]}
+            trigger={<button className={cx(box, 'w-52 truncate text-left')}>{value.length ? value.join(', ') : 'All'}</button>}
+          />
+          {err}
+        </div>
+      );
+    case 'dropdown':
+      return (
+        <label className="block">
+          {label}
+          <select className={cx(box, 'w-52')} value={value[0] ?? ''} onChange={(e) => onChange(e.target.value ? [e.target.value] : [])}>
+            <option value="">All</option>
+            {value[0] && !options.includes(value[0]) && <option value={value[0]}>{value[0]}</option>}
+            {options.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+          {err}
+        </label>
+      );
+    default:
+      return (
+        <label className="block">
+          {label}
+          <input className={cx(box, 'w-40')} aria-invalid={!!error} value={value[0] ?? ''} onChange={(e) => onChange(e.target.value ? [e.target.value, ...value.slice(1)] : [])} />
+          {err}
+        </label>
+      );
+  }
 }
 
 /** CWBA-97: how a group lays out across pages. */
