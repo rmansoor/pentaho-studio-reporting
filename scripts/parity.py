@@ -397,6 +397,9 @@ def check_report(srv, path, formats, verbose):
         return [(path, "-", "SKIP", "no columns or saved query")]
     old = json.loads(srv.post_json("/plugin/studio-reporting/api/report/table", {"file": spec}))
     results = []
+    if spec.get("subreports"):
+        # CWBA-102: sub-report rows exist only in the engine output (the table renderer does not embed them)
+        return [(path, f, "SKIP", "has sub-reports (engine-only content)") for f in formats]
     if (spec.get("options") or {}).get("layout") == "crosstab":
         # CWBA-100: compare the pivot cells (CSV); the other formats lay the crosstab out the same way
         try:

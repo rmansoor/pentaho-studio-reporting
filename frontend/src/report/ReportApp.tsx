@@ -40,6 +40,7 @@ import { CalcDialog } from './CalcDialog';
 import { ChartsEditor } from './ChartsEditor';
 import { LinkButton } from './LinkEditor';
 import { LayoutEditor } from './CrosstabEditor';
+import { SubreportsEditor } from './SubreportsEditor';
 import { CrosstabTable } from '@studio/common/report/CrosstabTable';
 import { urlFilters } from '@studio/common/report/drill';
 import { PrintPreview } from './PrintPreview';
@@ -342,7 +343,8 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                             <button aria-label={`Remove group ${g.caption}`} onClick={() => set((s) => {
                               // charts of this group go with it; charts of inner groups move up a level (CWBA-98)
                               const charts = s.charts?.filter((c) => c.group !== i).map((c) => (c.group > i ? { ...c, group: c.group - 1 } : c));
-                              return { ...s, groups: s.groups.filter((x) => x.id !== g.id), charts: charts?.length ? charts : undefined };
+                              const subreports = s.subreports?.filter((x) => x.band === 'detail' || x.group !== i).map((x) => (x.band !== 'detail' && (x.group ?? 0) > i ? { ...x, group: (x.group ?? 0) - 1 } : x));
+                              return { ...s, groups: s.groups.filter((x) => x.id !== g.id), charts: charts?.length ? charts : undefined, subreports: subreports?.length ? subreports : undefined };
                             })}><X size={12} /></button>
                           </span>
                         ))}
@@ -586,6 +588,7 @@ function GeneralPanel({ spec, onChange }: { spec: ReportSpec; onChange: (p: Part
       <BandsSetup bands={o.bands} onChange={(bands) => opt({ bands })} />
       <div className="mt-2"><Toggle label="Show only total rows" checked={!!o.hideDetails} onChange={(v) => opt({ hideDetails: v || undefined })} /></div>
       <LayoutEditor spec={spec} onChange={onChange} />
+      <SubreportsEditor spec={spec} onChange={(subreports) => onChange({ subreports })} />
       <ChartsEditor spec={spec} onChange={(charts) => onChange({ charts })} />
     </div>
   );
