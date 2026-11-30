@@ -37,7 +37,22 @@ public class ReportExecutor {
     }
     CalcColumns.Plan plan = CalcColumns.plan( f );
     query = CalcColumns.withRankSort( query, f, plan );
-    Map<String, Object> res = new MetadataResource().runQuery( params.applyReport( query ) );
+    boolean fromSource = org.pentaho.studio.reporting.sources.SourceQuery.has( f );
+    Map<String, Object> res;
+    if ( fromSource ) {
+      // CWBA-104: the approved SQL / MDX source, its parameters from this run (schedules) or their defaults
+      try {
+        res = org.pentaho.studio.reporting.sources.SourceQuery.run( f.path( "source" ),
+          org.pentaho.studio.reporting.prd.PromptRules.resolve( f, params.asMap() ), f.path( "options" ).path( "rowLimit" ).asInt( 0 ),
+          new org.pentaho.studio.reporting.sources.SourceRegistry() );
+      } catch ( RuntimeException e ) {
+        throw e;
+      } catch ( Exception e ) {
+        throw new IllegalStateException( e );
+      }
+    } else {
+      res = new MetadataResource().runQuery( params.applyReport( query ) );
+    }
     @SuppressWarnings( "unchecked" )
     List<List<Object>> rows = (List<List<Object>>) res.get( "rows" );
     List<JsonNode> groups = new ArrayList<>();
@@ -48,8 +63,15 @@ public class ReportExecutor {
         cols.add( c );
       }
     } );
-    // where each column's value is: a query field, or a calculated value (CWBA-96)
+    // where each column's value is: a query field, or a calculated value (CWBA-96); a query source's fields are in
+    // its SELECT order, so they are found by name
     List<Object[]> calc = CalcColumns.evaluate( plan, rows );
+    List<String> resultFields = new ArrayList<>();
+    if ( fromSource ) {
+      @SuppressWarnings( "unchecked" )
+      List<Map<String, Object>> rc = (List<Map<String, Object>>) res.get( "columns" );
+      rc.forEach( c -> resultFields.add( String.valueOf( c.get( "name" ) ) ) );
+    }
     int[] src = new int[ cols.size() ];
     {
       int g0 = groups.size();
@@ -59,9 +81,13 @@ public class ReportExecutor {
         if ( CalcColumns.isCalc( c ) ) {
           src[ i ] = -1 - plan.ordered.indexOf( plan.get( Json.text( c, "column", "" ) ) );
         } else {
-          src[ i ] = next++;
+          src[ i ] = fromSource ? resultFields.indexOf( Json.text( c, "column", "" ) ) : next++;
         }
       }
+    }
+    int[] groupSrc = new int[ groups.size() ];
+    for ( int i = 0; i < groups.size(); i++ ) {
+      groupSrc[ i ] = fromSource ? resultFields.indexOf( Json.text( groups.get( i ), "column", "" ) ) : i;
     }
 
     TableData t = new TableData();
@@ -87,7 +113,7 @@ public class ReportExecutor {
         StringBuilder key = new StringBuilder();
         for ( int i = 0; i < g; i++ ) {
           key.append( i > 0 ? "  ·  " : "" ).append( Json.text( groups.get( i ), "caption", "" ) ).append( ": " )
-            .append( row.get( i ) == null ? "(empty)" : row.get( i ) );
+            .append( groupSrc[ i ] < 0 || row.get( groupSrc[ i ] ) == null ? "(empty)" : row.get( groupSrc[ i ] ) );
         }
         if ( !key.toString().equals( prevKey ) ) {
           List<String> head = new ArrayList<>();

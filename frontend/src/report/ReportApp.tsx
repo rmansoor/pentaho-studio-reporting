@@ -25,13 +25,13 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { AppHeader } from '@studio/common/components/AppHeader';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Pop, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
-import { metaApi, pluginApi, postJson } from '@studio/common/lib/api';
+import { metaApi, pluginApi, postJson, sourcesApi } from '@studio/common/lib/api';
 import { safeName } from '@studio/common/lib/export';
 import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
 import { uid } from '@studio/common/lib/history';
 import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
-import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportGroup, ReportSpec, SummaryType } from '@studio/common/lib/types';
+import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportGroup, ReportSource, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { ReportFilterDialog } from './ReportFilterDialog';
 import { BandsSetup } from './BandsSetup';
 import { PageSetup } from './PageSetup';
@@ -46,17 +46,21 @@ import { urlFilters } from '@studio/common/report/drill';
 import { cascadeWhere, dependents, promptControl, validatePrompt } from '@studio/common/report/prompts';
 import { PrintPreview } from './PrintPreview';
 import { PrptDialog } from './PrptDialog';
-import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, type RenderFormat } from './render';
+import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, setSourcePath, type RenderFormat } from './render';
+import { SourceDialog, SourcesAdminDialog } from './SourceDialog';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
-import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, describeReportFilter, isNumeric, newReport, paginate, reportExec } from '@studio/common/report/reportModel';
+import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, describeReportFilter, isNumeric, newReport, paginate, reportExec, sourcePrompts } from '@studio/common/report/reportModel';
 
 export function ReportApp({ path, mode }: { path: string | null; mode: 'edit' | 'view' }) {
   const file = useFileDocument<ReportSpec>('report', path);
   const spec = file.doc.value;
-  const model = useQuery({ queryKey: ['metaModel', spec?.domain, spec?.model], queryFn: () => metaApi.model(spec!.domain, spec!.model), enabled: !!spec, staleTime: 600_000 });
+  const model = useQuery({ queryKey: ['metaModel', spec?.domain, spec?.model], queryFn: () => metaApi.model(spec!.domain, spec!.model), enabled: !!spec && !spec.source, staleTime: 600_000 });
+  useEffect(() => setSourcePath(path), [path]);
   if (file.loading) return <Center><Spinner label="Opening report…" /></Center>;
   if (file.loadError) return <ErrorBox error={file.loadError} />;
-  if (!spec) return <ModelPicker onPick={(m) => file.doc.replace(newReport(m.domain, m.model, m.name))} />;
+  if (!spec) return <ModelPicker onPick={(m) => file.doc.replace(newReport(m.domain, m.model, m.name))} onSource={(source) => file.doc.replace({ ...newReport('', '', 'Query'), source })} />;
+  // CWBA-104: a report on a query takes its fields from the query's columns
+  if (spec.source) return <Workspace file={file} spec={spec} model={sourceModel(spec.source)} initialMode={mode} />;
   if (model.error) return <ErrorBox error={model.error} />;
   if (!model.data) return <Center><Spinner label="Loading data model…" /></Center>;
   return <Workspace file={file} spec={spec} model={model.data} initialMode={mode} />;
@@ -64,12 +68,31 @@ export function ReportApp({ path, mode }: { path: string | null; mode: 'edit' | 
 
 const Center = ({ children }: { children: ReactNode }) => <div className="flex h-full items-center justify-center">{children}</div>;
 
-function ModelPicker({ onPick }: { onPick: (m: ModelRef) => void }) {
+/** The fields of a query source as a one-category model, so the editor works the same (CWBA-104). */
+function sourceModel(source: ReportSource): MetaModel {
+  return {
+    domain: '', model: '', name: `${source.name} query`, description: '',
+    categories: [{ id: 'query', name: 'Query', columns: source.columns.map((c) => ({ id: c.name, name: c.name, category: 'query', dataType: c.dataType, aggregations: [], defaultAggregation: 'NONE' })) }],
+  } as unknown as MetaModel;
+}
+
+function ModelPicker({ onPick, onSource }: { onPick: (m: ModelRef) => void; onSource: (s: ReportSource) => void }) {
   const models = useQuery({ queryKey: ['metaModels'], queryFn: metaApi.models });
+  const sources = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list });
+  const [queryOpen, setQueryOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   return (
     <div className="mx-auto flex h-full max-w-3xl flex-col px-6 py-10">
       <h1 className="text-2xl font-semibold text-ink">New report</h1>
       <p className="mt-1 text-ink-soft">Choose the data model to report on. Its business views become the fields you can drag onto the report.</p>
+      {sources.data && (sources.data.author || sources.data.admin) && (
+        <div className="mt-3 flex gap-2">
+          {sources.data.author && <Button size="sm" onClick={() => setQueryOpen(true)}>Report on a query (approved SQL or OLAP source)…</Button>}
+          {sources.data.admin && <Button size="sm" variant="ghost" onClick={() => setAdminOpen(true)}>Approved data sources…</Button>}
+        </div>
+      )}
+      <SourceDialog open={queryOpen} onClose={() => setQueryOpen(false)} source={null} onSave={onSource} />
+      <SourcesAdminDialog open={adminOpen} onClose={() => setAdminOpen(false)} />
       <div className="mt-6 min-h-0 flex-1 overflow-auto">
         {models.isLoading && <Spinner label="Loading models…" />}
         {models.error && <ErrorBox error={models.error} />}
@@ -146,6 +169,9 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   const [prptOpen, setPrptOpen] = useState(false);
   const [calcDlg, setCalcDlg] = useState<{ existing: ReportColumn | null } | null>(null);
   const withExec = useCallback((s: ReportSpec): ReportSpec => ({ ...s, exec: reportExec(s) }), []);
+  // a query source's parameters are the report's prompts (CWBA-104)
+  const promptFilters = useMemo(() => (spec.source ? sourcePrompts(spec) : spec.filters), [spec]);
+  const [queryDlg2, setQueryDlg2] = useState(false);
   const { setPrepare } = file;
   useEffect(() => {
     setPrepare(withExec);
@@ -169,9 +195,9 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec.filters.map((f) => `${f.id}:${f.prompt?.defaultFormula ?? ''}`).join('|')]);
   // invalid prompt values are shown with their message and not applied
-  const promptErrors = useMemo(() => Object.fromEntries(spec.filters.filter((f) => f.prompt && promptValues[f.id]).map((f) => [f.id, validatePrompt(f, promptValues[f.id])] as const).filter(([, m]) => m)), [spec.filters, promptValues]);
+  const promptErrors = useMemo(() => Object.fromEntries(promptFilters.filter((f) => f.prompt && promptValues[f.id]).map((f) => [f.id, validatePrompt(f, promptValues[f.id])] as const).filter(([, m]) => m)), [promptFilters, promptValues]);
   const validPromptValues = useMemo(() => Object.fromEntries(Object.entries(promptValues).filter(([id]) => !promptErrors[id])), [promptValues, promptErrors]);
-  const result = useReportResult(spec, validPromptValues, fromUrl.extraFilters.length ? fromUrl.extraFilters : undefined);
+  const result = useReportResult(spec, validPromptValues, fromUrl.extraFilters.length ? fromUrl.extraFilters : undefined, file.path);
   const pages = useMemo(() => paginate(result.lines, spec.options.pageSize, spec.groups), [result.lines, spec.options.pageSize, spec.groups]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -185,8 +211,11 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   const fieldMenu = (c: MetaColumn): MenuItem[] => [
     { label: 'Add as column', onSelect: () => addColumn(c) },
     { label: 'Group by', onSelect: () => addGroup(c) },
-    { label: 'Filter…', onSelect: () => setFilterDlg({ col: c }) },
-    { label: 'Add as prompt…', onSelect: () => setFilterDlg({ col: c, prompt: true }) },
+    // a query report filters through its query's parameters (CWBA-104)
+    ...(spec.source ? [] : [
+      { label: 'Filter…', onSelect: () => setFilterDlg({ col: c }) },
+      { label: 'Add as prompt…', onSelect: () => setFilterDlg({ col: c, prompt: true }) },
+    ]),
   ];
   const upsertColumn = (col: ReportColumn) => set((s) => ({ ...s, columns: s.columns.some((x) => x.id === col.id) ? s.columns.map((x) => (x.id === col.id ? col : x)) : [...s.columns, col] }));
   const columnMenu = (c: ReportColumn): MenuItem[] => {
@@ -211,8 +240,8 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
       { label: 'Aggregation', children: aggs.map((a) => ({ label: AGG_LABEL[a] ?? a, checked: c.aggregation === a, onSelect: () => patchCol(c.id, { aggregation: a }) })) },
       { label: 'Summary', children: (Object.keys(SUMMARY_LABEL) as SummaryType[]).filter((s) => isNumeric(c.dataType) || ['NONE', 'COUNT', 'COUNT_DISTINCT'].includes(s)).map((s) => ({ label: SUMMARY_LABEL[s], checked: c.summary === s, onSelect: () => patchCol(c.id, { summary: s }) })) },
       { separator: true },
-      { label: 'Filter…', disabled: !meta, onSelect: () => meta && setFilterDlg({ col: meta }) },
-      { label: 'Prompt…', disabled: !meta, onSelect: () => meta && setFilterDlg({ col: meta, prompt: true }) },
+      { label: 'Filter…', disabled: !meta || !!spec.source, onSelect: () => meta && setFilterDlg({ col: meta }) },
+      { label: 'Prompt…', disabled: !meta || !!spec.source, onSelect: () => meta && setFilterDlg({ col: meta, prompt: true }) },
       { label: 'Group by this', disabled: !meta, onSelect: () => meta && addGroup(meta) },
       { label: 'Format…', onSelect: () => { setSelected(c.id); setTab('format'); } },
       { separator: true },
@@ -250,7 +279,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   };
 
   const sel = spec.columns.find((c) => c.id === selected) ?? null;
-  const prompts = spec.filters.filter((f) => f.prompt);
+  const prompts = promptFilters.filter((f) => f.prompt);
   const lc = q.toLowerCase();
 
   return (
@@ -267,7 +296,9 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
             <IconButton label="Undo" disabled={!file.doc.canUndo} onClick={file.doc.undo}><Undo2 size={17} /></IconButton>
             <IconButton label="Redo" disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
             <Divider vertical />
-            <IconButton label="View query" onClick={() => setQueryDlg(true)}><Code2 size={17} /></IconButton>
+            {spec.source
+              ? <Button size="sm" variant="ghost" onClick={() => setQueryDlg2(true)}><Code2 size={15} /> Query</Button>
+              : <IconButton label="View query" onClick={() => setQueryDlg(true)}><Code2 size={17} /></IconButton>}
           </>
         )}
       </AppHeader>
@@ -452,6 +483,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
         {result.data?.constraints?.length ? <pre className="mt-2 overflow-auto rounded-md bg-sunken p-3 font-mono text-xs">{result.data.constraints.join('\n')}</pre> : null}
       </Modal>
       <CalcDialog open={!!calcDlg} onClose={() => setCalcDlg(null)} spec={spec} model={cols} existing={calcDlg?.existing} onSave={upsertColumn} />
+      {spec.source && <SourceDialog open={queryDlg2} onClose={() => setQueryDlg2(false)} source={spec.source} onSave={(source) => set((s) => ({ ...s, source }))} />}
       <PrptDialog open={prptOpen} onClose={() => setPrptOpen(false)} path={file.path} dirty={file.dirty} run={run} params={promptValues} />
       <ScheduleDialog
         open={scheduleOpen}
@@ -461,7 +493,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
         format={spec.options.scheduleFormat ?? 'pdf'}
         onFormat={(fmt) => set((s) => ({ ...s, options: { ...s.options, scheduleFormat: fmt } }))}
         formats={SCHEDULE_FORMATS}
-        params={spec.filters
+        params={promptFilters
           .filter((f) => f.op !== 'IS_NULL' && f.op !== 'NOT_NULL')
           .map((f) => ({
             name: f.id,
@@ -469,7 +501,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
             values: f.values.map((v) => ({ u: v, c: v })),
             op: f.op,
             allowAll: !f.prompt?.validation?.required,
-            source: { type: 'meta' as const, domain: spec.domain, model: spec.model, column: f.column },
+            source: spec.source ? undefined : { type: 'meta' as const, domain: spec.domain, model: spec.model, column: f.column },
             // CWBA-103: the same controls, cascading, validation and formula default as the prompt bar
             control: f.prompt ? promptControl(f) : undefined,
             dependsOn: f.prompt?.dependsOn,

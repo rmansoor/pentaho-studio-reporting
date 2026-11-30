@@ -1,0 +1,167 @@
+package org.pentaho.studio.reporting.sources;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.pentaho.platform.api.repository.datasource.IDatasourceMgmtService;
+import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
+import org.pentaho.platform.engine.core.system.PentahoSystem;
+import org.pentaho.platform.plugin.action.olap.IOlapService;
+import org.pentaho.studio.reporting.prd.ReportCompiler;
+import org.pentaho.studio.util.Json;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Report data sources (CWBA-104):
+ * <ul>
+ *   <li>GET {@code /sources}: the approved sources ({sql, olap: [{name, label}]}) and what the caller may do
+ *   ({admin, author}); for administrators also the connections and catalogs that could be approved.</li>
+ *   <li>PUT {@code /sources} (administrators): the new allow-list.</li>
+ *   <li>POST {@code /sources/query} {"source", "params": {name: [values]}, "limit"} or {"path", "params", "limit"}: the
+ *   query's columns and rows. A query in the request needs an author (create content); others run the query saved
+ *   in a file they can read.</li>
+ * </ul>
+ */
+@Path( "/studio-reporting/api/sources" )
+public class SourcesResource {
+  private static final Log LOG = LogFactory.getLog( SourcesResource.class );
+  private final SourceRegistry registry = new SourceRegistry();
+
+  @GET
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response list() {
+    try {
+      Map<String, Object> out = new LinkedHashMap<>();
+      boolean admin = Access.isAdmin();
+      out.put( "approved", registry.read() );
+      out.put( "admin", admin );
+      out.put( "author", Access.isAuthor() );
+      if ( admin ) {
+        Map<String, Object> candidates = new LinkedHashMap<>();
+        candidates.put( "sql", connections() );
+        candidates.put( "olap", catalogs() );
+        out.put( "candidates", candidates );
+      }
+      return Json.ok( out );
+    } catch ( Exception e ) {
+      LOG.error( "Listing report data sources failed", e );
+      return Json.error( 500, e.getMessage() );
+    }
+  }
+
+  @PUT
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response save( String body ) {
+    try {
+      if ( !Access.isAdmin() ) {
+        return Json.error( 403, "Only administrators choose the data sources reports may use" );
+      }
+      JsonNode list = SourceRegistry.normalize( Json.parse( body ) );
+      List<String> conns = connections();
+      List<String> cats = catalogs();
+      for ( JsonNode s : list.path( "sql" ) ) {
+        if ( !conns.contains( Json.text( s, "name", "" ) ) ) {
+          throw new Json.BadRequest( "No connection named " + Json.text( s, "name", "" ) );
+        }
+      }
+      for ( JsonNode s : list.path( "olap" ) ) {
+        if ( !cats.contains( Json.text( s, "name", "" ) ) ) {
+          throw new Json.BadRequest( "No Mondrian catalog named " + Json.text( s, "name", "" ) );
+        }
+      }
+      registry.write( list );
+      return Json.ok( registry.read() );
+    } catch ( Json.BadRequest e ) {
+      return Json.error( 400, e.getMessage() );
+    } catch ( Exception e ) {
+      LOG.error( "Saving report data sources failed", e );
+      return Json.error( 500, e.getMessage() );
+    }
+  }
+
+  @POST
+  @Path( "/query" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response query( String body ) {
+    try {
+      JsonNode req = Json.parse( body );
+      JsonNode source = sourceFor( req.path( "source" ), Json.text( req, "path", null ) );
+      Map<String, List<String>> params = new LinkedHashMap<>();
+      req.path( "params" ).fields().forEachRemaining( e -> {
+        List<String> vs = new ArrayList<>();
+        e.getValue().forEach( v -> vs.add( v.asText() ) );
+        params.put( e.getKey(), vs );
+      } );
+      return Json.ok( SourceQuery.run( source, params, req.path( "limit" ).asInt( 1000 ), registry ) );
+    } catch ( Json.BadRequest e ) {
+      return Json.error( 400, e.getMessage() );
+    } catch ( SecurityException e ) {
+      return Json.error( 403, e.getMessage() );
+    } catch ( Exception e ) {
+      LOG.error( "Source query failed", e );
+      return Json.error( 500, rootMessage( e ) );
+    }
+  }
+
+  /**
+   * The source to run: the request's own (authors), else the one saved in the file at path (read permission is the
+   * repository's). A non-author's request may not carry its own query.
+   */
+  public static JsonNode sourceFor( JsonNode requested, String path ) {
+    if ( requested.isObject() && Access.isAuthor() ) {
+      return requested;
+    }
+    if ( path == null || path.isBlank() ) {
+      throw new SecurityException( "Only authors can run their own queries; open the saved report instead" );
+    }
+    JsonNode saved = ReportCompiler.readRepositoryJson( path ).path( "source" );
+    if ( !saved.isObject() ) {
+      throw new Json.BadRequest( path + " has no query data source" );
+    }
+    return saved;
+  }
+
+  static List<String> connections() {
+    IDatasourceMgmtService ds = PentahoSystem.get( IDatasourceMgmtService.class, PentahoSessionHolder.getSession() );
+    try {
+      List<String> out = new ArrayList<>();
+      if ( ds != null ) {
+        ds.getDatasources().forEach( c -> out.add( c.getName() ) );
+      }
+      return out;
+    } catch ( Exception e ) {
+      throw new IllegalStateException( "Could not list the connections", e );
+    }
+  }
+
+  static List<String> catalogs() {
+    IOlapService olap = PentahoSystem.get( IOlapService.class, "IOlapService", PentahoSessionHolder.getSession() );
+    try {
+      return olap == null ? List.of() : olap.getCatalogNames( PentahoSessionHolder.getSession() );
+    } catch ( Exception e ) {
+      throw new IllegalStateException( "Could not list the Mondrian catalogs", e );
+    }
+  }
+
+  static String rootMessage( Throwable e ) {
+    Throwable t = e;
+    while ( t.getCause() != null && t.getCause() != t ) {
+      t = t.getCause();
+    }
+    return t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+  }
+}

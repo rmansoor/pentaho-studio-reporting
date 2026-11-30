@@ -67,6 +67,11 @@ public class PrptExporter {
 
   public Bundle export( JsonNode file, Map<String, java.util.List<String>> params ) throws Exception {
     MasterReport report = compiler.compile( file, params );
+    if ( org.pentaho.studio.reporting.sources.SourceQuery.has( file ) ) {
+      // CWBA-104: the query's own data source (JNDI connection or Mondrian catalog), no metadata to embed
+      report.setDataFactory( org.pentaho.studio.reporting.sources.SourceQuery.forExport( report.getDataFactory() ) );
+      return new Bundle( write( report, null, null ), false, null );
+    }
     JsonNode query = file.path( "exec" ).path( "query" );
     String domainId = Json.required( query, "domain" );
     Domain domain = metadata.readableDomain( domainId, Json.required( query, "model" ) );
