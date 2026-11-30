@@ -20,9 +20,11 @@ import {
   X,
   Calculator,
   Settings2,
+  FileInput,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppHeader } from '@studio/common/components/AppHeader';
+import { ImportDialog } from './ImportDialog';
 import { hasTokens, resolveTokens, tokenFields, tokenPrompts, unknownToken } from '@studio/common/report/titleTokens';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Pop, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
@@ -162,6 +164,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [filterDlg, setFilterDlg] = useState<{ col: MetaColumn; existing?: ReportFilter | null; prompt?: boolean } | null>(null);
   const [promptValues, setPromptValues] = useState<Record<string, string[]>>({});
+  const [importOpen, setImportOpen] = useState(false);
   const [openDlg, setOpenDlg] = useState(false);
   const [queryDlg, setQueryDlg] = useState(false);
   const [dragLabel, setDragLabel] = useState<string | null>(null);
@@ -296,7 +299,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
 
   return (
     <div className="flex h-full flex-col">
-      <AppHeader kind="report" title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
+      <AppHeader kind="report" newItems={[{ label: 'Import Interactive Reports…', icon: <FileInput size={16} />, onSelect: () => setImportOpen(true) }]} title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
         onSchedule={() => setScheduleOpen(true)}
         right={<>
           <Button size="sm" variant={printLayout ? 'primary' : 'ghost'} aria-pressed={printLayout} disabled={!spec.columns.length} onClick={() => setPrintLayout((v) => !v)} title="Show the report paginated by the Pentaho Reporting engine"><FileText size={15} /> Print layout</Button>
@@ -527,6 +530,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
         alertFields={spec.columns.filter((c) => c.dataType === 'NUMERIC').map((c) => ({ key: c.column, label: c.caption }))}
       />
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title="Open" initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
+      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
       <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xtable']} title="Save report as" initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
     </div>
   );
