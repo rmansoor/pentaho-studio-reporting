@@ -234,8 +234,12 @@ public class ReportCompiler {
       groupOptions( report, rg, g, i );
       ReportCharts.addTo( rg.getHeader(), ReportCharts.at( file, i, "header" ), file, t );
       if ( g.path( "showSummary" ).asBoolean( true ) && hasSummaries( columns ) ) {
+        List<String> keyFields = new ArrayList<>();
+        for ( int k = 0; k <= i; k++ ) {
+          keyFields.add( Json.required( groups.get( k ), "column" ) );
+        }
         rg.getFooter().addElement( summaryRow( report, columns, widths, rowNumbers, groupName( i ),
-          footerLabel( g ), t, false ) );
+          footerLabel( g ), t, false, keyFields ) );
       }
       ReportCharts.addTo( rg.getFooter(), ReportCharts.at( file, i, "footer" ), file, t );
       if ( parent == null ) {
@@ -251,7 +255,7 @@ public class ReportCompiler {
 
     if ( options.path( "showGrandTotal" ).asBoolean( true ) && hasSummaries( columns ) ) {
       report.getReportFooter().addElement( summaryRow( report, columns, widths, rowNumbers, null, "Grand total", t,
-        true ) );
+        true, java.util.Collections.emptyList() ) );
     }
     // The wizard's details footer repeats the innermost group's summary, and its details header repeats
     // above every innermost group; our own rows replace both. The column header goes in the page header:
@@ -267,6 +271,10 @@ public class ReportCompiler {
     report.getStyle().setStyleProperty( TextStyleKeys.FONT, "SansSerif" );
 
     report.getItemBand().addElement( detailRow( report, file, columns, widths, rowNumbers, t, ctx ) );
+    if ( options.path( "hideDetails" ).asBoolean( false ) ) {
+      // only the total rows (CWBA-99: one row per product with its sparkline)
+      report.getItemBand().setVisible( false );
+    }
     t.apply( report );
   }
 
@@ -488,7 +496,7 @@ public class ReportCompiler {
   }
 
   static boolean hasSummaries( List<JsonNode> columns ) {
-    return columns.stream().anyMatch( c -> summaryFunction( Json.text( c, "summary", "NONE" ) ) != null );
+    return columns.stream().anyMatch( c -> summaryFunction( Json.text( c, "summary", "NONE" ) ) != null || Sparklines.has( c ) );
   }
 
   /**
@@ -717,6 +725,12 @@ public class ReportCompiler {
    */
   static Band summaryRow( MasterReport report, List<JsonNode> columns, float[] widths, boolean rowNumbers,
                           String group, String label, Template t, boolean grand ) {
+    return summaryRow( report, columns, widths, rowNumbers, group, label, t, grand, java.util.Collections.emptyList() );
+  }
+
+  /** @param keyFields the group fields down to this row's group, for sparkline columns (CWBA-99) */
+  static Band summaryRow( MasterReport report, List<JsonNode> columns, float[] widths, boolean rowNumbers,
+                          String group, String label, Template t, boolean grand, List<String> keyFields ) {
     Band row = new Band();
     row.setName( grand ? "studio-grand-total" : "studio-summary-" + group );
     ElementStyleSheet rs = row.getStyle();
@@ -742,7 +756,10 @@ public class ReportCompiler {
       String column = Json.required( c, "column" );
       Class<?> fnClass = summaryFunction( Json.text( c, "summary", "NONE" ) );
       Element cell;
-      if ( fnClass != null ) {
+      if ( Sparklines.has( c ) ) {
+        cell = cell( Sparklines.cell( report, c, colIdx, grand ? "total" : group, keyFields, color( t.chartColors[ 0 ] ) ),
+          widths[ i ], t, ElementAlignment.LEFT );
+      } else if ( fnClass != null ) {
         String name = prefix + colIdx + "_" + column;
         report.addExpression( summary( fnClass, name, column, group ) );
         cell = new Element();
