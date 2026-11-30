@@ -65,7 +65,7 @@ function BandEditor({ label, band, fallback, onChange }: { label: string; band: 
               <div className="flex gap-1">
                 <Select value={band[side].token} onChange={(t) => onChange({ ...band, [side]: { token: t as BandToken, text: band[side].text } })} options={TOKENS} />
                 {band[side].token === 'text' && (
-                  <input className={inputCls} aria-label={`${label} ${side} text`} value={band[side].text ?? ''} onChange={(e) => onChange({ ...band, [side]: { token: 'text', text: e.target.value } })} />
+                  <input className={inputCls} aria-label={`${label} ${side} text`} value={band[side].text ?? ''} placeholder="Text, {prompt:id}, {field:name}" onChange={(e) => onChange({ ...band, [side]: { token: 'text', text: e.target.value } })} />
                 )}
               </div>
             </div>

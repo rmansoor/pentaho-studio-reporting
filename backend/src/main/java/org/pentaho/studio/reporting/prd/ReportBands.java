@@ -63,6 +63,12 @@ final class ReportBands {
     final byte[] logo;
     /** The report query's rows, for top/bottom formatting rules (fetched only if a rule needs them). */
     final ConditionalFormats.Rows rows;
+    /** This run's prompt values (saved values where none given), for {prompt:…} in Excel's header (CWBA-176). */
+    Map<String, List<String>> values = Map.of();
+    /** Prompts that are report parameters (read live by the engine, so a .prpt keeps them). */
+    java.util.Set<String> params = java.util.Set.of();
+    /** A field's value in the first row, for {field:…} in Excel's header; fetched only when used. */
+    java.util.function.Function<String, Object> firstRow = f -> null;
 
     Context( ZonedDateTime at, String user, String filters, String alert, byte[] logo ) {
       this( at, user, filters, alert, logo, () -> {
@@ -131,6 +137,13 @@ final class ReportBands {
     JsonNode bands = file.path( "options" ).path( "bands" );
     String title = Json.text( file, "title", "Report" );
     String subtitle = Json.text( file.path( "options" ), "subtitle", "" );
+    TitleTokens.check( title, file, "Title" );
+    TitleTokens.check( subtitle, file, "Subtitle" );
+    for ( String b : new String[] { "header", "footer" } ) {
+      for ( String side : new String[] { "left", "center", "right" } ) {
+        TitleTokens.check( Json.text( bands.path( b ).path( side ), "text", "" ), file, "Page " + b + " text" );
+      }
+    }
     boolean showTitle = bands.isObject() && bands.path( "title" ).asBoolean( true );
     if ( showTitle || ctx.alert != null ) {
       // The engine prints the page header (which holds the column header row) before the report header. To read
@@ -246,9 +259,13 @@ final class ReportBands {
       text.getStyle().setStyleProperty( ElementStyleKeys.PADDING_LEFT, 12f ); // gap after the logo
     }
     if ( title != null ) {
-      text.addElement( textElement( "studio-report-title", title, 16, true, t.ink, ElementAlignment.LEFT ) );
+      Element te = textElement( "studio-report-title", TitleTokens.resolve( title, ctx.values, f -> "" ), 16, true, t.ink, ElementAlignment.LEFT );
+      TitleTokens.bind( te, title, ctx.params, ctx.values );
+      text.addElement( te );
       if ( subtitle != null && !subtitle.isBlank() ) {
-        text.addElement( textElement( "studio-report-subtitle", subtitle, 10, false, t.soft, ElementAlignment.LEFT ) );
+        Element se = textElement( "studio-report-subtitle", TitleTokens.resolve( subtitle, ctx.values, f -> "" ), 10, false, t.soft, ElementAlignment.LEFT );
+        TitleTokens.bind( se, subtitle, ctx.params, ctx.values );
+        text.addElement( se );
       }
     }
     if ( ctx.alert != null ) {
@@ -278,7 +295,9 @@ final class ReportBands {
         e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FIELD, PAGE_OF_PAGES );
         styleSlot( e, align[ i ], t );
       } else {
-        e = textElement( null, text( slot, title, ctx ), 8, false, t.soft, align[ i ] );
+        String raw = text( slot, title, ctx );
+        e = textElement( null, TitleTokens.resolve( raw, ctx.values, f -> "" ), 8, false, t.soft, align[ i ] );
+        TitleTokens.bind( e, raw, ctx.params, ctx.values ); // {prompt:…}/{field:…} in a title or text slot (CWBA-176)
       }
       e.setName( name + "-" + sides[ i ] );
       e.getStyle().setStyleProperty( ElementStyleKeys.MIN_WIDTH, -33.333f );
@@ -375,6 +394,7 @@ final class ReportBands {
     if ( s == null ) {
       return null;
     }
+    s = TitleTokens.resolve( s, ctx.values, ctx.firstRow ); // plain text there: this run's values
     s = s.replace( "&", "&&" );
     return s.length() > 80 ? s.substring( 0, 79 ) + "…" : s; // Excel caps a whole header at 255 characters
   }

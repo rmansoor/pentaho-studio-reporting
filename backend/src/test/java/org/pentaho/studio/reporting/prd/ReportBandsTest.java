@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ReportBandsTest {
   private static final ZonedDateTime AT = ZonedDateTime.of( 2026, 11, 29, 8, 30, 0, 0, ZoneId.of( "America/New_York" ) );
 
-  private static JsonNode spec( String bands ) {
+  static JsonNode spec( String bands ) {
     return Json.parse( "{\"kind\":\"report\",\"title\":\"P&L\",\"groups\":[{\"column\":\"T\",\"caption\":\"Territory\",\"showSummary\":true}],"
       + "\"columns\":[{\"column\":\"P\",\"caption\":\"Line\",\"dataType\":\"STRING\",\"summary\":\"NONE\"},"
       + "{\"column\":\"S\",\"caption\":\"Sales\",\"dataType\":\"NUMERIC\",\"summary\":\"SUM\"}],"
