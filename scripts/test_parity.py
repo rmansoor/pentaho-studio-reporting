@@ -70,5 +70,21 @@ class ParityTest(unittest.TestCase):
         self.assertEqual(parity.xlsx_date("38017"), "2004-01-31")
 
 
+class CrosstabParityTest(unittest.TestCase):
+    OLD = {"rows": [{"kind": "DATA", "cells": ["Cars", "$15", "$20", "$1", "$36"], "raw": ["Cars", 15, 20, 1, 36]},
+                    {"kind": "DATA", "cells": ["Ships", "$7", "", "$7", "$14"], "raw": ["Ships", 7, None, 7, 14]}]}
+    ENGINE = [["", "", "Year", "", "Year"], ["Product line", "", "Sales"], ["Cars", "", "$15", "", "$20", "", "$1", "", "$36"],
+              ["Ships", "", "$7", "", "$0", "", "$7", "", "$14"]]
+
+    def test_matching_crosstab_passes(self):
+        parity.compare_crosstab(self.OLD, self.ENGINE)
+
+    def test_wrong_cell_is_reported(self):
+        bad = [list(r) for r in self.ENGINE]
+        bad[2][4] = "$21"
+        with self.assertRaisesRegex(parity.Mismatch, "Cars"):
+            parity.compare_crosstab(self.OLD, bad)
+
+
 if __name__ == "__main__":
     unittest.main()

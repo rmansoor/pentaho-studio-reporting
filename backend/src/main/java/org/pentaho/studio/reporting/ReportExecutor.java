@@ -29,6 +29,9 @@ public class ReportExecutor {
     if ( query.isMissingNode() || query.isNull() ) {
       throw new Json.BadRequest( "This report has no saved query yet. Open it in Studio Reporting and save it once." );
     }
+    if ( org.pentaho.studio.reporting.prd.ReportCrosstab.isCrosstab( f ) ) {
+      return crosstab( f, org.pentaho.studio.reporting.prd.ReportCrosstab.withCrosstabSort( query, f ), params );
+    }
     CalcColumns.Plan plan = CalcColumns.plan( f );
     query = CalcColumns.withRankSort( query, f, plan );
     Map<String, Object> res = new MetadataResource().runQuery( params.applyReport( query ) );
@@ -130,5 +133,144 @@ public class ReportExecutor {
       t.addRow( TableData.RowKind.TOTAL, total, totalRaw );
     }
     return t;
+  }
+
+  // ------------------------------------------------------------------ crosstab (CWBA-100)
+
+  /**
+   * A crosstab as a table: a row per row-field combination, a column per column-field combination and measure, and a
+   * total column per measure (as the engine crosstab; it prints no total row for the outermost row level).
+   */
+  TableData crosstab( JsonNode f, JsonNode query, StudioParams params ) {
+    org.pentaho.studio.reporting.prd.ReportCrosstab.check( f );
+    JsonNode x = f.path( "crosstab" );
+    List<String> rowF = org.pentaho.studio.reporting.prd.ReportCrosstab.list( x, "rows" );
+    List<String> colF = org.pentaho.studio.reporting.prd.ReportCrosstab.list( x, "columns" );
+    List<String> meas = org.pentaho.studio.reporting.prd.ReportCrosstab.list( x, "measures" );
+    boolean totals = x.path( "totals" ).asBoolean( true );
+    Map<String, Object> res = new MetadataResource().runQuery( params.applyReport( query ) );
+    @SuppressWarnings( "unchecked" )
+    List<List<Object>> rows = (List<List<Object>>) res.get( "rows" );
+    List<String> fields = new ArrayList<>();
+    query.path( "columns" ).forEach( c -> fields.add( Json.text( c, "column", "" ) ) );
+    java.util.function.Function<List<Object>, List<Object>> key = r -> {
+      List<Object> k = new ArrayList<>();
+      rowF.forEach( n -> k.add( r.get( fields.indexOf( n ) ) ) );
+      return k;
+    };
+    java.util.function.Function<List<Object>, List<Object>> ckey = r -> {
+      List<Object> k = new ArrayList<>();
+      colF.forEach( n -> k.add( r.get( fields.indexOf( n ) ) ) );
+      return k;
+    };
+    java.util.LinkedHashSet<List<Object>> rowKeys = new java.util.LinkedHashSet<>();
+    java.util.TreeSet<List<Object>> colKeys = new java.util.TreeSet<>( ReportExecutor::compareKeys );
+    Map<List<Object>, double[]> cells = new java.util.HashMap<>();
+    for ( List<Object> r : rows ) {
+      List<Object> rk = key.apply( r );
+      List<Object> ck = ckey.apply( r );
+      rowKeys.add( rk );
+      colKeys.add( ck );
+      double[] v = cells.computeIfAbsent( List.of( rk, ck ), k -> new double[ meas.size() ] );
+      for ( int m = 0; m < meas.size(); m++ ) {
+        Object o = r.get( fields.indexOf( meas.get( m ) ) );
+        if ( o instanceof Number ) {
+          v[ m ] += ( (Number) o ).doubleValue();
+        }
+      }
+    }
+    TableData t = new TableData();
+    t.title = Json.text( f, "title", "Report" );
+    t.subtitle = Json.text( f.path( "options" ), "subtitle", "" );
+    t.truncated = Boolean.TRUE.equals( res.get( "truncated" ) );
+    for ( String n : rowF ) {
+      t.headers.add( caption( f, n ) );
+      t.numeric.add( false );
+      t.keys.add( n );
+    }
+    for ( List<Object> ck : colKeys ) {
+      for ( String m : meas ) {
+        t.headers.add( label( ck ) + ( meas.size() > 1 ? " · " + caption( f, m ) : "" ) );
+        t.numeric.add( true );
+        t.keys.add( m );
+      }
+    }
+    if ( totals ) {
+      for ( String m : meas ) {
+        t.headers.add( "Total" + ( meas.size() > 1 ? " · " + caption( f, m ) : "" ) );
+        t.numeric.add( true );
+        t.keys.add( m );
+      }
+    }
+    for ( List<Object> rk : rowKeys ) {
+      List<String> cellsOut = new ArrayList<>();
+      List<Object> raw = new ArrayList<>();
+      for ( Object o : rk ) {
+        cellsOut.add( o == null ? "(empty)" : String.valueOf( o ) );
+        raw.add( o );
+      }
+      double[] sum = new double[ meas.size() ];
+      for ( List<Object> ck : colKeys ) {
+        double[] v = cells.get( List.of( rk, ck ) );
+        for ( int m = 0; m < meas.size(); m++ ) {
+          Double d = v == null ? null : v[ m ];
+          cellsOut.add( d == null ? "" : Formats.format( d, column( f, meas.get( m ) ).path( "format" ) ) );
+          raw.add( d );
+          sum[ m ] += d == null ? 0 : d;
+        }
+      }
+      if ( totals ) {
+        for ( int m = 0; m < meas.size(); m++ ) {
+          cellsOut.add( Formats.format( sum[ m ], column( f, meas.get( m ) ).path( "format" ) ) );
+          raw.add( sum[ m ] );
+        }
+      }
+      t.addRow( TableData.RowKind.DATA, cellsOut, raw );
+    }
+    return t;
+  }
+
+  @SuppressWarnings( { "unchecked", "rawtypes" } )
+  static int compareKeys( List<Object> a, List<Object> b ) {
+    for ( int i = 0; i < a.size(); i++ ) {
+      Object x = a.get( i );
+      Object y = b.get( i );
+      if ( x == null || y == null ) {
+        int c = x == null ? ( y == null ? 0 : -1 ) : 1;
+        if ( c != 0 ) {
+          return c;
+        }
+        continue;
+      }
+      int c = x instanceof Comparable && x.getClass().isInstance( y ) ? ( (Comparable) x ).compareTo( y ) : String.valueOf( x ).compareTo( String.valueOf( y ) );
+      if ( c != 0 ) {
+        return c;
+      }
+    }
+    return 0;
+  }
+
+  static String label( List<Object> key ) {
+    List<String> out = new ArrayList<>();
+    for ( Object o : key ) {
+      out.add( o instanceof Number && ( (Number) o ).doubleValue() == Math.rint( ( (Number) o ).doubleValue() )
+        ? String.valueOf( ( (Number) o ).longValue() ) : String.valueOf( o ) );
+    }
+    return String.join( " · ", out );
+  }
+
+  static JsonNode column( JsonNode f, String field ) {
+    for ( String k : new String[] { "columns", "groups" } ) {
+      for ( JsonNode c : f.path( k ) ) {
+        if ( field.equals( Json.text( c, "column", "" ) ) ) {
+          return c;
+        }
+      }
+    }
+    return Json.MAPPER.createObjectNode();
+  }
+
+  static String caption( JsonNode f, String field ) {
+    return Json.text( column( f, field ), "caption", field );
   }
 }
