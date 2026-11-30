@@ -4,7 +4,7 @@ import { Button, Field, Modal, Select, Spinner, Toggle, inputCls } from '@studio
 import { metaApi, pluginApi, postJson } from '@studio/common/lib/api';
 import { uid } from '@studio/common/lib/history';
 import type { MetaColumn, MetaOp, ReportFilter, ReportPrompt, ReportPromptControl } from '@studio/common/lib/types';
-import { OP_LABEL, opsFor } from '@studio/common/report/reportModel';
+import { AGG_FILTER_LABEL, AGG_FILTER_OPS, OP_LABEL, filterAggregations, filterDataType, opsFor } from '@studio/common/report/reportModel';
 
 export function ReportFilterDialog({
   open,
@@ -32,7 +32,12 @@ export function ReportFilterDialog({
   const [dependsOn, setDependsOn] = useState<string[]>([]);
   const [formula, setFormula] = useState('');
   const [rules, setRules] = useState<NonNullable<ReportPrompt['validation']>>({});
-  const dt = column?.dataType ?? 'STRING';
+  const colDt = column?.dataType ?? 'STRING';
+  // CWBA-175: filter on each row's value (NONE) or on a total per row of the report (SQL HAVING)
+  const [agg, setAgg] = useState('NONE');
+  const dt = filterDataType(colDt, agg);
+  const ops = agg !== 'NONE' ? AGG_FILTER_OPS : opsFor(dt);
+  const aggs = column ? filterAggregations(colDt, column.aggregations ?? []) : [];
   const [op, setOp] = useState<MetaOp>('IN');
   const [values, setValues] = useState<string[]>([]);
   const [v1, setV1] = useState('');
@@ -44,7 +49,9 @@ export function ReportFilterDialog({
 
   useEffect(() => {
     if (!open || !column) return;
-    setOp(existing?.op ?? (opsFor(dt)[0] as MetaOp));
+    const a = existing?.aggregation ?? 'NONE';
+    setAgg(a);
+    setOp(existing?.op ?? ((a !== 'NONE' ? AGG_FILTER_OPS : opsFor(colDt))[0] as MetaOp));
     setValues(existing?.values ?? []);
     setV1(existing?.values[0] ?? '');
     setV2(existing?.values[1] ?? '');
@@ -56,7 +63,7 @@ export function ReportFilterDialog({
     setDependsOn(existing?.prompt?.dependsOn ?? []);
     setFormula(existing?.prompt?.defaultFormula ?? '');
     setRules(existing?.prompt?.validation ?? {});
-  }, [open, column, existing, asPrompt, dt]);
+  }, [open, column, existing, asPrompt, colDt]);
   // the default formula's value now (the server evaluates it again at each run, also for schedules)
   const [debounced, setDebounced] = useState('');
   useEffect(() => {
@@ -69,7 +76,7 @@ export function ReportFilterDialog({
     enabled: open && prompt && !!debounced,
     retry: false,
   });
-  const promptOthers = others.filter((f) => f.prompt && f.id !== existing?.id);
+  const promptOthers = agg !== 'NONE' ? [] : others.filter((f) => f.prompt && f.id !== existing?.id && !f.aggregation);
 
   const listOp = op === 'IN' || op === 'NOT_IN';
   const noValue = op === 'IS_NULL' || op === 'NOT_NULL';
@@ -88,7 +95,7 @@ export function ReportFilterDialog({
     <Modal
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={`Filter on ${column?.name ?? ''}`}
+      title={agg !== 'NONE' ? `Filter on ${AGG_FILTER_LABEL[agg]?.toLowerCase()} of ${column?.name ?? ''}` : `Filter on ${column?.name ?? ''}`}
       width={540}
       footer={
         <>
@@ -104,6 +111,8 @@ export function ReportFilterDialog({
                 category: column.category,
                 caption: column.name,
                 dataType: dt,
+                ...(agg !== 'NONE' ? { aggregation: agg } : {}),
+                ...(agg !== 'NONE' ? { combine: 'AND' as const } : existing?.combine ? { combine: existing.combine } : {}),
                 op,
                 values: finalValues.filter((v) => v !== ''),
                 prompt: prompt
@@ -125,8 +134,18 @@ export function ReportFilterDialog({
         </>
       }
     >
+      {aggs.length > 0 && (
+        <Field label="Filter on" hint={agg !== 'NONE' ? `Keeps the report rows whose ${AGG_FILTER_LABEL[agg].toLowerCase()} of ${column?.name} matches (applied after the other filters)` : undefined}>
+          <Select value={agg} onChange={(a) => {
+            setAgg(a);
+            const next = a !== 'NONE' ? AGG_FILTER_OPS : opsFor(filterDataType(colDt, a));
+            if (!next.includes(op)) setOp(next[0] as MetaOp);
+            if (a !== 'NONE') setDependsOn([]);
+          }} options={[{ value: 'NONE', label: "Each row's value" }, ...aggs.map((a) => ({ value: a, label: `${AGG_FILTER_LABEL[a]} of ${column?.name}` }))]} />
+        </Field>
+      )}
       <Field label="Condition">
-        <Select value={op} onChange={(o) => setOp(o as MetaOp)} options={opsFor(dt).map((o) => ({ value: o, label: OP_LABEL[o] }))} />
+        <Select value={op} onChange={(o) => setOp(o as MetaOp)} options={ops.map((o) => ({ value: o, label: OP_LABEL[o] }))} />
       </Field>
       {listOp && (
         <>

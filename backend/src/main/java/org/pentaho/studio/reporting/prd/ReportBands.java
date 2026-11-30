@@ -407,10 +407,17 @@ final class ReportBands {
       if ( vals.isEmpty() && !"IS_NULL".equals( op ) && !"NOT_NULL".equals( op ) ) {
         continue;
       }
+      String agg = Json.text( f, "aggregation", "NONE" );
+      if ( !"NONE".equals( agg ) ) {
+        caption = AGG_WORDS.getOrDefault( agg, agg ) + " of " + caption; // a filter on a total (CWBA-175)
+      }
       parts.add( describe( caption, op, vals ) );
     }
     return parts.isEmpty() ? "No filters" : String.join( "; ", parts );
   }
+
+  static final Map<String, String> AGG_WORDS = Map.of( "SUM", "Total", "AVERAGE", "Average", "COUNT", "Count",
+    "COUNT_DISTINCT", "Distinct count", "MINIMUM", "Minimum", "MAXIMUM", "Maximum" );
 
   static String describe( String caption, String op, List<String> vals ) {
     String list = String.join( ", ", vals );

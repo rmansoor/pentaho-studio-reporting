@@ -319,7 +319,12 @@ public class MetadataResource {
       List<String> vals = new ArrayList<>();
       f.path( "values" ).forEach( v -> vals.add( v.isNull() ? null : v.asText() ) );
       String op = Json.text( f, "op", "EQUAL" );
-      MqlFormula.Kind kind = kind( ref.column );
+      AggregationType fagg = aggregation( Json.text( f, "aggregation", "NONE" ) );
+      MqlFormula.Kind kind = filterKind( ref.column, fagg );
+      if ( fagg != AggregationType.NONE ) {
+        checkAggregateFilter( ref, fagg, op, Json.text( f, "combine", "AND" ) );
+      }
+      String fref = ref.formulaRef( fagg );
       String formula = null;
       if ( prompts != null ) {
         if ( vals.isEmpty() && !"IS_NULL".equals( op ) && !"NOT_NULL".equals( op ) ) {
@@ -327,7 +332,7 @@ public class MetadataResource {
         }
         String param = Json.text( f, "param", null );
         if ( param != null && ( kind == MqlFormula.Kind.STRING || kind == MqlFormula.Kind.NUMERIC ) ) {
-          formula = MqlFormula.buildParam( ref.formulaRef(), op, param );
+          formula = MqlFormula.buildParam( fref, op, param );
           if ( formula != null ) {
             boolean multi = MqlFormula.multiValued( op );
             vals.forEach( v -> MqlFormula.literal( v, kind ) ); // validates numbers
@@ -338,7 +343,7 @@ public class MetadataResource {
         }
       }
       if ( formula == null ) {
-        formula = MqlFormula.build( ref.formulaRef(), op, vals, kind );
+        formula = MqlFormula.build( fref, op, vals, kind );
       }
       String combine = Json.text( f, "combine", "AND" );
       q.getConstraints().add( new Constraint( "OR".equalsIgnoreCase( combine ) ? CombinationType.OR : CombinationType.AND,
@@ -447,6 +452,39 @@ public class MetadataResource {
     return b.toString();
   }
 
+  /** Operators a filter on an aggregated value may use: comparisons only (a list of sums has no values to pick). */
+  static final java.util.Set<String> AGGREGATE_OPS = java.util.Set.of( "EQUAL", "NOT_EQUAL", "GT", "GTE", "LT", "LTE", "BETWEEN" );
+
+  /** The type a filter compares: counts, sums and averages are numbers; minimum and maximum keep the column's type. */
+  static MqlFormula.Kind filterKind( LogicalColumn c, AggregationType agg ) {
+    switch ( agg ) {
+      case SUM:
+      case AVERAGE:
+      case COUNT:
+      case COUNT_DISTINCT:
+        return MqlFormula.Kind.NUMERIC;
+      default:
+        return kind( c );
+    }
+  }
+
+  /**
+   * A filter on an aggregated value (CWBA-175) becomes SQL HAVING. HAVING is applied after the row filters, so it
+   * cannot be OR-ed with them; sum and average need a numeric column; the operator must be a comparison.
+   */
+  static void checkAggregateFilter( ColumnRef ref, AggregationType agg, String op, String combine ) {
+    String name = agg.name() + " of " + ref.column.getId();
+    if ( "OR".equalsIgnoreCase( combine ) ) {
+      throw new Json.BadRequest( "The filter on " + name + " cannot be combined with OR: filters on totals apply after the row filters" );
+    }
+    if ( ( agg == AggregationType.SUM || agg == AggregationType.AVERAGE ) && kind( ref.column ) != MqlFormula.Kind.NUMERIC ) {
+      throw new Json.BadRequest( "Cannot filter on " + name + ": " + ref.column.getId() + " is not numeric" );
+    }
+    if ( !AGGREGATE_OPS.contains( op ) ) {
+      throw new Json.BadRequest( "A filter on " + name + " must compare (=, ≠, >, ≥, <, ≤, between), not " + op );
+    }
+  }
+
   static MqlFormula.Kind kind( LogicalColumn c ) {
     DataType t = c.getDataType();
     if ( t == null ) {
@@ -546,6 +584,10 @@ public class MetadataResource {
 
     String formulaRef() {
       return MqlFormula.ref( category.getId(), column.getId() );
+    }
+
+    String formulaRef( AggregationType agg ) {
+      return MqlFormula.ref( category.getId(), column.getId(), agg == null ? null : agg.name() );
     }
   }
 

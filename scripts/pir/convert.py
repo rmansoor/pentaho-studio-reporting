@@ -61,8 +61,9 @@ def parse_condition(cond, params, report):
     if not cm:
         report["unmapped"].append(f"filter column: {cond}")
         return []
-    if cm.group(3):
-        report["unmapped"].append(f"filter on an aggregated value ({cm.group(3)} of {cm.group(2)}): {cond}")
+    agg = cm.group(3)  # a filter on a total, e.g. [cat.col.AVERAGE] >= x -> Studio aggregate filter (CWBA-175)
+    if agg and op not in ("EQUAL", "NOT_EQUAL", "GT", "GTE", "LT", "LTE", "BETWEEN"):
+        report["unmapped"].append(f"filter on {agg} of {cm.group(2)} with operator {op}: {cond}")
         return []
     values, param = [], None
     for a in rest:
@@ -72,7 +73,7 @@ def parse_condition(cond, params, report):
             values += params.get(param, {}).get("defaults", [])
         else:
             values.append(a.strip().strip('"'))
-    f = {"id": "f_" + re.sub(r"[^A-Za-z0-9_]", "_", param or cm.group(2)), "column": cm.group(2), "category": cm.group(1), "op": op, "values": values, "combine": "AND"}
+    f = {"id": "f_" + re.sub(r"[^A-Za-z0-9_]", "_", param or cm.group(2)), "column": cm.group(2), "category": cm.group(1), "op": op, "values": values, "combine": "AND", **({"aggregation": agg} if agg else {})}
     if param:
         p = params.get(param, {})
         f["prompt"] = {"label": p.get("label") or param, "multi": op in ("IN", "NOT_IN") and p.get("multi", True)}
@@ -189,7 +190,7 @@ def convert(path, models, meta_of):
             filters += parse_condition(cond, params, report)
     for f in filters:
         f["caption"] = next((c["caption"] for c in columns if c["column"] == f["column"]), f["column"])
-        f["dataType"] = dtype.get(f["column"], "STRING")
+        f["dataType"] = dtype.get(f["column"], "STRING") if f.get("aggregation") in (None, "MINIMUM", "MAXIMUM") else "NUMERIC"
     # layout: template, title, page
     lay = z.read("layout.xml").decode("utf-8")
     tm = re.search(r'wizard:template="([^"]*)"', lay)
@@ -216,7 +217,7 @@ def convert(path, models, meta_of):
     # exec snapshot as the editor writes it (reportExec)
     qcols = [{"column": g["column"], "aggregation": "NONE"} for g in groups] + [{"column": c["column"], "aggregation": c["aggregation"]} for c in columns]
     sorts = [{"column": g["column"], "aggregation": "NONE", "dir": g["sort"]} for g in groups] + [{"column": c["column"], "aggregation": c["aggregation"], "dir": c["sort"]} for c in columns if c.get("sort")]
-    qf = [{"column": f["column"], "op": f["op"], "values": f["values"], "combine": f.get("combine", "AND"), **({"param": f["id"]} if f["op"] not in ("IS_NULL", "NOT_NULL") else {})} for f in spec["filters"]]
+    qf = [{"column": f["column"], "op": f["op"], "values": f["values"], "combine": f.get("combine", "AND"), **({"aggregation": f["aggregation"]} if f.get("aggregation") else {}), **({"param": f["id"]} if f["op"] not in ("IS_NULL", "NOT_NULL") else {})} for f in spec["filters"]]
     spec["exec"] = {"query": {"domain": domain, "model": model_id, "distinct": distinct, "limit": 1000, "columns": qcols, "filters": qf, "sorts": sorts},
                     "params": [{"name": f["id"], "label": f.get("prompt", {}).get("label", f["caption"]), "op": f["op"], "column": f["column"], "values": [{"u": v, "c": v} for v in f["values"]]} for f in spec["filters"] if f["op"] not in ("IS_NULL", "NOT_NULL")]}
     report["mapped"] += [f"{len(columns)} columns (captions, aggregations, summaries, formats, styles, widths)", f"{len(groups)} groups",

@@ -34,6 +34,18 @@ public final class MqlFormula {
     return "[" + categoryId + "." + columnId + "]";
   }
 
+  /**
+   * A reference to an aggregated value, {@code [cat.col.SUM]} (CWBA-175). A condition on it filters groups, not rows:
+   * the metadata layer puts it in SQL HAVING, with the query grouped by the other selected columns.
+   */
+  public static String ref( String categoryId, String columnId, String aggregation ) {
+    String plain = ref( categoryId, columnId );
+    if ( aggregation == null || "NONE".equals( aggregation ) ) {
+      return plain;
+    }
+    return plain.substring( 0, plain.length() - 1 ) + "." + aggregation + "]";
+  }
+
   /** A real calendar date (2024-02-30 is not). */
   public static boolean validDate( String d ) {
     try {
