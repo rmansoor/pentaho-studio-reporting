@@ -448,11 +448,11 @@ final class ReportBands {
       case "GT":
         return caption + " > " + list;
       case "GTE":
-        return caption + " ≥ " + list;
+        return caption + " >= " + list; // ASCII: also prints in the PDF's built-in font (CWBA-177)
       case "LT":
         return caption + " < " + list;
       case "LTE":
-        return caption + " ≤ " + list;
+        return caption + " <= " + list;
       case "BETWEEN":
         return caption + ": " + ( vals.size() > 1 ? vals.get( 0 ) + " – " + vals.get( 1 ) : list );
       case "CONTAINS":
