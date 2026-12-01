@@ -91,4 +91,12 @@ class PrptExporterTest {
     org.junit.jupiter.api.Assertions.assertTrue( PrptExporter.note( null, rank ).startsWith( "Top/bottom formatting keeps the cut-offs" ) );
     org.junit.jupiter.api.Assertions.assertTrue( PrptExporter.note( "A.", rank ).startsWith( "A. Top/bottom" ) );
   }
+
+  /** Review of #19: a copy of a report on a SQL source says the copy's connection isn't Studio's read-only one. */
+  @Test
+  void noteSaysASqlCopyRunsWithoutStudiosReadOnlyConnection() {
+    com.fasterxml.jackson.databind.JsonNode sql = org.pentaho.studio.util.Json.parse( "{\"source\":{\"type\":\"sql\"},\"columns\":[]}" );
+    org.junit.jupiter.api.Assertions.assertTrue( PrptExporter.note( null, sql ).contains( "database account must be read-only" ) );
+    org.junit.jupiter.api.Assertions.assertNull( PrptExporter.note( null, org.pentaho.studio.util.Json.parse( "{\"source\":{\"type\":\"olap\"}}" ) ) );
+  }
 }
