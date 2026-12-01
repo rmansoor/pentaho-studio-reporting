@@ -633,8 +633,10 @@ public class ReportCompiler {
       rg.getHeader().setRepeat( true );
     }
     if ( "column".equals( Json.text( g, "layout", "header" ) ) ) {
-      // the band stays (it carries the page break) but shows nothing
-      rg.getHeader().getElement( 0 ).setVisible( false );
+      // the band stays (it carries the page break) but shows nothing; it may have no elements at all
+      for ( int e = 0; e < rg.getHeader().getElementCount(); e++ ) {
+        rg.getHeader().getElement( e ).setVisible( false );
+      }
       rg.getHeader().getStyle().setStyleProperty( ElementStyleKeys.MIN_HEIGHT, 0f );
     }
   }
