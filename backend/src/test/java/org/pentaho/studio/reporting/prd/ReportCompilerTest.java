@@ -345,4 +345,19 @@ class ReportCompilerTest {
     c.setAccessible( true );
     return c.newInstance( name, kind, multi, d );
   }
+
+  /** Review of #12: a group shown as a column hides its header band, which may have no elements. */
+  @Test
+  void groupAsColumnWithAnEmptyHeader() {
+    MasterReport report = new MasterReport();
+    RelationalGroup empty = new RelationalGroup();
+    ReportCompiler.groupOptions( report, empty, Json.parse( "{\"column\":\"T\",\"layout\":\"column\"}" ), 0 );
+    assertEquals( 0f, empty.getHeader().getStyle().getStyleProperty( ElementStyleKeys.MIN_HEIGHT ) );
+    RelationalGroup two = new RelationalGroup();
+    two.getHeader().addElement( new Element() );
+    two.getHeader().addElement( new Element() );
+    ReportCompiler.groupOptions( report, two, Json.parse( "{\"column\":\"T\",\"layout\":\"column\"}" ), 0 );
+    assertFalse( two.getHeader().getElement( 0 ).isVisible() );
+    assertFalse( two.getHeader().getElement( 1 ).isVisible() );
+  }
 }
