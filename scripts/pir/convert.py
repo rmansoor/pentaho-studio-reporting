@@ -4,6 +4,21 @@ records every PIR feature it cannot map. Usage: convert(path, models, model_meta
 import zipfile, re, html, json
 import xml.etree.ElementTree as ET
 
+try:  # a .prpti may come from anywhere: parse it without DTDs or entities
+    from defusedxml.ElementTree import fromstring as _safe_fromstring
+except ImportError:  # defusedxml not installed: refuse what it would refuse
+    _safe_fromstring = None
+
+
+def parse_xml(data):
+    """XML from a bundle, refusing DOCTYPEs and entity declarations (billion laughs, external entities)."""
+    if _safe_fromstring is not None:
+        return _safe_fromstring(data)
+    head = data if isinstance(data, str) else data.decode("utf-8", "replace")
+    if re.search(r"<!\s*(DOCTYPE|ENTITY)", head, re.I):
+        raise ValueError("refusing XML with a DOCTYPE or entity declaration")
+    return ET.fromstring(data)
+
 W = "{http://reporting.pentaho.org/namespaces/engine/classic/bundle/wizard-specification/1.0}"
 SUMMARY = {"ItemSumFunction": "SUM", "ItemAvgFunction": "AVERAGE", "ItemCountFunction": "COUNT", "CountDistinctFunction": "COUNT_DISTINCT",
            "ItemMinFunction": "MINIMUM", "ItemMaxFunction": "MAXIMUM"}
@@ -144,7 +159,7 @@ def convert(path, models, meta_of):
             if rt not in ("dropdown", "list", "multi-list", "textbox", "datepicker", "radio", "checkbox", "togglebutton"):
                 report["partial"].append(f"prompt control '{rt}' for {p['label']}")
     # wizard spec
-    ws = ET.fromstring(z.read("wizard-specification.xml"))
+    ws = parse_xml(z.read("wizard-specification.xml"))
     columns, groups = [], []
     any_summary = False
     for i, d in enumerate(ws.iter(W + "detail-field")):
