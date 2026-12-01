@@ -70,7 +70,7 @@ public class PrptExporter {
     if ( org.pentaho.studio.reporting.sources.SourceQuery.has( file ) ) {
       // CWBA-104: the query's own data source (JNDI connection or Mondrian catalog), no metadata to embed
       report.setDataFactory( org.pentaho.studio.reporting.sources.SourceQuery.forExport( report.getDataFactory() ) );
-      return new Bundle( write( report, null, null ), false, null );
+      return new Bundle( write( report, null, null ), false, note( null, file ) );
     }
     JsonNode query = file.path( "exec" ).path( "query" );
     String domainId = Json.required( query, "domain" );
@@ -82,7 +82,30 @@ public class PrptExporter {
       ( (PmdDataFactory) report.getDataFactory() ).setXmiFile( xmiPath( domainId ) );
     }
     return new Bundle( write( report, xmi == null ? null : xmiPath( domainId ), xmi ), xmi != null,
-      reason == null ? null : "Report Designer will ask for the metadata: " + reason );
+      note( reason == null ? null : "Report Designer will ask for the metadata: " + reason, file ) );
+  }
+
+  /**
+   * What the user should know about the copy: the given note, then what a .prpt does differently from Studio.
+   * Null when there is nothing to say.
+   */
+  static String note( String first, JsonNode file ) {
+    java.util.List<String> notes = new java.util.ArrayList<>();
+    if ( first != null ) {
+      notes.add( first );
+    }
+    if ( "sql".equals( Json.text( file.path( "source" ), "type", "" ) ) ) {
+      // CWBA-104 review: Studio runs the query read-only with a row limit and timeout; the copy's data source is the plain
+      // JNDI connection, as in any .prpt
+      notes.add( "The copy queries the connection directly: Pentaho's own viewer and scheduler run it without Studio's "
+        + "read-only setting, row limit and timeout, so the connection's database account must be read-only." );
+    }
+    if ( ConditionalFormats.hasRank( file ) ) {
+      // Studio recompiles the report on every run and schedule; the copy keeps today's cut-offs
+      notes.add( "Top/bottom formatting keeps the cut-offs from today's data: in Report Designer or a Pentaho schedule "
+        + "it won't follow newer data. Save the copy again after the data changes." );
+    }
+    return notes.isEmpty() ? null : String.join( " ", notes );
   }
 
   /** Bundle-relative path of the embedded XMI. */

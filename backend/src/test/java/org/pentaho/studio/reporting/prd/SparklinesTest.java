@@ -103,8 +103,9 @@ class SparklinesTest {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     CSVReportUtil.createCSV( r, out, "UTF-8" );
     List<String> found = new ArrayList<>();
-    Pattern.compile( "VALUES:([0-9.,]+)" ).matcher( out.toString( StandardCharsets.UTF_8 ).replace( "\"", "" ) ).results()
-      .forEach( m -> found.add( normalize( m.group( 1 ) ) ) );
+    // a long list wraps in its cell: read across the line breaks
+    Pattern.compile( "VALUES:([0-9.,\\s]+)" ).matcher( out.toString( StandardCharsets.UTF_8 ).replace( "\"", "" ) ).results()
+      .forEach( m -> found.add( normalize( m.group( 1 ).replaceAll( "\\s+", "" ).replaceAll( ",$", "" ) ) ) );
     return found;
   }
 
@@ -181,5 +182,63 @@ class SparklinesTest {
     // the probe sits in the group footer, so it reads the report-wide state at each product's end: it keeps growing
     assertEquals( 3, vals.size() );
     assertEquals( expected( 0 ) + "," + expected( 1 ) + "," + expected( 2 ), vals.get( 2 ) );
+  }
+
+  static MasterReport report( JsonNode spec, Object[][] rows ) {
+    DefaultTableModel m = new DefaultTableModel( new Object[] { "P", "M", "S" }, 0 ) {
+      @Override
+      public Class<?> getColumnClass( int c ) {
+        return c == 2 ? Double.class : String.class;
+      }
+    };
+    for ( Object[] row : rows ) {
+      m.addRow( row );
+    }
+    MasterReport r = new MasterReport();
+    ReportCompiler.layout( r, spec, new ReportBands.Context( ZonedDateTime.now(), "", "", null, null ) );
+    r.setDataFactory( new TableDataFactory( "default", m ) );
+    r.setQuery( "default" );
+    return r;
+  }
+
+  /** Review of #14: group and bucket values that contain the state's own markers. */
+  @Test
+  void valuesContainingTheStateMarkersKeepTheirPoints() throws Exception {
+    ObjectNode s = spec( "bar", false );
+    ( (ObjectNode) s.path( "columns" ).get( 2 ).path( "sparkline" ) ).put( "by", "M" );
+    String[] products = { "Hammer #4", "#0#1#2#3#4#5 \u001e4 Nails" };
+    List<Object[]> rows = new ArrayList<>();
+    for ( String p : products ) {
+      for ( int month = 1; month <= 3; month++ ) {
+        String bucket = "week #" + month + " #4 \u001e" + month;
+        rows.add( new Object[] { p, bucket, 10.0 * month } );
+        rows.add( new Object[] { p, bucket, 1.0 } );
+      }
+    }
+    assertEquals( List.of( "11,21,31", "11,21,31" ), valuesPerTotal( report( s, rows.toArray( new Object[ 0 ][] ) ), ReportCompiler.groupName( 0 ) ) );
+  }
+
+  /** Review of #14: the bucket field must be a field of the report. */
+  @Test
+  void bucketFieldIsChecked() {
+    ObjectNode s = spec( "bar", false );
+    ( (ObjectNode) s.path( "columns" ).get( 2 ).path( "sparkline" ) ).put( "by", "Nope]" );
+    org.junit.jupiter.api.Assertions.assertThrows( Json.BadRequest.class, () -> report( s ) );
+  }
+
+  /** Review of #14: a sparkline keeps its latest points, so each row's work stays bounded. */
+  @Test
+  void aLongGroupKeepsItsLatestPoints() throws Exception {
+    int n = Sparklines.MAX_POINTS + 50;
+    Object[][] rows = new Object[ n ][];
+    for ( int i = 0; i < n; i++ ) {
+      rows[ i ] = new Object[] { "Cars", String.format( "%04d", i ), (double) ( i + 1 ) };
+    }
+    List<String> vals = valuesPerTotal( report( spec( "bar", false ), rows ), ReportCompiler.groupName( 0 ) );
+    List<String> want = new ArrayList<>();
+    for ( int i = n - Sparklines.MAX_POINTS; i < n; i++ ) {
+      want.add( String.valueOf( i + 1 ) );
+    }
+    assertEquals( List.of( String.join( ",", want ) ), vals );
   }
 }
