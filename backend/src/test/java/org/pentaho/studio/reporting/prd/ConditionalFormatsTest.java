@@ -34,8 +34,12 @@ class ConditionalFormatsTest {
     { "EMEA", "E6", 90.0 }, { "EMEA", "E7", 100.0 }, { "EMEA", "E8", 110.0 }, { "EMEA", "E9", 120.0 }, { "EMEA", "E10", 130.0 } };
 
   static JsonNode spec( String rules, boolean groupSummary ) {
+    return spec( rules, groupSummary, "STRING" );
+  }
+
+  static JsonNode spec( String rules, boolean groupSummary, String groupType ) {
     return Json.parse( "{\"kind\":\"report\",\"title\":\"Profit\","
-      + "\"groups\":[{\"column\":\"T\",\"caption\":\"Territory\",\"showSummary\":" + groupSummary + "}],"
+      + "\"groups\":[{\"column\":\"T\",\"caption\":\"Territory\",\"dataType\":\"" + groupType + "\",\"showSummary\":" + groupSummary + "}],"
       + "\"columns\":[{\"column\":\"P\",\"caption\":\"Line\",\"dataType\":\"STRING\",\"summary\":\"NONE\"},"
       + "{\"column\":\"S\",\"caption\":\"Profit\",\"dataType\":\"NUMERIC\",\"aggregation\":\"NONE\",\"summary\":\"SUM\","
       + "\"format\":{\"category\":\"number\",\"decimals\":1},\"rules\":" + rules + "}],"
@@ -60,17 +64,31 @@ class ConditionalFormatsTest {
   }
 
   static MasterReport report( JsonNode spec ) {
+    return report( spec, DATA, String.class );
+  }
+
+  /** The report over {@code data}, whose first column (the group) is of class {@code groupClass}. */
+  static MasterReport report( JsonNode spec, Object[][] data, Class<?> groupClass ) {
+    return report( spec, data, groupClass, data );
+  }
+
+  /** As above, with the compiler's own copy of the rows given separately (their values may be of other classes). */
+  static MasterReport report( JsonNode spec, Object[][] data, Class<?> groupClass, Object[][] compilerRows ) {
     DefaultTableModel m = new DefaultTableModel( new Object[] { "T", "P", "S" }, 0 ) {
       @Override
       public Class<?> getColumnClass( int c ) {
-        return c == 2 ? Double.class : String.class;
+        return c == 2 ? Double.class : c == 0 ? groupClass : String.class;
       }
     };
-    for ( Object[] r : DATA ) {
+    List<List<Object>> rows = new ArrayList<>();
+    for ( Object[] r : data ) {
       m.addRow( r );
     }
+    for ( Object[] r : compilerRows ) {
+      rows.add( Arrays.asList( r ) );
+    }
     MasterReport r = new MasterReport();
-    ReportCompiler.layout( r, spec, new ReportBands.Context( ZonedDateTime.now(), "", "", null, null, ConditionalFormatsTest::rows ) );
+    ReportCompiler.layout( r, spec, new ReportBands.Context( ZonedDateTime.now(), "", "", null, null, () -> rows ) );
     r.setDataFactory( new TableDataFactory( "default", m ) );
     r.setQuery( "default" );
     return r;
@@ -131,6 +149,55 @@ class ConditionalFormatsTest {
     assertFalse( cellStyle( html, "90.0" ).contains( "#fff3c4" ) );
     assertTrue( cellStyle( html, "-50.0" ).contains( "italic" ), "APAC's lowest" );
     assertTrue( cellStyle( html, "50.0" ).contains( "italic" ), "EMEA's lowest" );
+  }
+
+  /** The rows as the compiler gets them from the metadata query: values through {@link Json#value} (dates as text). */
+  static Object[][] asJson( Object[][] data ) {
+    Object[][] out = new Object[ data.length ][];
+    for ( int i = 0; i < data.length; i++ ) {
+      out[ i ] = new Object[ data[ i ].length ];
+      for ( int j = 0; j < data[ i ].length; j++ ) {
+        out[ i ][ j ] = Json.value( data[ i ][ j ] );
+      }
+    }
+    return out;
+  }
+
+  /** Review of #9: groups keyed on dates, on timestamps with a time of day, and on empty values. */
+  @Test
+  void topNPerGroupKeyedOnDatesTimestampsAndEmptyValues() throws Exception {
+    String top1 = "[{\"kind\":\"rank\",\"rank\":{\"dir\":\"top\",\"n\":1,\"percent\":false},\"style\":{\"bold\":true}}]";
+    Object[][] dates = {
+      { java.sql.Date.valueOf( "2004-01-01" ), "D1", 11.0 }, { java.sql.Date.valueOf( "2004-01-01" ), "D2", 12.0 },
+      { java.sql.Date.valueOf( "2004-02-01" ), "D3", 21.0 }, { java.sql.Date.valueOf( "2004-02-01" ), "D4", 22.0 } };
+    String html = html( report( spec( top1, true, "DATE" ), dates, java.sql.Date.class, asJson( dates ) ) );
+    assertTrue( cellStyle( html, "12.0" ).contains( "bold" ), "January's top row: " + cellStyle( html, "12.0" ) );
+    assertTrue( cellStyle( html, "22.0" ).contains( "bold" ), "February's top row" );
+    assertFalse( cellStyle( html, "21.0" ).contains( "bold" ) );
+
+    Object[][] stamps = {
+      { java.sql.Timestamp.valueOf( "2004-01-01 09:30:15.25" ), "T1", 31.0 }, { java.sql.Timestamp.valueOf( "2004-01-01 09:30:15.25" ), "T2", 32.0 },
+      { java.sql.Timestamp.valueOf( "2004-01-01 17:00:00" ), "T3", 41.0 }, { java.sql.Timestamp.valueOf( "2004-01-01 17:00:00" ), "T4", 42.0 } };
+    html = html( report( spec( top1, true, "DATE" ), stamps, java.sql.Timestamp.class, asJson( stamps ) ) );
+    assertTrue( cellStyle( html, "32.0" ).contains( "bold" ), "the morning's top row: " + cellStyle( html, "32.0" ) );
+    assertTrue( cellStyle( html, "42.0" ).contains( "bold" ), "the afternoon's top row" );
+    assertFalse( cellStyle( html, "41.0" ).contains( "bold" ) );
+
+    // the compiler's rows may hold plain java.util.Date values where the engine sees java.sql.Timestamp
+    Object[][] plain = new Object[ stamps.length ][];
+    for ( int i = 0; i < stamps.length; i++ ) {
+      plain[ i ] = new Object[] { new java.util.Date( ( (java.util.Date) stamps[ i ][ 0 ] ).getTime() ), stamps[ i ][ 1 ], stamps[ i ][ 2 ] };
+    }
+    html = html( report( spec( top1, true, "DATE" ), stamps, java.sql.Timestamp.class, plain ) );
+    assertTrue( cellStyle( html, "32.0" ).contains( "bold" ), "plain dates: " + cellStyle( html, "32.0" ) );
+    assertTrue( cellStyle( html, "42.0" ).contains( "bold" ) );
+    assertFalse( cellStyle( html, "41.0" ).contains( "bold" ) );
+
+    Object[][] empty = { { null, "N1", 51.0 }, { null, "N2", 52.0 }, { "X", "X1", 61.0 }, { "X", "X2", 62.0 } };
+    html = html( report( spec( top1, true ), empty, String.class ) );
+    assertTrue( cellStyle( html, "52.0" ).contains( "bold" ), "the empty group's top row: " + cellStyle( html, "52.0" ) );
+    assertFalse( cellStyle( html, "51.0" ).contains( "bold" ) );
+    assertTrue( cellStyle( html, "62.0" ).contains( "bold" ) );
   }
 
   @Test

@@ -49,7 +49,7 @@ export function SourceDialog({ open, onClose, source, onSave }: { open: boolean;
       </>}>
       {info.isLoading && <Spinner label="Loading approved sources…" />}
       {info.error && <ErrorBox error={info.error} />}
-      {info.data && !info.data.author && <p className="mb-2 text-sm text-danger">Only authors can write report queries.</p>}
+      {info.data && !info.data.author && <p className="mb-2 text-sm text-danger">Writing report queries needs the Write Report Queries permission. Ask an administrator.</p>}
       <div className="grid grid-cols-[140px_1fr] gap-2">
         <Field label="Kind"><Select value={s.type} onChange={(type) => { setS({ ...s, type: type as ReportSource['type'], name: '' }); setTested(null); }} options={[{ value: 'sql', label: 'SQL' }, { value: 'olap', label: 'OLAP (MDX)' }]} /></Field>
         <Field label="Approved source">
@@ -101,7 +101,7 @@ export function SourcesAdminDialog({ open, onClose }: { open: boolean; onClose: 
   const toggle = (type: 'sql' | 'olap', name: string) => setList((l) => ({ ...l, [type]: l[type].some((x) => x.name === name) ? l[type].filter((x) => x.name !== name) : [...l[type], { name, label: name }] }));
   return (
     <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Report data sources" width={560}
-      description="Connections and cubes that report authors may write queries on. Use a read-only database account for these connections."
+      description="Connections and cubes that people with the Write Report Queries permission may write queries on."
       footer={<>
         <span className="mr-auto text-xs text-danger">{error ?? ''}</span>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -113,6 +113,12 @@ export function SourcesAdminDialog({ open, onClose }: { open: boolean; onClose: 
       </>}>
       {info.isLoading && <Spinner label="Loading…" />}
       {info.data && !info.data.admin && <p className="text-sm text-danger">Only administrators can change this list.</p>}
+      <div className="mb-3 rounded border border-line bg-surface p-2 text-xs text-ink-soft" role="note">
+        <strong className="text-ink">The database account is the security boundary.</strong> Everyone with the Write Report Queries permission
+        can read everything a checked connection&apos;s account can see, so use a read-only account limited to that data. Studio&apos;s query checks
+        (one SELECT, bound parameters) are an extra safeguard: they can&apos;t stop a database function with side effects inside a SELECT.
+        Assign the permission to roles in Administration &gt; Users &amp; Roles.
+      </div>
       {info.data?.candidates && (['sql', 'olap'] as const).map((type) => (
         <div key={type} className="mb-3">
           <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-soft">{type === 'sql' ? 'Database connections (SQL)' : 'Mondrian catalogs (MDX)'}</span>

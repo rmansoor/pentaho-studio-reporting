@@ -23,7 +23,7 @@ export function PrptDialog({ open, onClose, path, dirty, run, params }: { open: 
     setBusy(true);
     try {
       const r = await postJson<{ path: string; metadataEmbedded: boolean; note?: string | null }>(`${pluginApi('report')}/report/save-prpt`, { file: run, params, path: target, sourcePath: path });
-      toast(`Saved ${r.path}${r.metadataEmbedded ? '' : `. ${r.note ?? ''}`}`);
+      toast(`Saved ${r.path}${r.note ? `. ${r.note}` : ''}`);
       onClose();
     } catch (e) {
       toast((e as Error).message, 'error');

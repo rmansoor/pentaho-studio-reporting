@@ -11,8 +11,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Checks for author-written queries on approved sources (CWBA-104). Defence in depth, on top of the allow-list and
- * a read-only connection:
+ * Checks for queries written on approved sources (CWBA-104). These checks are a safeguard, not the security boundary:
  * <ul>
  *   <li>SQL: one statement that reads (SELECT or WITH ... SELECT); no statement separators, no comments that could
  *   hide a second statement, nothing that writes or calls procedures.</li>
@@ -21,6 +20,11 @@ import java.util.regex.Pattern;
  *   parameters (a prepared statement); in MDX only Mondrian's {@code Parameter("name", ...)}, which Mondrian binds.
  *   Never text pasted into the query.</li>
  * </ul>
+ * <p>The SQL check is a deny-list over the statement's text: it can't see what a function called inside a SELECT
+ * does, and databases have functions with side effects (PostgreSQL {@code pg_sleep}, {@code dblink_exec}; H2
+ * {@code CSVWRITE}; HSQLDB's file functions). <b>The boundary is the connection's database account</b>: approve only
+ * connections whose account is read-only and can see only what everyone with the Write Report Queries permission may
+ * read. Studio also opens these connections read-only, with a row limit and a timeout.</p>
  */
 public final class QueryGuard {
   static final int MAX_QUERY = 20_000;
