@@ -33,7 +33,15 @@ import java.util.Set;
 @Path( "/studio-reporting/api/formula" )
 public class FormulaResource {
   private static final Log LOG = LogFactory.getLog( FormulaResource.class );
-  static final int MAX_ROWS = 100_000;
+  /**
+   * Any signed-in user may call {@code /calc}: viewers of a report with calculated columns need it, so it is not
+   * limited to authors. The formula engine is sandboxed (no data access), so what it costs is CPU; the limits keep
+   * that to what a report view can need: no more rows than a query returns, and a bounded number of values.
+   */
+  static final int MAX_ROWS = org.pentaho.studio.reporting.meta.MetadataResource.HARD_ROW_LIMIT;
+  /** Rows times calculated columns. */
+  static final long MAX_VALUES = 1_000_000L;
+  static final int MAX_FIELDS = 500;
 
   @GET
   @Path( "/functions" )
@@ -95,6 +103,29 @@ public class FormulaResource {
     }
   }
 
+  /** Why a {@code /calc} request is refused for its size, or null. */
+  static String tooMuch( int fields, JsonNode rows, JsonNode columns ) {
+    if ( fields > MAX_FIELDS ) {
+      return "Too many fields (at most " + MAX_FIELDS + ")";
+    }
+    if ( rows.size() > MAX_ROWS ) {
+      return "Too many rows (at most " + MAX_ROWS + ")";
+    }
+    for ( JsonNode r : rows ) {
+      if ( r.size() > fields ) {
+        return "A row has more values than there are fields";
+      }
+    }
+    long calcs = 0;
+    for ( JsonNode c : columns ) {
+      calcs += CalcColumns.isCalc( c ) ? 1 : 0;
+    }
+    if ( calcs * rows.size() > MAX_VALUES ) {
+      return "Too many values to calculate (rows times calculated columns, at most " + MAX_VALUES + ")";
+    }
+    return null;
+  }
+
   @POST
   @Path( "/calc" )
   @Consumes( MediaType.APPLICATION_JSON )
@@ -105,8 +136,9 @@ public class FormulaResource {
       List<String> fields = new ArrayList<>();
       req.path( "fields" ).forEach( f -> fields.add( f.asText() ) );
       JsonNode rowsNode = req.path( "rows" );
-      if ( rowsNode.size() > MAX_ROWS ) {
-        return Json.error( 400, "Too many rows (at most " + MAX_ROWS + ")" );
+      String tooMuch = tooMuch( fields.size(), rowsNode, req.path( "file" ).path( "columns" ) );
+      if ( tooMuch != null ) {
+        return Json.error( 400, tooMuch );
       }
       List<List<Object>> rows = new ArrayList<>( rowsNode.size() );
       for ( JsonNode r : rowsNode ) {

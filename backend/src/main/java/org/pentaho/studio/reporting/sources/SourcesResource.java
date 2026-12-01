@@ -47,7 +47,8 @@ public class SourcesResource {
       boolean admin = Access.isAdmin();
       out.put( "approved", registry.read() );
       out.put( "admin", admin );
-      out.put( "author", Access.isAuthor() );
+      // "author": may write report queries (the Write Report Queries permission, not content creation)
+      out.put( "author", Access.canWriteQueries() );
       if ( admin ) {
         Map<String, Object> candidates = new LinkedHashMap<>();
         candidates.put( "sql", connections() );
@@ -118,15 +119,19 @@ public class SourcesResource {
   }
 
   /**
-   * The source to run: the request's own (authors), else the one saved in the file at path (read permission is the
-   * repository's). A non-author's request may not carry its own query.
+   * The source to run: the request's own (with the Write Report Queries permission), else the one saved in the file
+   * at path (read permission is the repository's). Without the permission a request may not carry its own query.
    */
   public static JsonNode sourceFor( JsonNode requested, String path ) {
-    if ( requested.isObject() && Access.isAuthor() ) {
+    return sourceFor( requested, path, Access.canWriteQueries() );
+  }
+
+  static JsonNode sourceFor( JsonNode requested, String path, boolean mayWrite ) {
+    if ( requested.isObject() && mayWrite ) {
       return requested;
     }
     if ( path == null || path.isBlank() ) {
-      throw new SecurityException( "Only authors can run their own queries; open the saved report instead" );
+      throw new SecurityException( "Writing report queries needs the Write Report Queries permission; open the saved report instead" );
     }
     JsonNode saved = ReportCompiler.readRepositoryJson( path ).path( "source" );
     if ( !saved.isObject() ) {
