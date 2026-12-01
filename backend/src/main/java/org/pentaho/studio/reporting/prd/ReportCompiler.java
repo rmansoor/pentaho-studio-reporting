@@ -210,6 +210,7 @@ public class ReportCompiler {
     java.util.Set<String> chartFields = new java.util.HashSet<>( plan.fields );
     plan.ordered.forEach( c -> chartFields.add( c.name ) );
     ReportCharts.check( file, chartFields );
+    Sparklines.check( file, chartFields );
     List<JsonNode> groups = new ArrayList<>();
     file.path( "groups" ).forEach( groups::add );
     // Groups shown as a column (CWBA-97) lead the detail rows, header and summaries like ordinary columns.
