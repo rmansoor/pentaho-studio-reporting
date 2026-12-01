@@ -47,7 +47,7 @@ import java.util.Map;
 @Path( "/studio-reporting/api/meta" )
 public class MetadataResource {
   private static final Log LOG = LogFactory.getLog( MetadataResource.class );
-  static final int HARD_ROW_LIMIT = 50_000;
+  public static final int HARD_ROW_LIMIT = 50_000;
 
   protected IMetadataDomainRepository repo() {
     IMetadataDomainRepository r = PentahoSystem.get( IMetadataDomainRepository.class, PentahoSessionHolder.getSession() );

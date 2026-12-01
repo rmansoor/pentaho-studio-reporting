@@ -16,9 +16,18 @@ public final class Access {
     return allowed( ADMIN );
   }
 
-  /** Authors (may create content) may run queries they write; others only run queries saved in files they can read. */
+  /** Authors may create content (e.g. import reports). */
   public static boolean isAuthor() {
     return allowed( AUTHOR );
+  }
+
+  /**
+   * Who may run queries they write on the approved sources: the dedicated "Write Report Queries" permission
+   * ({@link WriteQueriesAction}), not content creation, so reading through a connection is granted deliberately.
+   * Others only run queries saved in files they can read.
+   */
+  public static boolean canWriteQueries() {
+    return allowed( WriteQueriesAction.NAME );
   }
 
   private static boolean allowed( String action ) {
