@@ -80,4 +80,15 @@ class PrptExporterTest {
       assertTrue( meta.matches( "(?s).*prpt-spec\\.version\\.patch[^>]*>0<.*" ), meta );
     }
   }
+
+  /** Review of #9: a copy with top/bottom rules says that its cut-offs are today's. */
+  @Test
+  void noteSaysTopBottomCutOffsAreFixedInTheCopy() {
+    com.fasterxml.jackson.databind.JsonNode plain = org.pentaho.studio.util.Json.parse( "{\"columns\":[{\"column\":\"S\",\"rules\":[{\"kind\":\"value\"}]}]}" );
+    com.fasterxml.jackson.databind.JsonNode rank = org.pentaho.studio.util.Json.parse( "{\"columns\":[{\"column\":\"S\",\"rules\":[{\"kind\":\"rank\"}]}]}" );
+    org.junit.jupiter.api.Assertions.assertNull( PrptExporter.note( null, plain ) );
+    org.junit.jupiter.api.Assertions.assertEquals( "A.", PrptExporter.note( "A.", plain ) );
+    org.junit.jupiter.api.Assertions.assertTrue( PrptExporter.note( null, rank ).startsWith( "Top/bottom formatting keeps the cut-offs" ) );
+    org.junit.jupiter.api.Assertions.assertTrue( PrptExporter.note( "A.", rank ).startsWith( "A. Top/bottom" ) );
+  }
 }
