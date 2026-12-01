@@ -35,7 +35,9 @@ import java.util.regex.Pattern;
  *
  * <p>Value rules, scales and icons are plain formulas over the row and per-group min/max functions, so they stay live
  * in Report Designer. Top/bottom rules need each group's Nth value: the compiler runs the report's query once and
- * bakes the per-group thresholds into the formula, so a .prpt evaluates them the same way on the same data.</p>
+ * bakes the per-group thresholds into the formula. Studio compiles the report again for every run and schedule, so
+ * its own output always uses that run's data; a saved .prpt keeps the cut-offs of the day it was saved (Report
+ * Designer and Pentaho schedules don't recompute them), which the save dialog says ({@link PrptExporter#note}).</p>
  */
 final class ConditionalFormats {
   static final List<String> KINDS = List.of( "value", "rank", "scale", "icons" );
@@ -47,6 +49,18 @@ final class ConditionalFormats {
   private static final String[] ICON_COLORS = { "#2e7d32", "#b26a00", "#c62828" };
 
   private ConditionalFormats() {
+  }
+
+  /** Whether any column of the report has a top/bottom rule. */
+  static boolean hasRank( JsonNode file ) {
+    for ( JsonNode c : file.path( "columns" ) ) {
+      for ( JsonNode r : c.path( "rules" ) ) {
+        if ( "rank".equals( Json.text( r, "kind", "value" ) ) ) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** Data the rank rules need: the report query's rows (group columns first, then the report columns). */
@@ -209,10 +223,45 @@ final class ConditionalFormats {
     for ( int g = 0; g < key.size(); g++ ) {
       String f = ref( scope.columns.get( g ) );
       Object v = key.get( g );
-      parts.add( v == null ? "ISNA(" + f + ")" : v instanceof Number ? f + "=" + literal( ( (Number) v ).doubleValue() )
+      java.time.LocalDateTime date = dateKey( v, "DATE".equals( scope.dataTypes.get( g ) ) );
+      parts.add( v == null ? "ISNA(" + f + ")" : date != null ? dateEquals( f, date )
+        : v instanceof Number ? f + "=" + literal( ( (Number) v ).doubleValue() )
         : f + "=\"" + String.valueOf( v ).replace( "\"", "\"\"" ) + "\"" );
     }
     return parts.size() == 1 ? parts.get( 0 ) : "AND(" + String.join( ";", parts ) + ")";
+  }
+
+  /**
+   * The group key as a date and time, when the group is on a date: the compiler's rows hold dates as text
+   * ("2004-01-01T09:30:15", from {@link Json#value}), while the engine's field holds a java.sql.Date or Timestamp
+   * whose own text differs, so dates are matched by their parts instead of as text.
+   */
+  static java.time.LocalDateTime dateKey( Object v, boolean dateGroup ) {
+    if ( v instanceof java.util.Date ) {
+      return java.time.LocalDateTime.ofInstant( java.time.Instant.ofEpochMilli( ( (java.util.Date) v ).getTime() ), java.time.ZoneId.systemDefault() );
+    }
+    if ( dateGroup && v instanceof String ) {
+      String t = ( (String) v ).trim();
+      try {
+        return t.length() == 10 ? java.time.LocalDate.parse( t ).atStartOfDay() : java.time.LocalDateTime.parse( t.replace( ' ', 'T' ) );
+      } catch ( java.time.format.DateTimeParseException e ) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The field is this date and time, to the second ({@code false} for an empty field). The engine's YEAR ... SECOND
+   * functions round (17:00:00 gives minute 0, second 59), so the field is compared as the engine's date number with
+   * DATE()+TIME(), which uses the same day count: within [key, key + 1 s), as the key has no milliseconds.
+   */
+  static String dateEquals( String f, java.time.LocalDateTime t ) {
+    String key = "(DATE(" + t.getYear() + ";" + t.getMonthValue() + ";" + t.getDayOfMonth() + ")+TIME(" + t.getHour() + ";" + t.getMinute()
+      + ";" + t.getSecond() + "))";
+    String d = "(" + f + "*1-" + key + ")";
+    // 1 s is 0.0000115741 days; the window allows for rounding in the day count (well under a millisecond)
+    return "IF(ISNA(" + f + ");FALSE();AND(" + d + ">-0.00000001;" + d + "<0.0000115))";
   }
 
   /** Background from low to high colour in five steps of the value's position between its group's min and max. */
@@ -288,28 +337,32 @@ final class ConditionalFormats {
     final String group;
     final int level;
     final List<String> columns;
+    final List<String> dataTypes;
 
-    Scope( String group, int level, List<String> columns ) {
+    Scope( String group, int level, List<String> columns, List<String> dataTypes ) {
       this.group = group;
       this.level = level;
       this.columns = columns;
+      this.dataTypes = dataTypes;
     }
   }
 
   static Scope scope( JsonNode file ) {
     List<String> cols = new ArrayList<>();
+    List<String> types = new ArrayList<>();
     int level = 0;
     String group = null;
     int i = 0;
     for ( JsonNode g : file.path( "groups" ) ) {
       cols.add( Json.required( g, "column" ) );
+      types.add( Json.text( g, "dataType", "" ) );
       i++;
       if ( g.path( "showSummary" ).asBoolean( true ) ) {
         level = i;
         group = ReportCompiler.groupName( i - 1 );
       }
     }
-    return new Scope( group, level, cols );
+    return new Scope( group, level, cols, types );
   }
 
   /** Position of a column in the saved query's selections (the rows' layout). */
