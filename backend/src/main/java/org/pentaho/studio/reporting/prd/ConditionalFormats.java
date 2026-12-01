@@ -46,6 +46,11 @@ final class ConditionalFormats {
   static final int MAX_GROUPS = 500;
   private static final Pattern HEX = Pattern.compile( "#[0-9a-fA-F]{6}" );
   private static final String[] ICON_ARROWS = { "▲ ", "► ", "▼ " };
+  /**
+   * The arrows in PDF: the built-in PDF font is written in Cp1252 (ReportCompiler.pdfText, CWBA-177), which has no
+   * arrow glyphs, so a PDF would show the number without its icon. The colour still carries the meaning.
+   */
+  private static final String[] ICON_ARROWS_PDF = { "^ ", "> ", "v " };
   private static final String[] ICON_COLORS = { "#2e7d32", "#b26a00", "#c62828" };
 
   private ConditionalFormats() {
@@ -103,8 +108,8 @@ final class ConditionalFormats {
           if ( iconFormat == null ) {
             String ratio = ratio( report, field, column, scope, file, ctx );
             String base = basePattern( column );
-            iconFormat = "=IF(NOT(ISNUMBER(" + field + "));\"" + base + "\";IF(" + ratio + ">=2/3;\"" + withIcon( ICON_ARROWS[ 0 ], base )
-              + "\";IF(" + ratio + "<=1/3;\"" + withIcon( ICON_ARROWS[ 2 ], base ) + "\";\"" + withIcon( ICON_ARROWS[ 1 ], base ) + "\")))";
+            iconFormat = "=IF(NOT(ISNUMBER(" + field + "));\"" + base + "\";IF(ISEXPORTTYPE(\"pageable/pdf\");"
+              + icons( ratio, base, ICON_ARROWS_PDF ) + ";" + icons( ratio, base, ICON_ARROWS ) + "))";
             iconColor = "IF(" + ratio + ">=2/3;\"" + ICON_COLORS[ 0 ] + "\";IF(" + ratio + "<=1/3;\"" + ICON_COLORS[ 2 ]
               + "\";\"" + ICON_COLORS[ 1 ] + "\"))";
           }
@@ -353,6 +358,12 @@ final class ConditionalFormats {
       out[ i ] = (int) Math.round( x + ( y - x ) * t );
     }
     return String.format( Locale.ROOT, "#%02x%02x%02x", out[ 0 ], out[ 1 ], out[ 2 ] );
+  }
+
+  /** The format with the icon for the value's third of its group's range. */
+  static String icons( String ratio, String base, String[] icons ) {
+    return "IF(" + ratio + ">=2/3;\"" + withIcon( icons[ 0 ], base ) + "\";IF(" + ratio + "<=1/3;\"" + withIcon( icons[ 2 ], base ) + "\";\""
+      + withIcon( icons[ 1 ], base ) + "\"))";
   }
 
   /**

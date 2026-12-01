@@ -52,4 +52,14 @@ class PdfTextTest {
     assertEquals( "Total <= 10", ReportBands.describe( "Total", "LTE", java.util.List.of( "10" ) ) );
     assertTrue( ReportBands.filterSummary( ReportBandsTest.spec( "{}" ), Map.of() ).chars().allMatch( c -> c < 0x100 || c == '–' ) );
   }
+
+  /** Review of #9 / #25: icon arrows aren't in the PDF font's Cp1252, so a PDF shows ASCII arrows; HTML keeps ▲ ► ▼. */
+  @Test
+  void iconArrowsInPdfAreOnesThePdfFontHas() throws Exception {
+    String rules = "[{\"kind\":\"icons\",\"icons\":\"arrows\"}]";
+    String page = pdfText( ConditionalFormatsTest.report( ConditionalFormatsTest.spec( rules, true ) ) );
+    assertTrue( page.contains( "^ 900.0" ) && page.contains( "v -50.0" ) && !page.contains( "▲" ), page );
+    String html = ConditionalFormatsTest.html( ConditionalFormatsTest.report( ConditionalFormatsTest.spec( rules, true ) ) );
+    assertTrue( html.contains( "▲ 900.0" ) && html.contains( "▼ -50.0" ), "HTML keeps the arrows" );
+  }
 }
