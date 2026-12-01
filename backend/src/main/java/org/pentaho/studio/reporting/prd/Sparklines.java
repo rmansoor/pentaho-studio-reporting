@@ -24,12 +24,18 @@ import java.util.List;
  * month. With {@code options.hideDetails} each group is one row.
  *
  * <p>Compiled to the engine's sparkline elements. The values build up in a row-latched text state per column and
- * group level ({@code "#0<row>#1<earlier points>#2<current point>#3<bucket>#4<group key>"}, computed once per row
- * although the engine evaluates functions several times), and the total row's cell is {@code CSVARRAY(points)}, so it
- * stays live in Report Designer.</p>
+ * group level ({@code "^0<row>^1<earlier points>^2<current point>^3<bucket>^4<group key>"}, where {@code ^} is the
+ * control character U+001E, which is taken out of bucket and key values so no value can contain a marker; computed
+ * once per row although the engine evaluates functions several times), and the total row's cell is
+ * {@code CSVARRAY(points)}, so it stays live in Report Designer. A sparkline keeps its latest {@link #MAX_POINTS}
+ * points, which bounds each row's work (the state is rebuilt on every row).</p>
  */
 final class Sparklines {
   static final List<String> TYPES = List.of( "bar", "line" );
+  /** Points a sparkline keeps (the latest): more would not show in a cell anyway. */
+  static final int MAX_POINTS = 200;
+  /** The state's field separator, followed by the field's number. */
+  private static final String SEP = "CHAR(30)";
 
   private Sparklines() {
   }
@@ -75,12 +81,29 @@ final class Sparklines {
     return "IF(" + part( name, 1 ) + "=\"\";\"\";" + part( name, 1 ) + "&\",\")&" + part( name, 2 );
   }
 
+  /** The state's marker before field i. */
+  static String marker( int i ) {
+    return SEP + "&\"" + i + "\"";
+  }
+
   static String part( String name, int i ) {
     String s = "[" + name + "]";
+    String at = "FIND(" + marker( i ) + ";" + s + ")";
     if ( i == 4 ) {
-      return "MID(" + s + ";FIND(\"#4\";" + s + ")+2;100000)";
+      return "MID(" + s + ";" + at + "+2;100000)";
     }
-    return "MID(" + s + ";FIND(\"#" + i + "\";" + s + ")+2;FIND(\"#" + ( i + 1 ) + "\";" + s + ")-FIND(\"#" + i + "\";" + s + ")-2)";
+    return "MID(" + s + ";" + at + "+2;FIND(" + marker( i + 1 ) + ";" + s + ")-" + at + "-2)";
+  }
+
+  /** A value as state text, without the separator character. */
+  static String clean( String value ) {
+    return "SUBSTITUTE(\"\"&" + value + ";" + SEP + ";\"\")";
+  }
+
+  /** At most MAX_POINTS - 1 earlier points (the current one makes MAX_POINTS): drops the oldest when over. */
+  static String capped( String list ) {
+    String count = "(LEN(" + list + ")-LEN(SUBSTITUTE(" + list + ";\",\";\"\"))+1)";
+    return "IF(" + count + ">" + ( MAX_POINTS - 1 ) + ";MID(" + list + ";FIND(\",\";" + list + ")+1;100000);" + list + ")";
   }
 
   /**
@@ -92,15 +115,27 @@ final class Sparklines {
     String row = "[" + CalcColumns.ROW + "]";
     List<String> parts = new ArrayList<>();
     keyFields.forEach( k -> parts.add( "[" + k + "]" ) );
-    String key = parts.isEmpty() ? "\"\"" : String.join( "&CHAR(31)&", parts );
-    String bucket = by == null || by.isEmpty() ? row : "[" + by + "]";
+    String key = parts.isEmpty() ? "\"\"" : clean( String.join( "&CHAR(31)&", parts ) );
+    String bucket = by == null || by.isEmpty() ? "(\"\"&" + row + ")" : clean( "[" + by + "]" );
     String sameGroup = "AND(ISTEXT(" + s + ");" + part( name, 4 ) + "=" + key + ")";
-    String sameBucket = "AND(" + sameGroup + ";" + part( name, 3 ) + "=(\"\"&" + bucket + "))";
+    String sameBucket = "AND(" + sameGroup + ";" + part( name, 3 ) + "=" + bucket + ")";
     String v = "IF(ISNUMBER([" + field + "]);[" + field + "];0)";
-    String earlier = "IF(" + sameBucket + ";" + part( name, 1 ) + ";IF(" + sameGroup + ";" + points( name ) + ";\"\"))";
+    String earlier = "IF(" + sameBucket + ";" + part( name, 1 ) + ";IF(" + sameGroup + ";" + capped( points( name ) ) + ";\"\"))";
     String current = "IF(" + sameBucket + ";VALUE(" + part( name, 2 ) + ")+" + v + ";" + v + ")";
-    String fresh = "\"#0\"&" + row + "&\"#1\"&" + earlier + "&\"#2\"&" + current + "&\"#3\"&" + bucket + "&\"#4\"&" + key;
+    String fresh = marker( 0 ) + "&" + row + "&" + marker( 1 ) + "&" + earlier + "&" + marker( 2 ) + "&" + current + "&" + marker( 3 ) + "&"
+      + bucket + "&" + marker( 4 ) + "&" + key;
     return "=IF(" + row + "<1;NA();IF(AND(ISTEXT(" + s + ");VALUE(" + part( name, 0 ) + ")=" + row + ");" + s + ";" + fresh + "))";
+  }
+
+  /** Checks each sparkline's bucket field against the report's fields. */
+  static void check( JsonNode file, java.util.Set<String> fields ) {
+    for ( JsonNode c : file.path( "columns" ) ) {
+      String by = Json.text( c.path( "sparkline" ), "by", null );
+      if ( has( c ) && by != null && !by.isEmpty() && !fields.contains( by ) ) {
+        throw new Json.BadRequest( "Sparkline '" + Json.text( c, "caption", Json.text( c, "column", "" ) ) + "': " + by
+          + " is not a column of the report" );
+      }
+    }
   }
 
   private static boolean hasExpression( MasterReport report, String name ) {

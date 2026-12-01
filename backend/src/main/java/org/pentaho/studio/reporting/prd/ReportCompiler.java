@@ -294,6 +294,7 @@ public class ReportCompiler {
     java.util.Set<String> chartFields = new java.util.HashSet<>( plan.fields );
     plan.ordered.forEach( c -> chartFields.add( c.name ) );
     ReportCharts.check( file, chartFields );
+    Sparklines.check( file, chartFields );
     List<JsonNode> groups = new ArrayList<>();
     file.path( "groups" ).forEach( groups::add );
     // Groups shown as a column (CWBA-97) lead the detail rows, header and summaries like ordinary columns.
@@ -732,8 +733,10 @@ public class ReportCompiler {
       rg.getHeader().setRepeat( true );
     }
     if ( "column".equals( Json.text( g, "layout", "header" ) ) ) {
-      // the band stays (it carries the page break) but shows nothing
-      rg.getHeader().getElement( 0 ).setVisible( false );
+      // the band stays (it carries the page break) but shows nothing; it may have no elements at all
+      for ( int e = 0; e < rg.getHeader().getElementCount(); e++ ) {
+        rg.getHeader().getElement( e ).setVisible( false );
+      }
       rg.getHeader().getStyle().setStyleProperty( ElementStyleKeys.MIN_HEIGHT, 0f );
     }
   }
