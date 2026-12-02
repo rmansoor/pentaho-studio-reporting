@@ -282,7 +282,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                   </div>
                 </div>
               )}
-              {tab === 'format' && <FormatPanel col={sel} onPatch={(p) => sel && patchCol(sel.id, p)} />}
+              {tab === 'format' && <FormatPanel col={sel} others={spec.columns} onPatch={(p) => sel && patchCol(sel.id, p)} />}
               {tab === 'general' && <GeneralPanel spec={spec} onChange={(o) => set((s) => ({ ...s, ...o }))} />}
             </aside>
           )}
@@ -506,7 +506,7 @@ function GroupOptions({ group: g, onPatch }: { group: ReportGroup; onPatch: (p: 
   );
 }
 
-function FormatPanel({ col, onPatch }: { col: ReportColumn | null; onPatch: (p: Partial<ReportColumn>) => void }) {
+function FormatPanel({ col, onPatch, others }: { col: ReportColumn | null; onPatch: (p: Partial<ReportColumn>) => void; others?: ReportColumn[] }) {
   if (!col) return <p className="p-4 text-sm text-ink-soft">Select a column header on the report to format it.</p>;
   const st = col.style ?? {};
   const fmt: NumberFormat & { date?: 'iso' | 'short' | 'long' } = col.format ?? { category: 'default', decimals: 0 };
@@ -535,6 +535,16 @@ function FormatPanel({ col, onPatch }: { col: ReportColumn | null; onPatch: (p: 
         </div>
       )}
       <div className="mb-2"><Toggle label="Hide repeated values" checked={!!col.hideRepeated} onChange={(v) => onPatch({ hideRepeated: v || undefined })} /></div>
+      {isNumeric(col.dataType) && (
+        <Field label="Sparkline in total rows" hint="A small chart of the group's rows, e.g. monthly values per product">
+          <Select value={col.sparkline?.type ?? ''} onChange={(v) => onPatch({ sparkline: v ? { ...col.sparkline, type: v as 'bar' | 'line' } : undefined })} options={[{ value: '', label: 'None (show the total)' }, { value: 'bar', label: 'Bars' }, { value: 'line', label: 'Line' }]} />
+        </Field>
+      )}
+      {col.sparkline && others && (
+        <Field label="One point per" hint="Rows next to each other with the same value add up (sort by it)">
+          <Select value={col.sparkline.by ?? ''} onChange={(by) => onPatch({ sparkline: { ...col.sparkline!, by: by || undefined } })} options={[{ value: '', label: 'Row' }, ...others.filter((o) => o.column !== col.column).map((o) => ({ value: o.column, label: o.caption }))]} />
+        </Field>
+      )}
       {isNumeric(col.dataType) && <RulesEditor rules={col.rules ?? []} onChange={(rules) => onPatch({ rules })} />}
       {col.dataType === 'DATE' && <Field label="Date format"><Select value={fmt.date ?? 'short'} onChange={(date) => onPatch({ format: { ...fmt, date } })} options={[{ value: 'short', label: 'Short (locale)' }, { value: 'long', label: 'Long' }, { value: 'iso', label: 'ISO yyyy-mm-dd' }]} /></Field>}
       <Button size="sm" variant="ghost" onClick={() => onPatch({ style: undefined, format: undefined, rules: undefined })}>Reset formatting</Button>
@@ -558,6 +568,7 @@ function GeneralPanel({ spec, onChange }: { spec: ReportSpec; onChange: (p: Part
       <Toggle checked={o.showRowNumbers} onChange={(showRowNumbers) => opt({ showRowNumbers })} label="Row numbers" />
       <PageSetup page={o.page} onChange={(page) => opt({ page })} />
       <BandsSetup bands={o.bands} onChange={(bands) => opt({ bands })} />
+      <div className="mt-2"><Toggle label="Show only total rows" checked={!!o.hideDetails} onChange={(v) => opt({ hideDetails: v || undefined })} /></div>
       <ChartsEditor spec={spec} onChange={(charts) => onChange({ charts })} />
     </div>
   );

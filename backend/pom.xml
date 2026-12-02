@@ -49,6 +49,7 @@
     <!-- charts in reports (CWBA-98): Pentaho Reporting legacy charts on JFreeChart, as in Report Designer -->
     <dependency><groupId>pentaho.sys</groupId><artifactId>classic-extensions</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/classic-extensions-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>legacy-charts</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/legacy-charts-${pentaho.version}.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>libsparkline</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/libsparkline-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>jcommon</artifactId><version>1.0.16</version><scope>system</scope><systemPath>${pentaho.lib}/jcommon-1.0.16.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>jfreechart</artifactId><version>1.0.13</version><scope>system</scope><systemPath>${pentaho.lib}/jfreechart-1.0.13.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>libformula</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/libformula-${pentaho.version}.jar</systemPath></dependency>
