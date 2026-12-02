@@ -18,6 +18,9 @@ import org.pentaho.reporting.engine.classic.core.function.AbstractFunction;
 import org.pentaho.reporting.engine.classic.core.function.CountDistinctFunction;
 import org.pentaho.reporting.engine.classic.core.function.ItemAvgFunction;
 import org.pentaho.reporting.engine.classic.core.function.ItemCountFunction;
+import org.pentaho.reporting.engine.classic.core.function.GroupCountFunction;
+import org.pentaho.reporting.engine.classic.core.function.ItemHideFunction;
+import org.pentaho.reporting.engine.classic.core.function.FormulaExpression;
 import org.pentaho.reporting.engine.classic.core.function.ItemMaxFunction;
 import org.pentaho.reporting.engine.classic.core.function.ItemMinFunction;
 import org.pentaho.reporting.engine.classic.core.function.ItemSumFunction;
@@ -206,6 +209,8 @@ public class ReportCompiler {
     CalcColumns.addExpressions( report, plan );
     List<JsonNode> groups = new ArrayList<>();
     file.path( "groups" ).forEach( groups::add );
+    // Groups shown as a column (CWBA-97) lead the detail rows, header and summaries like ordinary columns.
+    columns.addAll( 0, groupColumns( groups ) );
     float[] widths = widths( columns, rowNumbers, rowNumberWidth( options.path( "rowLimit" ).asInt( 0 ) ) );
 
     if ( rowNumbers ) {
@@ -223,9 +228,10 @@ public class ReportCompiler {
       rg.setName( groupName( i ) );
       rg.setFieldsArray( new String[] { Json.required( g, "column" ) } );
       rg.getHeader().addElement( groupHeader( g, i, t ) );
+      groupOptions( report, rg, g, i );
       if ( g.path( "showSummary" ).asBoolean( true ) && hasSummaries( columns ) ) {
         rg.getFooter().addElement( summaryRow( report, columns, widths, rowNumbers, groupName( i ),
-          "$(" + Json.required( g, "column" ) + ") total", t, false ) );
+          footerLabel( g ), t, false ) );
       }
       if ( parent == null ) {
         outer = rg;
@@ -300,6 +306,9 @@ public class ReportCompiler {
       cell( e, widths[ i++ ], t, alignment( c ) );
       cellStyle( e.getStyle(), c.path( "style" ) );
       ConditionalFormats.apply( report, e, file, c, ctx );
+      if ( c.path( "hideRepeated" ).asBoolean( false ) ) {
+        hideRepeated( report, e.getName(), column, c.path( "groupColumn" ).asBoolean( false ) );
+      }
       row.addElement( e );
     }
     return row;
@@ -588,6 +597,89 @@ public class ReportCompiler {
   }
 
   /** "Territory: APAC", indented by depth, as in the editor. */
+  // ---------------------------------------------------------------- group layout (CWBA-97)
+
+  /**
+   * Group options: {@code pageBreakBefore} (each group after the first starts a page; the Excel export starts a
+   * sheet), {@code keepTogether} (avoid splitting a group across pages), {@code repeatHeader} (repeat the group
+   * header at the top of continued pages), {@code layout: "column"} (the value is a leading detail column instead of
+   * a header band).
+   */
+  static void groupOptions( MasterReport report, RelationalGroup rg, JsonNode g, int i ) {
+    if ( g.path( "pageBreakBefore" ).asBoolean( false ) ) {
+      // not before the first group, or the title would sit alone on page 1
+      String count = "studio_" + groupName( i ) + "_count";
+      GroupCountFunction n = new GroupCountFunction();
+      n.setName( count );
+      n.setGroup( groupName( i ) );
+      report.addExpression( n );
+      FormulaExpression f = new FormulaExpression();
+      f.setFormula( "=[" + count + "]>1" );
+      rg.getHeader().setStyleExpression( BandStyleKeys.PAGEBREAK_BEFORE, f );
+    }
+    if ( g.path( "keepTogether" ).asBoolean( false ) ) {
+      rg.getStyle().setStyleProperty( ElementStyleKeys.AVOID_PAGEBREAK_INSIDE, Boolean.TRUE );
+    }
+    if ( g.path( "repeatHeader" ).asBoolean( false ) ) {
+      rg.getHeader().setRepeat( true );
+    }
+    if ( "column".equals( Json.text( g, "layout", "header" ) ) ) {
+      // the band stays (it carries the page break) but shows nothing; it may have no elements at all
+      for ( int e = 0; e < rg.getHeader().getElementCount(); e++ ) {
+        rg.getHeader().getElement( e ).setVisible( false );
+      }
+      rg.getHeader().getStyle().setStyleProperty( ElementStyleKeys.MIN_HEIGHT, 0f );
+    }
+  }
+
+  /** Groups laid out as columns, as column definitions (the group value repeats only when it changes by default). */
+  static List<JsonNode> groupColumns( List<JsonNode> groups ) {
+    List<JsonNode> out = new ArrayList<>();
+    for ( JsonNode g : groups ) {
+      if ( "column".equals( Json.text( g, "layout", "header" ) ) ) {
+        com.fasterxml.jackson.databind.node.ObjectNode c = Json.MAPPER.createObjectNode();
+        c.put( "id", "group-" + Json.text( g, "id", "" ) );
+        c.put( "column", Json.required( g, "column" ) );
+        c.put( "caption", Json.text( g, "caption", Json.required( g, "column" ) ) );
+        c.put( "dataType", Json.text( g, "dataType", "STRING" ) );
+        c.put( "summary", "NONE" );
+        c.put( "hideRepeated", g.path( "hideRepeated" ).asBoolean( true ) );
+        c.put( "groupColumn", true );
+        out.add( c );
+      }
+    }
+    return out;
+  }
+
+  /** The group footer's label: {@code footerLabel} with {value} for the group value; default "{value} total". */
+  static String footerLabel( JsonNode g ) {
+    String text = Json.text( g, "footerLabel", "" ).trim();
+    if ( text.isEmpty() ) {
+      text = "{value} total";
+    }
+    String field = "$(" + Json.required( g, "column" ) + ")";
+    String[] parts = text.split( "\\{value\\}", -1 );
+    StringBuilder m = new StringBuilder();
+    for ( int i = 0; i < parts.length; i++ ) {
+      m.append( i > 0 ? field : "" ).append( escapeMessage( parts[ i ] ) );
+    }
+    return m.toString();
+  }
+
+  /**
+   * Shows a detail cell only when its value differs from the row above (and at the top of each page). Detail
+   * columns show again at each new group; a group's own column only when the value changes.
+   */
+  static void hideRepeated( MasterReport report, String element, String field, boolean groupColumn ) {
+    ItemHideFunction f = new ItemHideFunction();
+    f.setName( "studio_hide_" + element );
+    f.setElement( element );
+    f.setField( field );
+    f.setIgnoreGroupBreaks( groupColumn );
+    f.setIgnorePageBreaks( false );
+    report.addExpression( f );
+  }
+
   static Element groupHeader( JsonNode g, int depth, Template t ) {
     Element e = new Element();
     e.setName( "studio-group-header-" + depth );

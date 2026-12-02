@@ -19,18 +19,19 @@ import {
   Undo2,
   X,
   Calculator,
+  Settings2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppHeader } from '@studio/common/components/AppHeader';
 import { FileDialog } from '@studio/common/components/FileDialog';
-import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
+import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Pop, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
 import { metaApi } from '@studio/common/lib/api';
 import { safeName } from '@studio/common/lib/export';
 import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
 import { uid } from '@studio/common/lib/history';
 import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
-import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportSpec, SummaryType } from '@studio/common/lib/types';
+import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportGroup, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { ReportFilterDialog } from './ReportFilterDialog';
 import { BandsSetup } from './BandsSetup';
 import { PageSetup } from './PageSetup';
@@ -145,7 +146,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   }, [setPrepare, withExec]);
   const cols = useMemo(() => new Map(model.categories.flatMap((c) => c.columns.map((col) => [col.id, col] as const))), [model]);
   const result = useReportResult(spec, promptValues);
-  const pages = useMemo(() => paginate(result.lines, spec.options.pageSize), [result.lines, spec.options.pageSize]);
+  const pages = useMemo(() => paginate(result.lines, spec.options.pageSize, spec.groups), [result.lines, spec.options.pageSize, spec.groups]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const toColumn = (c: MetaColumn): ReportColumn => ({ id: uid('c'), column: c.id, category: c.category, caption: c.name, dataType: c.dataType, aggregation: c.defaultAggregation || 'NONE', summary: defaultSummary(c), format: maskFormat(c.mask) });
@@ -326,6 +327,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                             {i + 1}. {g.caption}
                             <button className="text-ink-soft" title="Toggle sort" onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, sort: x.sort === 'ASC' ? 'DESC' : 'ASC' } : x)) }))}>{g.sort === 'ASC' ? '↑' : '↓'}</button>
                             <button className={cx('text-[10px]', g.showSummary ? 'text-accent' : 'text-ink-faint')} title="Group totals" onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, showSummary: !x.showSummary } : x)) }))}>Σ</button>
+                            <GroupOptions group={g} onPatch={(p) => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, ...p } : x)) }))} />
                             <button aria-label={`Remove group ${g.caption}`} onClick={() => set((s) => ({ ...s, groups: s.groups.filter((x) => x.id !== g.id) }))}><X size={12} /></button>
                           </span>
                         ))}
@@ -478,6 +480,27 @@ function PromptControl({ spec, filter, value, onChange }: { spec: ReportSpec; fi
   );
 }
 
+/** CWBA-97: how a group lays out across pages. */
+function GroupOptions({ group: g, onPatch }: { group: ReportGroup; onPatch: (p: Partial<ReportGroup>) => void }) {
+  const on = !!(g.pageBreakBefore || g.keepTogether || g.repeatHeader || g.footerLabel || g.layout === 'column');
+  return (
+    <Pop trigger={<button className={cx(on ? 'text-accent' : 'text-ink-soft')} aria-label={`Layout options for ${g.caption}`} title="Layout options"><Settings2 size={12} /></button>}>
+      <div className="w-64 space-y-2 p-3 text-sm">
+        <div className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{g.caption}: layout</div>
+        <Toggle label="Show as a column" checked={g.layout === 'column'} onChange={(v) => onPatch({ layout: v ? 'column' : undefined })} />
+        {g.layout === 'column' && <Toggle label="Hide repeated values" checked={g.hideRepeated ?? true} onChange={(v) => onPatch({ hideRepeated: v })} />}
+        <Toggle label="Start each on a new page" checked={!!g.pageBreakBefore} onChange={(v) => onPatch({ pageBreakBefore: v || undefined })} />
+        <Toggle label="Keep together on one page" checked={!!g.keepTogether} onChange={(v) => onPatch({ keepTogether: v || undefined })} />
+        {g.layout !== 'column' && <Toggle label="Repeat header on new pages" checked={!!g.repeatHeader} onChange={(v) => onPatch({ repeatHeader: v || undefined })} />}
+        <Field label="Total row label" hint="{value} is the group value">
+          <input className={inputCls} placeholder="{value} total" value={g.footerLabel ?? ''} onChange={(e) => onPatch({ footerLabel: e.target.value || undefined })} />
+        </Field>
+        <p className="text-xs text-ink-faint">Page breaks also start a new sheet in Excel. Keep together and repeated headers show in Print layout and exports.</p>
+      </div>
+    </Pop>
+  );
+}
+
 function FormatPanel({ col, onPatch }: { col: ReportColumn | null; onPatch: (p: Partial<ReportColumn>) => void }) {
   if (!col) return <p className="p-4 text-sm text-ink-soft">Select a column header on the report to format it.</p>;
   const st = col.style ?? {};
@@ -506,6 +529,7 @@ function FormatPanel({ col, onPatch }: { col: ReportColumn | null; onPatch: (p: 
           <Field label="Decimals"><Select value={String(fmt.decimals)} onChange={(d) => onPatch({ format: { ...fmt, decimals: Number(d) } })} options={[0, 1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))} /></Field>
         </div>
       )}
+      <div className="mb-2"><Toggle label="Hide repeated values" checked={!!col.hideRepeated} onChange={(v) => onPatch({ hideRepeated: v || undefined })} /></div>
       {isNumeric(col.dataType) && <RulesEditor rules={col.rules ?? []} onChange={(rules) => onPatch({ rules })} />}
       {col.dataType === 'DATE' && <Field label="Date format"><Select value={fmt.date ?? 'short'} onChange={(date) => onPatch({ format: { ...fmt, date } })} options={[{ value: 'short', label: 'Short (locale)' }, { value: 'long', label: 'Long' }, { value: 'iso', label: 'ISO yyyy-mm-dd' }]} /></Field>}
       <Button size="sm" variant="ghost" onClick={() => onPatch({ style: undefined, format: undefined, rules: undefined })}>Reset formatting</Button>

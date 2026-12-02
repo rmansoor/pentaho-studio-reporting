@@ -73,6 +73,8 @@ public class ReportExecutor {
     String prevKey = null;
     double[] sums = new double[ cols.size() ];
     int[] counts = new int[ cols.size() ];
+    Object[] prevShown = new Object[ cols.size() ];
+    boolean[] hasPrev = new boolean[ cols.size() ];
     for ( int r = 0; r < rows.size(); r++ ) {
       List<Object> row = rows.get( r );
       if ( g > 0 ) {
@@ -86,13 +88,17 @@ public class ReportExecutor {
           head.add( key.toString() );
           t.addRow( TableData.RowKind.GROUP, head, new ArrayList<>( head ) );
           prevKey = key.toString();
+          java.util.Arrays.fill( hasPrev, false ); // repeated values show again in a new group (CWBA-97)
         }
       }
       List<String> cells = new ArrayList<>();
       List<Object> raw = new ArrayList<>();
       for ( int i = 0; i < cols.size(); i++ ) {
         Object v = src[ i ] >= 0 ? ( src[ i ] < row.size() ? row.get( src[ i ] ) : null ) : calc.get( r )[ -1 - src[ i ] ];
-        cells.add( Formats.format( v, CalcColumns.displayFormat( cols.get( i ) ) ) );
+        boolean repeat = cols.get( i ).path( "hideRepeated" ).asBoolean( false ) && hasPrev[ i ] && java.util.Objects.equals( prevShown[ i ], v );
+        prevShown[ i ] = v;
+        hasPrev[ i ] = true;
+        cells.add( repeat ? "" : Formats.format( v, CalcColumns.displayFormat( cols.get( i ) ) ) );
         raw.add( v );
         if ( v instanceof Number ) {
           sums[ i ] += ( (Number) v ).doubleValue();
