@@ -120,7 +120,54 @@ public class ReportCompiler {
       ReportBands.filterSummary( file, paramValues ), alert, logo( file.path( "options" ).path( "bands" ) ),
       () -> withCalc( plan, rows( query, paramValues ) ) );
     layout( report, file, ctx );
+    // sub-reports (CWBA-102): each child's query goes into this report's metadata data source
+    ReportSubreports.attach( report, file, ( def, queryName ) -> child( file, def, queryName, paramValues ),
+      ( name, q ) -> ( (PmdDataFactory) report.getDataFactory() ).setQuery( name, q, null, null ) );
     return report;
+  }
+
+  /** Reads a saved Studio file (JSON) from the repository; replaceable in tests. */
+  java.util.function.Function<String, JsonNode> files = ReportCompiler::readRepositoryJson;
+
+  static JsonNode readRepositoryJson( String path ) {
+    org.pentaho.platform.api.repository2.unified.IUnifiedRepository repo =
+      org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
+    org.pentaho.platform.api.repository2.unified.RepositoryFile f = repo == null ? null : repo.getFile( path );
+    if ( f == null || f.isFolder() ) {
+      throw new Json.BadRequest( "Sub-report not found (or not readable): " + path );
+    }
+    try ( java.io.InputStream in = repo.getDataForRead( f.getId(),
+      org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData.class ).getInputStream() ) {
+      return Json.parse( new String( in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8 ) );
+    } catch ( java.io.IOException e ) {
+      throw new IllegalStateException( "Could not read " + path, e );
+    }
+  }
+
+  /** Compiles a sub-report's child: a saved Studio table report on the parent's data model. */
+  ReportSubreports.Child child( JsonNode parent, JsonNode def, String queryName, Map<String, List<String>> paramValues ) {
+    String target = Json.required( def, "target" );
+    if ( !target.toLowerCase( Locale.ROOT ).endsWith( ".xtable" ) ) {
+      throw new Json.BadRequest( "A sub-report must be a Studio report (.xtable)" );
+    }
+    JsonNode file = files.apply( target );
+    JsonNode query = checkCompilable( file );
+    if ( ReportCrosstab.isCrosstab( file ) || file.path( "subreports" ).size() > 0 ) {
+      throw new Json.BadRequest( "Sub-report " + target + " must be a table report without sub-reports of its own" );
+    }
+    JsonNode parentQuery = parent.path( "exec" ).path( "query" );
+    if ( !Json.text( query, "domain", "" ).equals( Json.text( parentQuery, "domain", "" ) ) ) {
+      throw new Json.BadRequest( "Sub-report " + target + " must use the same data model as this report" );
+    }
+    CalcColumns.Plan plan = CalcColumns.plan( file );
+    JsonNode q = CalcColumns.withRankSort( query, file, plan );
+    Map<String, MetadataResource.Prompt> prompts = new LinkedHashMap<>();
+    String childMql = mql( q, prompts );
+    MasterReport child = new MasterReport();
+    ReportBands.Context ctx = new ReportBands.Context( java.time.ZonedDateTime.now(), sessionUser(), "", null,
+      logo( file.path( "options" ).path( "bands" ) ), () -> withCalc( plan, rows( q, paramValues ) ) );
+    layout( child, file, ctx );
+    return new ReportSubreports.Child( child, queryName, childMql, prompts.keySet() );
   }
 
   /** The report query's rows with this run's prompt values (for top/bottom formatting thresholds). */
@@ -699,7 +746,7 @@ public class ReportCompiler {
     if ( text.isEmpty() ) {
       text = "{value} total";
     }
-    String field = "$(" + Json.required( g, "column" ) + ")";
+    String field = groupValue( g );
     String[] parts = text.split( "\\{value\\}", -1 );
     StringBuilder m = new StringBuilder();
     for ( int i = 0; i < parts.length; i++ ) {
@@ -722,13 +769,19 @@ public class ReportCompiler {
     report.addExpression( f );
   }
 
+  /** A group's value in a message: numbers without a trailing ".0" or grouping (order 10100, not 10100.0). */
+  static String groupValue( JsonNode g ) {
+    String col = Json.required( g, "column" );
+    return "NUMERIC".equals( Json.text( g, "dataType", "" ) ) ? "$(" + col + ", number, #.##)" : "$(" + col + ")";
+  }
+
   static Element groupHeader( JsonNode g, int depth, Template t ) {
     Element e = new Element();
     e.setName( "studio-group-header-" + depth );
     e.setElementType( new MessageType() );
     String caption = Json.text( g, "caption", Json.required( g, "column" ) );
     e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.VALUE,
-      escapeMessage( caption ) + ": $(" + Json.required( g, "column" ) + ")" );
+      escapeMessage( caption ) + ": " + groupValue( g ) );
     e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.MESSAGE_NULL_VALUE, "(empty)" );
     ElementStyleSheet s = e.getStyle();
     s.setStyleProperty( ElementStyleKeys.MIN_WIDTH, -100f );

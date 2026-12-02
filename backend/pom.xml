@@ -74,6 +74,8 @@
             <additionalClasspathElement>${pentaho.lib}/libserializer-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/libformula-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/classic-extensions-drill-down-${pentaho.version}.jar</additionalClasspathElement>
+            <!-- in-memory SQL data for engine tests (sub-reports) -->
+            <additionalClasspathElement>${pentaho.lib}/../../../../lib/hsqldb-2.7.4.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/libfonts-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/libxml-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/libpixie-${pentaho.version}.jar</additionalClasspathElement>
