@@ -38,6 +38,8 @@ import { PageSetup } from './PageSetup';
 import { RulesEditor } from './RulesEditor';
 import { CalcDialog } from './CalcDialog';
 import { ChartsEditor } from './ChartsEditor';
+import { LinkButton } from './LinkEditor';
+import { urlFilters } from '@studio/common/report/drill';
 import { PrintPreview } from './PrintPreview';
 import { PrptDialog } from './PrptDialog';
 import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, type RenderFormat } from './render';
@@ -146,7 +148,13 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
     return () => setPrepare(null);
   }, [setPrepare, withExec]);
   const cols = useMemo(() => new Map(model.categories.flatMap((c) => c.columns.map((col) => [col.id, col] as const))), [model]);
-  const result = useReportResult(spec, promptValues);
+  // a drill link's target (CWBA-101): URL parameters set filter values or filter on model columns
+  const fromUrl = useMemo(() => urlFilters(spec, window.location.search, cols), [spec, cols]);
+  useEffect(() => {
+    if (Object.keys(fromUrl.promptValues).length) setPromptValues((v) => ({ ...fromUrl.promptValues, ...v }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const result = useReportResult(spec, promptValues, fromUrl.extraFilters.length ? fromUrl.extraFilters : undefined);
   const pages = useMemo(() => paginate(result.lines, spec.options.pageSize, spec.groups), [result.lines, spec.options.pageSize, spec.groups]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -219,7 +227,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
 
   /** Every export is rendered by the Pentaho Reporting engine, with this run's prompt values (CWBA-88). */
   /** The report as shown (unsaved edits, current prompt values), for the engine: exports and print layout. */
-  const run = useMemo(() => withExec({ ...spec, filters: spec.filters.map((f) => (promptValues[f.id] ? { ...f, values: promptValues[f.id] } : f)) }), [spec, promptValues, withExec]);
+  const run = useMemo(() => withExec({ ...spec, filters: [...spec.filters.map((f) => (promptValues[f.id] ? { ...f, values: promptValues[f.id] } : f)), ...fromUrl.extraFilters] }), [spec, promptValues, withExec, fromUrl]);
   const exportAs = (format: RenderFormat) => {
     exportReport(format, run, promptValues, safeName(spec.title)).catch((e) => toast((e as Error).message, 'error'));
   };
@@ -282,7 +290,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                   </div>
                 </div>
               )}
-              {tab === 'format' && <FormatPanel col={sel} others={spec.columns} onPatch={(p) => sel && patchCol(sel.id, p)} />}
+              {tab === 'format' && <FormatPanel col={sel} others={spec.columns} spec={spec} onPatch={(p) => sel && patchCol(sel.id, p)} />}
               {tab === 'general' && <GeneralPanel spec={spec} onChange={(o) => set((s) => ({ ...s, ...o }))} />}
             </aside>
           )}
@@ -328,7 +336,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                             {i + 1}. {g.caption}
                             <button className="text-ink-soft" title="Toggle sort" onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, sort: x.sort === 'ASC' ? 'DESC' : 'ASC' } : x)) }))}>{g.sort === 'ASC' ? '↑' : '↓'}</button>
                             <button className={cx('text-[10px]', g.showSummary ? 'text-accent' : 'text-ink-faint')} title="Group totals" onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, showSummary: !x.showSummary } : x)) }))}>Σ</button>
-                            <GroupOptions group={g} onPatch={(p) => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, ...p } : x)) }))} />
+                            <GroupOptions spec={spec} group={g} onPatch={(p) => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, ...p } : x)) }))} />
                             <button aria-label={`Remove group ${g.caption}`} onClick={() => set((s) => {
                               // charts of this group go with it; charts of inner groups move up a level (CWBA-98)
                               const charts = s.charts?.filter((c) => c.group !== i).map((c) => (c.group > i ? { ...c, group: c.group - 1 } : c));
@@ -486,7 +494,7 @@ function PromptControl({ spec, filter, value, onChange }: { spec: ReportSpec; fi
 }
 
 /** CWBA-97: how a group lays out across pages. */
-function GroupOptions({ group: g, onPatch }: { group: ReportGroup; onPatch: (p: Partial<ReportGroup>) => void }) {
+function GroupOptions({ spec, group: g, onPatch }: { spec: ReportSpec; group: ReportGroup; onPatch: (p: Partial<ReportGroup>) => void }) {
   const on = !!(g.pageBreakBefore || g.keepTogether || g.repeatHeader || g.footerLabel || g.layout === 'column');
   return (
     <Pop trigger={<button className={cx(on ? 'text-accent' : 'text-ink-soft')} aria-label={`Layout options for ${g.caption}`} title="Layout options"><Settings2 size={12} /></button>}>
@@ -497,6 +505,7 @@ function GroupOptions({ group: g, onPatch }: { group: ReportGroup; onPatch: (p: 
         <Toggle label="Start each on a new page" checked={!!g.pageBreakBefore} onChange={(v) => onPatch({ pageBreakBefore: v || undefined })} />
         <Toggle label="Keep together on one page" checked={!!g.keepTogether} onChange={(v) => onPatch({ keepTogether: v || undefined })} />
         {g.layout !== 'column' && <Toggle label="Repeat header on new pages" checked={!!g.repeatHeader} onChange={(v) => onPatch({ repeatHeader: v || undefined })} />}
+        <LinkButton spec={spec} link={g.link} defaultField={g.column} onChange={(link) => onPatch({ link })} />
         <Field label="Total row label" hint="{value} is the group value">
           <input className={inputCls} placeholder="{value} total" value={g.footerLabel ?? ''} onChange={(e) => onPatch({ footerLabel: e.target.value || undefined })} />
         </Field>
@@ -506,7 +515,7 @@ function GroupOptions({ group: g, onPatch }: { group: ReportGroup; onPatch: (p: 
   );
 }
 
-function FormatPanel({ col, onPatch, others }: { col: ReportColumn | null; onPatch: (p: Partial<ReportColumn>) => void; others?: ReportColumn[] }) {
+function FormatPanel({ col, onPatch, others, spec }: { col: ReportColumn | null; onPatch: (p: Partial<ReportColumn>) => void; others?: ReportColumn[]; spec?: ReportSpec }) {
   if (!col) return <p className="p-4 text-sm text-ink-soft">Select a column header on the report to format it.</p>;
   const st = col.style ?? {};
   const fmt: NumberFormat & { date?: 'iso' | 'short' | 'long' } = col.format ?? { category: 'default', decimals: 0 };
@@ -534,6 +543,7 @@ function FormatPanel({ col, onPatch, others }: { col: ReportColumn | null; onPat
           <Field label="Decimals"><Select value={String(fmt.decimals)} onChange={(d) => onPatch({ format: { ...fmt, decimals: Number(d) } })} options={[0, 1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))} /></Field>
         </div>
       )}
+      {spec && <div className="mb-2"><LinkButton spec={spec} link={col.link} defaultField={col.column} onChange={(link) => onPatch({ link })} /></div>}
       <div className="mb-2"><Toggle label="Hide repeated values" checked={!!col.hideRepeated} onChange={(v) => onPatch({ hideRepeated: v || undefined })} /></div>
       {isNumeric(col.dataType) && (
         <Field label="Sparkline in total rows" hint="A small chart of the group's rows, e.g. monthly values per product">

@@ -136,6 +136,14 @@ public final class CalcColumns {
     return plan( file, fields( file.path( "exec" ).path( "query" ) ) );
   }
 
+  /** Every field a report element may use: the query's fields and the valid calculated columns. */
+  static java.util.Set<String> allFields( JsonNode file ) {
+    Plan p = plan( file );
+    java.util.Set<String> out = new java.util.HashSet<>( p.fields );
+    p.ordered.forEach( c -> out.add( c.name ) );
+    return out;
+  }
+
   static Plan plan( JsonNode file, List<String> fields ) {
     Plan p = new Plan( fields );
     file.path( "groups" ).forEach( g -> p.groups.add( Json.text( g, "column", "" ) ) );

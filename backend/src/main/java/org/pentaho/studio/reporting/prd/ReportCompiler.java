@@ -102,6 +102,12 @@ public class ReportCompiler {
 
     MasterReport report = new MasterReport();
     report.setName( Json.text( file, "title", "Report" ) );
+    try {
+      // the platform's environment: drill links (CWBA-101) resolve the server URL (ENV("pentahoBaseURL"), the server URL with the webapp path)
+      report.setReportEnvironment( new org.pentaho.reporting.platform.plugin.PentahoReportEnvironment( report.getConfiguration() ) );
+    } catch ( RuntimeException | LinkageError e ) {
+      // outside the platform (tests): the engine's default environment
+    }
     report.setDataFactory( dataFactory( Json.required( query, "domain" ), mql ) );
     report.setQuery( QUERY_NAME );
     int limit = query.path( "limit" ).asInt( 0 );
@@ -231,7 +237,11 @@ public class ReportCompiler {
       RelationalGroup rg = new RelationalGroup();
       rg.setName( groupName( i ) );
       rg.setFieldsArray( new String[] { Json.required( g, "column" ) } );
-      rg.getHeader().addElement( groupHeader( g, i, t ) );
+      Element head = groupHeader( g, i, t );
+      if ( DrillLinks.has( g ) ) {
+        DrillLinks.apply( head, g.path( "link" ), CalcColumns.allFields( file ), t.groupFg );
+      }
+      rg.getHeader().addElement( head );
       groupOptions( report, rg, g, i );
       ReportCharts.addTo( rg.getHeader(), ReportCharts.at( file, i, "header" ), file, t );
       if ( g.path( "showSummary" ).asBoolean( true ) && hasSummaries( columns ) ) {
@@ -324,6 +334,9 @@ public class ReportCompiler {
       cell( e, widths[ i++ ], t, alignment( c ) );
       cellStyle( e.getStyle(), c.path( "style" ) );
       ConditionalFormats.apply( report, e, file, c, ctx );
+      if ( DrillLinks.has( c ) ) {
+        DrillLinks.apply( e, c.path( "link" ), CalcColumns.allFields( file ), color( t.chartColors[ 0 ] ) );
+      }
       if ( c.path( "hideRepeated" ).asBoolean( false ) ) {
         hideRepeated( report, e.getName(), column, c.path( "groupColumn" ).asBoolean( false ) );
       }
@@ -663,6 +676,9 @@ public class ReportCompiler {
         c.put( "summary", "NONE" );
         c.put( "hideRepeated", g.path( "hideRepeated" ).asBoolean( true ) );
         c.put( "groupColumn", true );
+        if ( g.path( "link" ).isObject() ) {
+          c.set( "link", g.path( "link" ) );
+        }
         out.add( c );
       }
     }
