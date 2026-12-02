@@ -38,6 +38,7 @@
   <bean class="org.pentaho.studio.reporting.prd.ReportRenderResource"/>
   <bean class="org.pentaho.studio.reporting.prd.FormulaResource"/>
   <bean class="org.pentaho.studio.reporting.sources.SourcesResource"/>
+  <bean class="org.pentaho.studio.reporting.pir.PirImportResource"/>
   <bean class="org.pentaho.studio.reporting.SystemResource"/>
 
   <!-- The "Write Report Queries" permission (CWBA-104 review): who may write SQL/MDX on approved sources.
