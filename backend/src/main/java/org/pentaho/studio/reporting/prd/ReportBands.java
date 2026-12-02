@@ -90,6 +90,39 @@ final class ReportBands {
     }
   }
 
+  /**
+   * Puts report-level content (charts, CWBA-98) at the top of page 1 above the column header row: before the
+   * report header's copy of that row, creating the copy (and hiding the page header's row on page 1) if needed.
+   */
+  static void addAboveColumns( MasterReport report, List<org.pentaho.reporting.engine.classic.core.Element> elements ) {
+    if ( elements.isEmpty() ) {
+      return;
+    }
+    Band header = report.getReportHeader();
+    header.getStyle().setStyleProperty( BandStyleKeys.LAYOUT, BandStyleKeys.LAYOUT_BLOCK );
+    int at = -1;
+    for ( int i = 0; i < header.getElementCount(); i++ ) {
+      if ( "studio-column-header".equals( header.getElement( i ).getName() ) ) {
+        at = i;
+        break;
+      }
+    }
+    if ( at < 0 ) {
+      Band columns = columnHeaderRow( report );
+      at = header.getElementCount();
+      if ( columns != null ) {
+        header.addElement( (Band) columns.derive() );
+        ensureFunction( report, PAGE, new PageFunction() );
+        FormulaExpression fromPage2 = new FormulaExpression();
+        fromPage2.setFormula( "=[" + PAGE + "]>1" );
+        columns.setStyleExpression( ElementStyleKeys.VISIBLE, fromPage2 );
+      }
+    }
+    for ( int i = 0; i < elements.size(); i++ ) {
+      header.addElement( at + i, elements.get( i ) );
+    }
+  }
+
   static void apply( MasterReport report, JsonNode file, Context ctx, ReportCompiler.Template t ) {
     // Bands default to canvas layout (every child at 0,0); these hold several rows that must stack.
     report.getReportHeader().getStyle().setStyleProperty( BandStyleKeys.LAYOUT, BandStyleKeys.LAYOUT_BLOCK );
