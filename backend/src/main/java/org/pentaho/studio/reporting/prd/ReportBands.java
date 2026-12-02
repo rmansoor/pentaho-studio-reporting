@@ -61,13 +61,32 @@ final class ReportBands {
     final String filters;
     final String alert;
     final byte[] logo;
+    /** The report query's rows, for top/bottom formatting rules (fetched only if a rule needs them). */
+    final ConditionalFormats.Rows rows;
 
     Context( ZonedDateTime at, String user, String filters, String alert, byte[] logo ) {
+      this( at, user, filters, alert, logo, () -> {
+        throw new Json.BadRequest( "Top/bottom formatting needs the report's data" );
+      } );
+    }
+
+    Context( ZonedDateTime at, String user, String filters, String alert, byte[] logo, ConditionalFormats.Rows rows ) {
       this.at = at;
       this.user = user == null ? "" : user;
       this.filters = filters == null ? "" : filters;
       this.alert = alert;
       this.logo = logo;
+      this.rows = memo( rows );
+    }
+
+    private static ConditionalFormats.Rows memo( ConditionalFormats.Rows rows ) {
+      List<List<Object>>[] cache = new List[ 1 ];
+      return () -> {
+        if ( cache[ 0 ] == null ) {
+          cache[ 0 ] = rows.get();
+        }
+        return cache[ 0 ];
+      };
     }
   }
 

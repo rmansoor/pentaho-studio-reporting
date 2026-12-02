@@ -33,6 +33,7 @@ import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, Repor
 import { ReportFilterDialog } from './ReportFilterDialog';
 import { BandsSetup } from './BandsSetup';
 import { PageSetup } from './PageSetup';
+import { RulesEditor } from './RulesEditor';
 import { PrintPreview } from './PrintPreview';
 import { PrptDialog } from './PrptDialog';
 import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, type RenderFormat } from './render';
@@ -472,8 +473,9 @@ function FormatPanel({ col, onPatch }: { col: ReportColumn | null; onPatch: (p: 
           <Field label="Decimals"><Select value={String(fmt.decimals)} onChange={(d) => onPatch({ format: { ...fmt, decimals: Number(d) } })} options={[0, 1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))} /></Field>
         </div>
       )}
+      {isNumeric(col.dataType) && <RulesEditor rules={col.rules ?? []} onChange={(rules) => onPatch({ rules })} />}
       {col.dataType === 'DATE' && <Field label="Date format"><Select value={fmt.date ?? 'short'} onChange={(date) => onPatch({ format: { ...fmt, date } })} options={[{ value: 'short', label: 'Short (locale)' }, { value: 'long', label: 'Long' }, { value: 'iso', label: 'ISO yyyy-mm-dd' }]} /></Field>}
-      <Button size="sm" variant="ghost" onClick={() => onPatch({ style: undefined, format: undefined })}>Reset formatting</Button>
+      <Button size="sm" variant="ghost" onClick={() => onPatch({ style: undefined, format: undefined, rules: undefined })}>Reset formatting</Button>
     </div>
   );
 }
