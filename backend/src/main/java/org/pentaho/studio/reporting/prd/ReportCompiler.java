@@ -94,10 +94,13 @@ public class ReportCompiler {
   /**
    * @param alert a line shown under the title for this run (a scheduled alert that fired), or null
    */
-  public MasterReport compile( JsonNode file, Map<String, List<String>> paramValues, String alert ) throws Exception {
+  public MasterReport compile( JsonNode file, Map<String, List<String>> given, String alert ) throws Exception {
+    // CWBA-103: formula defaults for prompts without a value in this run, then the prompts' validation
+    Map<String, List<String>> paramValues = PromptRules.resolve( file, given );
     CalcColumns.Plan plan = CalcColumns.plan( file );
-    JsonNode query = ReportCrosstab.isCrosstab( file ) ? ReportCrosstab.withCrosstabSort( checkCompilable( file ), file )
-      : CalcColumns.withRankSort( checkCompilable( file ), file, plan );
+    JsonNode base = withRunValues( checkCompilable( file ), paramValues );
+    JsonNode query = ReportCrosstab.isCrosstab( file ) ? ReportCrosstab.withCrosstabSort( base, file )
+      : CalcColumns.withRankSort( base, file, plan );
     Map<String, MetadataResource.Prompt> prompts = new LinkedHashMap<>();
     String mql = mql( query, prompts );
 
@@ -168,6 +171,26 @@ public class ReportCompiler {
       logo( file.path( "options" ).path( "bands" ) ), () -> withCalc( plan, rows( q, paramValues ) ) );
     layout( child, file, ctx );
     return new ReportSubreports.Child( child, queryName, childMql, prompts.keySet() );
+  }
+
+  /**
+   * The query with this run's prompt values in its filters (CWBA-103): a prompt saved without a value (e.g. a
+   * cascading Region left at All) still filters when a value is given, and formula defaults apply even where the
+   * engine's parameter typing would not (dates). The MQL parameters keep these values as their defaults.
+   */
+  public static JsonNode withRunValues( JsonNode query, Map<String, List<String>> paramValues ) {
+    if ( paramValues.isEmpty() ) {
+      return query;
+    }
+    com.fasterxml.jackson.databind.node.ObjectNode q = query.deepCopy();
+    for ( JsonNode f : q.path( "filters" ) ) {
+      String param = Json.text( f, "param", null );
+      if ( param != null && paramValues.containsKey( param ) ) {
+        com.fasterxml.jackson.databind.node.ArrayNode vs = ( (com.fasterxml.jackson.databind.node.ObjectNode) f ).putArray( "values" );
+        paramValues.get( param ).forEach( vs::add );
+      }
+    }
+    return q;
   }
 
   /** The report query's rows with this run's prompt values (for top/bottom formatting thresholds). */

@@ -167,7 +167,7 @@ public class MetadataResource {
   @Produces( MediaType.APPLICATION_JSON )
   public Response values( @QueryParam( "domain" ) String domainId, @QueryParam( "model" ) String modelId,
                           @QueryParam( "column" ) String columnId, @QueryParam( "search" ) String search,
-                          @QueryParam( "limit" ) Integer limit ) {
+                          @QueryParam( "limit" ) Integer limit, @QueryParam( "where" ) String where ) {
     try {
       Resolved rm = resolve( domainId, modelId );
       ColumnRef ref = rm.column( columnId );
@@ -178,6 +178,24 @@ public class MetadataResource {
       if ( search != null && !search.isBlank() ) {
         q.getConstraints().add( new Constraint( CombinationType.AND,
           MqlFormula.build( ref.formulaRef(), "CONTAINS", List.of( search ), MqlFormula.Kind.STRING ) ) );
+      }
+      // cascading prompts (CWBA-103): values of this column where other columns have the chosen values,
+      // where = [{"column": id, "values": [...]}, ...]
+      if ( where != null && !where.isBlank() ) {
+        com.fasterxml.jackson.databind.JsonNode w = Json.parse( where );
+        if ( !w.isArray() || w.size() > 10 ) {
+          throw new Json.BadRequest( "where must be a list of at most 10 {column, values}" );
+        }
+        for ( com.fasterxml.jackson.databind.JsonNode c : w ) {
+          List<String> vs = new ArrayList<>();
+          c.path( "values" ).forEach( v -> vs.add( v.asText() ) );
+          if ( vs.isEmpty() ) {
+            continue;
+          }
+          ColumnRef wr = rm.column( Json.required( c, "column" ) );
+          q.getConstraints().add( new Constraint( CombinationType.AND,
+            MqlFormula.build( wr.formulaRef(), "IN", vs, kind( wr.column ) ) ) );
+        }
       }
       q.setDisableDistinct( false );
       int max = limit == null || limit <= 0 ? 500 : Math.min( limit, 5000 );

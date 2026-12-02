@@ -84,6 +84,25 @@ public class FormulaResource {
     }
   }
 
+  /** POST {"formula", "control"?, "dataType"?}: {"values": [...]} (a prompt's default formula, CWBA-103). */
+  @POST
+  @Path( "/eval" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response eval( String body ) {
+    try {
+      JsonNode req = Json.parse( body );
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put( "values", PromptRules.evaluate( Json.required( req, "formula" ).trim(), Json.text( req, "control", "" ), Json.text( req, "dataType", "" ) ) );
+      return Json.ok( out );
+    } catch ( Json.BadRequest e ) {
+      return Json.error( 400, e.getMessage() );
+    } catch ( Exception e ) {
+      LOG.error( "Formula evaluation failed", e );
+      return Json.error( 500, e.getMessage() );
+    }
+  }
+
   /** Why a {@code /calc} request is refused for its size, or null. */
   static String tooMuch( int fields, JsonNode rows, JsonNode columns ) {
     if ( fields > MAX_FIELDS ) {
