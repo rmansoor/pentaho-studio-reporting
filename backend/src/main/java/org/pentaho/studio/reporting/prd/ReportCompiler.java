@@ -96,7 +96,8 @@ public class ReportCompiler {
    */
   public MasterReport compile( JsonNode file, Map<String, List<String>> paramValues, String alert ) throws Exception {
     CalcColumns.Plan plan = CalcColumns.plan( file );
-    JsonNode query = CalcColumns.withRankSort( checkCompilable( file ), file, plan );
+    JsonNode query = ReportCrosstab.isCrosstab( file ) ? ReportCrosstab.withCrosstabSort( checkCompilable( file ), file )
+      : CalcColumns.withRankSort( checkCompilable( file ), file, plan );
     Map<String, MetadataResource.Prompt> prompts = new LinkedHashMap<>();
     String mql = mql( query, prompts );
 
@@ -201,6 +202,13 @@ public class ReportCompiler {
     // Base64Images option fails on chart images (HtmlTextExtractorHelper), so it stays off.
     pageSetup( report, options.path( "page" ) );
     Template t = Template.of( Json.text( options, "template", "clean" ) );
+    if ( ReportCrosstab.isCrosstab( file ) ) {
+      // CWBA-100: the crosstab is the report's body; title, page header/footer bands as for a table
+      ReportBands.apply( report, file, ctx, t );
+      report.getStyle().setStyleProperty( TextStyleKeys.FONT, "SansSerif" );
+      ReportCrosstab.layout( report, file, t );
+      return;
+    }
     boolean rowNumbers = options.path( "showRowNumbers" ).asBoolean( false );
     // Calculated columns (CWBA-96): their expressions come before any summary that may use them; invalid ones
     // are left out so the rest of the report still runs.

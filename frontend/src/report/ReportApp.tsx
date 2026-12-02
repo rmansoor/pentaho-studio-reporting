@@ -39,6 +39,8 @@ import { RulesEditor } from './RulesEditor';
 import { CalcDialog } from './CalcDialog';
 import { ChartsEditor } from './ChartsEditor';
 import { LinkButton } from './LinkEditor';
+import { LayoutEditor } from './CrosstabEditor';
+import { CrosstabTable } from '@studio/common/report/CrosstabTable';
 import { urlFilters } from '@studio/common/report/drill';
 import { PrintPreview } from './PrintPreview';
 import { PrptDialog } from './PrptDialog';
@@ -383,6 +385,9 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                           })}
                         </div>
                       )}
+                      {spec.options.layout === 'crosstab' && spec.crosstab ? (
+                        <CrosstabTable spec={spec} data={result.data} />
+                      ) : (
                       <ReportTable
                         spec={spec}
                         lines={result.lines}
@@ -391,6 +396,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                         onHeader={edit ? (c) => setSelected(c.id) : undefined}
                         onHeaderMenu={edit ? (c, e) => setMenu({ at: { x: e.clientX, y: e.clientY }, items: columnMenu(c) }) : undefined}
                       />
+                      )}
                       {result.data.rows.length === 0 && <p className="p-6 text-center text-sm text-ink-soft">No rows match the current filters.</p>}
                     </>
                   )}
@@ -579,6 +585,7 @@ function GeneralPanel({ spec, onChange }: { spec: ReportSpec; onChange: (p: Part
       <PageSetup page={o.page} onChange={(page) => opt({ page })} />
       <BandsSetup bands={o.bands} onChange={(bands) => opt({ bands })} />
       <div className="mt-2"><Toggle label="Show only total rows" checked={!!o.hideDetails} onChange={(v) => opt({ hideDetails: v || undefined })} /></div>
+      <LayoutEditor spec={spec} onChange={onChange} />
       <ChartsEditor spec={spec} onChange={(charts) => onChange({ charts })} />
     </div>
   );

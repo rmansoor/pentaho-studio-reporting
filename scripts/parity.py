@@ -374,12 +374,38 @@ def describe(e):
 
 # ----------------------------------------------------------------------------------------------- main
 
+def compare_crosstab(old, rows):
+    """Each pivot row of the table renderer matches the engine row with the same row key, cell for cell (the engine
+    prints a combination without rows as 0, the table renderer leaves it empty)."""
+    engine = [[c for c in r if c != ""] for r in rows]
+    for r in old["rows"]:
+        cells, raw = r["cells"], r["raw"]
+        # the row key: the leading text cells, up to the first number (or empty cell)
+        nkeys = next((i for i, v in enumerate(raw) if isinstance(v, (int, float)) and not isinstance(v, bool) or v is None), len(raw))
+        key = cells[:nkeys]
+        match = [e for e in engine if e[:nkeys] == key]
+        if not match:
+            raise Mismatch(f"crosstab row {key} missing from the engine output")
+        got, want = match[0][nkeys:], cells[nkeys:]
+        if len(got) != len(want) or not all(same(w if w != "" else "0", g) for w, g in zip(want, got)):
+            raise Mismatch(f"crosstab row {key}: expected {want}, engine {got}")
+
+
 def check_report(srv, path, formats, verbose):
     spec = json.loads(srv.get(f"/api/repo/files/{repo_id(path)}"))
     if not spec.get("columns") or not spec.get("exec", {}).get("query"):
         return [(path, "-", "SKIP", "no columns or saved query")]
     old = json.loads(srv.post_json("/plugin/studio-reporting/api/report/table", {"file": spec}))
     results = []
+    if (spec.get("options") or {}).get("layout") == "crosstab":
+        # CWBA-100: compare the pivot cells (CSV); the other formats lay the crosstab out the same way
+        try:
+            data = srv.post_json("/plugin/studio-reporting/api/report/render/csv", {"file": spec, "params": {}})
+            compare_crosstab(old, rows_from_csv(data))
+            results.append((path, "csv", "PASS", f"{len(old['rows'])} crosstab rows"))
+        except Mismatch as m:
+            results.append((path, "csv", "FAIL", str(m)))
+        return results + [(path, f, "SKIP", "crosstab: compared in CSV") for f in formats if f != "csv"]
     for fmt in formats:
         try:
             data = srv.post_json(f"/plugin/studio-reporting/api/report/render/{fmt}", {"file": spec, "params": {}})
