@@ -348,8 +348,13 @@ def compare_pdf(spec, old, data):
             # Text cells wrap inside their column in the PDF, so match each text cell's first word and every
             # number (numbers never wrap); in row order.
             tokens = []
-            for c in (text(c) for c in e[1]):
+            cols = spec.get("columns", [])
+            for i, c in enumerate(text(c) for c in e[1]):
                 if c:
+                    col = cols[i] if i < len(cols) else {}
+                    if col.get("dataType") == "DATE" and as_date(c):
+                        tokens.append(pdf_date(as_date(c), (col.get("format") or {}).get("date")))
+                        continue
                     tokens.append(c if as_number(c) is not None else c.split(" ")[0])
         else:
             tokens = [text(c) for i, c in enumerate(e[2]) if e[1][i] is not None]
@@ -358,6 +363,15 @@ def compare_pdf(spec, old, data):
             if not m:
                 raise Mismatch(f"row {n + 1} ({e[0]}): {t!r} not found in the PDF text after position {at}")
             at = m.end()
+
+
+def pdf_date(d, style):
+    """A date as the engine prints it for the column's date style (ReportCompiler.dataFormat)."""
+    if style == "short":
+        return f"{d.month}/{d.day}/{d.year}"
+    if style == "long":
+        return f"{d.strftime('%B')} {d.day}, {d.year}"
+    return d.isoformat()
 
 
 def token_pattern(t):
