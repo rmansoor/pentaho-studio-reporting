@@ -67,6 +67,11 @@ public class PrptExporter {
 
   public Bundle export( JsonNode file, Map<String, java.util.List<String>> params ) throws Exception {
     MasterReport report = compiler.compile( file, params );
+    if ( org.pentaho.studio.reporting.sources.SourceQuery.has( file ) ) {
+      // CWBA-104: the query's own data source (JNDI connection or Mondrian catalog), no metadata to embed
+      report.setDataFactory( org.pentaho.studio.reporting.sources.SourceQuery.forExport( report.getDataFactory() ) );
+      return new Bundle( write( report, null, null ), false, note( null, file ) );
+    }
     JsonNode query = file.path( "exec" ).path( "query" );
     String domainId = Json.required( query, "domain" );
     Domain domain = metadata.readableDomain( domainId, Json.required( query, "model" ) );
@@ -88,6 +93,12 @@ public class PrptExporter {
     java.util.List<String> notes = new java.util.ArrayList<>();
     if ( first != null ) {
       notes.add( first );
+    }
+    if ( "sql".equals( Json.text( file.path( "source" ), "type", "" ) ) ) {
+      // CWBA-104 review: Studio runs the query read-only with a row limit and timeout; the copy's data source is the plain
+      // JNDI connection, as in any .prpt
+      notes.add( "The copy queries the connection directly: Pentaho's own viewer and scheduler run it without Studio's "
+        + "read-only setting, row limit and timeout, so the connection's database account must be read-only." );
     }
     if ( ConditionalFormats.hasRank( file ) ) {
       // Studio recompiles the report on every run and schedule; the copy keeps today's cut-offs

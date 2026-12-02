@@ -38,6 +38,23 @@ platform and Jackson versions from it. plugin.xml, Spring or jar changes need a 
 | `POST report/save-prpt` | Save the report as a Report Designer file next to its `.xtable` (`{file, params, path}`); one-way copy, the `.xtable` is never written (CWBA-91). The domain's XMI is embedded when all its connections are JNDI, so Report Designer previews without edits; the bundle is stamped `<major>.0.0` so any Report Designer of the server's major version opens it. |
 | `GET system/status` | Health; (re)registers `.xtable` |
 
+## Report queries on approved sources: security (CWBA-104)
+
+- **Who:** writing SQL or MDX for a report needs the **Write Report Queries** permission
+  (`org.pentaho.studio.reporting.writeQueries`), which administrators assign to roles in Administration >
+  Users & Roles. Creating content is not enough. Everyone else only runs the query saved in a report they can read.
+- **The boundary is the database account.** Allowing a connection lets everyone with the permission read
+  everything its account can see. Use a read-only account limited to the data those people may read.
+- **The query checks are a safeguard, not the boundary.** Studio accepts one SELECT with bound parameters, and
+  opens the connection read-only with a row limit and timeout. The SQL check reads the statement's text, so it
+  can't stop a database function with side effects inside a SELECT (PostgreSQL `pg_sleep`, `dblink_exec`; H2
+  `CSVWRITE`; HSQLDB file functions).
+- **Saved `.prpt` copies** use the plain JNDI connection, as every `.prpt` does: Pentaho's own viewer and scheduler
+  run the query without Studio's read-only setting, row limit and timeout. The save dialog says so.
+- **Upgrading (release note):** on an existing server nobody but administrators has Write Report Queries
+  after the upgrade, so authors who wrote SQL or MDX before (any content creator could) can no longer write or
+  change queries until an administrator grants the permission to their role. Their saved reports keep running.
+
 ## Beans other plugins use
 
 - `xtable.backgroundExecution` — scheduler action.

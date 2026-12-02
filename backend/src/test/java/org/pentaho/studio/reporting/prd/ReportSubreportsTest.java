@@ -77,6 +77,7 @@ class ReportSubreportsTest {
 
   @BeforeAll
   static void database() throws Exception {
+    Class.forName( "org.hsqldb.jdbcDriver" );
     try ( java.sql.Connection c = java.sql.DriverManager.getConnection( "jdbc:hsqldb:mem:invoices", "sa", "" );
           java.sql.Statement st = c.createStatement() ) {
       st.execute( "DROP TABLE ORDERS IF EXISTS" );

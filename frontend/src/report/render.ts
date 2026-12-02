@@ -20,10 +20,14 @@ export const SCHEDULE_FORMATS = RENDER_FORMATS.map(({ format, label }) => ({ val
  * exec snapshot, so unsaved edits are exported as shown) and this run's prompt values.
  * `page` (0-based, html only) returns one page of the paginated layout plus its page count.
  */
+/** The open file's repository path: a report on a query source runs its saved query for viewers (CWBA-104). */
+let sourcePath: string | null = null;
+export const setSourcePath = (p: string | null) => { sourcePath = p; };
+
 export async function renderReport(format: RenderFormat, file: ReportSpec, params: Record<string, string[]>, page?: number) {
   const url = `${pluginApi('report')}/report/render/${format}${page === undefined ? '' : `?page=${page}`}`;
   const res = await send('POST', url, {
-    body: JSON.stringify({ file, params }),
+    body: JSON.stringify({ file, params, sourcePath }),
     headers: { 'Content-Type': 'application/json' },
   });
   if (!res.ok) {

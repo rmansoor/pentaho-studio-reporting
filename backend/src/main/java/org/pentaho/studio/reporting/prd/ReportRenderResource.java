@@ -47,6 +47,21 @@ import java.util.Map;
  */
 @Path( "/studio-reporting/api/report" )
 public class ReportRenderResource {
+
+  /**
+   * The file to run (CWBA-104): a report on a query data source runs the query saved in its file (request "sourcePath")
+   * unless the caller is an author; a query sent in the request is never run for others.
+   */
+  static JsonNode guarded( JsonNode req ) {
+    JsonNode file = req.path( "file" );
+    if ( !org.pentaho.studio.reporting.sources.SourceQuery.has( file ) ) {
+      return file;
+    }
+    JsonNode source = org.pentaho.studio.reporting.sources.SourcesResource.sourceFor( file.path( "source" ), Json.text( req, "sourcePath", null ) );
+    com.fasterxml.jackson.databind.node.ObjectNode f = file.deepCopy();
+    f.set( "source", source );
+    return f;
+  }
   private static final Log LOG = LogFactory.getLog( ReportRenderResource.class );
   static final List<String> FORMATS = ReportOutput.FORMATS;
 
@@ -59,7 +74,7 @@ public class ReportRenderResource {
         return Json.error( 400, "Format must be one of " + String.join( ", ", FORMATS ) );
       }
       JsonNode req = Json.parse( body );
-      JsonNode file = req.path( "file" );
+      JsonNode file = guarded( req );
       MasterReport report = new ReportCompiler().compile( file, params( req.path( "params" ) ) );
       ByteArrayOutputStream buf = new ByteArrayOutputStream();
       Integer pages = null;
@@ -97,7 +112,7 @@ public class ReportRenderResource {
   @Produces( MediaType.APPLICATION_JSON )
   public Response table( String body ) {
     try {
-      JsonNode file = Json.parse( body ).path( "file" );
+      JsonNode file = guarded( Json.parse( body ) );
       String json = org.pentaho.studio.common.TableDataJson.write( new org.pentaho.studio.reporting.ReportExecutor().toTable( file ) );
       return Response.ok( json, MediaType.APPLICATION_JSON ).header( "Cache-Control", "no-store" ).build();
     } catch ( Json.BadRequest e ) {
@@ -126,7 +141,7 @@ public class ReportRenderResource {
       if ( !path.startsWith( "/" ) || !path.toLowerCase( java.util.Locale.ROOT ).endsWith( ".prpt" ) || path.contains( ".." ) ) {
         throw new Json.BadRequest( "path must be an absolute repository path ending in .prpt" );
       }
-      PrptExporter.Bundle b = new PrptExporter().export( req.path( "file" ), params( req.path( "params" ) ) );
+      PrptExporter.Bundle b = new PrptExporter().export( guarded( req ), params( req.path( "params" ) ) );
       try ( java.io.OutputStream os = new org.pentaho.platform.repository2.unified.fileio.RepositoryFileOutputStream( path ) ) {
         os.write( b.bytes );
       }

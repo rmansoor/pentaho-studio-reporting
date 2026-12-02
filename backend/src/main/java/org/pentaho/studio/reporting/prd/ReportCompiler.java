@@ -97,6 +97,9 @@ public class ReportCompiler {
   public MasterReport compile( JsonNode file, Map<String, List<String>> given, String alert ) throws Exception {
     // CWBA-103: formula defaults for prompts without a value in this run, then the prompts' validation
     Map<String, List<String>> paramValues = PromptRules.resolve( file, given );
+    if ( org.pentaho.studio.reporting.sources.SourceQuery.has( file ) ) {
+      return compileSource( file, paramValues, alert );
+    }
     CalcColumns.Plan plan = CalcColumns.plan( file );
     JsonNode base = withRunValues( checkCompilable( file ), paramValues );
     JsonNode query = ReportCrosstab.isCrosstab( file ) ? ReportCrosstab.withCrosstabSort( base, file )
@@ -132,7 +135,7 @@ public class ReportCompiler {
   /** Reads a saved Studio file (JSON) from the repository; replaceable in tests. */
   java.util.function.Function<String, JsonNode> files = ReportCompiler::readRepositoryJson;
 
-  static JsonNode readRepositoryJson( String path ) {
+  public static JsonNode readRepositoryJson( String path ) {
     org.pentaho.platform.api.repository2.unified.IUnifiedRepository repo =
       org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
     org.pentaho.platform.api.repository2.unified.RepositoryFile f = repo == null ? null : repo.getFile( path );
@@ -171,6 +174,76 @@ public class ReportCompiler {
       logo( file.path( "options" ).path( "bands" ) ), () -> withCalc( plan, rows( q, paramValues ) ) );
     layout( child, file, ctx );
     return new ReportSubreports.Child( child, queryName, childMql, prompts.keySet() );
+  }
+
+  /**
+   * A report on an approved SQL connection or Mondrian catalog (CWBA-104): the engine's data factory for the source
+   * (allow-list and query checks inside), the source's parameters as report parameters (bound by the engine, never
+   * pasted into the query), then the same layout as any report.
+   */
+  MasterReport compileSource( JsonNode file, Map<String, List<String>> paramValues, String alert ) throws Exception {
+    checkCompilable( file );
+    JsonNode source = file.path( "source" );
+    if ( file.path( "subreports" ).size() > 0 ) {
+      throw new Json.BadRequest( "Sub-reports need a metadata model; this report uses a query" );
+    }
+    org.pentaho.studio.reporting.sources.SourceRegistry registry = new org.pentaho.studio.reporting.sources.SourceRegistry();
+    MasterReport report = new MasterReport();
+    report.setName( Json.text( file, "title", "Report" ) );
+    try {
+      report.setReportEnvironment( new org.pentaho.reporting.platform.plugin.PentahoReportEnvironment( report.getConfiguration() ) );
+    } catch ( RuntimeException | LinkageError e ) {
+      // outside the platform
+    }
+    report.setDataFactory( org.pentaho.studio.reporting.sources.SourceQuery.factory( source, registry ) );
+    report.setQuery( org.pentaho.studio.reporting.sources.SourceQuery.QUERY );
+    int limit = file.path( "options" ).path( "rowLimit" ).asInt( 0 );
+    report.setQueryLimit( limit > 0 ? Math.min( limit, org.pentaho.studio.reporting.sources.SourceQuery.MAX_ROWS )
+      : org.pentaho.studio.reporting.sources.SourceQuery.MAX_ROWS );
+    report.setQueryTimeout( org.pentaho.studio.reporting.sources.SourceQuery.TIMEOUT_SECONDS );
+    org.pentaho.reporting.engine.classic.core.DataRow typed = org.pentaho.studio.reporting.sources.SourceQuery.parameters( source, paramValues, 0 );
+    org.pentaho.reporting.engine.classic.core.parameters.DefaultParameterDefinition defs =
+      new org.pentaho.reporting.engine.classic.core.parameters.DefaultParameterDefinition();
+    for ( JsonNode p : source.path( "params" ) ) {
+      String name = Json.required( p, "name" );
+      Object v = typed.get( name );
+      Class<?> type = p.path( "multi" ).asBoolean( false ) ? Object[].class
+        : "NUMERIC".equals( Json.text( p, "type", "STRING" ) ) ? java.math.BigDecimal.class
+        : "DATE".equals( Json.text( p, "type", "STRING" ) ) ? java.sql.Date.class : String.class;
+      org.pentaho.reporting.engine.classic.core.parameters.PlainParameter pp =
+        new org.pentaho.reporting.engine.classic.core.parameters.PlainParameter( name, type );
+      pp.setDefaultValue( v );
+      pp.setParameterAttribute( org.pentaho.reporting.engine.classic.core.parameters.ParameterAttributeNames.Core.NAMESPACE,
+        org.pentaho.reporting.engine.classic.core.parameters.ParameterAttributeNames.Core.LABEL, Json.text( p, "label", name ) );
+      defs.addParameterDefinition( pp );
+      report.getParameterValues().put( name, v );
+    }
+    report.setParameterDefinition( defs );
+    ReportBands.Context ctx = new ReportBands.Context( java.time.ZonedDateTime.now(), sessionUser(), describeParams( source, paramValues ), alert,
+      logo( file.path( "options" ).path( "bands" ) ), () -> {
+        CalcColumns.Plan plan = CalcColumns.plan( file );
+        try {
+          @SuppressWarnings( "unchecked" )
+          List<List<Object>> rows = (List<List<Object>>) org.pentaho.studio.reporting.sources.SourceQuery.run( source, paramValues, 0, registry ).get( "rows" );
+          return withCalc( plan, rows );
+        } catch ( Exception e ) {
+          throw new IllegalStateException( e );
+        }
+      } );
+    layout( report, file, ctx );
+    return report;
+  }
+
+  /** "Region: EMEA; From: 2004-01-01" for the report's filter summary. */
+  static String describeParams( JsonNode source, Map<String, List<String>> values ) {
+    List<String> out = new ArrayList<>();
+    for ( JsonNode p : source.path( "params" ) ) {
+      List<String> v = values.get( Json.text( p, "name", "" ) );
+      if ( v != null && !v.isEmpty() ) {
+        out.add( Json.text( p, "label", Json.text( p, "name", "" ) ) + ": " + String.join( ", ", v ) );
+      }
+    }
+    return String.join( "; ", out );
   }
 
   /**
