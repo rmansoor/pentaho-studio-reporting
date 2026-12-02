@@ -284,6 +284,19 @@ public class ReportCompiler {
     return (List<List<Object>>) res.get( "rows" );
   }
 
+  static final String PDF_ENCODING = "org.pentaho.reporting.engine.classic.core.modules.output.pageable.pdf.Encoding";
+
+  /**
+   * PDF text encoding for the report's built-in font (CWBA-177). The server's engine configuration
+   * (WEB-INF/classes/classic-engine.properties) sets the PDF encoding to UTF-8, which is no PDF font encoding: with
+   * the built-in SansSerif (Helvetica) every non-ASCII character was dropped ("A – B · é" printed "A B"). Cp1252,
+   * the standard encoding of the built-in fonts, prints all Western European text. Scripts beyond it (Polish ł,
+   * Cyrillic, CJK) need an embedded Unicode font, which depends on the server's installed fonts.
+   */
+  static void pdfText( MasterReport report ) {
+    report.getReportConfiguration().setConfigProperty( PDF_ENCODING, "Cp1252" );
+  }
+
   /** A field of the first row (query fields, then calculated columns in evaluation order), for {field:…}. */
   static Object firstRowValue( ReportBands.Context ctx, JsonNode query, CalcColumns.Plan plan, String field ) {
     List<String> names = new ArrayList<>( CalcColumns.fields( query ) );
@@ -356,6 +369,7 @@ public class ReportCompiler {
     // Images (the logo, charts) are inlined as data: URIs by InlineHtml's data writer; the engine's own
     // Base64Images option fails on chart images (HtmlTextExtractorHelper), so it stays off.
     pageSetup( report, options.path( "page" ) );
+    pdfText( report );
     Template t = Template.of( Json.text( options, "template", "clean" ) );
     if ( ReportCrosstab.isCrosstab( file ) ) {
       // CWBA-100: the crosstab is the report's body; title, page header/footer bands as for a table
