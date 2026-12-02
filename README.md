@@ -51,6 +51,9 @@ platform and Jackson versions from it. plugin.xml, Spring or jar changes need a 
   `CSVWRITE`; HSQLDB file functions).
 - **Saved `.prpt` copies** use the plain JNDI connection, as every `.prpt` does: Pentaho's own viewer and scheduler
   run the query without Studio's read-only setting, row limit and timeout. The save dialog says so.
+- **Upgrading (release note):** on an existing server nobody but administrators has Write Report Queries
+  after the upgrade, so authors who wrote SQL or MDX before (any content creator could) can no longer write or
+  change queries until an administrator grants the permission to their role. Their saved reports keep running.
 
 ## Beans other plugins use
 
