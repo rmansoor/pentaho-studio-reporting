@@ -125,6 +125,9 @@ public class ReportCompiler {
     ReportBands.Context ctx = new ReportBands.Context( java.time.ZonedDateTime.now(), sessionUser(),
       ReportBands.filterSummary( file, paramValues ), alert, logo( file.path( "options" ).path( "bands" ) ),
       () -> withCalc( plan, rows( query, paramValues ) ) );
+    ctx.values = TitleTokens.runValues( file, paramValues );
+    ctx.params = prompts.keySet();
+    ctx.firstRow = field -> firstRowValue( ctx, query, plan, field );
     layout( report, file, ctx );
     // sub-reports (CWBA-102): each child's query goes into this report's metadata data source
     ReportSubreports.attach( report, file, ( def, queryName ) -> child( file, def, queryName, paramValues ),
@@ -279,6 +282,15 @@ public class ReportCompiler {
     }
     Map<String, Object> res = metadata.runQuery( org.pentaho.studio.render.StudioParams.none().applyReport( q ) );
     return (List<List<Object>>) res.get( "rows" );
+  }
+
+  /** A field of the first row (query fields, then calculated columns in evaluation order), for {field:…}. */
+  static Object firstRowValue( ReportBands.Context ctx, JsonNode query, CalcColumns.Plan plan, String field ) {
+    List<String> names = new ArrayList<>( CalcColumns.fields( query ) );
+    plan.ordered.forEach( c -> names.add( c.name ) );
+    int i = names.indexOf( field );
+    List<List<Object>> rows = ctx.rows.get();
+    return i < 0 || rows.isEmpty() || i >= rows.get( 0 ).size() ? null : rows.get( 0 ).get( i );
   }
 
   /** Query rows with the calculated values appended (in evaluation order), for conditional-formatting data. */

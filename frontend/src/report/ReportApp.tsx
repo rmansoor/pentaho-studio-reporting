@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppHeader } from '@studio/common/components/AppHeader';
+import { hasTokens, resolveTokens, tokenFields, tokenPrompts, unknownToken } from '@studio/common/report/titleTokens';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Pop, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
 import { metaApi, pluginApi, postJson, sourcesApi } from '@studio/common/lib/api';
@@ -198,6 +199,17 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   const promptErrors = useMemo(() => Object.fromEntries(promptFilters.filter((f) => f.prompt && promptValues[f.id]).map((f) => [f.id, validatePrompt(f, promptValues[f.id])] as const).filter(([, m]) => m)), [promptFilters, promptValues]);
   const validPromptValues = useMemo(() => Object.fromEntries(Object.entries(promptValues).filter(([id]) => !promptErrors[id])), [promptValues, promptErrors]);
   const result = useReportResult(spec, validPromptValues, fromUrl.extraFilters.length ? fromUrl.extraFilters : undefined, file.path);
+  // CWBA-176: {prompt:…} and {field:…} in the title and subtitle, filled as the server fills them
+  const firstRow = useCallback((field: string): unknown => {
+    const i = result.body?.columns.findIndex((c) => c.column === field) ?? -1;
+    if (i >= 0) return result.data?.rows[0]?.[i] ?? null;
+    const ci = spec.columns.findIndex((c) => c.column === field);
+    const line = result.lines.find((l) => l.kind === 'data');
+    return ci >= 0 && line ? line.values[ci] : null;
+  }, [result.body, result.data, result.lines, spec.columns]);
+  const withValues = (text: string) => (hasTokens(text) ? resolveTokens(text, spec, validPromptValues, firstRow) : text);
+  const badToken = unknownToken(spec.title, spec) ?? unknownToken(spec.options.subtitle, spec);
+  const titleTokenError = badToken ? `${badToken} is not a prompt or field of this report` : null;
   const pages = useMemo(() => paginate(result.lines, spec.options.pageSize, spec.groups), [result.lines, spec.options.pageSize, spec.groups]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -377,10 +389,14 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
             <div className="min-h-0 flex-1 overflow-auto p-4" inert={printLayout || undefined}>
               <div className="mx-auto max-w-[1100px] rounded-[14px] border border-line bg-surface p-6 shadow-sm">
                 <div className="mb-1 flex items-baseline justify-between gap-4">
-                  <h1 className="text-2xl font-semibold text-ink">{spec.title}</h1>
+                  <h1 className="text-2xl font-semibold text-ink">{withValues(spec.title)}</h1>
                   <span className="shrink-0 text-xs text-ink-faint">{new Date().toLocaleString()}</span>
                 </div>
-                {spec.options.subtitle && <p className="mb-3 text-ink-soft">{spec.options.subtitle}</p>}
+                {spec.options.subtitle && <p className="mb-3 text-ink-soft">{withValues(spec.options.subtitle)}</p>}
+                {edit && titleTokenError && <p role="alert" className="no-print mb-2 text-xs text-danger">{titleTokenError}</p>}
+                {edit && !titleTokenError && (hasTokens(spec.title) || hasTokens(spec.options.subtitle)) && (
+                  <p className="no-print mb-2 text-xs text-ink-faint">Title values: {'{prompt:…}'} shows a prompt’s values, {'{field:…}'} the first row’s value.</p>
+                )}
 
                 {edit && (
                   <div className="no-print mb-3 grid gap-2 sm:grid-cols-2">
@@ -699,10 +715,28 @@ function FormatPanel({ col, onPatch, others, spec }: { col: ReportColumn | null;
 function GeneralPanel({ spec, onChange }: { spec: ReportSpec; onChange: (p: Partial<ReportSpec>) => void }) {
   const o = spec.options;
   const opt = (p: Partial<ReportSpec['options']>) => onChange({ options: { ...o, ...p } });
+  const [insertInto, setInsertInto] = useState<'title' | 'subtitle'>('title');
   return (
     <div className="overflow-auto p-3">
       <Field label="Template"><Select value={o.template} onChange={(template) => opt({ template })} options={[{ value: 'clean', label: 'Clean' }, { value: 'banded', label: 'Banded' }, { value: 'compact', label: 'Compact' }, { value: 'corporate', label: 'Corporate' }]} /></Field>
       <Field label="Subtitle"><input className={inputCls} value={o.subtitle ?? ''} onChange={(e) => opt({ subtitle: e.target.value })} /></Field>
+      {/* CWBA-176: run values in the title or subtitle, e.g. "Sales – {prompt:…}" */}
+      {(tokenPrompts(spec).length > 0 || tokenFields(spec).length > 0) && (
+        <Field label="Insert a value" hint="Prompt values and the first row’s fields, filled in each run (also in PDF, Excel and the .prpt)">
+          <div className="grid grid-cols-2 gap-2">
+            <Select aria-label="Insert into" value={insertInto} onChange={(v) => setInsertInto(v as 'title' | 'subtitle')} options={[{ value: 'title', label: 'Into the title' }, { value: 'subtitle', label: 'Into the subtitle' }]} />
+            <Select aria-label="Value to insert" value="" onChange={(tok) => {
+              if (!tok) return;
+              if (insertInto === 'title') onChange({ title: `${spec.title}${spec.title.endsWith(' ') ? '' : ' '}${tok}` });
+              else opt({ subtitle: `${o.subtitle ?? ''}${o.subtitle && !o.subtitle.endsWith(' ') ? ' ' : ''}${tok}` });
+            }} options={[
+              { value: '', label: 'Choose…' },
+              ...tokenPrompts(spec).map((p) => ({ value: `{prompt:${p.id}}`, label: `Prompt: ${p.label}` })),
+              ...tokenFields(spec).map((f) => ({ value: `{field:${f.id}}`, label: `Field: ${f.label}` })),
+            ]} />
+          </div>
+        </Field>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <Field label="Rows per page"><Select value={String(o.pageSize)} onChange={(v) => opt({ pageSize: Number(v) })} options={[25, 50, 100, 250, 0].map((n) => ({ value: String(n), label: n ? String(n) : 'All' }))} /></Field>
         <Field label="Row limit"><Select value={String(o.rowLimit)} onChange={(v) => opt({ rowLimit: Number(v) })} options={[100, 500, 1000, 5000, 10000, 50000].map((n) => ({ value: String(n), label: n.toLocaleString() }))} /></Field>

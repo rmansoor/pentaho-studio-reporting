@@ -214,7 +214,20 @@ def convert(path, models, meta_of):
     if tname: report["partial"].append(f"template '{tname}' -> Studio template '{template}' (look approximated)")
     title = re.search(r"<report-header>.*?<core:value>([^<]*)</core:value>", lay, re.S)
     title = html.unescape(title.group(1)) if title else report["file"].rsplit(".", 1)[0]
-    if "$(" in title: report["partial"].append(f"title with field placeholders '{title}' -> plain title")
+    # $(x) placeholders -> Studio title values (CWBA-176): a PIR parameter -> its prompt, a report field -> the field
+    fields = {c["column"] for c in columns} | {g["column"] for g in groups}
+    def placeholder(m):
+        name = m.group(1)
+        f = next((f for f in filters if f.get("_param") == name), None)
+        if f and f.get("prompt"):
+            return "{prompt:" + f["id"] + "}"
+        if name in fields:
+            return "{field:" + name + "}"
+        report["partial"].append(f"title placeholder $({name}) is neither a prompt nor a field -> left as text")
+        return m.group(0)
+    if "$(" in title:
+        title = re.sub(r"\$\(([^)]+)\)", placeholder, title)
+        report["mapped"].append(f"title placeholders -> '{title}'")
     page = {}
     pd = re.search(r'<page-definition[^>]*', lay)
     if re.search(r'orientation="landscape"|pageformat="[A-Z0-9]+"', lay):
@@ -228,6 +241,7 @@ def convert(path, models, meta_of):
     spec = {"version": 1, "kind": "report", "title": title, "domain": domain, "model": model_id, "modelName": meta.get("name", model_id),
             "columns": columns, "groups": groups, "filters": [{k: v for k, v in f.items() if not k.startswith("_")} for f in filters],
             "options": {"distinct": distinct, "rowLimit": 1000, "pageSize": 50, "template": template, "showGrandTotal": any_summary, "showRowNumbers": False,
+                        "bands": {"title": True},  # PIR reports print their title
                         **({"page": page} if page else {})}}
     # exec snapshot as the editor writes it (reportExec)
     qcols = [{"column": g["column"], "aggregation": "NONE"} for g in groups] + [{"column": c["column"], "aggregation": c["aggregation"]} for c in columns]
