@@ -92,7 +92,8 @@ public class ReportCompiler {
    * @param alert a line shown under the title for this run (a scheduled alert that fired), or null
    */
   public MasterReport compile( JsonNode file, Map<String, List<String>> paramValues, String alert ) throws Exception {
-    JsonNode query = checkCompilable( file );
+    CalcColumns.Plan plan = CalcColumns.plan( file );
+    JsonNode query = CalcColumns.withRankSort( checkCompilable( file ), file, plan );
     Map<String, MetadataResource.Prompt> prompts = new LinkedHashMap<>();
     String mql = mql( query, prompts );
 
@@ -107,7 +108,7 @@ public class ReportCompiler {
     applyPrompts( report, prompts, labels( file ), paramValues );
     ReportBands.Context ctx = new ReportBands.Context( java.time.ZonedDateTime.now(), sessionUser(),
       ReportBands.filterSummary( file, paramValues ), alert, logo( file.path( "options" ).path( "bands" ) ),
-      () -> rows( query, paramValues ) );
+      () -> withCalc( plan, rows( query, paramValues ) ) );
     layout( report, file, ctx );
     return report;
   }
@@ -125,6 +126,21 @@ public class ReportCompiler {
     }
     Map<String, Object> res = metadata.runQuery( org.pentaho.studio.render.StudioParams.none().applyReport( q ) );
     return (List<List<Object>>) res.get( "rows" );
+  }
+
+  /** Query rows with the calculated values appended (in evaluation order), for conditional-formatting data. */
+  static List<List<Object>> withCalc( CalcColumns.Plan plan, List<List<Object>> rows ) {
+    if ( plan.isEmpty() ) {
+      return rows;
+    }
+    List<Object[]> calc = CalcColumns.evaluate( plan, rows );
+    List<List<Object>> out = new ArrayList<>( rows.size() );
+    for ( int i = 0; i < rows.size(); i++ ) {
+      List<Object> r = new ArrayList<>( rows.get( i ) );
+      r.addAll( java.util.Arrays.asList( calc.get( i ) ) );
+      out.add( r );
+    }
+    return out;
   }
 
   static String sessionUser() {
@@ -178,8 +194,16 @@ public class ReportCompiler {
     pageSetup( report, options.path( "page" ) );
     Template t = Template.of( Json.text( options, "template", "clean" ) );
     boolean rowNumbers = options.path( "showRowNumbers" ).asBoolean( false );
+    // Calculated columns (CWBA-96): their expressions come before any summary that may use them; invalid ones
+    // are left out so the rest of the report still runs.
+    CalcColumns.Plan plan = CalcColumns.plan( file );
     List<JsonNode> columns = new ArrayList<>();
-    file.path( "columns" ).forEach( columns::add );
+    file.path( "columns" ).forEach( c -> {
+      if ( plan.keeps( c ) ) {
+        columns.add( c );
+      }
+    } );
+    CalcColumns.addExpressions( report, plan );
     List<JsonNode> groups = new ArrayList<>();
     file.path( "groups" ).forEach( groups::add );
     float[] widths = widths( columns, rowNumbers, rowNumberWidth( options.path( "rowLimit" ).asInt( 0 ) ) );
@@ -264,6 +288,9 @@ public class ReportCompiler {
       e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FIELD, column );
       e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.NULL_VALUE, "" );
       String fmt = dataFormat( c.path( "format" ), type );
+      if ( fmt == null && CalcColumns.isCalc( c ) ) {
+        fmt = calcFormat( c );
+      }
       if ( fmt != null ) {
         e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FORMAT_STRING, fmt );
       } else {
@@ -276,6 +303,25 @@ public class ReportCompiler {
       row.addElement( e );
     }
     return row;
+  }
+
+  /**
+   * Default format of a calculated column without one: percentages for shares, whole numbers for ranks, else two
+   * decimals (the same as {@link CalcColumns#displayFormat}, so every renderer shows the same text).
+   */
+  static String calcFormat( JsonNode c ) {
+    if ( !"NUMERIC".equals( Json.text( c, "dataType", "NUMERIC" ) ) ) {
+      return null;
+    }
+    switch ( Json.text( c.path( "calc" ), "kind", "formula" ) ) {
+      case "pctTotal":
+      case "pctGroup":
+        return "0.0%";
+      case "rank":
+        return "#,##0";
+      default:
+        return "#,##0.00";
+    }
   }
 
   // ---------------------------------------------------------------- page setup (CWBA-93)
@@ -685,6 +731,9 @@ public class ReportCompiler {
       return "#,##0";
     }
     String fmt = dataFormat( c.path( "format" ), Json.text( c, "dataType", "" ) );
+    if ( fmt == null && CalcColumns.isCalc( c ) ) {
+      fmt = calcFormat( c );
+    }
     return fmt != null ? fmt : "#,##0.##";
   }
 

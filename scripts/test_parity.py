@@ -65,6 +65,8 @@ class ParityTest(unittest.TestCase):
         self.assertTrue(parity.same("12.5%", "0.125"))
         self.assertTrue(parity.same("2004-01-31", "January 31, 2004", "DATE"))
         self.assertFalse(parity.same("$1,234.50", "1234.51"))
+        self.assertTrue(parity.same("0.18", "0.175"))  # rounded half up by the old renderer
+        self.assertFalse(parity.same("0.18", "0.17"))
         self.assertEqual(parity.xlsx_date("38017"), "2004-01-31")
 
 

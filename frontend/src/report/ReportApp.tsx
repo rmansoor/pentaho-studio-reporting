@@ -18,6 +18,7 @@ import {
   Search,
   Undo2,
   X,
+  Calculator,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppHeader } from '@studio/common/components/AppHeader';
@@ -34,6 +35,7 @@ import { ReportFilterDialog } from './ReportFilterDialog';
 import { BandsSetup } from './BandsSetup';
 import { PageSetup } from './PageSetup';
 import { RulesEditor } from './RulesEditor';
+import { CalcDialog } from './CalcDialog';
 import { PrintPreview } from './PrintPreview';
 import { PrptDialog } from './PrptDialog';
 import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, type RenderFormat } from './render';
@@ -134,6 +136,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [printLayout, setPrintLayout] = useState(false);
   const [prptOpen, setPrptOpen] = useState(false);
+  const [calcDlg, setCalcDlg] = useState<{ existing: ReportColumn | null } | null>(null);
   const withExec = useCallback((s: ReportSpec): ReportSpec => ({ ...s, exec: reportExec(s) }), []);
   const { setPrepare } = file;
   useEffect(() => {
@@ -158,7 +161,20 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
     { label: 'Filter…', onSelect: () => setFilterDlg({ col: c }) },
     { label: 'Add as prompt…', onSelect: () => setFilterDlg({ col: c, prompt: true }) },
   ];
+  const upsertColumn = (col: ReportColumn) => set((s) => ({ ...s, columns: s.columns.some((x) => x.id === col.id) ? s.columns.map((x) => (x.id === col.id ? col : x)) : [...s.columns, col] }));
   const columnMenu = (c: ReportColumn): MenuItem[] => {
+    if (c.calc) {
+      // Calculated columns: computed by the engine during the run, so they cannot be sorted, filtered or grouped.
+      return [
+        { label: 'Edit calculation…', onSelect: () => setCalcDlg({ existing: c }) },
+        { label: 'Summary', children: (Object.keys(SUMMARY_LABEL) as SummaryType[]).filter((s) => isNumeric(c.dataType) || ['NONE', 'COUNT', 'COUNT_DISTINCT'].includes(s)).map((s) => ({ label: SUMMARY_LABEL[s], checked: c.summary === s, onSelect: () => patchCol(c.id, { summary: s }) })) },
+        { label: 'Format…', onSelect: () => { setSelected(c.id); setTab('format'); } },
+        { separator: true },
+        { label: 'Move left', onSelect: () => moveCol(c.id, -1) },
+        { label: 'Move right', onSelect: () => moveCol(c.id, 1) },
+        { label: 'Remove', danger: true, onSelect: () => set((s) => ({ ...s, columns: s.columns.filter((x) => x.id !== c.id) })) },
+      ];
+    }
     const meta = cols.get(c.column);
     const aggs = ['NONE', ...(meta?.aggregations.length ? meta.aggregations.filter((a) => a !== 'NONE') : isNumeric(c.dataType) ? ['SUM', 'AVERAGE', 'COUNT', 'MINIMUM', 'MAXIMUM'] : ['COUNT', 'COUNT_DISTINCT'])];
     return [
@@ -246,6 +262,9 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                       <Search size={14} className="absolute left-2 top-2 text-ink-faint" />
                       <input className={cx(inputCls, 'pl-7')} placeholder="Find a field" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a field" />
                     </div>
+                  </div>
+                  <div className="px-2 pb-2">
+                    <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => setCalcDlg({ existing: null })}><Calculator size={14} /> Add calculated column</Button>
                   </div>
                   <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
                     {model.categories.map((cat) => {
@@ -336,6 +355,19 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                           {spec.columns.map((c) => <ColumnTab key={c.id} c={c} selected={selected === c.id} onSelect={() => setSelected(c.id)} />)}
                         </div>
                       )}
+                      {Object.keys(result.calcErrors).length > 0 && (
+                        <div className="no-print mb-2 rounded-md border border-danger/40 bg-danger/5 p-2 text-xs" role="alert">
+                          {Object.entries(result.calcErrors).map(([id, e]) => {
+                            const c = spec.columns.find((x) => x.id === id);
+                            return (
+                              <div key={id}>
+                                <button type="button" className="font-medium underline" onClick={() => c && setCalcDlg({ existing: c })}>{c?.caption ?? id}</button>: {e.message}
+                                {e.column ? ` (position ${e.column})` : ''} — left out of exports until fixed.
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                       <ReportTable
                         spec={spec}
                         lines={result.lines}
@@ -374,6 +406,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
         <pre className="overflow-auto rounded-md bg-sunken p-3 font-mono text-xs">{JSON.stringify(result.body, null, 2)}</pre>
         {result.data?.constraints?.length ? <pre className="mt-2 overflow-auto rounded-md bg-sunken p-3 font-mono text-xs">{result.data.constraints.join('\n')}</pre> : null}
       </Modal>
+      <CalcDialog open={!!calcDlg} onClose={() => setCalcDlg(null)} spec={spec} model={cols} existing={calcDlg?.existing} onSave={upsertColumn} />
       <PrptDialog open={prptOpen} onClose={() => setPrptOpen(false)} path={file.path} dirty={file.dirty} run={run} params={promptValues} />
       <ScheduleDialog
         open={scheduleOpen}

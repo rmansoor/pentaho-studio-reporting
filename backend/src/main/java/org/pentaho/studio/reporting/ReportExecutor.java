@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.pentaho.studio.reporting.meta.MetadataResource;
+import org.pentaho.studio.reporting.prd.CalcColumns;
 import org.pentaho.studio.render.Formats;
 import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.render.TableData;
@@ -28,13 +29,34 @@ public class ReportExecutor {
     if ( query.isMissingNode() || query.isNull() ) {
       throw new Json.BadRequest( "This report has no saved query yet. Open it in Studio Reporting and save it once." );
     }
+    CalcColumns.Plan plan = CalcColumns.plan( f );
+    query = CalcColumns.withRankSort( query, f, plan );
     Map<String, Object> res = new MetadataResource().runQuery( params.applyReport( query ) );
     @SuppressWarnings( "unchecked" )
     List<List<Object>> rows = (List<List<Object>>) res.get( "rows" );
     List<JsonNode> groups = new ArrayList<>();
     f.path( "groups" ).forEach( groups::add );
     List<JsonNode> cols = new ArrayList<>();
-    f.path( "columns" ).forEach( cols::add );
+    f.path( "columns" ).forEach( c -> {
+      if ( plan.keeps( c ) ) {
+        cols.add( c );
+      }
+    } );
+    // where each column's value is: a query field, or a calculated value (CWBA-96)
+    List<Object[]> calc = CalcColumns.evaluate( plan, rows );
+    int[] src = new int[ cols.size() ];
+    {
+      int g0 = groups.size();
+      int next = g0;
+      for ( int i = 0; i < cols.size(); i++ ) {
+        JsonNode c = cols.get( i );
+        if ( CalcColumns.isCalc( c ) ) {
+          src[ i ] = -1 - plan.ordered.indexOf( plan.get( Json.text( c, "column", "" ) ) );
+        } else {
+          src[ i ] = next++;
+        }
+      }
+    }
 
     TableData t = new TableData();
     t.title = Json.text( f, "title", "Report" );
@@ -51,7 +73,8 @@ public class ReportExecutor {
     String prevKey = null;
     double[] sums = new double[ cols.size() ];
     int[] counts = new int[ cols.size() ];
-    for ( List<Object> row : rows ) {
+    for ( int r = 0; r < rows.size(); r++ ) {
+      List<Object> row = rows.get( r );
       if ( g > 0 ) {
         StringBuilder key = new StringBuilder();
         for ( int i = 0; i < g; i++ ) {
@@ -68,8 +91,8 @@ public class ReportExecutor {
       List<String> cells = new ArrayList<>();
       List<Object> raw = new ArrayList<>();
       for ( int i = 0; i < cols.size(); i++ ) {
-        Object v = g + i < row.size() ? row.get( g + i ) : null;
-        cells.add( Formats.format( v, cols.get( i ).path( "format" ) ) );
+        Object v = src[ i ] >= 0 ? ( src[ i ] < row.size() ? row.get( src[ i ] ) : null ) : calc.get( r )[ -1 - src[ i ] ];
+        cells.add( Formats.format( v, CalcColumns.displayFormat( cols.get( i ) ) ) );
         raw.add( v );
         if ( v instanceof Number ) {
           sums[ i ] += ( (Number) v ).doubleValue();
@@ -94,7 +117,7 @@ public class ReportExecutor {
         v = (double) counts[ i ];
       }
       anySummary |= v != null;
-      total.add( v == null ? ( i == 0 ? "Grand total" : "" ) : Formats.format( v, cols.get( i ).path( "format" ) ) );
+      total.add( v == null ? ( i == 0 ? "Grand total" : "" ) : Formats.format( v, CalcColumns.displayFormat( cols.get( i ) ) ) );
       totalRaw.add( v );
     }
     if ( anySummary && !rows.isEmpty() && f.path( "options" ).path( "showGrandTotal" ).asBoolean( true ) ) {

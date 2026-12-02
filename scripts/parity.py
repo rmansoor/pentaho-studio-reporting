@@ -151,7 +151,10 @@ def same(old, new, data_type=""):
             return da == db
     na, nb = as_number(a), as_number(b)
     if na is not None and nb is not None:
-        tol = max(0.005, abs(na) * 1e-9)
+        # half a unit of the precision the old renderer shows (0.18 stands for 0.175..0.185), at least 0.005
+        m = re.search(r"\.(\d+)", a.replace(",", ""))
+        shown = 0.5 * 10 ** -len(m.group(1)) if m else 0.005
+        tol = max(0.005, shown, abs(na) * 1e-9) + 1e-9
         # the old renderer shows percents as 12.5% (value 0.125); xlsx keeps the raw 0.125
         return abs(na - nb) <= tol or abs(na * 100 - nb) <= tol or abs(na - nb * 100) <= tol
     return False
