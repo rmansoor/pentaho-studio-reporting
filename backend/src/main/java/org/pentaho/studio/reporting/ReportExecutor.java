@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.pentaho.studio.reporting.meta.MetadataResource;
+import org.pentaho.studio.reporting.prd.CalcColumns;
 import org.pentaho.studio.render.Formats;
 import org.pentaho.studio.render.StudioParams;
 import org.pentaho.studio.render.TableData;
@@ -28,13 +29,66 @@ public class ReportExecutor {
     if ( query.isMissingNode() || query.isNull() ) {
       throw new Json.BadRequest( "This report has no saved query yet. Open it in Studio Reporting and save it once." );
     }
-    Map<String, Object> res = new MetadataResource().runQuery( params.applyReport( query ) );
+    // CWBA-103: prompts' formula defaults, as in engine runs (values given for this run still win: applyReport)
+    query = org.pentaho.studio.reporting.prd.ReportCompiler.withRunValues( query,
+      org.pentaho.studio.reporting.prd.PromptRules.resolve( f, java.util.Collections.emptyMap() ) );
+    if ( org.pentaho.studio.reporting.prd.ReportCrosstab.isCrosstab( f ) ) {
+      return crosstab( f, org.pentaho.studio.reporting.prd.ReportCrosstab.withCrosstabSort( query, f ), params );
+    }
+    CalcColumns.Plan plan = CalcColumns.plan( f );
+    query = CalcColumns.withRankSort( query, f, plan );
+    boolean fromSource = org.pentaho.studio.reporting.sources.SourceQuery.has( f );
+    Map<String, Object> res;
+    if ( fromSource ) {
+      // CWBA-104: the approved SQL / MDX source, its parameters from this run (schedules) or their defaults
+      try {
+        res = org.pentaho.studio.reporting.sources.SourceQuery.run( f.path( "source" ),
+          org.pentaho.studio.reporting.prd.PromptRules.resolve( f, params.asMap() ), f.path( "options" ).path( "rowLimit" ).asInt( 0 ),
+          new org.pentaho.studio.reporting.sources.SourceRegistry() );
+      } catch ( RuntimeException e ) {
+        throw e;
+      } catch ( Exception e ) {
+        throw new IllegalStateException( e );
+      }
+    } else {
+      res = new MetadataResource().runQuery( params.applyReport( query ) );
+    }
     @SuppressWarnings( "unchecked" )
     List<List<Object>> rows = (List<List<Object>>) res.get( "rows" );
     List<JsonNode> groups = new ArrayList<>();
     f.path( "groups" ).forEach( groups::add );
     List<JsonNode> cols = new ArrayList<>();
-    f.path( "columns" ).forEach( cols::add );
+    f.path( "columns" ).forEach( c -> {
+      if ( plan.keeps( c ) ) {
+        cols.add( c );
+      }
+    } );
+    // where each column's value is: a query field, or a calculated value (CWBA-96); a query source's fields are in
+    // its SELECT order, so they are found by name
+    List<Object[]> calc = CalcColumns.evaluate( plan, rows );
+    List<String> resultFields = new ArrayList<>();
+    if ( fromSource ) {
+      @SuppressWarnings( "unchecked" )
+      List<Map<String, Object>> rc = (List<Map<String, Object>>) res.get( "columns" );
+      rc.forEach( c -> resultFields.add( String.valueOf( c.get( "name" ) ) ) );
+    }
+    int[] src = new int[ cols.size() ];
+    {
+      int g0 = groups.size();
+      int next = g0;
+      for ( int i = 0; i < cols.size(); i++ ) {
+        JsonNode c = cols.get( i );
+        if ( CalcColumns.isCalc( c ) ) {
+          src[ i ] = -1 - plan.ordered.indexOf( plan.get( Json.text( c, "column", "" ) ) );
+        } else {
+          src[ i ] = fromSource ? resultFields.indexOf( Json.text( c, "column", "" ) ) : next++;
+        }
+      }
+    }
+    int[] groupSrc = new int[ groups.size() ];
+    for ( int i = 0; i < groups.size(); i++ ) {
+      groupSrc[ i ] = fromSource ? resultFields.indexOf( Json.text( groups.get( i ), "column", "" ) ) : i;
+    }
 
     TableData t = new TableData();
     t.title = Json.text( f, "title", "Report" );
@@ -51,25 +105,32 @@ public class ReportExecutor {
     String prevKey = null;
     double[] sums = new double[ cols.size() ];
     int[] counts = new int[ cols.size() ];
-    for ( List<Object> row : rows ) {
+    Object[] prevShown = new Object[ cols.size() ];
+    boolean[] hasPrev = new boolean[ cols.size() ];
+    for ( int r = 0; r < rows.size(); r++ ) {
+      List<Object> row = rows.get( r );
       if ( g > 0 ) {
         StringBuilder key = new StringBuilder();
         for ( int i = 0; i < g; i++ ) {
           key.append( i > 0 ? "  ·  " : "" ).append( Json.text( groups.get( i ), "caption", "" ) ).append( ": " )
-            .append( row.get( i ) == null ? "(empty)" : row.get( i ) );
+            .append( groupSrc[ i ] < 0 || row.get( groupSrc[ i ] ) == null ? "(empty)" : row.get( groupSrc[ i ] ) );
         }
         if ( !key.toString().equals( prevKey ) ) {
           List<String> head = new ArrayList<>();
           head.add( key.toString() );
           t.addRow( TableData.RowKind.GROUP, head, new ArrayList<>( head ) );
           prevKey = key.toString();
+          java.util.Arrays.fill( hasPrev, false ); // repeated values show again in a new group (CWBA-97)
         }
       }
       List<String> cells = new ArrayList<>();
       List<Object> raw = new ArrayList<>();
       for ( int i = 0; i < cols.size(); i++ ) {
-        Object v = g + i < row.size() ? row.get( g + i ) : null;
-        cells.add( Formats.format( v, cols.get( i ).path( "format" ) ) );
+        Object v = src[ i ] >= 0 ? ( src[ i ] < row.size() ? row.get( src[ i ] ) : null ) : calc.get( r )[ -1 - src[ i ] ];
+        boolean repeat = cols.get( i ).path( "hideRepeated" ).asBoolean( false ) && hasPrev[ i ] && java.util.Objects.equals( prevShown[ i ], v );
+        prevShown[ i ] = v;
+        hasPrev[ i ] = true;
+        cells.add( repeat ? "" : Formats.format( v, CalcColumns.displayFormat( cols.get( i ) ) ) );
         raw.add( v );
         if ( v instanceof Number ) {
           sums[ i ] += ( (Number) v ).doubleValue();
@@ -94,12 +155,151 @@ public class ReportExecutor {
         v = (double) counts[ i ];
       }
       anySummary |= v != null;
-      total.add( v == null ? ( i == 0 ? "Grand total" : "" ) : Formats.format( v, cols.get( i ).path( "format" ) ) );
+      total.add( v == null ? ( i == 0 ? "Grand total" : "" ) : Formats.format( v, CalcColumns.displayFormat( cols.get( i ) ) ) );
       totalRaw.add( v );
     }
     if ( anySummary && !rows.isEmpty() && f.path( "options" ).path( "showGrandTotal" ).asBoolean( true ) ) {
       t.addRow( TableData.RowKind.TOTAL, total, totalRaw );
     }
     return t;
+  }
+
+  // ------------------------------------------------------------------ crosstab (CWBA-100)
+
+  /**
+   * A crosstab as a table: a row per row-field combination, a column per column-field combination and measure, and a
+   * total column per measure (as the engine crosstab; it prints no total row for the outermost row level).
+   */
+  TableData crosstab( JsonNode f, JsonNode query, StudioParams params ) {
+    org.pentaho.studio.reporting.prd.ReportCrosstab.check( f );
+    JsonNode x = f.path( "crosstab" );
+    List<String> rowF = org.pentaho.studio.reporting.prd.ReportCrosstab.list( x, "rows" );
+    List<String> colF = org.pentaho.studio.reporting.prd.ReportCrosstab.list( x, "columns" );
+    List<String> meas = org.pentaho.studio.reporting.prd.ReportCrosstab.list( x, "measures" );
+    boolean totals = x.path( "totals" ).asBoolean( true );
+    Map<String, Object> res = new MetadataResource().runQuery( params.applyReport( query ) );
+    @SuppressWarnings( "unchecked" )
+    List<List<Object>> rows = (List<List<Object>>) res.get( "rows" );
+    List<String> fields = new ArrayList<>();
+    query.path( "columns" ).forEach( c -> fields.add( Json.text( c, "column", "" ) ) );
+    java.util.function.Function<List<Object>, List<Object>> key = r -> {
+      List<Object> k = new ArrayList<>();
+      rowF.forEach( n -> k.add( r.get( fields.indexOf( n ) ) ) );
+      return k;
+    };
+    java.util.function.Function<List<Object>, List<Object>> ckey = r -> {
+      List<Object> k = new ArrayList<>();
+      colF.forEach( n -> k.add( r.get( fields.indexOf( n ) ) ) );
+      return k;
+    };
+    java.util.LinkedHashSet<List<Object>> rowKeys = new java.util.LinkedHashSet<>();
+    java.util.TreeSet<List<Object>> colKeys = new java.util.TreeSet<>( ReportExecutor::compareKeys );
+    Map<List<Object>, double[]> cells = new java.util.HashMap<>();
+    for ( List<Object> r : rows ) {
+      List<Object> rk = key.apply( r );
+      List<Object> ck = ckey.apply( r );
+      rowKeys.add( rk );
+      colKeys.add( ck );
+      double[] v = cells.computeIfAbsent( List.of( rk, ck ), k -> new double[ meas.size() ] );
+      for ( int m = 0; m < meas.size(); m++ ) {
+        Object o = r.get( fields.indexOf( meas.get( m ) ) );
+        if ( o instanceof Number ) {
+          v[ m ] += ( (Number) o ).doubleValue();
+        }
+      }
+    }
+    TableData t = new TableData();
+    t.title = Json.text( f, "title", "Report" );
+    t.subtitle = Json.text( f.path( "options" ), "subtitle", "" );
+    t.truncated = Boolean.TRUE.equals( res.get( "truncated" ) );
+    for ( String n : rowF ) {
+      t.headers.add( caption( f, n ) );
+      t.numeric.add( false );
+      t.keys.add( n );
+    }
+    for ( List<Object> ck : colKeys ) {
+      for ( String m : meas ) {
+        t.headers.add( label( ck ) + ( meas.size() > 1 ? " · " + caption( f, m ) : "" ) );
+        t.numeric.add( true );
+        t.keys.add( m );
+      }
+    }
+    if ( totals ) {
+      for ( String m : meas ) {
+        t.headers.add( "Total" + ( meas.size() > 1 ? " · " + caption( f, m ) : "" ) );
+        t.numeric.add( true );
+        t.keys.add( m );
+      }
+    }
+    for ( List<Object> rk : rowKeys ) {
+      List<String> cellsOut = new ArrayList<>();
+      List<Object> raw = new ArrayList<>();
+      for ( Object o : rk ) {
+        cellsOut.add( o == null ? "(empty)" : String.valueOf( o ) );
+        raw.add( o );
+      }
+      double[] sum = new double[ meas.size() ];
+      for ( List<Object> ck : colKeys ) {
+        double[] v = cells.get( List.of( rk, ck ) );
+        for ( int m = 0; m < meas.size(); m++ ) {
+          Double d = v == null ? null : v[ m ];
+          cellsOut.add( d == null ? "" : Formats.format( d, column( f, meas.get( m ) ).path( "format" ) ) );
+          raw.add( d );
+          sum[ m ] += d == null ? 0 : d;
+        }
+      }
+      if ( totals ) {
+        for ( int m = 0; m < meas.size(); m++ ) {
+          cellsOut.add( Formats.format( sum[ m ], column( f, meas.get( m ) ).path( "format" ) ) );
+          raw.add( sum[ m ] );
+        }
+      }
+      t.addRow( TableData.RowKind.DATA, cellsOut, raw );
+    }
+    return t;
+  }
+
+  @SuppressWarnings( { "unchecked", "rawtypes" } )
+  static int compareKeys( List<Object> a, List<Object> b ) {
+    for ( int i = 0; i < a.size(); i++ ) {
+      Object x = a.get( i );
+      Object y = b.get( i );
+      if ( x == null || y == null ) {
+        int c = x == null ? ( y == null ? 0 : -1 ) : 1;
+        if ( c != 0 ) {
+          return c;
+        }
+        continue;
+      }
+      int c = x instanceof Comparable && x.getClass().isInstance( y ) ? ( (Comparable) x ).compareTo( y ) : String.valueOf( x ).compareTo( String.valueOf( y ) );
+      if ( c != 0 ) {
+        return c;
+      }
+    }
+    return 0;
+  }
+
+  static String label( List<Object> key ) {
+    List<String> out = new ArrayList<>();
+    for ( Object o : key ) {
+      out.add( o instanceof Number && ( (Number) o ).doubleValue() == Math.rint( ( (Number) o ).doubleValue() )
+        ? String.valueOf( ( (Number) o ).longValue() ) : String.valueOf( o ) );
+    }
+    return String.join( " · ", out );
+  }
+
+  static JsonNode column( JsonNode f, String field ) {
+    for ( String k : new String[] { "columns", "groups" } ) {
+      for ( JsonNode c : f.path( k ) ) {
+        if ( field.equals( Json.text( c, "column", "" ) ) ) {
+          return c;
+        }
+      }
+    }
+    return Json.MAPPER.createObjectNode();
+  }
+
+  static String caption( JsonNode f, String field ) {
+    return Json.text( column( f, field ), "caption", field );
   }
 }

@@ -13,10 +13,14 @@ import org.pentaho.reporting.engine.classic.core.SubGroupBody;
 import org.pentaho.reporting.engine.classic.core.filter.types.LabelType;
 import org.pentaho.reporting.engine.classic.core.filter.types.MessageType;
 import org.pentaho.reporting.engine.classic.core.filter.types.NumberFieldType;
+import org.pentaho.reporting.engine.classic.core.filter.types.TextFieldType;
 import org.pentaho.reporting.engine.classic.core.function.AbstractFunction;
 import org.pentaho.reporting.engine.classic.core.function.CountDistinctFunction;
 import org.pentaho.reporting.engine.classic.core.function.ItemAvgFunction;
 import org.pentaho.reporting.engine.classic.core.function.ItemCountFunction;
+import org.pentaho.reporting.engine.classic.core.function.GroupCountFunction;
+import org.pentaho.reporting.engine.classic.core.function.ItemHideFunction;
+import org.pentaho.reporting.engine.classic.core.function.FormulaExpression;
 import org.pentaho.reporting.engine.classic.core.function.ItemMaxFunction;
 import org.pentaho.reporting.engine.classic.core.function.ItemMinFunction;
 import org.pentaho.reporting.engine.classic.core.function.ItemSumFunction;
@@ -31,15 +35,6 @@ import org.pentaho.reporting.engine.classic.core.style.ElementStyleSheet;
 import org.pentaho.reporting.engine.classic.core.style.TextStyleKeys;
 import org.pentaho.reporting.engine.classic.core.wizard.AutoGeneratorUtility;
 import org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory;
-import org.pentaho.reporting.engine.classic.wizard.WizardProcessorUtil;
-import org.pentaho.reporting.engine.classic.wizard.model.DefaultDetailFieldDefinition;
-import org.pentaho.reporting.engine.classic.wizard.model.DefaultGroupDefinition;
-import org.pentaho.reporting.engine.classic.wizard.model.DefaultWizardSpecification;
-import org.pentaho.reporting.engine.classic.wizard.model.DetailFieldDefinition;
-import org.pentaho.reporting.engine.classic.wizard.model.GroupDefinition;
-import org.pentaho.reporting.engine.classic.wizard.model.GroupType;
-import org.pentaho.reporting.engine.classic.wizard.model.Length;
-import org.pentaho.reporting.engine.classic.wizard.model.LengthUnit;
 import org.pentaho.reporting.platform.plugin.connection.PentahoPmdConnectionProvider;
 import org.pentaho.studio.reporting.meta.MetadataResource;
 import org.pentaho.studio.reporting.meta.MqlFormula;
@@ -61,8 +56,8 @@ import java.util.Map;
  *   <li><b>Data:</b> a {@link PmdDataFactory} holding the same Metadata query Studio runs, serialized to MQL,
  *   so security and row limits stay in Metadata and the report stays portable to Report Designer. Filters
  *   that carry a {@code param} become MQL parameters bound to report parameters (prompts).</li>
- *   <li><b>Detail rows:</b> wizard-core ({@link DefaultWizardSpecification}); the wizard
- *   processor generates those bands when the report runs.</li>
+ *   <li><b>Detail rows:</b> built here, one typed cell per column (conditional formatting needs per-cell
+ *   style formulas, which wizard-generated cells can't carry).</li>
  *   <li><b>Column header (page header), group headers, group summaries, grand total:</b> plain engine elements and functions placed
  *   directly on the report. The wizard only generates a summary row for the innermost group and no grand
  *   total, and it leaves bands that already have content alone. Plain elements also keep the .prpt free of
@@ -93,12 +88,33 @@ public class ReportCompiler {
    *                    use the values saved in the report.
    */
   public MasterReport compile( JsonNode file, Map<String, List<String>> paramValues ) throws Exception {
-    JsonNode query = checkCompilable( file );
+    return compile( file, paramValues, null );
+  }
+
+  /**
+   * @param alert a line shown under the title for this run (a scheduled alert that fired), or null
+   */
+  public MasterReport compile( JsonNode file, Map<String, List<String>> given, String alert ) throws Exception {
+    // CWBA-103: formula defaults for prompts without a value in this run, then the prompts' validation
+    Map<String, List<String>> paramValues = PromptRules.resolve( file, given );
+    if ( org.pentaho.studio.reporting.sources.SourceQuery.has( file ) ) {
+      return compileSource( file, paramValues, alert );
+    }
+    CalcColumns.Plan plan = CalcColumns.plan( file );
+    JsonNode base = withRunValues( checkCompilable( file ), paramValues );
+    JsonNode query = ReportCrosstab.isCrosstab( file ) ? ReportCrosstab.withCrosstabSort( base, file )
+      : CalcColumns.withRankSort( base, file, plan );
     Map<String, MetadataResource.Prompt> prompts = new LinkedHashMap<>();
     String mql = mql( query, prompts );
 
     MasterReport report = new MasterReport();
     report.setName( Json.text( file, "title", "Report" ) );
+    try {
+      // the platform's environment: drill links (CWBA-101) resolve the server URL (ENV("pentahoBaseURL"), the server URL with the webapp path)
+      report.setReportEnvironment( new org.pentaho.reporting.platform.plugin.PentahoReportEnvironment( report.getConfiguration() ) );
+    } catch ( RuntimeException | LinkageError e ) {
+      // outside the platform (tests): the engine's default environment
+    }
     report.setDataFactory( dataFactory( Json.required( query, "domain" ), mql ) );
     report.setQuery( QUERY_NAME );
     int limit = query.path( "limit" ).asInt( 0 );
@@ -106,20 +122,283 @@ public class ReportCompiler {
       report.setQueryLimit( limit );
     }
     applyPrompts( report, prompts, labels( file ), paramValues );
-    layout( report, file );
+    ReportBands.Context ctx = new ReportBands.Context( java.time.ZonedDateTime.now(), sessionUser(),
+      ReportBands.filterSummary( file, paramValues ), alert, logo( file.path( "options" ).path( "bands" ) ),
+      () -> withCalc( plan, rows( query, paramValues ) ) );
+    ctx.values = TitleTokens.runValues( file, paramValues );
+    ctx.params = prompts.keySet();
+    ctx.firstRow = field -> firstRowValue( ctx, query, plan, field );
+    layout( report, file, ctx );
+    // sub-reports (CWBA-102): each child's query goes into this report's metadata data source
+    ReportSubreports.attach( report, file, ( def, queryName ) -> child( file, def, queryName, paramValues ),
+      ( name, q ) -> ( (PmdDataFactory) report.getDataFactory() ).setQuery( name, q, null, null ) );
     return report;
+  }
+
+  /** Reads a saved Studio file (JSON) from the repository; replaceable in tests. */
+  java.util.function.Function<String, JsonNode> files = ReportCompiler::readRepositoryJson;
+
+  public static JsonNode readRepositoryJson( String path ) {
+    org.pentaho.platform.api.repository2.unified.IUnifiedRepository repo =
+      org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
+    org.pentaho.platform.api.repository2.unified.RepositoryFile f = repo == null ? null : repo.getFile( path );
+    if ( f == null || f.isFolder() ) {
+      throw new Json.BadRequest( "Sub-report not found (or not readable): " + path );
+    }
+    try ( java.io.InputStream in = repo.getDataForRead( f.getId(),
+      org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData.class ).getInputStream() ) {
+      return Json.parse( new String( in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8 ) );
+    } catch ( java.io.IOException e ) {
+      throw new IllegalStateException( "Could not read " + path, e );
+    }
+  }
+
+  /** Compiles a sub-report's child: a saved Studio table report on the parent's data model. */
+  ReportSubreports.Child child( JsonNode parent, JsonNode def, String queryName, Map<String, List<String>> paramValues ) {
+    String target = Json.required( def, "target" );
+    if ( !target.toLowerCase( Locale.ROOT ).endsWith( ".xtable" ) ) {
+      throw new Json.BadRequest( "A sub-report must be a Studio report (.xtable)" );
+    }
+    JsonNode file = files.apply( target );
+    JsonNode query = checkCompilable( file );
+    if ( ReportCrosstab.isCrosstab( file ) || file.path( "subreports" ).size() > 0 ) {
+      throw new Json.BadRequest( "Sub-report " + target + " must be a table report without sub-reports of its own" );
+    }
+    JsonNode parentQuery = parent.path( "exec" ).path( "query" );
+    if ( !Json.text( query, "domain", "" ).equals( Json.text( parentQuery, "domain", "" ) ) ) {
+      throw new Json.BadRequest( "Sub-report " + target + " must use the same data model as this report" );
+    }
+    CalcColumns.Plan plan = CalcColumns.plan( file );
+    JsonNode q = CalcColumns.withRankSort( query, file, plan );
+    Map<String, MetadataResource.Prompt> prompts = new LinkedHashMap<>();
+    String childMql = mql( q, prompts );
+    MasterReport child = new MasterReport();
+    ReportBands.Context ctx = new ReportBands.Context( java.time.ZonedDateTime.now(), sessionUser(), "", null,
+      logo( file.path( "options" ).path( "bands" ) ), () -> withCalc( plan, rows( q, paramValues ) ) );
+    layout( child, file, ctx );
+    return new ReportSubreports.Child( child, queryName, childMql, prompts.keySet() );
+  }
+
+  /**
+   * A report on an approved SQL connection or Mondrian catalog (CWBA-104): the engine's data factory for the source
+   * (allow-list and query checks inside), the source's parameters as report parameters (bound by the engine, never
+   * pasted into the query), then the same layout as any report.
+   */
+  MasterReport compileSource( JsonNode file, Map<String, List<String>> paramValues, String alert ) throws Exception {
+    checkCompilable( file );
+    JsonNode source = file.path( "source" );
+    if ( file.path( "subreports" ).size() > 0 ) {
+      throw new Json.BadRequest( "Sub-reports need a metadata model; this report uses a query" );
+    }
+    org.pentaho.studio.reporting.sources.SourceRegistry registry = new org.pentaho.studio.reporting.sources.SourceRegistry();
+    MasterReport report = new MasterReport();
+    report.setName( Json.text( file, "title", "Report" ) );
+    try {
+      report.setReportEnvironment( new org.pentaho.reporting.platform.plugin.PentahoReportEnvironment( report.getConfiguration() ) );
+    } catch ( RuntimeException | LinkageError e ) {
+      // outside the platform
+    }
+    report.setDataFactory( org.pentaho.studio.reporting.sources.SourceQuery.factory( source, registry ) );
+    report.setQuery( org.pentaho.studio.reporting.sources.SourceQuery.QUERY );
+    int limit = file.path( "options" ).path( "rowLimit" ).asInt( 0 );
+    report.setQueryLimit( limit > 0 ? Math.min( limit, org.pentaho.studio.reporting.sources.SourceQuery.MAX_ROWS )
+      : org.pentaho.studio.reporting.sources.SourceQuery.MAX_ROWS );
+    report.setQueryTimeout( org.pentaho.studio.reporting.sources.SourceQuery.TIMEOUT_SECONDS );
+    org.pentaho.reporting.engine.classic.core.DataRow typed = org.pentaho.studio.reporting.sources.SourceQuery.parameters( source, paramValues, 0 );
+    org.pentaho.reporting.engine.classic.core.parameters.DefaultParameterDefinition defs =
+      new org.pentaho.reporting.engine.classic.core.parameters.DefaultParameterDefinition();
+    for ( JsonNode p : source.path( "params" ) ) {
+      String name = Json.required( p, "name" );
+      Object v = typed.get( name );
+      Class<?> type = p.path( "multi" ).asBoolean( false ) ? Object[].class
+        : "NUMERIC".equals( Json.text( p, "type", "STRING" ) ) ? java.math.BigDecimal.class
+        : "DATE".equals( Json.text( p, "type", "STRING" ) ) ? java.sql.Date.class : String.class;
+      org.pentaho.reporting.engine.classic.core.parameters.PlainParameter pp =
+        new org.pentaho.reporting.engine.classic.core.parameters.PlainParameter( name, type );
+      pp.setDefaultValue( v );
+      pp.setParameterAttribute( org.pentaho.reporting.engine.classic.core.parameters.ParameterAttributeNames.Core.NAMESPACE,
+        org.pentaho.reporting.engine.classic.core.parameters.ParameterAttributeNames.Core.LABEL, Json.text( p, "label", name ) );
+      defs.addParameterDefinition( pp );
+      report.getParameterValues().put( name, v );
+    }
+    report.setParameterDefinition( defs );
+    ReportBands.Context ctx = new ReportBands.Context( java.time.ZonedDateTime.now(), sessionUser(), describeParams( source, paramValues ), alert,
+      logo( file.path( "options" ).path( "bands" ) ), () -> {
+        CalcColumns.Plan plan = CalcColumns.plan( file );
+        try {
+          @SuppressWarnings( "unchecked" )
+          List<List<Object>> rows = (List<List<Object>>) org.pentaho.studio.reporting.sources.SourceQuery.run( source, paramValues, 0, registry ).get( "rows" );
+          return withCalc( plan, rows );
+        } catch ( Exception e ) {
+          throw new IllegalStateException( e );
+        }
+      } );
+    layout( report, file, ctx );
+    return report;
+  }
+
+  /** "Region: EMEA; From: 2004-01-01" for the report's filter summary. */
+  static String describeParams( JsonNode source, Map<String, List<String>> values ) {
+    List<String> out = new ArrayList<>();
+    for ( JsonNode p : source.path( "params" ) ) {
+      List<String> v = values.get( Json.text( p, "name", "" ) );
+      if ( v != null && !v.isEmpty() ) {
+        out.add( Json.text( p, "label", Json.text( p, "name", "" ) ) + ": " + String.join( ", ", v ) );
+      }
+    }
+    return String.join( "; ", out );
+  }
+
+  /**
+   * The query with this run's prompt values in its filters (CWBA-103): a prompt saved without a value (e.g. a
+   * cascading Region left at All) still filters when a value is given, and formula defaults apply even where the
+   * engine's parameter typing would not (dates). The MQL parameters keep these values as their defaults.
+   */
+  public static JsonNode withRunValues( JsonNode query, Map<String, List<String>> paramValues ) {
+    if ( paramValues.isEmpty() ) {
+      return query;
+    }
+    com.fasterxml.jackson.databind.node.ObjectNode q = query.deepCopy();
+    for ( JsonNode f : q.path( "filters" ) ) {
+      String param = Json.text( f, "param", null );
+      if ( param != null && paramValues.containsKey( param ) ) {
+        com.fasterxml.jackson.databind.node.ArrayNode vs = ( (com.fasterxml.jackson.databind.node.ObjectNode) f ).putArray( "values" );
+        paramValues.get( param ).forEach( vs::add );
+      }
+    }
+    return q;
+  }
+
+  /** The report query's rows with this run's prompt values (for top/bottom formatting thresholds). */
+  @SuppressWarnings( "unchecked" )
+  List<List<Object>> rows( JsonNode query, Map<String, List<String>> paramValues ) {
+    com.fasterxml.jackson.databind.node.ObjectNode q = query.deepCopy();
+    for ( JsonNode f : q.path( "filters" ) ) {
+      String param = Json.text( f, "param", null );
+      if ( param != null && paramValues.containsKey( param ) ) {
+        com.fasterxml.jackson.databind.node.ArrayNode vs = ( (com.fasterxml.jackson.databind.node.ObjectNode) f ).putArray( "values" );
+        paramValues.get( param ).forEach( vs::add );
+      }
+    }
+    Map<String, Object> res = metadata.runQuery( org.pentaho.studio.render.StudioParams.none().applyReport( q ) );
+    return (List<List<Object>>) res.get( "rows" );
+  }
+
+  static final String PDF_ENCODING = "org.pentaho.reporting.engine.classic.core.modules.output.pageable.pdf.Encoding";
+
+  /**
+   * PDF text encoding for the report's built-in font (CWBA-177). The server's engine configuration
+   * (WEB-INF/classes/classic-engine.properties) sets the PDF encoding to UTF-8, which is no PDF font encoding: with
+   * the built-in SansSerif (Helvetica) every non-ASCII character was dropped ("A – B · é" printed "A B"). Cp1252,
+   * the standard encoding of the built-in fonts, prints all Western European text. Scripts beyond it (Polish ł,
+   * Cyrillic, CJK) need an embedded Unicode font, which depends on the server's installed fonts.
+   */
+  static void pdfText( MasterReport report ) {
+    report.getReportConfiguration().setConfigProperty( PDF_ENCODING, "Cp1252" );
+  }
+
+  /** A field of the first row (query fields, then calculated columns in evaluation order), for {field:…}. */
+  static Object firstRowValue( ReportBands.Context ctx, JsonNode query, CalcColumns.Plan plan, String field ) {
+    List<String> names = new ArrayList<>( CalcColumns.fields( query ) );
+    plan.ordered.forEach( c -> names.add( c.name ) );
+    int i = names.indexOf( field );
+    List<List<Object>> rows = ctx.rows.get();
+    return i < 0 || rows.isEmpty() || i >= rows.get( 0 ).size() ? null : rows.get( 0 ).get( i );
+  }
+
+  /** Query rows with the calculated values appended (in evaluation order), for conditional-formatting data. */
+  static List<List<Object>> withCalc( CalcColumns.Plan plan, List<List<Object>> rows ) {
+    if ( plan.isEmpty() ) {
+      return rows;
+    }
+    List<Object[]> calc = CalcColumns.evaluate( plan, rows );
+    List<List<Object>> out = new ArrayList<>( rows.size() );
+    for ( int i = 0; i < rows.size(); i++ ) {
+      List<Object> r = new ArrayList<>( rows.get( i ) );
+      r.addAll( java.util.Arrays.asList( calc.get( i ) ) );
+      out.add( r );
+    }
+    return out;
+  }
+
+  static String sessionUser() {
+    org.pentaho.platform.api.engine.IPentahoSession s = org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession();
+    return s == null ? "" : s.getName();
+  }
+
+  /** Largest logo accepted. */
+  static final int MAX_LOGO_BYTES = 2 * 1024 * 1024;
+
+  /**
+   * The title band's logo, read from the repository as the current user (so repository permissions apply)
+   * and embedded in the report: it renders without a further lookup and travels into the .prpt copy.
+   */
+  static byte[] logo( JsonNode bands ) {
+    String path = Json.text( bands, "logo", null );
+    if ( path == null || path.isBlank() || !bands.path( "title" ).asBoolean( true ) ) {
+      return null;
+    }
+    if ( !path.toLowerCase( Locale.ROOT ).matches( ".*\\.(png|jpe?g|gif)$" ) ) {
+      throw new Json.BadRequest( "The logo must be a PNG, JPEG or GIF image" );
+    }
+    org.pentaho.platform.api.repository2.unified.IUnifiedRepository repo =
+      org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
+    org.pentaho.platform.api.repository2.unified.RepositoryFile f = repo == null ? null : repo.getFile( path );
+    if ( f == null || f.isFolder() ) {
+      throw new Json.BadRequest( "Logo not found: " + path );
+    }
+    if ( f.getFileSize() > MAX_LOGO_BYTES ) {
+      throw new Json.BadRequest( "The logo is larger than 2 MB" );
+    }
+    try ( java.io.InputStream in = repo.getDataForRead( f.getId(),
+      org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData.class ).getInputStream() ) {
+      return in.readAllBytes();
+    } catch ( java.io.IOException e ) {
+      throw new IllegalStateException( "Could not read the logo " + path, e );
+    }
   }
 
   /** Everything except the data source: structure, summaries and styling. Separate so tests can run it offline. */
   static void layout( MasterReport report, JsonNode file ) {
+    layout( report, file, new ReportBands.Context( java.time.ZonedDateTime.now(), "", ReportBands.filterSummary( file,
+      Collections.emptyMap() ), null, null ) );
+  }
+
+  static void layout( MasterReport report, JsonNode file, ReportBands.Context ctx ) {
     JsonNode options = file.path( "options" );
+    // Images (the logo, charts) are inlined as data: URIs by InlineHtml's data writer; the engine's own
+    // Base64Images option fails on chart images (HtmlTextExtractorHelper), so it stays off.
+    pageSetup( report, options.path( "page" ) );
+    pdfText( report );
     Template t = Template.of( Json.text( options, "template", "clean" ) );
+    if ( ReportCrosstab.isCrosstab( file ) ) {
+      // CWBA-100: the crosstab is the report's body; title, page header/footer bands as for a table
+      ReportBands.apply( report, file, ctx, t );
+      report.getStyle().setStyleProperty( TextStyleKeys.FONT, "SansSerif" );
+      ReportCrosstab.layout( report, file, t );
+      return;
+    }
     boolean rowNumbers = options.path( "showRowNumbers" ).asBoolean( false );
+    // Calculated columns (CWBA-96): their expressions come before any summary that may use them; invalid ones
+    // are left out so the rest of the report still runs.
+    CalcColumns.Plan plan = CalcColumns.plan( file );
     List<JsonNode> columns = new ArrayList<>();
-    file.path( "columns" ).forEach( columns::add );
+    file.path( "columns" ).forEach( c -> {
+      if ( plan.keeps( c ) ) {
+        columns.add( c );
+      }
+    } );
+    CalcColumns.addExpressions( report, plan );
+    // charts (CWBA-98) may use any query field and any valid calculated column
+    java.util.Set<String> chartFields = new java.util.HashSet<>( plan.fields );
+    plan.ordered.forEach( c -> chartFields.add( c.name ) );
+    ReportCharts.check( file, chartFields );
+    Sparklines.check( file, chartFields );
     List<JsonNode> groups = new ArrayList<>();
     file.path( "groups" ).forEach( groups::add );
-    float[] widths = widths( columns, rowNumbers );
+    // Groups shown as a column (CWBA-97) lead the detail rows, header and summaries like ordinary columns.
+    columns.addAll( 0, groupColumns( groups ) );
+    float[] widths = widths( columns, rowNumbers, rowNumberWidth( options.path( "rowLimit" ).asInt( 0 ) ) );
 
     if ( rowNumbers ) {
       ItemCountFunction n = new ItemCountFunction();
@@ -135,11 +414,22 @@ public class ReportCompiler {
       RelationalGroup rg = new RelationalGroup();
       rg.setName( groupName( i ) );
       rg.setFieldsArray( new String[] { Json.required( g, "column" ) } );
-      rg.getHeader().addElement( groupHeader( g, i, t ) );
-      if ( g.path( "showSummary" ).asBoolean( true ) && hasSummaries( columns ) ) {
-        rg.getFooter().addElement( summaryRow( report, columns, widths, rowNumbers, groupName( i ),
-          "$(" + Json.required( g, "column" ) + ") total", t, false ) );
+      Element head = groupHeader( g, i, t );
+      if ( DrillLinks.has( g ) ) {
+        DrillLinks.apply( head, g.path( "link" ), CalcColumns.allFields( file ), t.groupFg );
       }
+      rg.getHeader().addElement( head );
+      groupOptions( report, rg, g, i );
+      ReportCharts.addTo( rg.getHeader(), ReportCharts.at( file, i, "header" ), file, t );
+      if ( g.path( "showSummary" ).asBoolean( true ) && hasSummaries( columns ) ) {
+        List<String> keyFields = new ArrayList<>();
+        for ( int k = 0; k <= i; k++ ) {
+          keyFields.add( Json.required( groups.get( k ), "column" ) );
+        }
+        rg.getFooter().addElement( summaryRow( report, columns, widths, rowNumbers, groupName( i ),
+          footerLabel( g ), t, false, keyFields ) );
+      }
+      ReportCharts.addTo( rg.getFooter(), ReportCharts.at( file, i, "footer" ), file, t );
       if ( parent == null ) {
         outer = rg;
       } else {
@@ -153,7 +443,7 @@ public class ReportCompiler {
 
     if ( options.path( "showGrandTotal" ).asBoolean( true ) && hasSummaries( columns ) ) {
       report.getReportFooter().addElement( summaryRow( report, columns, widths, rowNumbers, null, "Grand total", t,
-        true ) );
+        true, java.util.Collections.emptyList() ) );
     }
     // The wizard's details footer repeats the innermost group's summary, and its details header repeats
     // above every innermost group; our own rows replace both. The column header goes in the page header:
@@ -161,18 +451,158 @@ public class ReportCompiler {
     report.getDetailsFooter().setVisible( false );
     report.getDetailsHeader().setVisible( false );
     report.getPageHeader().addElement( headerRow( columns, widths, rowNumbers, t ) );
+    ReportBands.apply( report, file, ctx, t );
+    List<Element> reportCharts = new ArrayList<>();
+    ReportCharts.at( file, -1, "header" ).forEach( c -> reportCharts.add( ReportCharts.element( c, file, t ) ) );
+    ReportBands.addAboveColumns( report, reportCharts );
+    ReportCharts.addTo( report.getReportFooter(), ReportCharts.at( file, -1, "footer" ), file, t );
     report.getStyle().setStyleProperty( TextStyleKeys.FONT, "SansSerif" );
 
-    DefaultWizardSpecification spec = new DefaultWizardSpecification();
-    spec.setAutoGenerateDetails( false );
-    spec.setGroupDefinitions( groups( file ) );
-    spec.setDetailFieldDefinitions( details( columns, widths, rowNumbers, t ) );
-    spec.getColumnFooter().setVisible( false );
+    report.getItemBand().addElement( detailRow( report, file, columns, widths, rowNumbers, t, ctx ) );
+    if ( options.path( "hideDetails" ).asBoolean( false ) ) {
+      // only the total rows (CWBA-99: one row per product with its sparkline)
+      report.getItemBand().setVisible( false );
+    }
     t.apply( report );
-    WizardProcessorUtil.applyWizardSpec( report, spec );
-    // Without this the processor only refreshes an existing layout; with it, it generates the bands.
-    report.setAttribute( AttributeNames.Wizard.NAMESPACE, AttributeNames.Wizard.ENABLE, Boolean.TRUE );
-    WizardProcessorUtil.ensureWizardProcessorIsAdded( report, null );
+  }
+
+  /**
+   * The detail row: one cell per column (and the row number), typed by the column's data type, with the editor's
+   * number/date format and cell style, and the column's conditional-formatting rules (CWBA-95) as style formulas.
+   * Built here rather than by wizard-core so each cell can carry its own style expressions; with no wizard
+   * specification the .prpt opens in Report Designer as an ordinary banded report.
+   */
+  static Band detailRow( MasterReport report, JsonNode file, List<JsonNode> columns, float[] widths, boolean rowNumbers,
+                         Template t, ReportBands.Context ctx ) {
+    Band row = new Band();
+    row.setName( "studio-detail" );
+    ElementStyleSheet rs = row.getStyle();
+    rs.setStyleProperty( BandStyleKeys.LAYOUT, BandStyleKeys.LAYOUT_ROW );
+    rs.setStyleProperty( ElementStyleKeys.MIN_WIDTH, -100f );
+    rs.setStyleProperty( ElementStyleKeys.DYNAMIC_HEIGHT, Boolean.TRUE );
+    int i = 0;
+    if ( rowNumbers ) {
+      Element n = new Element();
+      n.setName( "studio-detail-row-number" );
+      n.setElementType( new NumberFieldType() );
+      n.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FIELD, ROW_NUMBER );
+      n.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FORMAT_STRING, "#" );
+      row.addElement( cell( n, widths[ i++ ], t, ElementAlignment.RIGHT ) );
+    }
+    for ( JsonNode c : columns ) {
+      String column = Json.required( c, "column" );
+      String type = Json.text( c, "dataType", "" );
+      Element e = new Element();
+      e.setName( "studio-detail-" + column );
+      e.setElementType( "NUMERIC".equals( type ) ? new NumberFieldType() : "DATE".equals( type )
+        ? new org.pentaho.reporting.engine.classic.core.filter.types.DateFieldType() : new TextFieldType() );
+      e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FIELD, column );
+      e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.NULL_VALUE, "" );
+      String fmt = dataFormat( c.path( "format" ), type );
+      if ( fmt == null && CalcColumns.isCalc( c ) ) {
+        fmt = calcFormat( c );
+      }
+      if ( fmt != null ) {
+        e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FORMAT_STRING, fmt );
+      } else {
+        // No format chosen: use the metadata model's own format, as the live editor does.
+        e.setAttribute( AttributeNames.Wizard.NAMESPACE, AttributeNames.Wizard.ALLOW_METADATA_ATTRIBUTES, Boolean.TRUE );
+      }
+      cell( e, widths[ i++ ], t, alignment( c ) );
+      cellStyle( e.getStyle(), c.path( "style" ) );
+      ConditionalFormats.apply( report, e, file, c, ctx );
+      if ( DrillLinks.has( c ) ) {
+        DrillLinks.apply( e, c.path( "link" ), CalcColumns.allFields( file ), color( t.chartColors[ 0 ] ) );
+      }
+      if ( c.path( "hideRepeated" ).asBoolean( false ) ) {
+        hideRepeated( report, e.getName(), column, c.path( "groupColumn" ).asBoolean( false ) );
+      }
+      row.addElement( e );
+    }
+    return row;
+  }
+
+  /**
+   * Default format of a calculated column without one: percentages for shares, whole numbers for ranks, else two
+   * decimals (the same as {@link CalcColumns#displayFormat}, so every renderer shows the same text).
+   */
+  static String calcFormat( JsonNode c ) {
+    if ( !"NUMERIC".equals( Json.text( c, "dataType", "NUMERIC" ) ) ) {
+      return null;
+    }
+    switch ( Json.text( c.path( "calc" ), "kind", "formula" ) ) {
+      case "pctTotal":
+      case "pctGroup":
+        return "0.0%";
+      case "rank":
+        return "#,##0";
+      default:
+        return "#,##0.00";
+    }
+  }
+
+  // ---------------------------------------------------------------- page setup (CWBA-93)
+
+  /** Largest margin accepted, in points (100 mm): anything bigger leaves no room for the report. */
+  static final double MAX_MARGIN_PT = 283.5;
+
+  /**
+   * Paper size, orientation and margins from {@code options.page}
+   * ({"size": "A4|LETTER|LEGAL", "orientation": "portrait|landscape", "unit": "mm|in",
+   * "margins": {"top", "right", "bottom", "left"}}). Absent: the engine's default page.
+   */
+  static void pageSetup( MasterReport report, JsonNode page ) {
+    if ( page.isMissingNode() || page.isNull() || !page.isObject() ) {
+      return;
+    }
+    report.setPageDefinition( new org.pentaho.reporting.engine.classic.core.SimplePageDefinition( pageFormat( page ) ) );
+  }
+
+  static java.awt.print.PageFormat pageFormat( JsonNode page ) {
+    org.pentaho.reporting.engine.classic.core.util.PageFormatFactory f =
+      org.pentaho.reporting.engine.classic.core.util.PageFormatFactory.getInstance();
+    org.pentaho.reporting.engine.classic.core.util.PageSize size;
+    switch ( Json.text( page, "size", "A4" ) ) {
+      case "LETTER":
+        size = org.pentaho.reporting.engine.classic.core.util.PageSize.LETTER;
+        break;
+      case "LEGAL":
+        size = org.pentaho.reporting.engine.classic.core.util.PageSize.LEGAL;
+        break;
+      case "A4":
+        size = org.pentaho.reporting.engine.classic.core.util.PageSize.A4;
+        break;
+      default:
+        throw new Json.BadRequest( "Paper size must be A4, LETTER or LEGAL" );
+    }
+    boolean landscape = "landscape".equals( Json.text( page, "orientation", "portrait" ) );
+    String unit = Json.text( page, "unit", "mm" );
+    if ( !"mm".equals( unit ) && !"in".equals( unit ) ) {
+      throw new Json.BadRequest( "Margin unit must be mm or in" );
+    }
+    JsonNode m = page.path( "margins" );
+    double top = points( m, "top", unit ), right = points( m, "right", unit );
+    double bottom = points( m, "bottom", unit ), left = points( m, "left", unit );
+    java.awt.print.Paper paper = f.createPaper( size );
+    // Margins are stored against the portrait paper. In landscape the page is rotated: the viewed left edge is
+    // the paper's bottom, the viewed top is the paper's left, the right is the paper's top, the bottom its right.
+    if ( landscape ) {
+      f.setBorders( paper, right, top, left, bottom );
+    } else {
+      f.setBorders( paper, top, left, bottom, right );
+    }
+    return f.createPageFormat( paper, landscape ? java.awt.print.PageFormat.LANDSCAPE : java.awt.print.PageFormat.PORTRAIT );
+  }
+
+  static double points( JsonNode margins, String side, String unit ) {
+    double v = margins.path( side ).asDouble( "in".equals( unit ) ? 0.5 : 15 );
+    double pt = "in".equals( unit ) ? v * 72.0 : v * 72.0 / 25.4;
+    if ( !( pt >= 0 ) || pt > MAX_MARGIN_PT ) {
+      throw new Json.BadRequest( "Margins must be between 0 and 100 mm (4 in)" );
+    }
+    // The .prpt format stores page margins as whole points; rounding here keeps the server's output and the
+    // Report Designer copy identical (15 mm = 42.52 pt -> 43 pt).
+    return Math.round( pt );
   }
 
   static JsonNode checkCompilable( JsonNode file ) {
@@ -257,7 +687,7 @@ public class ReportCompiler {
   }
 
   static boolean hasSummaries( List<JsonNode> columns ) {
-    return columns.stream().anyMatch( c -> summaryFunction( Json.text( c, "summary", "NONE" ) ) != null );
+    return columns.stream().anyMatch( c -> summaryFunction( Json.text( c, "summary", "NONE" ) ) != null || Sparklines.has( c ) );
   }
 
   /**
@@ -265,11 +695,15 @@ public class ReportCompiler {
    * pixel widths become proportions, unset columns weigh 120 px, the row-number column 40 px.
    */
   static float[] widths( List<JsonNode> columns, boolean rowNumbers ) {
+    return widths( columns, rowNumbers, 40 );
+  }
+
+  static float[] widths( List<JsonNode> columns, boolean rowNumbers, float rowNumberPx ) {
     int n = columns.size() + ( rowNumbers ? 1 : 0 );
     float[] w = new float[ n ];
     int i = 0;
     if ( rowNumbers ) {
-      w[ i++ ] = 40;
+      w[ i++ ] = rowNumberPx;
     }
     for ( JsonNode c : columns ) {
       int px = c.path( "width" ).asInt( 0 );
@@ -285,69 +719,39 @@ public class ReportCompiler {
     return w;
   }
 
-  static GroupDefinition[] groups( JsonNode file ) {
-    List<GroupDefinition> out = new ArrayList<>();
-    int i = 0;
-    for ( JsonNode g : file.path( "groups" ) ) {
-      DefaultGroupDefinition d = new DefaultGroupDefinition( GroupType.RELATIONAL, Json.required( g, "column" ) );
-      d.setDisplayName( Json.text( g, "caption", null ) );
-      d.setGroupName( groupName( i++ ) );
-      // Header and footer are ours (see class comment); the wizard must not touch them.
-      d.getHeader().setVisible( false );
-      d.getFooter().setVisible( false );
-      out.add( d );
-    }
-    return out.toArray( new GroupDefinition[ 0 ] );
+  /**
+   * Weight of the row-number column: wide enough for the largest row number the report can print
+   * (its row limit; 5 digits when unlimited), so "1000" doesn't wrap.
+   */
+  static float rowNumberWidth( int rowLimit ) {
+    int digits = String.valueOf( rowLimit > 0 ? rowLimit : 99999 ).length();
+    return Math.max( 40, 16 + 9 * digits );
   }
 
-  static DetailFieldDefinition[] details( List<JsonNode> columns, float[] widths, boolean rowNumbers, Template t ) {
-    List<DetailFieldDefinition> out = new ArrayList<>();
-    int i = 0;
-    if ( rowNumbers ) {
-      DefaultDetailFieldDefinition d = new DefaultDetailFieldDefinition( ROW_NUMBER );
-      d.setDisplayName( "#" );
-      d.setDataFormat( "#" );
-      d.setWidth( new Length( LengthUnit.PERCENTAGE, -widths[ i++ ] ) );
-      out.add( d );
-    }
-    for ( JsonNode c : columns ) {
-      DefaultDetailFieldDefinition d = new DefaultDetailFieldDefinition( Json.required( c, "column" ) );
-      String caption = Json.text( c, "caption", null );
-      d.setDisplayName( caption != null && t.upperCaseHeaders ? caption.toUpperCase( Locale.ROOT ) : caption );
-      d.setWidth( new Length( LengthUnit.PERCENTAGE, -widths[ i++ ] ) );
-      String fmt = dataFormat( c.path( "format" ), Json.text( c, "dataType", "" ) );
-      if ( fmt != null ) {
-        d.setDataFormat( fmt );
-      }
-      d.setHorizontalAlignment( alignment( c ) );
-      cellStyle( d, c.path( "style" ) );
-      out.add( d );
-    }
-    return out.toArray( new DetailFieldDefinition[ 0 ] );
-  }
 
-  /** The editor's per-column style. The wizard applies it to the column's header cell too. */
-  static void cellStyle( DefaultDetailFieldDefinition d, JsonNode s ) {
+
+  /** The editor's per-column cell style, on the detail cells only. */
+  static void cellStyle( ElementStyleSheet st, JsonNode s ) {
     if ( s.isMissingNode() || s.isNull() ) {
       return;
     }
     if ( s.path( "bold" ).asBoolean( false ) ) {
-      d.setFontBold( Boolean.TRUE );
+      st.setStyleProperty( TextStyleKeys.BOLD, Boolean.TRUE );
     }
     if ( s.path( "italic" ).asBoolean( false ) ) {
-      d.setFontItalic( Boolean.TRUE );
+      st.setStyleProperty( TextStyleKeys.ITALIC, Boolean.TRUE );
     }
     Color fg = color( Json.text( s, "color", null ) );
     if ( fg != null ) {
-      d.setFontColor( fg );
+      st.setStyleProperty( ElementStyleKeys.PAINT, fg );
     }
     Color bg = color( Json.text( s, "background", null ) );
     if ( bg != null ) {
-      d.setBackgroundColor( bg );
+      st.setStyleProperty( ElementStyleKeys.BACKGROUND_COLOR, bg );
     }
     int size = s.path( "fontSize" ).asInt( 0 );
     if ( size > 0 ) {
-      d.setFontSize( Math.max( 5, Math.round( size * 0.75f ) ) ); // CSS px -> pt
+      st.setStyleProperty( TextStyleKeys.FONTSIZE, Math.max( 5, Math.round( size * 0.75f ) ) ); // CSS px -> pt
     }
   }
 
@@ -401,13 +805,105 @@ public class ReportCompiler {
   }
 
   /** "Territory: APAC", indented by depth, as in the editor. */
+  // ---------------------------------------------------------------- group layout (CWBA-97)
+
+  /**
+   * Group options: {@code pageBreakBefore} (each group after the first starts a page; the Excel export starts a
+   * sheet), {@code keepTogether} (avoid splitting a group across pages), {@code repeatHeader} (repeat the group
+   * header at the top of continued pages), {@code layout: "column"} (the value is a leading detail column instead of
+   * a header band).
+   */
+  static void groupOptions( MasterReport report, RelationalGroup rg, JsonNode g, int i ) {
+    if ( g.path( "pageBreakBefore" ).asBoolean( false ) ) {
+      // not before the first group, or the title would sit alone on page 1
+      String count = "studio_" + groupName( i ) + "_count";
+      GroupCountFunction n = new GroupCountFunction();
+      n.setName( count );
+      n.setGroup( groupName( i ) );
+      report.addExpression( n );
+      FormulaExpression f = new FormulaExpression();
+      f.setFormula( "=[" + count + "]>1" );
+      rg.getHeader().setStyleExpression( BandStyleKeys.PAGEBREAK_BEFORE, f );
+    }
+    if ( g.path( "keepTogether" ).asBoolean( false ) ) {
+      rg.getStyle().setStyleProperty( ElementStyleKeys.AVOID_PAGEBREAK_INSIDE, Boolean.TRUE );
+    }
+    if ( g.path( "repeatHeader" ).asBoolean( false ) ) {
+      rg.getHeader().setRepeat( true );
+    }
+    if ( "column".equals( Json.text( g, "layout", "header" ) ) ) {
+      // the band stays (it carries the page break) but shows nothing; it may have no elements at all
+      for ( int e = 0; e < rg.getHeader().getElementCount(); e++ ) {
+        rg.getHeader().getElement( e ).setVisible( false );
+      }
+      rg.getHeader().getStyle().setStyleProperty( ElementStyleKeys.MIN_HEIGHT, 0f );
+    }
+  }
+
+  /** Groups laid out as columns, as column definitions (the group value repeats only when it changes by default). */
+  static List<JsonNode> groupColumns( List<JsonNode> groups ) {
+    List<JsonNode> out = new ArrayList<>();
+    for ( JsonNode g : groups ) {
+      if ( "column".equals( Json.text( g, "layout", "header" ) ) ) {
+        com.fasterxml.jackson.databind.node.ObjectNode c = Json.MAPPER.createObjectNode();
+        c.put( "id", "group-" + Json.text( g, "id", "" ) );
+        c.put( "column", Json.required( g, "column" ) );
+        c.put( "caption", Json.text( g, "caption", Json.required( g, "column" ) ) );
+        c.put( "dataType", Json.text( g, "dataType", "STRING" ) );
+        c.put( "summary", "NONE" );
+        c.put( "hideRepeated", g.path( "hideRepeated" ).asBoolean( true ) );
+        c.put( "groupColumn", true );
+        if ( g.path( "link" ).isObject() ) {
+          c.set( "link", g.path( "link" ) );
+        }
+        out.add( c );
+      }
+    }
+    return out;
+  }
+
+  /** The group footer's label: {@code footerLabel} with {value} for the group value; default "{value} total". */
+  static String footerLabel( JsonNode g ) {
+    String text = Json.text( g, "footerLabel", "" ).trim();
+    if ( text.isEmpty() ) {
+      text = "{value} total";
+    }
+    String field = groupValue( g );
+    String[] parts = text.split( "\\{value\\}", -1 );
+    StringBuilder m = new StringBuilder();
+    for ( int i = 0; i < parts.length; i++ ) {
+      m.append( i > 0 ? field : "" ).append( escapeMessage( parts[ i ] ) );
+    }
+    return m.toString();
+  }
+
+  /**
+   * Shows a detail cell only when its value differs from the row above (and at the top of each page). Detail
+   * columns show again at each new group; a group's own column only when the value changes.
+   */
+  static void hideRepeated( MasterReport report, String element, String field, boolean groupColumn ) {
+    ItemHideFunction f = new ItemHideFunction();
+    f.setName( "studio_hide_" + element );
+    f.setElement( element );
+    f.setField( field );
+    f.setIgnoreGroupBreaks( groupColumn );
+    f.setIgnorePageBreaks( false );
+    report.addExpression( f );
+  }
+
+  /** A group's value in a message: numbers without a trailing ".0" or grouping (order 10100, not 10100.0). */
+  static String groupValue( JsonNode g ) {
+    String col = Json.required( g, "column" );
+    return "NUMERIC".equals( Json.text( g, "dataType", "" ) ) ? "$(" + col + ", number, #.##)" : "$(" + col + ")";
+  }
+
   static Element groupHeader( JsonNode g, int depth, Template t ) {
     Element e = new Element();
     e.setName( "studio-group-header-" + depth );
     e.setElementType( new MessageType() );
     String caption = Json.text( g, "caption", Json.required( g, "column" ) );
     e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.VALUE,
-      escapeMessage( caption ) + ": $(" + Json.required( g, "column" ) + ")" );
+      escapeMessage( caption ) + ": " + groupValue( g ) );
     e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.MESSAGE_NULL_VALUE, "(empty)" );
     ElementStyleSheet s = e.getStyle();
     s.setStyleProperty( ElementStyleKeys.MIN_WIDTH, -100f );
@@ -431,6 +927,12 @@ public class ReportCompiler {
    */
   static Band summaryRow( MasterReport report, List<JsonNode> columns, float[] widths, boolean rowNumbers,
                           String group, String label, Template t, boolean grand ) {
+    return summaryRow( report, columns, widths, rowNumbers, group, label, t, grand, java.util.Collections.emptyList() );
+  }
+
+  /** @param keyFields the group fields down to this row's group, for sparkline columns (CWBA-99) */
+  static Band summaryRow( MasterReport report, List<JsonNode> columns, float[] widths, boolean rowNumbers,
+                          String group, String label, Template t, boolean grand, List<String> keyFields ) {
     Band row = new Band();
     row.setName( grand ? "studio-grand-total" : "studio-summary-" + group );
     ElementStyleSheet rs = row.getStyle();
@@ -456,7 +958,10 @@ public class ReportCompiler {
       String column = Json.required( c, "column" );
       Class<?> fnClass = summaryFunction( Json.text( c, "summary", "NONE" ) );
       Element cell;
-      if ( fnClass != null ) {
+      if ( Sparklines.has( c ) ) {
+        cell = cell( Sparklines.cell( report, c, colIdx, grand ? "total" : group, keyFields, color( t.chartColors[ 0 ] ) ),
+          widths[ i ], t, ElementAlignment.LEFT );
+      } else if ( fnClass != null ) {
         String name = prefix + colIdx + "_" + column;
         report.addExpression( summary( fnClass, name, column, group ) );
         cell = new Element();
@@ -544,6 +1049,9 @@ public class ReportCompiler {
       return "#,##0";
     }
     String fmt = dataFormat( c.path( "format" ), Json.text( c, "dataType", "" ) );
+    if ( fmt == null && CalcColumns.isCalc( c ) ) {
+      fmt = calcFormat( c );
+    }
     return fmt != null ? fmt : "#,##0.##";
   }
 
@@ -652,6 +1160,8 @@ public class ReportCompiler {
     final Color ink = new Color( 0x1A, 0x1D, 0x3A );
     final Color soft = new Color( 0x5B, 0x60, 0x79 );
     final Color line = new Color( 0xDD, 0xE2, 0xEA );
+    /** Chart series colours (CWBA-98), matching the editor's preview. */
+    String[] chartColors = { "#3d4ed8", "#e8833a", "#2a9d8f", "#c62828", "#8e44ad", "#f4b400" };
 
     private Template( String id ) {
       this.id = id;
@@ -689,6 +1199,7 @@ public class ReportCompiler {
           t.groupBg = new Color( 0xE6, 0xE9, 0xF0 );
           t.groupFg = new Color( 0x1F, 0x2A, 0x44 );
           t.totalBg = new Color( 0xE1, 0xE4, 0xEF );
+          t.chartColors = new String[] { "#1f2a44", "#5b7db1", "#9aa9c4", "#c9a227", "#6b8f71", "#b04a4a" };
           break;
         default: // clean
           t.headFg = t.ink;

@@ -91,20 +91,77 @@ class ReportCompilerTest {
     Band header = (Band) r.getPageHeader().getElement( 0 );
     assertEquals( 4, header.getElementCount() );
     assertEquals( "Sales", header.getElement( 3 ).getAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.VALUE ) );
-    assertEquals( Boolean.TRUE, r.getAttribute( AttributeNames.Wizard.NAMESPACE, AttributeNames.Wizard.ENABLE ) );
+    // detail row built by the compiler (no wizard): row number + one cell per column
+    Band detail = (Band) r.getItemBand().getElement( 0 );
+    assertEquals( "studio-detail", detail.getName() );
+    assertEquals( 4, detail.getElementCount() );
+    assertEquals( "'$'#,##0.00", detail.getElement( 3 ).getAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FORMAT_STRING ) );
+    assertNull( r.getAttribute( AttributeNames.Wizard.NAMESPACE, AttributeNames.Wizard.ENABLE ) );
   }
 
   @Test
   void summaryCellsLineUpWithDetailColumns() {
-    float[] w = ReportCompiler.widths( list( FLAT.path( "columns" ) ), true );
-    // 40 + 120 + 120 + 240 = 520 px -> percentages (negative = percent in the engine)
-    assertEquals( -40f * 100 / 520, w[ 0 ], 0.001 );
-    assertEquals( -240f * 100 / 520, w[ 3 ], 0.001 );
+    // FLAT has no row limit, so the row-number column is sized for 5 digits (61 px).
+    float[] w = ReportCompiler.widths( list( FLAT.path( "columns" ) ), true, ReportCompiler.rowNumberWidth( 0 ) );
+    // 61 + 120 + 120 + 240 = 541 px -> percentages (negative = percent in the engine)
+    assertEquals( -61f * 100 / 541, w[ 0 ], 0.001 );
+    assertEquals( -240f * 100 / 541, w[ 3 ], 0.001 );
     MasterReport r = layout( FLAT );
     Band grand = (Band) r.getReportFooter().getElement( 0 );
     for ( int i = 0; i < w.length; i++ ) {
       assertEquals( w[ i ], (Float) grand.getElement( i ).getStyle().getStyleProperty( ElementStyleKeys.MIN_WIDTH ), 0.001 );
     }
+  }
+
+  @Test
+  void pageSetupLandscapeA4With15mmMargins() {
+    java.awt.print.PageFormat pf = ReportCompiler.pageFormat( Json.parse(
+      "{\"size\":\"A4\",\"orientation\":\"landscape\",\"unit\":\"mm\",\"margins\":{\"top\":15,\"right\":15,\"bottom\":15,\"left\":15}}" ) );
+    assertEquals( 842, pf.getWidth(), 0.5 );   // landscape: wide
+    assertEquals( 595, pf.getHeight(), 0.5 );
+    double mm15 = 43;                           // 15 mm = 42.52 pt, rounded to whole points (the .prpt format)
+    assertEquals( mm15, pf.getImageableX(), 0.01 );
+    assertEquals( mm15, pf.getImageableY(), 0.01 );
+    assertEquals( 842 - 2 * mm15, pf.getImageableWidth(), 0.5 );
+  }
+
+  @Test
+  void landscapeMarginsLandOnTheSidesTheAuthorMeant() {
+    // asymmetric margins (inches): top 1, right 2, bottom 3, left 0.5
+    java.awt.print.PageFormat pf = ReportCompiler.pageFormat( Json.parse(
+      "{\"size\":\"LETTER\",\"orientation\":\"landscape\",\"unit\":\"in\",\"margins\":{\"top\":1,\"right\":2,\"bottom\":3,\"left\":0.5}}" ) );
+    assertEquals( 36, pf.getImageableX(), 0.01 );                                           // left 0.5 in
+    assertEquals( 72, pf.getImageableY(), 0.01 );                                           // top 1 in
+    assertEquals( 144, pf.getWidth() - pf.getImageableX() - pf.getImageableWidth(), 0.01 ); // right 2 in
+    assertEquals( 216, pf.getHeight() - pf.getImageableY() - pf.getImageableHeight(), 0.01 ); // bottom 3 in
+    java.awt.print.PageFormat portrait = ReportCompiler.pageFormat( Json.parse(
+      "{\"size\":\"LEGAL\",\"orientation\":\"portrait\",\"unit\":\"in\",\"margins\":{\"top\":1,\"right\":2,\"bottom\":3,\"left\":0.5}}" ) );
+    assertEquals( 612, portrait.getWidth(), 0.5 );
+    assertEquals( 1008, portrait.getHeight(), 0.5 );
+    assertEquals( 36, portrait.getImageableX(), 0.01 );
+    assertEquals( 72, portrait.getImageableY(), 0.01 );
+  }
+
+  @Test
+  void pageSetupIsValidatedAndOptional() {
+    assertThrows( Json.BadRequest.class, () -> ReportCompiler.pageFormat( Json.parse( "{\"size\":\"A3\"}" ) ) );
+    assertThrows( Json.BadRequest.class, () -> ReportCompiler.pageFormat( Json.parse( "{\"unit\":\"cm\"}" ) ) );
+    assertThrows( Json.BadRequest.class, () -> ReportCompiler.pageFormat( Json.parse( "{\"margins\":{\"top\":150}}" ) ) );
+    assertThrows( Json.BadRequest.class, () -> ReportCompiler.pageFormat( Json.parse( "{\"margins\":{\"top\":-1}}" ) ) );
+    MasterReport r = new MasterReport();
+    java.awt.print.PageFormat before = r.getPageDefinition().getPageFormat( 0 );
+    ReportCompiler.pageSetup( r, Json.parse( "{}" ).path( "page" ) );
+    assertEquals( before.getWidth(), r.getPageDefinition().getPageFormat( 0 ).getWidth(), 0.01 );
+  }
+
+  @Test
+  void rowNumberColumnFitsTheRowLimit() {
+    assertEquals( 43f, ReportCompiler.rowNumberWidth( 100 ), 0.001 );
+    assertEquals( 40f, ReportCompiler.rowNumberWidth( 10 ), 0.001 );
+    assertEquals( 52f, ReportCompiler.rowNumberWidth( 1000 ), 0.001 );
+    assertEquals( 61f, ReportCompiler.rowNumberWidth( 0 ), 0.001 ); // unlimited: 5 digits
+    float[] w = ReportCompiler.widths( list( FLAT.path( "columns" ) ), true, 52 );
+    assertEquals( -52f * 100 / 532, w[ 0 ], 0.001 );
   }
 
   @Test
@@ -169,9 +226,8 @@ class ReportCompilerTest {
     assertFalse( Arrays.stream( layout( withTemplate( "clean" ) ).getExpressions().getExpressions() )
       .anyMatch( e -> e instanceof RowBandingFunction ) );
     // Corporate upper-cases column captions.
-    assertEquals( "SALES", ReportCompiler.details( list( FLAT.path( "columns" ) ),
-      ReportCompiler.widths( list( FLAT.path( "columns" ) ), false ), false,
-      ReportCompiler.Template.of( "corporate" ) )[ 2 ].getDisplayName() );
+    Band header = (Band) layout( withTemplate( "corporate" ) ).getPageHeader().getElement( 0 );
+    assertEquals( "SALES", header.getElement( 3 ).getAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.VALUE ) );
   }
 
   @Test
@@ -288,5 +344,20 @@ class ReportCompilerTest {
       .getDeclaredConstructor( String.class, MqlFormula.Kind.class, boolean.class, List.class );
     c.setAccessible( true );
     return c.newInstance( name, kind, multi, d );
+  }
+
+  /** Review of #12: a group shown as a column hides its header band, which may have no elements. */
+  @Test
+  void groupAsColumnWithAnEmptyHeader() {
+    MasterReport report = new MasterReport();
+    RelationalGroup empty = new RelationalGroup();
+    ReportCompiler.groupOptions( report, empty, Json.parse( "{\"column\":\"T\",\"layout\":\"column\"}" ), 0 );
+    assertEquals( 0f, empty.getHeader().getStyle().getStyleProperty( ElementStyleKeys.MIN_HEIGHT ) );
+    RelationalGroup two = new RelationalGroup();
+    two.getHeader().addElement( new Element() );
+    two.getHeader().addElement( new Element() );
+    ReportCompiler.groupOptions( report, two, Json.parse( "{\"column\":\"T\",\"layout\":\"column\"}" ), 0 );
+    assertFalse( two.getHeader().getElement( 0 ).isVisible() );
+    assertFalse( two.getHeader().getElement( 1 ).isVisible() );
   }
 }

@@ -35,9 +35,21 @@
   <!-- REST API: /pentaho/plugin/studio-reporting/api/* -->
   <bean id="api" class="org.pentaho.platform.web.servlet.JAXRSPluginServlet"/>
   <bean class="org.pentaho.studio.reporting.meta.MetadataResource"/>
-  <bean class="org.pentaho.studio.reporting.prd.PrdResource"/>
-  <bean class="org.pentaho.studio.reporting.ExportResource"/>
+  <bean class="org.pentaho.studio.reporting.prd.ReportRenderResource"/>
+  <bean class="org.pentaho.studio.reporting.prd.FormulaResource"/>
+  <bean class="org.pentaho.studio.reporting.sources.SourcesResource"/>
+  <bean class="org.pentaho.studio.reporting.pir.PirImportResource"/>
   <bean class="org.pentaho.studio.reporting.SystemResource"/>
+
+  <!-- The "Write Report Queries" permission (CWBA-104 review): who may write SQL/MDX on approved sources.
+       Administrators assign it to roles in Administration > Users & Roles. -->
+  <bean class="org.pentaho.studio.reporting.sources.WriteQueriesAction">
+    <pen:publish as-type="INTERFACES">
+      <pen:attributes>
+        <pen:attr key="priority" value="70"/>
+      </pen:attributes>
+    </pen:publish>
+  </bean>
 
   <!-- Scheduler / Run in background: the scheduler looks up "<extension>.backgroundExecution" -->
   <bean id="xtable.backgroundExecution" class="org.pentaho.studio.reporting.ReportBackgroundAction" scope="prototype"/>

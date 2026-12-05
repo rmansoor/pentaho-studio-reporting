@@ -10,6 +10,7 @@ import {
   Code2,
   Database,
   Download,
+  FileText,
   Filter as FilterIcon,
   Italic,
   MoreHorizontal,
@@ -17,32 +18,52 @@ import {
   Search,
   Undo2,
   X,
+  Calculator,
+  Settings2,
+  FileInput,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppHeader } from '@studio/common/components/AppHeader';
+import { ImportDialog } from './ImportDialog';
+import { hasTokens, resolveTokens, tokenFields, tokenPrompts, unknownToken } from '@studio/common/report/titleTokens';
 import { FileDialog } from '@studio/common/components/FileDialog';
-import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
-import { metaApi } from '@studio/common/lib/api';
-import { download, printHtml, safeName, toCsv } from '@studio/common/lib/export';
-import { reportToXlsx } from '@studio/common/lib/xlsx';
-import { serverExport } from '@studio/common/lib/schedule';
+import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Pop, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
+import { metaApi, pluginApi, postJson, sourcesApi } from '@studio/common/lib/api';
+import { safeName } from '@studio/common/lib/export';
 import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
-import { formatValue } from '@studio/common/lib/format';
 import { uid } from '@studio/common/lib/history';
 import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
-import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportSpec, SummaryType } from '@studio/common/lib/types';
+import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportGroup, ReportSource, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { ReportFilterDialog } from './ReportFilterDialog';
+import { BandsSetup } from './BandsSetup';
+import { PageSetup } from './PageSetup';
+import { RulesEditor } from './RulesEditor';
+import { CalcDialog } from './CalcDialog';
+import { ChartsEditor } from './ChartsEditor';
+import { LinkButton } from './LinkEditor';
+import { LayoutEditor } from './CrosstabEditor';
+import { SubreportsEditor } from './SubreportsEditor';
+import { CrosstabTable } from '@studio/common/report/CrosstabTable';
+import { urlFilters } from '@studio/common/report/drill';
+import { cascadeWhere, dependents, promptControl, validatePrompt } from '@studio/common/report/prompts';
+import { PrintPreview } from './PrintPreview';
+import { PrptDialog } from './PrptDialog';
+import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, setSourcePath, type RenderFormat } from './render';
+import { SourceDialog, SourcesAdminDialog } from './SourceDialog';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
-import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, describeReportFilter, isNumeric, newReport, paginate, reportExec } from '@studio/common/report/reportModel';
+import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, describeReportFilter, isNumeric, newReport, paginate, reportExec, sourcePrompts } from '@studio/common/report/reportModel';
 
 export function ReportApp({ path, mode }: { path: string | null; mode: 'edit' | 'view' }) {
   const file = useFileDocument<ReportSpec>('report', path);
   const spec = file.doc.value;
-  const model = useQuery({ queryKey: ['metaModel', spec?.domain, spec?.model], queryFn: () => metaApi.model(spec!.domain, spec!.model), enabled: !!spec, staleTime: 600_000 });
+  const model = useQuery({ queryKey: ['metaModel', spec?.domain, spec?.model], queryFn: () => metaApi.model(spec!.domain, spec!.model), enabled: !!spec && !spec.source, staleTime: 600_000 });
+  useEffect(() => setSourcePath(path), [path]);
   if (file.loading) return <Center><Spinner label="Opening report…" /></Center>;
   if (file.loadError) return <ErrorBox error={file.loadError} />;
-  if (!spec) return <ModelPicker onPick={(m) => file.doc.replace(newReport(m.domain, m.model, m.name))} />;
+  if (!spec) return <ModelPicker onPick={(m) => file.doc.replace(newReport(m.domain, m.model, m.name))} onSource={(source) => file.doc.replace({ ...newReport('', '', 'Query'), source })} />;
+  // CWBA-104: a report on a query takes its fields from the query's columns
+  if (spec.source) return <Workspace file={file} spec={spec} model={sourceModel(spec.source)} initialMode={mode} />;
   if (model.error) return <ErrorBox error={model.error} />;
   if (!model.data) return <Center><Spinner label="Loading data model…" /></Center>;
   return <Workspace file={file} spec={spec} model={model.data} initialMode={mode} />;
@@ -50,12 +71,31 @@ export function ReportApp({ path, mode }: { path: string | null; mode: 'edit' | 
 
 const Center = ({ children }: { children: ReactNode }) => <div className="flex h-full items-center justify-center">{children}</div>;
 
-function ModelPicker({ onPick }: { onPick: (m: ModelRef) => void }) {
+/** The fields of a query source as a one-category model, so the editor works the same (CWBA-104). */
+function sourceModel(source: ReportSource): MetaModel {
+  return {
+    domain: '', model: '', name: `${source.name} query`, description: '',
+    categories: [{ id: 'query', name: 'Query', columns: source.columns.map((c) => ({ id: c.name, name: c.name, category: 'query', dataType: c.dataType, aggregations: [], defaultAggregation: 'NONE' })) }],
+  } as unknown as MetaModel;
+}
+
+function ModelPicker({ onPick, onSource }: { onPick: (m: ModelRef) => void; onSource: (s: ReportSource) => void }) {
   const models = useQuery({ queryKey: ['metaModels'], queryFn: metaApi.models });
+  const sources = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list });
+  const [queryOpen, setQueryOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   return (
     <div className="mx-auto flex h-full max-w-3xl flex-col px-6 py-10">
       <h1 className="text-2xl font-semibold text-ink">New report</h1>
       <p className="mt-1 text-ink-soft">Choose the data model to report on. Its business views become the fields you can drag onto the report.</p>
+      {sources.data && (sources.data.author || sources.data.admin) && (
+        <div className="mt-3 flex gap-2">
+          {sources.data.author && <Button size="sm" onClick={() => setQueryOpen(true)}>Report on a query (approved SQL or OLAP source)…</Button>}
+          {sources.data.admin && <Button size="sm" variant="ghost" onClick={() => setAdminOpen(true)}>Approved data sources…</Button>}
+        </div>
+      )}
+      <SourceDialog open={queryOpen} onClose={() => setQueryOpen(false)} source={null} onSave={onSource} />
+      <SourcesAdminDialog open={adminOpen} onClose={() => setAdminOpen(false)} />
       <div className="mt-6 min-h-0 flex-1 overflow-auto">
         {models.isLoading && <Spinner label="Loading models…" />}
         {models.error && <ErrorBox error={models.error} />}
@@ -124,19 +164,56 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [filterDlg, setFilterDlg] = useState<{ col: MetaColumn; existing?: ReportFilter | null; prompt?: boolean } | null>(null);
   const [promptValues, setPromptValues] = useState<Record<string, string[]>>({});
+  const [importOpen, setImportOpen] = useState(false);
   const [openDlg, setOpenDlg] = useState(false);
   const [queryDlg, setQueryDlg] = useState(false);
   const [dragLabel, setDragLabel] = useState<string | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [printLayout, setPrintLayout] = useState(false);
+  const [prptOpen, setPrptOpen] = useState(false);
+  const [calcDlg, setCalcDlg] = useState<{ existing: ReportColumn | null } | null>(null);
   const withExec = useCallback((s: ReportSpec): ReportSpec => ({ ...s, exec: reportExec(s) }), []);
+  // a query source's parameters are the report's prompts (CWBA-104)
+  const promptFilters = useMemo(() => (spec.source ? sourcePrompts(spec) : spec.filters), [spec]);
+  const [queryDlg2, setQueryDlg2] = useState(false);
   const { setPrepare } = file;
   useEffect(() => {
     setPrepare(withExec);
     return () => setPrepare(null);
   }, [setPrepare, withExec]);
   const cols = useMemo(() => new Map(model.categories.flatMap((c) => c.columns.map((col) => [col.id, col] as const))), [model]);
-  const result = useReportResult(spec, promptValues);
-  const pages = useMemo(() => paginate(result.lines, spec.options.pageSize), [result.lines, spec.options.pageSize]);
+  // a drill link's target (CWBA-101): URL parameters set filter values or filter on model columns
+  const fromUrl = useMemo(() => urlFilters(spec, window.location.search, cols), [spec, cols]);
+  useEffect(() => {
+    if (Object.keys(fromUrl.promptValues).length) setPromptValues((v) => ({ ...fromUrl.promptValues, ...v }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // CWBA-103: formula defaults (evaluated by the server, like scheduled runs) for prompts without a value yet
+  useEffect(() => {
+    for (const f of spec.filters) {
+      if (!f.prompt?.defaultFormula || fromUrl.promptValues[f.id]) continue;
+      postJson<{ values: string[] }>(`${pluginApi('report')}/formula/eval`, { formula: f.prompt.defaultFormula, control: f.prompt.control, dataType: f.dataType })
+        .then((r) => setPromptValues((v) => (v[f.id] ? v : { ...v, [f.id]: r.values })))
+        .catch((e) => toast(`${f.prompt?.label}: ${(e as Error).message}`, 'error'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spec.filters.map((f) => `${f.id}:${f.prompt?.defaultFormula ?? ''}`).join('|')]);
+  // invalid prompt values are shown with their message and not applied
+  const promptErrors = useMemo(() => Object.fromEntries(promptFilters.filter((f) => f.prompt && promptValues[f.id]).map((f) => [f.id, validatePrompt(f, promptValues[f.id])] as const).filter(([, m]) => m)), [promptFilters, promptValues]);
+  const validPromptValues = useMemo(() => Object.fromEntries(Object.entries(promptValues).filter(([id]) => !promptErrors[id])), [promptValues, promptErrors]);
+  const result = useReportResult(spec, validPromptValues, fromUrl.extraFilters.length ? fromUrl.extraFilters : undefined, file.path);
+  // CWBA-176: {prompt:…} and {field:…} in the title and subtitle, filled as the server fills them
+  const firstRow = useCallback((field: string): unknown => {
+    const i = result.body?.columns.findIndex((c) => c.column === field) ?? -1;
+    if (i >= 0) return result.data?.rows[0]?.[i] ?? null;
+    const ci = spec.columns.findIndex((c) => c.column === field);
+    const line = result.lines.find((l) => l.kind === 'data');
+    return ci >= 0 && line ? line.values[ci] : null;
+  }, [result.body, result.data, result.lines, spec.columns]);
+  const withValues = (text: string) => (hasTokens(text) ? resolveTokens(text, spec, validPromptValues, firstRow) : text);
+  const badToken = unknownToken(spec.title, spec) ?? unknownToken(spec.options.subtitle, spec);
+  const titleTokenError = badToken ? `${badToken} is not a prompt or field of this report` : null;
+  const pages = useMemo(() => paginate(result.lines, spec.options.pageSize, spec.groups), [result.lines, spec.options.pageSize, spec.groups]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const toColumn = (c: MetaColumn): ReportColumn => ({ id: uid('c'), column: c.id, category: c.category, caption: c.name, dataType: c.dataType, aggregation: c.defaultAggregation || 'NONE', summary: defaultSummary(c), format: maskFormat(c.mask) });
@@ -149,10 +226,26 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   const fieldMenu = (c: MetaColumn): MenuItem[] => [
     { label: 'Add as column', onSelect: () => addColumn(c) },
     { label: 'Group by', onSelect: () => addGroup(c) },
-    { label: 'Filter…', onSelect: () => setFilterDlg({ col: c }) },
-    { label: 'Add as prompt…', onSelect: () => setFilterDlg({ col: c, prompt: true }) },
+    // a query report filters through its query's parameters (CWBA-104)
+    ...(spec.source ? [] : [
+      { label: 'Filter…', onSelect: () => setFilterDlg({ col: c }) },
+      { label: 'Add as prompt…', onSelect: () => setFilterDlg({ col: c, prompt: true }) },
+    ]),
   ];
+  const upsertColumn = (col: ReportColumn) => set((s) => ({ ...s, columns: s.columns.some((x) => x.id === col.id) ? s.columns.map((x) => (x.id === col.id ? col : x)) : [...s.columns, col] }));
   const columnMenu = (c: ReportColumn): MenuItem[] => {
+    if (c.calc) {
+      // Calculated columns: computed by the engine during the run, so they cannot be sorted, filtered or grouped.
+      return [
+        { label: 'Edit calculation…', onSelect: () => setCalcDlg({ existing: c }) },
+        { label: 'Summary', children: (Object.keys(SUMMARY_LABEL) as SummaryType[]).filter((s) => isNumeric(c.dataType) || ['NONE', 'COUNT', 'COUNT_DISTINCT'].includes(s)).map((s) => ({ label: SUMMARY_LABEL[s], checked: c.summary === s, onSelect: () => patchCol(c.id, { summary: s }) })) },
+        { label: 'Format…', onSelect: () => { setSelected(c.id); setTab('format'); } },
+        { separator: true },
+        { label: 'Move left', onSelect: () => moveCol(c.id, -1) },
+        { label: 'Move right', onSelect: () => moveCol(c.id, 1) },
+        { label: 'Remove', danger: true, onSelect: () => set((s) => ({ ...s, columns: s.columns.filter((x) => x.id !== c.id) })) },
+      ];
+    }
     const meta = cols.get(c.column);
     const aggs = ['NONE', ...(meta?.aggregations.length ? meta.aggregations.filter((a) => a !== 'NONE') : isNumeric(c.dataType) ? ['SUM', 'AVERAGE', 'COUNT', 'MINIMUM', 'MAXIMUM'] : ['COUNT', 'COUNT_DISTINCT'])];
     return [
@@ -162,8 +255,8 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
       { label: 'Aggregation', children: aggs.map((a) => ({ label: AGG_LABEL[a] ?? a, checked: c.aggregation === a, onSelect: () => patchCol(c.id, { aggregation: a }) })) },
       { label: 'Summary', children: (Object.keys(SUMMARY_LABEL) as SummaryType[]).filter((s) => isNumeric(c.dataType) || ['NONE', 'COUNT', 'COUNT_DISTINCT'].includes(s)).map((s) => ({ label: SUMMARY_LABEL[s], checked: c.summary === s, onSelect: () => patchCol(c.id, { summary: s }) })) },
       { separator: true },
-      { label: 'Filter…', disabled: !meta, onSelect: () => meta && setFilterDlg({ col: meta }) },
-      { label: 'Prompt…', disabled: !meta, onSelect: () => meta && setFilterDlg({ col: meta, prompt: true }) },
+      { label: 'Filter…', disabled: !meta || !!spec.source, onSelect: () => meta && setFilterDlg({ col: meta }) },
+      { label: 'Prompt…', disabled: !meta || !!spec.source, onSelect: () => meta && setFilterDlg({ col: meta, prompt: true }) },
       { label: 'Group by this', disabled: !meta, onSelect: () => meta && addGroup(meta) },
       { label: 'Format…', onSelect: () => { setSelected(c.id); setTab('format'); } },
       { separator: true },
@@ -193,37 +286,34 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
     }
   };
 
-  const exportData = (kind: 'csv' | 'xls' | 'print') => {
-    if (!result.data) return;
-    const header = spec.columns.map((c) => c.caption);
-    const lines = result.lines.filter((l) => l.kind !== 'group-head');
-    const fmt = (l: (typeof lines)[number]) => spec.columns.map((c, i) => (i === 0 && l.kind !== 'data' && l.values[i] == null ? l.label ?? '' : formatValue(l.values[i], c.dataType, c.format)));
-    if (kind === 'csv') download(`${safeName(spec.title)}.csv`, toCsv([...spec.groups.map((g) => g.caption), ...header], result.data.rows), 'text/csv');
-    else if (kind === 'xls') reportToXlsx(`${safeName(spec.title)}.xlsx`, spec, result.lines).catch((e) => toast(String(e), 'error'));
-    else {
-      const html = `<table><thead><tr>${header.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${result.lines
-        .map((l) => (l.kind === 'group-head' ? `<tr><td colspan="${header.length}"><b>${l.label}</b></td></tr>` : `<tr>${fmt(l).map((v, i) => `<td class="${isNumeric(spec.columns[i].dataType) ? 'num' : ''}">${v}</td>`).join('')}</tr>`))
-        .join('')}</tbody></table>`;
-      if (!printHtml(spec.title, html)) toast('Allow pop-ups to print', 'error');
-    }
+  /** Every export is rendered by the Pentaho Reporting engine, with this run's prompt values (CWBA-88). */
+  /** The report as shown (unsaved edits, current prompt values), for the engine: exports and print layout. */
+  const run = useMemo(() => withExec({ ...spec, filters: [...spec.filters.map((f) => (validPromptValues[f.id] ? { ...f, values: validPromptValues[f.id] } : f)), ...fromUrl.extraFilters] }), [spec, validPromptValues, withExec, fromUrl]);
+  const exportAs = (format: RenderFormat) => {
+    exportReport(format, run, promptValues, safeName(spec.title)).catch((e) => toast((e as Error).message, 'error'));
   };
 
   const sel = spec.columns.find((c) => c.id === selected) ?? null;
-  const prompts = spec.filters.filter((f) => f.prompt);
+  const prompts = promptFilters.filter((f) => f.prompt);
   const lc = q.toLowerCase();
 
   return (
     <div className="flex h-full flex-col">
-      <AppHeader kind="report" title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
+      <AppHeader kind="report" newItems={[{ label: 'Import Interactive Reports…', icon: <FileInput size={16} />, onSelect: () => setImportOpen(true) }]} title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
         onSchedule={() => setScheduleOpen(true)}
-        right={<Menu align="end" items={[{ label: 'CSV (data)', onSelect: () => exportData('csv') }, { label: 'Excel (.xlsx)', onSelect: () => exportData('xls') }, { label: 'PDF (server)', disabled: !spec.columns.length, onSelect: () => serverExport('pdf', withExec({ ...spec, filters: spec.filters.map((f) => (promptValues[f.id] ? { ...f, values: promptValues[f.id] } : f)) }), `${safeName(spec.title)}.pdf`).catch((e) => toast((e as Error).message, 'error')) }, { label: 'Print (browser)', onSelect: () => exportData('print') }]} trigger={<Button size="sm" variant="ghost"><Download size={15} /> Export</Button>} />}
+        right={<>
+          <Button size="sm" variant={printLayout ? 'primary' : 'ghost'} aria-pressed={printLayout} disabled={!spec.columns.length} onClick={() => setPrintLayout((v) => !v)} title="Show the report paginated by the Pentaho Reporting engine"><FileText size={15} /> Print layout</Button>
+          <Menu align="end" items={[...RENDER_FORMATS.map(({ format, label }) => ({ label, disabled: !spec.columns.length, onSelect: () => exportAs(format) })), { label: 'Save a copy for Report Designer (.prpt)…', disabled: !spec.columns.length, onSelect: () => setPrptOpen(true) }]} trigger={<Button size="sm" variant="ghost"><Download size={15} /> Export</Button>} />
+        </>}
       >
         {edit && (
           <>
             <IconButton label="Undo" disabled={!file.doc.canUndo} onClick={file.doc.undo}><Undo2 size={17} /></IconButton>
             <IconButton label="Redo" disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
             <Divider vertical />
-            <IconButton label="View query" onClick={() => setQueryDlg(true)}><Code2 size={17} /></IconButton>
+            {spec.source
+              ? <Button size="sm" variant="ghost" onClick={() => setQueryDlg2(true)}><Code2 size={15} /> Query</Button>
+              : <IconButton label="View query" onClick={() => setQueryDlg(true)}><Code2 size={17} /></IconButton>}
           </>
         )}
       </AppHeader>
@@ -246,6 +336,9 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                       <input className={cx(inputCls, 'pl-7')} placeholder="Find a field" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a field" />
                     </div>
                   </div>
+                  <div className="px-2 pb-2">
+                    <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => setCalcDlg({ existing: null })}><Calculator size={14} /> Add calculated column</Button>
+                  </div>
                   <div className="min-h-0 flex-1 overflow-auto px-2 pb-2">
                     {model.categories.map((cat) => {
                       const items = cat.columns.filter((c) => !lc || c.name.toLowerCase().includes(lc) || cat.name.toLowerCase().includes(lc));
@@ -260,7 +353,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                   </div>
                 </div>
               )}
-              {tab === 'format' && <FormatPanel col={sel} onPatch={(p) => sel && patchCol(sel.id, p)} />}
+              {tab === 'format' && <FormatPanel col={sel} others={spec.columns} spec={spec} onPatch={(p) => sel && patchCol(sel.id, p)} />}
               {tab === 'general' && <GeneralPanel spec={spec} onChange={(o) => set((s) => ({ ...s, ...o }))} />}
             </aside>
           )}
@@ -268,7 +361,15 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
           <main className="flex min-w-0 flex-1 flex-col">
             {(prompts.length > 0 || (edit && spec.filters.length > 0)) && (
               <div className="no-print flex flex-wrap items-end gap-3 border-b border-line bg-surface px-4 py-2">
-                {prompts.map((f) => <PromptControl key={f.id} spec={spec} filter={f} value={promptValues[f.id] ?? f.values} onChange={(v) => { setPromptValues((p) => ({ ...p, [f.id]: v })); setPage(0); }} />)}
+                {prompts.map((f) => (
+                  <PromptControl key={f.id} spec={spec} filter={f} values={promptValues} value={promptValues[f.id] ?? f.values} error={promptErrors[f.id] ?? null}
+                    onChange={(v) => {
+                      // a cascading prompt's dependents start over when it changes
+                      const reset = Object.fromEntries(dependents(f.id, spec.filters).map((id) => [id, [] as string[]]));
+                      setPromptValues((p) => ({ ...p, ...reset, [f.id]: v }));
+                      setPage(0);
+                    }} />
+                ))}
                 {edit && spec.filters.filter((f) => !f.prompt).map((f) => (
                   <span key={f.id} className="inline-flex items-center gap-1 rounded-full border border-line bg-sunken px-2.5 py-1 text-xs">
                     <FilterIcon size={12} className="text-ink-soft" />
@@ -285,13 +386,20 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
               </div>
             )}
 
-            <div className="min-h-0 flex-1 overflow-auto p-4">
+            {/* The design view stays mounted under the print layout, so its selection and scroll survive the toggle. */}
+            <div className="relative flex min-h-0 flex-1 flex-col">
+            {printLayout && spec.columns.length > 0 && <PrintPreview run={run} params={promptValues} />}
+            <div className="min-h-0 flex-1 overflow-auto p-4" inert={printLayout || undefined}>
               <div className="mx-auto max-w-[1100px] rounded-[14px] border border-line bg-surface p-6 shadow-sm">
                 <div className="mb-1 flex items-baseline justify-between gap-4">
-                  <h1 className="text-2xl font-semibold text-ink">{spec.title}</h1>
+                  <h1 className="text-2xl font-semibold text-ink">{withValues(spec.title)}</h1>
                   <span className="shrink-0 text-xs text-ink-faint">{new Date().toLocaleString()}</span>
                 </div>
-                {spec.options.subtitle && <p className="mb-3 text-ink-soft">{spec.options.subtitle}</p>}
+                {spec.options.subtitle && <p className="mb-3 text-ink-soft">{withValues(spec.options.subtitle)}</p>}
+                {edit && titleTokenError && <p role="alert" className="no-print mb-2 text-xs text-danger">{titleTokenError}</p>}
+                {edit && !titleTokenError && (hasTokens(spec.title) || hasTokens(spec.options.subtitle)) && (
+                  <p className="no-print mb-2 text-xs text-ink-faint">Title values: {'{prompt:…}'} shows a prompt’s values, {'{field:…}'} the first row’s value.</p>
+                )}
 
                 {edit && (
                   <div className="no-print mb-3 grid gap-2 sm:grid-cols-2">
@@ -303,7 +411,13 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                             {i + 1}. {g.caption}
                             <button className="text-ink-soft" title="Toggle sort" onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, sort: x.sort === 'ASC' ? 'DESC' : 'ASC' } : x)) }))}>{g.sort === 'ASC' ? '↑' : '↓'}</button>
                             <button className={cx('text-[10px]', g.showSummary ? 'text-accent' : 'text-ink-faint')} title="Group totals" onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, showSummary: !x.showSummary } : x)) }))}>Σ</button>
-                            <button aria-label={`Remove group ${g.caption}`} onClick={() => set((s) => ({ ...s, groups: s.groups.filter((x) => x.id !== g.id) }))}><X size={12} /></button>
+                            <GroupOptions spec={spec} group={g} onPatch={(p) => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, ...p } : x)) }))} />
+                            <button aria-label={`Remove group ${g.caption}`} onClick={() => set((s) => {
+                              // charts of this group go with it; charts of inner groups move up a level (CWBA-98)
+                              const charts = s.charts?.filter((c) => c.group !== i).map((c) => (c.group > i ? { ...c, group: c.group - 1 } : c));
+                              const subreports = s.subreports?.filter((x) => x.band === 'detail' || x.group !== i).map((x) => (x.band !== 'detail' && (x.group ?? 0) > i ? { ...x, group: (x.group ?? 0) - 1 } : x));
+                              return { ...s, groups: s.groups.filter((x) => x.id !== g.id), charts: charts?.length ? charts : undefined, subreports: subreports?.length ? subreports : undefined };
+                            })}><X size={12} /></button>
                           </span>
                         ))}
                         {!spec.groups.length && <span className="text-xs text-ink-faint">Drop a field to group rows</span>}
@@ -332,6 +446,22 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                           {spec.columns.map((c) => <ColumnTab key={c.id} c={c} selected={selected === c.id} onSelect={() => setSelected(c.id)} />)}
                         </div>
                       )}
+                      {Object.keys(result.calcErrors).length > 0 && (
+                        <div className="no-print mb-2 rounded-md border border-danger/40 bg-danger/5 p-2 text-xs" role="alert">
+                          {Object.entries(result.calcErrors).map(([id, e]) => {
+                            const c = spec.columns.find((x) => x.id === id);
+                            return (
+                              <div key={id}>
+                                <button type="button" className="font-medium underline" onClick={() => c && setCalcDlg({ existing: c })}>{c?.caption ?? id}</button>: {e.message}
+                                {e.column ? ` (position ${e.column})` : ''} — left out of exports until fixed.
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {spec.options.layout === 'crosstab' && spec.crosstab ? (
+                        <CrosstabTable spec={spec} data={result.data} />
+                      ) : (
                       <ReportTable
                         spec={spec}
                         lines={result.lines}
@@ -340,6 +470,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                         onHeader={edit ? (c) => setSelected(c.id) : undefined}
                         onHeaderMenu={edit ? (c, e) => setMenu({ at: { x: e.clientX, y: e.clientY }, items: columnMenu(c) }) : undefined}
                       />
+                      )}
                       {result.data.rows.length === 0 && <p className="p-6 text-center text-sm text-ink-soft">No rows match the current filters.</p>}
                     </>
                   )}
@@ -347,7 +478,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
               </div>
             </div>
 
-            <footer className="no-print flex items-center justify-between border-t border-line bg-surface px-4 py-1.5 text-xs text-ink-soft">
+            <footer className="no-print flex items-center justify-between border-t border-line bg-surface px-4 py-1.5 text-xs text-ink-soft" inert={printLayout || undefined}>
               <span>
                 {result.data ? `${result.data.rows.length.toLocaleString()} rows${result.data.truncated ? ` (limited to ${spec.options.rowLimit.toLocaleString()})` : ''} · ${result.data.elapsedMs ?? 0} ms` : ''}
                 {result.loading && <span className="ml-2 inline-block align-middle"><Spinner /></span>}
@@ -358,17 +489,21 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
                 <IconButton label="Next page" disabled={page >= pages.length - 1} onClick={() => setPage((p) => p + 1)}><ChevronRight size={15} /></IconButton>
               </span>
             </footer>
+            </div>
           </main>
         </div>
         <DragOverlay dropAnimation={null}>{dragLabel && <div className="chip chip-measure shadow-lg">{dragLabel}</div>}</DragOverlay>
       </DndContext>
 
       <PointMenu at={menu?.at ?? null} items={menu?.items ?? []} onClose={() => setMenu(null)} />
-      <ReportFilterDialog open={!!filterDlg} onClose={() => setFilterDlg(null)} domain={spec.domain} model={spec.model} column={filterDlg?.col ?? null} existing={filterDlg?.existing} asPrompt={filterDlg?.prompt} onSave={upsertFilter} />
+      <ReportFilterDialog open={!!filterDlg} onClose={() => setFilterDlg(null)} domain={spec.domain} model={spec.model} column={filterDlg?.col ?? null} existing={filterDlg?.existing} asPrompt={filterDlg?.prompt} others={spec.filters} onSave={upsertFilter} />
       <Modal open={queryDlg} onOpenChange={setQueryDlg} title="Report query" description="The structured query sent to the server and the MQL constraints it produced." width={720} footer={<Button variant="primary" onClick={() => setQueryDlg(false)}>Close</Button>}>
         <pre className="overflow-auto rounded-md bg-sunken p-3 font-mono text-xs">{JSON.stringify(result.body, null, 2)}</pre>
         {result.data?.constraints?.length ? <pre className="mt-2 overflow-auto rounded-md bg-sunken p-3 font-mono text-xs">{result.data.constraints.join('\n')}</pre> : null}
       </Modal>
+      <CalcDialog open={!!calcDlg} onClose={() => setCalcDlg(null)} spec={spec} model={cols} existing={calcDlg?.existing} onSave={upsertColumn} />
+      {spec.source && <SourceDialog open={queryDlg2} onClose={() => setQueryDlg2(false)} source={spec.source} onSave={(source) => set((s) => ({ ...s, source }))} />}
+      <PrptDialog open={prptOpen} onClose={() => setPrptOpen(false)} path={file.path} dirty={file.dirty} run={run} params={promptValues} />
       <ScheduleDialog
         open={scheduleOpen}
         onClose={() => setScheduleOpen(false)}
@@ -376,19 +511,26 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
         title={spec.title}
         format={spec.options.scheduleFormat ?? 'pdf'}
         onFormat={(fmt) => set((s) => ({ ...s, options: { ...s.options, scheduleFormat: fmt } }))}
-        params={spec.filters
+        formats={SCHEDULE_FORMATS}
+        params={promptFilters
           .filter((f) => f.op !== 'IS_NULL' && f.op !== 'NOT_NULL')
           .map((f) => ({
             name: f.id,
             label: f.prompt?.label || f.caption,
             values: f.values.map((v) => ({ u: v, c: v })),
             op: f.op,
-            allowAll: true,
-            source: { type: 'meta' as const, domain: spec.domain, model: spec.model, column: f.column },
+            allowAll: !f.prompt?.validation?.required,
+            source: spec.source ? undefined : { type: 'meta' as const, domain: spec.domain, model: spec.model, column: f.column },
+            // CWBA-103: the same controls, cascading, validation and formula default as the prompt bar
+            control: f.prompt ? promptControl(f) : undefined,
+            dependsOn: f.prompt?.dependsOn,
+            defaultFormula: f.prompt?.defaultFormula,
+            validate: f.prompt ? (vs: string[]) => validatePrompt(f, vs) : undefined,
           }))}
         alertFields={spec.columns.filter((c) => c.dataType === 'NUMERIC').map((c) => ({ key: c.column, label: c.caption }))}
       />
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title="Open" initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
+      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
       <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xtable']} title="Save report as" initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
     </div>
   );
@@ -406,39 +548,128 @@ function ColumnTab({ c, selected, onSelect }: { c: ReportColumn; selected: boole
   );
 }
 
-function PromptControl({ spec, filter, value, onChange }: { spec: ReportSpec; filter: ReportFilter; value: string[]; onChange: (v: string[]) => void }) {
-  const listOp = filter.op === 'IN' || filter.op === 'NOT_IN' || filter.op === 'EQUAL';
-  const vals = useQuery({ queryKey: ['metaValues', spec.domain, spec.model, filter.column, ''], queryFn: () => metaApi.values(spec.domain, spec.model, filter.column, undefined, 500), enabled: listOp, staleTime: 600_000 });
+function PromptControl({ spec, filter, value, values, error, onChange }: { spec: ReportSpec; filter: ReportFilter; value: string[]; values: Record<string, string[]>; error: string | null; onChange: (v: string[]) => void }) {
+  const control = promptControl(filter);
+  const listed = ['dropdown', 'list', 'radio', 'buttons', 'checkbox'].includes(control);
+  const where = cascadeWhere(filter, spec.filters, values);
+  const vals = useQuery({
+    queryKey: ['metaValues', spec.domain, spec.model, filter.column, '', JSON.stringify(where)],
+    queryFn: () => metaApi.values(spec.domain, spec.model, filter.column, undefined, 500, where),
+    enabled: listed,
+    staleTime: 600_000,
+  });
+  const options = (vals.data?.values ?? []).map(String);
+  const multi = control === 'list' || control === 'checkbox' || (control === 'buttons' && filter.prompt?.multi);
+  const toggle = (v: string) => onChange(multi ? (value.includes(v) ? value.filter((x) => x !== v) : [...value, v]) : value[0] === v ? [] : [v]);
   const label = <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{filter.prompt?.label}</span>;
-  if (!listOp)
-    return (
-      <label className="block">
-        {label}
-        <input className={cx(inputCls, 'w-40')} type={filter.dataType === 'DATE' ? 'date' : 'text'} value={value[0] ?? ''} onChange={(e) => onChange(e.target.value ? [e.target.value, ...value.slice(1)] : [])} />
-      </label>
-    );
-  if (filter.prompt?.multi)
-    return (
-      <div>
-        {label}
-        <Menu
-          items={[{ label: 'All', checked: value.length === 0, onSelect: () => onChange([]) }, { separator: true }, ...(vals.data?.values ?? []).map((v) => ({ label: String(v), checked: value.includes(String(v)), onSelect: () => onChange(value.includes(String(v)) ? value.filter((x) => x !== String(v)) : [...value, String(v)]) }))]}
-          trigger={<button className={cx(inputCls, 'w-52 truncate text-left')}>{value.length ? value.join(', ') : 'All'}</button>}
-        />
-      </div>
-    );
+  const err = error ? <span className="mt-1 block text-[11px] text-danger" role="alert">{error}</span> : null;
+  const box = cx(inputCls, error && 'border-danger');
+  switch (control) {
+    case 'date':
+    case 'datetime':
+      return (
+        <label className="block">
+          {label}
+          <input className={cx(box, 'w-44')} type={control === 'datetime' ? 'datetime-local' : 'date'} aria-invalid={!!error} value={value[0] ?? ''}
+            onChange={(e) => onChange(e.target.value ? [e.target.value, ...value.slice(1)] : [])} />
+          {err}
+        </label>
+      );
+    case 'textarea':
+      return (
+        <label className="block">
+          {label}
+          <textarea className={cx(box, 'h-16 w-56')} aria-invalid={!!error} value={value.join('\n')} placeholder="One value per line"
+            onChange={(e) => onChange(e.target.value.split('\n').map((x) => x.trim()).filter(Boolean))} />
+          {err}
+        </label>
+      );
+    case 'radio':
+    case 'checkbox':
+      return (
+        <fieldset>
+          <legend>{label}</legend>
+          <div className="flex max-w-md flex-wrap gap-x-3 gap-y-1 text-sm">
+            {control === 'radio' && <label className="flex items-center gap-1"><input type="radio" checked={value.length === 0} onChange={() => onChange([])} />All</label>}
+            {options.map((o) => (
+              <label key={o} className="flex items-center gap-1">
+                <input type={control} name={filter.id} checked={value.includes(o)} onChange={() => (control === 'radio' ? onChange([o]) : toggle(o))} />{o}
+              </label>
+            ))}
+          </div>
+          {err}
+        </fieldset>
+      );
+    case 'buttons':
+      return (
+        <div>
+          {label}
+          <div className="flex max-w-lg flex-wrap gap-1" role="group" aria-label={filter.prompt?.label}>
+            <button type="button" className={cx('chip h-7 text-xs', value.length === 0 && 'chip-level')} aria-pressed={value.length === 0} onClick={() => onChange([])}>All</button>
+            {options.map((o) => (
+              <button key={o} type="button" className={cx('chip h-7 text-xs', value.includes(o) && 'chip-level')} aria-pressed={value.includes(o)} onClick={() => toggle(o)}>{o}</button>
+            ))}
+          </div>
+          {err}
+        </div>
+      );
+    case 'list':
+      return (
+        <div>
+          {label}
+          <Menu
+            items={[{ label: 'All', checked: value.length === 0, onSelect: () => onChange([]) }, { separator: true }, ...options.map((o) => ({ label: o, checked: value.includes(o), onSelect: () => toggle(o) }))]}
+            trigger={<button className={cx(box, 'w-52 truncate text-left')}>{value.length ? value.join(', ') : 'All'}</button>}
+          />
+          {err}
+        </div>
+      );
+    case 'dropdown':
+      return (
+        <label className="block">
+          {label}
+          <select className={cx(box, 'w-52')} value={value[0] ?? ''} onChange={(e) => onChange(e.target.value ? [e.target.value] : [])}>
+            <option value="">All</option>
+            {value[0] && !options.includes(value[0]) && <option value={value[0]}>{value[0]}</option>}
+            {options.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+          {err}
+        </label>
+      );
+    default:
+      return (
+        <label className="block">
+          {label}
+          <input className={cx(box, 'w-40')} aria-invalid={!!error} value={value[0] ?? ''} onChange={(e) => onChange(e.target.value ? [e.target.value, ...value.slice(1)] : [])} />
+          {err}
+        </label>
+      );
+  }
+}
+
+/** CWBA-97: how a group lays out across pages. */
+function GroupOptions({ spec, group: g, onPatch }: { spec: ReportSpec; group: ReportGroup; onPatch: (p: Partial<ReportGroup>) => void }) {
+  const on = !!(g.pageBreakBefore || g.keepTogether || g.repeatHeader || g.footerLabel || g.layout === 'column');
   return (
-    <label className="block">
-      {label}
-      <select className={cx(inputCls, 'w-52')} value={value[0] ?? ''} onChange={(e) => onChange(e.target.value ? [e.target.value] : [])}>
-        <option value="">All</option>
-        {vals.data?.values.map((v) => <option key={String(v)} value={String(v)}>{String(v)}</option>)}
-      </select>
-    </label>
+    <Pop trigger={<button className={cx(on ? 'text-accent' : 'text-ink-soft')} aria-label={`Layout options for ${g.caption}`} title="Layout options"><Settings2 size={12} /></button>}>
+      <div className="w-64 space-y-2 p-3 text-sm">
+        <div className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{g.caption}: layout</div>
+        <Toggle label="Show as a column" checked={g.layout === 'column'} onChange={(v) => onPatch({ layout: v ? 'column' : undefined })} />
+        {g.layout === 'column' && <Toggle label="Hide repeated values" checked={g.hideRepeated ?? true} onChange={(v) => onPatch({ hideRepeated: v })} />}
+        <Toggle label="Start each on a new page" checked={!!g.pageBreakBefore} onChange={(v) => onPatch({ pageBreakBefore: v || undefined })} />
+        <Toggle label="Keep together on one page" checked={!!g.keepTogether} onChange={(v) => onPatch({ keepTogether: v || undefined })} />
+        {g.layout !== 'column' && <Toggle label="Repeat header on new pages" checked={!!g.repeatHeader} onChange={(v) => onPatch({ repeatHeader: v || undefined })} />}
+        <LinkButton spec={spec} link={g.link} defaultField={g.column} onChange={(link) => onPatch({ link })} />
+        <Field label="Total row label" hint="{value} is the group value">
+          <input className={inputCls} placeholder="{value} total" value={g.footerLabel ?? ''} onChange={(e) => onPatch({ footerLabel: e.target.value || undefined })} />
+        </Field>
+        <p className="text-xs text-ink-faint">Page breaks also start a new sheet in Excel. Keep together and repeated headers show in Print layout and exports.</p>
+      </div>
+    </Pop>
   );
 }
 
-function FormatPanel({ col, onPatch }: { col: ReportColumn | null; onPatch: (p: Partial<ReportColumn>) => void }) {
+function FormatPanel({ col, onPatch, others, spec }: { col: ReportColumn | null; onPatch: (p: Partial<ReportColumn>) => void; others?: ReportColumn[]; spec?: ReportSpec }) {
   if (!col) return <p className="p-4 text-sm text-ink-soft">Select a column header on the report to format it.</p>;
   const st = col.style ?? {};
   const fmt: NumberFormat & { date?: 'iso' | 'short' | 'long' } = col.format ?? { category: 'default', decimals: 0 };
@@ -466,8 +697,21 @@ function FormatPanel({ col, onPatch }: { col: ReportColumn | null; onPatch: (p: 
           <Field label="Decimals"><Select value={String(fmt.decimals)} onChange={(d) => onPatch({ format: { ...fmt, decimals: Number(d) } })} options={[0, 1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))} /></Field>
         </div>
       )}
+      {spec && <div className="mb-2"><LinkButton spec={spec} link={col.link} defaultField={col.column} onChange={(link) => onPatch({ link })} /></div>}
+      <div className="mb-2"><Toggle label="Hide repeated values" checked={!!col.hideRepeated} onChange={(v) => onPatch({ hideRepeated: v || undefined })} /></div>
+      {isNumeric(col.dataType) && (
+        <Field label="Sparkline in total rows" hint="A small chart of the group's rows, e.g. monthly values per product">
+          <Select value={col.sparkline?.type ?? ''} onChange={(v) => onPatch({ sparkline: v ? { ...col.sparkline, type: v as 'bar' | 'line' } : undefined })} options={[{ value: '', label: 'None (show the total)' }, { value: 'bar', label: 'Bars' }, { value: 'line', label: 'Line' }]} />
+        </Field>
+      )}
+      {col.sparkline && others && (
+        <Field label="One point per" hint="Rows next to each other with the same value add up (sort by it)">
+          <Select value={col.sparkline.by ?? ''} onChange={(by) => onPatch({ sparkline: { ...col.sparkline!, by: by || undefined } })} options={[{ value: '', label: 'Row' }, ...others.filter((o) => o.column !== col.column).map((o) => ({ value: o.column, label: o.caption }))]} />
+        </Field>
+      )}
+      {isNumeric(col.dataType) && <RulesEditor rules={col.rules ?? []} onChange={(rules) => onPatch({ rules })} />}
       {col.dataType === 'DATE' && <Field label="Date format"><Select value={fmt.date ?? 'short'} onChange={(date) => onPatch({ format: { ...fmt, date } })} options={[{ value: 'short', label: 'Short (locale)' }, { value: 'long', label: 'Long' }, { value: 'iso', label: 'ISO yyyy-mm-dd' }]} /></Field>}
-      <Button size="sm" variant="ghost" onClick={() => onPatch({ style: undefined, format: undefined })}>Reset formatting</Button>
+      <Button size="sm" variant="ghost" onClick={() => onPatch({ style: undefined, format: undefined, rules: undefined })}>Reset formatting</Button>
     </div>
   );
 }
@@ -475,10 +719,28 @@ function FormatPanel({ col, onPatch }: { col: ReportColumn | null; onPatch: (p: 
 function GeneralPanel({ spec, onChange }: { spec: ReportSpec; onChange: (p: Partial<ReportSpec>) => void }) {
   const o = spec.options;
   const opt = (p: Partial<ReportSpec['options']>) => onChange({ options: { ...o, ...p } });
+  const [insertInto, setInsertInto] = useState<'title' | 'subtitle'>('title');
   return (
     <div className="overflow-auto p-3">
       <Field label="Template"><Select value={o.template} onChange={(template) => opt({ template })} options={[{ value: 'clean', label: 'Clean' }, { value: 'banded', label: 'Banded' }, { value: 'compact', label: 'Compact' }, { value: 'corporate', label: 'Corporate' }]} /></Field>
       <Field label="Subtitle"><input className={inputCls} value={o.subtitle ?? ''} onChange={(e) => opt({ subtitle: e.target.value })} /></Field>
+      {/* CWBA-176: run values in the title or subtitle, e.g. "Sales – {prompt:…}" */}
+      {(tokenPrompts(spec).length > 0 || tokenFields(spec).length > 0) && (
+        <Field label="Insert a value" hint="Prompt values and the first row’s fields, filled in each run (also in PDF, Excel and the .prpt)">
+          <div className="grid grid-cols-2 gap-2">
+            <Select aria-label="Insert into" value={insertInto} onChange={(v) => setInsertInto(v as 'title' | 'subtitle')} options={[{ value: 'title', label: 'Into the title' }, { value: 'subtitle', label: 'Into the subtitle' }]} />
+            <Select aria-label="Value to insert" value="" onChange={(tok) => {
+              if (!tok) return;
+              if (insertInto === 'title') onChange({ title: `${spec.title}${spec.title.endsWith(' ') ? '' : ' '}${tok}` });
+              else opt({ subtitle: `${o.subtitle ?? ''}${o.subtitle && !o.subtitle.endsWith(' ') ? ' ' : ''}${tok}` });
+            }} options={[
+              { value: '', label: 'Choose…' },
+              ...tokenPrompts(spec).map((p) => ({ value: `{prompt:${p.id}}`, label: `Prompt: ${p.label}` })),
+              ...tokenFields(spec).map((f) => ({ value: `{field:${f.id}}`, label: `Field: ${f.label}` })),
+            ]} />
+          </div>
+        </Field>
+      )}
       <div className="grid grid-cols-2 gap-2">
         <Field label="Rows per page"><Select value={String(o.pageSize)} onChange={(v) => opt({ pageSize: Number(v) })} options={[25, 50, 100, 250, 0].map((n) => ({ value: String(n), label: n ? String(n) : 'All' }))} /></Field>
         <Field label="Row limit"><Select value={String(o.rowLimit)} onChange={(v) => opt({ rowLimit: Number(v) })} options={[100, 500, 1000, 5000, 10000, 50000].map((n) => ({ value: String(n), label: n.toLocaleString() }))} /></Field>
@@ -486,6 +748,12 @@ function GeneralPanel({ spec, onChange }: { spec: ReportSpec; onChange: (p: Part
       <Toggle checked={o.distinct} onChange={(distinct) => opt({ distinct })} label="Remove duplicate rows" />
       <Toggle checked={o.showGrandTotal} onChange={(showGrandTotal) => opt({ showGrandTotal })} label="Grand total row" />
       <Toggle checked={o.showRowNumbers} onChange={(showRowNumbers) => opt({ showRowNumbers })} label="Row numbers" />
+      <PageSetup page={o.page} onChange={(page) => opt({ page })} />
+      <BandsSetup bands={o.bands} onChange={(bands) => opt({ bands })} />
+      <div className="mt-2"><Toggle label="Show only total rows" checked={!!o.hideDetails} onChange={(v) => opt({ hideDetails: v || undefined })} /></div>
+      <LayoutEditor spec={spec} onChange={onChange} />
+      <SubreportsEditor spec={spec} onChange={(subreports) => onChange({ subreports })} />
+      <ChartsEditor spec={spec} onChange={(charts) => onChange({ charts })} />
     </div>
   );
 }

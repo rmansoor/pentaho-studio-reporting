@@ -1,0 +1,152 @@
+package org.pentaho.studio.reporting.sources;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.pentaho.studio.util.Json;
+
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Checks for queries written on approved sources (CWBA-104). These checks are a safeguard, not the security boundary:
+ * <ul>
+ *   <li>SQL: one statement that reads (SELECT or WITH ... SELECT); no statement separators, no comments that could
+ *   hide a second statement, nothing that writes or calls procedures.</li>
+ *   <li>MDX: one SELECT (or WITH ... SELECT) query.</li>
+ *   <li>Parameters: in SQL only {@code ${name}} placeholders for declared parameters, which the engine binds as JDBC
+ *   parameters (a prepared statement); in MDX only Mondrian's {@code Parameter("name", ...)}, which Mondrian binds.
+ *   Never text pasted into the query.</li>
+ * </ul>
+ * <p>The SQL check is a deny-list over the statement's text: it can't see what a function called inside a SELECT
+ * does, and databases have functions with side effects (PostgreSQL {@code pg_sleep}, {@code dblink_exec}; H2
+ * {@code CSVWRITE}; HSQLDB's file functions). <b>The boundary is the connection's database account</b>: approve only
+ * connections whose account is read-only and can see only what everyone with the Write Report Queries permission may
+ * read. Studio also opens these connections read-only, with a row limit and a timeout.</p>
+ */
+public final class QueryGuard {
+  static final int MAX_QUERY = 20_000;
+  static final int MAX_PARAMS = 20;
+  static final Pattern PLACEHOLDER = Pattern.compile( "\\$\\{([^}]*)}" );
+  static final Pattern NAME = Pattern.compile( "[A-Za-z_][A-Za-z0-9_]{0,63}" );
+  private static final Pattern WRITES = Pattern.compile(
+    // writes that can hide inside a SELECT / WITH statement (CTE DML, SELECT INTO, procedure calls)
+    "\\b(insert|update|delete|merge|upsert|create|alter|drop|truncate|grant|revoke|call|exec|execute|copy|into|lock)\\b",
+    Pattern.CASE_INSENSITIVE );
+
+  private QueryGuard() {
+  }
+
+  /** The declared parameter names, after checking them. */
+  public static Set<String> params( JsonNode source ) {
+    Set<String> out = new LinkedHashSet<>();
+    JsonNode ps = source.path( "params" );
+    if ( ps.size() > MAX_PARAMS ) {
+      throw new Json.BadRequest( "A query has at most " + MAX_PARAMS + " parameters" );
+    }
+    for ( JsonNode p : ps ) {
+      String n = Json.required( p, "name" );
+      if ( !NAME.matcher( n ).matches() ) {
+        throw new Json.BadRequest( "Parameter names are letters, digits and _ (" + n + ")" );
+      }
+      if ( !List.of( "STRING", "NUMERIC", "DATE" ).contains( Json.text( p, "type", "STRING" ) ) ) {
+        throw new Json.BadRequest( "Parameter " + n + ": type must be STRING, NUMERIC or DATE" );
+      }
+      if ( !out.add( n ) ) {
+        throw new Json.BadRequest( "Parameter " + n + " is declared twice" );
+      }
+    }
+    return out;
+  }
+
+  public static void checkSql( String sql, Set<String> params ) {
+    String s = common( sql, params );
+    String body = withoutStrings( s ).trim();
+    if ( body.contains( ";" ) ) {
+      throw new Json.BadRequest( "One statement only: remove the ';'" );
+    }
+    if ( body.contains( "--" ) || body.contains( "/*" ) || body.contains( "#" ) ) {
+      throw new Json.BadRequest( "Comments are not allowed in report queries" );
+    }
+    String lower = body.toLowerCase( Locale.ROOT );
+    if ( !( lower.startsWith( "select" ) || lower.startsWith( "with" ) && lower.contains( "select" ) ) ) {
+      throw new Json.BadRequest( "Report queries must be a SELECT (or WITH ... SELECT)" );
+    }
+    Matcher w = WRITES.matcher( body );
+    if ( w.find() ) {
+      throw new Json.BadRequest( "Report queries only read data: '" + w.group( 1 ) + "' is not allowed" );
+    }
+  }
+
+  /**
+   * MDX: the engine fills ${...} by text substitution, so MDX uses Mondrian's own Parameter("name", ...) instead,
+   * which Mondrian binds as a typed value; every Parameter must be declared.
+   */
+  public static void checkMdx( String mdx, Set<String> params ) {
+    if ( mdx != null && mdx.contains( "${" ) ) {
+      throw new Json.BadRequest( "In MDX use Parameter(\"name\", STRING, \"default\") instead of ${name}" );
+    }
+    String s = common( mdx, params );
+    Matcher pm = Pattern.compile( "(?i)Parameter\\s*\\(\\s*\"([^\"]*)\"" ).matcher( s );
+    while ( pm.find() ) {
+      if ( !params.contains( pm.group( 1 ) ) ) {
+        throw new Json.BadRequest( "Parameter(\"" + pm.group( 1 ) + "\") is not a declared parameter" );
+      }
+    }
+    String lower = withoutStrings( s ).trim().toLowerCase( Locale.ROOT );
+    if ( !( lower.startsWith( "select" ) || lower.startsWith( "with" ) && lower.contains( "select" ) ) ) {
+      throw new Json.BadRequest( "MDX queries must be a SELECT (or WITH ... SELECT)" );
+    }
+    if ( lower.contains( "drillthrough" ) || lower.contains( "refresh cube" ) || lower.contains( "update cube" ) ) {
+      throw new Json.BadRequest( "Only SELECT queries are allowed" );
+    }
+  }
+
+  private static String common( String q, Set<String> params ) {
+    if ( q == null || q.isBlank() ) {
+      throw new Json.BadRequest( "Enter a query" );
+    }
+    if ( q.length() > MAX_QUERY ) {
+      throw new Json.BadRequest( "The query is too long" );
+    }
+    Matcher m = PLACEHOLDER.matcher( q );
+    while ( m.find() ) {
+      if ( !params.contains( m.group( 1 ) ) ) {
+        throw new Json.BadRequest( "${" + m.group( 1 ) + "} is not a declared parameter" );
+      }
+    }
+    return q;
+  }
+
+  /** The query with string literals blanked, so their content is not mistaken for SQL. */
+  static String withoutStrings( String q ) {
+    StringBuilder out = new StringBuilder();
+    boolean in = false;
+    char quote = 0;
+    for ( int i = 0; i < q.length(); i++ ) {
+      char c = q.charAt( i );
+      if ( in ) {
+        if ( c == quote ) {
+          if ( i + 1 < q.length() && q.charAt( i + 1 ) == quote ) {
+            i++;
+            continue;
+          }
+          in = false;
+          out.append( c );
+        }
+        continue;
+      }
+      if ( c == '\'' || c == '"' ) {
+        in = true;
+        quote = c;
+      }
+      out.append( c );
+    }
+    if ( in ) {
+      throw new Json.BadRequest( "Unclosed quote in the query" );
+    }
+    return out.toString();
+  }
+}

@@ -34,6 +34,29 @@ public final class MqlFormula {
     return "[" + categoryId + "." + columnId + "]";
   }
 
+  /**
+   * A reference to an aggregated value, {@code [cat.col.SUM]} (CWBA-175). A condition on it filters groups, not rows:
+   * the metadata layer puts it in SQL HAVING, with the query grouped by the other selected columns.
+   */
+  public static String ref( String categoryId, String columnId, String aggregation ) {
+    String plain = ref( categoryId, columnId );
+    if ( aggregation == null || "NONE".equals( aggregation ) ) {
+      return plain;
+    }
+    return plain.substring( 0, plain.length() - 1 ) + "." + aggregation + "]";
+  }
+
+  /** A real calendar date (2024-02-30 is not). */
+  public static boolean validDate( String d ) {
+    try {
+      java.time.LocalDate.parse( d, java.time.format.DateTimeFormatter.ofPattern( "uuuu-MM-dd" )
+        .withResolverStyle( java.time.format.ResolverStyle.STRICT ) );
+      return true;
+    } catch ( java.time.format.DateTimeParseException e ) {
+      return false;
+    }
+  }
+
   static String literal( String v, Kind kind ) {
     if ( v == null ) {
       throw new Json.BadRequest( "Filter value must not be null" );
@@ -46,8 +69,8 @@ public final class MqlFormula {
         return v.trim();
       case DATE:
         String d = v.length() >= 10 ? v.substring( 0, 10 ) : v;
-        if ( !DATE.matcher( d ).matches() ) {
-          throw new Json.BadRequest( "Dates must be yyyy-MM-dd: " + v );
+        if ( !DATE.matcher( d ).matches() || !validDate( d ) ) {
+          throw new Json.BadRequest( "Not a valid date (yyyy-mm-dd): " + v );
         }
         return "DATEVALUE(\"" + d + "\")";
       case BOOLEAN:

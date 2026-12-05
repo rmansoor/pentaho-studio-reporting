@@ -1,0 +1,170 @@
+package org.pentaho.studio.reporting.prd;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.pentaho.metadata.model.Domain;
+import org.pentaho.metadata.model.IPhysicalModel;
+import org.pentaho.metadata.model.SqlDataSource;
+import org.pentaho.metadata.model.SqlPhysicalModel;
+import org.pentaho.metadata.util.XmiParser;
+import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
+import org.pentaho.reporting.engine.classic.core.ClassicEngineInfo;
+import org.pentaho.reporting.engine.classic.core.MasterReport;
+import org.pentaho.reporting.engine.classic.core.modules.parser.bundle.writer.BundleWriter;
+import org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory;
+import org.pentaho.reporting.libraries.docbundle.BundleUtilities;
+import org.pentaho.reporting.libraries.docbundle.MemoryDocumentBundle;
+import org.pentaho.studio.reporting.meta.MetadataResource;
+import org.pentaho.studio.util.Json;
+
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.Map;
+
+/**
+ * A Studio report as a Pentaho Report Designer bundle (.prpt) that opens and previews in Report Designer
+ * as well as running on the server (CWBA-91).
+ *
+ * <p>The server resolves a PMD data source by its domain id from the metadata repository and ignores the
+ * data source's {@code xmi-file}; Report Designer instead loads that file, relative to the report. So when
+ * every connection of the domain is a JNDI name (no host, user or password in the metadata), the domain's
+ * XMI is embedded in the bundle at {@link #XMI_DIR}{@code <domain>.xmi} and {@code xmi-file} points to it.
+ * Report Designer then resolves the JNDI name with its own simple-jndi setup (e.g. SampleData). A domain
+ * with any non-JNDI connection is not embedded, so no connection details leave the server.</p>
+ */
+public class PrptExporter {
+  static final String XMI_DIR = "metadata/";
+
+  /** Result: the bundle bytes, and whether the domain's metadata was embedded for Report Designer. */
+  public static final class Bundle {
+    public final byte[] bytes;
+    public final boolean metadataEmbedded;
+    public final String note;
+
+    Bundle( byte[] bytes, boolean metadataEmbedded, String note ) {
+      this.bytes = bytes;
+      this.metadataEmbedded = metadataEmbedded;
+      this.note = note;
+    }
+  }
+
+  private final ReportCompiler compiler;
+  private final MetadataResource metadata;
+
+  public PrptExporter() {
+    this( new ReportCompiler(), new MetadataResource() );
+  }
+
+  PrptExporter( ReportCompiler compiler, MetadataResource metadata ) {
+    this.compiler = compiler;
+    this.metadata = metadata;
+  }
+
+  public Bundle export( JsonNode file ) throws Exception {
+    return export( file, Collections.emptyMap() );
+  }
+
+  public Bundle export( JsonNode file, Map<String, java.util.List<String>> params ) throws Exception {
+    MasterReport report = compiler.compile( file, params );
+    if ( org.pentaho.studio.reporting.sources.SourceQuery.has( file ) ) {
+      // CWBA-104: the query's own data source (JNDI connection or Mondrian catalog), no metadata to embed
+      report.setDataFactory( org.pentaho.studio.reporting.sources.SourceQuery.forExport( report.getDataFactory() ) );
+      return new Bundle( write( report, null, null ), false, note( null, file ) );
+    }
+    JsonNode query = file.path( "exec" ).path( "query" );
+    String domainId = Json.required( query, "domain" );
+    Domain domain = metadata.readableDomain( domainId, Json.required( query, "model" ) );
+    String reason = jndiOnly( domain );
+    String xmi = null;
+    if ( reason == null ) {
+      xmi = new XmiParser().generateXmi( domain );
+      ( (PmdDataFactory) report.getDataFactory() ).setXmiFile( xmiPath( domainId ) );
+    }
+    return new Bundle( write( report, xmi == null ? null : xmiPath( domainId ), xmi ), xmi != null,
+      note( reason == null ? null : "Report Designer will ask for the metadata: " + reason, file ) );
+  }
+
+  /**
+   * What the user should know about the copy: the given note, then what a .prpt does differently from Studio.
+   * Null when there is nothing to say.
+   */
+  static String note( String first, JsonNode file ) {
+    java.util.List<String> notes = new java.util.ArrayList<>();
+    if ( first != null ) {
+      notes.add( first );
+    }
+    if ( "sql".equals( Json.text( file.path( "source" ), "type", "" ) ) ) {
+      // CWBA-104 review: Studio runs the query read-only with a row limit and timeout; the copy's data source is the plain
+      // JNDI connection, as in any .prpt
+      notes.add( "The copy queries the connection directly: Pentaho's own viewer and scheduler run it without Studio's "
+        + "read-only setting, row limit and timeout, so the connection's database account must be read-only." );
+    }
+    if ( ConditionalFormats.hasRank( file ) ) {
+      // Studio recompiles the report on every run and schedule; the copy keeps today's cut-offs
+      notes.add( "Top/bottom formatting keeps the cut-offs from today's data: in Report Designer or a Pentaho schedule "
+        + "it won't follow newer data. Save the copy again after the data changes." );
+    }
+    return notes.isEmpty() ? null : String.join( " ", notes );
+  }
+
+  /** Bundle-relative path of the embedded XMI. */
+  static String xmiPath( String domainId ) {
+    String base = domainId.replaceAll( "\\.xmi$", "" ).replaceAll( "[^A-Za-z0-9._-]", "_" );
+    return XMI_DIR + ( base.isEmpty() ? "domain" : base ) + ".xmi";
+  }
+
+  /** Null when every physical connection is a JNDI name; otherwise why the XMI is not embedded. */
+  static String jndiOnly( Domain domain ) {
+    for ( IPhysicalModel pm : domain.getPhysicalModels() ) {
+      if ( !( pm instanceof SqlPhysicalModel ) ) {
+        return "its model uses a " + pm.getClass().getSimpleName() + " source";
+      }
+      SqlDataSource ds = ( (SqlPhysicalModel) pm ).getDatasource();
+      if ( ds == null || ds.getType() != SqlDataSource.DataSourceType.JNDI ) {
+        return "its connection " + ( ds == null ? "" : "'" + ds.getDatabaseName() + "' " ) + "is not a JNDI data source";
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Report Designer refuses a bundle whose {@code prpt-spec.version} is newer than itself ("created with
+   * Pentaho Reporting 11.1 but you are trying to run it with 11.0"), and the engine stamps its own release.
+   * Studio reports only use long-established elements, so the bundle is stamped {@code <major>.0.0} of the
+   * running engine: any Report Designer of the same major version opens it.
+   */
+  static void stampSpecVersion( MemoryDocumentBundle bundle ) {
+    int major = specMajor( ClassicEngineInfo.getInstance().getReleaseMajor() );
+    if ( major <= 0 ) {
+      return; // development build: keep what the writer stamped
+    }
+    String ns = ClassicEngineBoot.METADATA_NAMESPACE;
+    bundle.getWriteableDocumentMetaData().setBundleAttribute( ns, "prpt-spec.version.major", major );
+    bundle.getWriteableDocumentMetaData().setBundleAttribute( ns, "prpt-spec.version.minor", 0 );
+    bundle.getWriteableDocumentMetaData().setBundleAttribute( ns, "prpt-spec.version.patch", 0 );
+  }
+
+  static int specMajor( String releaseMajor ) {
+    try {
+      return Integer.parseInt( releaseMajor );
+    } catch ( NumberFormatException e ) {
+      return -1;
+    }
+  }
+
+  /** The report's bundle, plus the XMI entry when given, as .prpt (zip) bytes. */
+  static byte[] write( MasterReport report, String xmiPath, String xmi ) throws Exception {
+    MemoryDocumentBundle bundle = new MemoryDocumentBundle();
+    new BundleWriter().writeReport( bundle, report );
+    stampSpecVersion( bundle );
+    if ( xmi != null ) {
+      try ( OutputStream os = bundle.createEntry( xmiPath, "text/xml" ) ) {
+        os.write( xmi.getBytes( StandardCharsets.UTF_8 ) );
+      }
+    }
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    BundleUtilities.writeAsZip( out, bundle );
+    return out.toByteArray();
+  }
+}

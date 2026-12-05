@@ -47,7 +47,7 @@ import java.util.Map;
 @Path( "/studio-reporting/api/meta" )
 public class MetadataResource {
   private static final Log LOG = LogFactory.getLog( MetadataResource.class );
-  static final int HARD_ROW_LIMIT = 50_000;
+  public static final int HARD_ROW_LIMIT = 50_000;
 
   protected IMetadataDomainRepository repo() {
     IMetadataDomainRepository r = PentahoSystem.get( IMetadataDomainRepository.class, PentahoSessionHolder.getSession() );
@@ -175,7 +175,7 @@ public class MetadataResource {
   @Produces( MediaType.APPLICATION_JSON )
   public Response values( @QueryParam( "domain" ) String domainId, @QueryParam( "model" ) String modelId,
                           @QueryParam( "column" ) String columnId, @QueryParam( "search" ) String search,
-                          @QueryParam( "limit" ) Integer limit ) {
+                          @QueryParam( "limit" ) Integer limit, @QueryParam( "where" ) String where ) {
     try {
       Resolved rm = resolve( domainId, modelId );
       ColumnRef ref = rm.column( columnId );
@@ -186,6 +186,24 @@ public class MetadataResource {
       if ( search != null && !search.isBlank() ) {
         q.getConstraints().add( new Constraint( CombinationType.AND,
           MqlFormula.build( ref.formulaRef(), "CONTAINS", List.of( search ), MqlFormula.Kind.STRING ) ) );
+      }
+      // cascading prompts (CWBA-103): values of this column where other columns have the chosen values,
+      // where = [{"column": id, "values": [...]}, ...]
+      if ( where != null && !where.isBlank() ) {
+        com.fasterxml.jackson.databind.JsonNode w = Json.parse( where );
+        if ( !w.isArray() || w.size() > 10 ) {
+          throw new Json.BadRequest( "where must be a list of at most 10 {column, values}" );
+        }
+        for ( com.fasterxml.jackson.databind.JsonNode c : w ) {
+          List<String> vs = new ArrayList<>();
+          c.path( "values" ).forEach( v -> vs.add( v.asText() ) );
+          if ( vs.isEmpty() ) {
+            continue;
+          }
+          ColumnRef wr = rm.column( Json.required( c, "column" ) );
+          q.getConstraints().add( new Constraint( CombinationType.AND,
+            MqlFormula.build( wr.formulaRef(), "IN", vs, kind( wr.column ) ) ) );
+        }
       }
       q.setDisableDistinct( false );
       int max = limit == null || limit <= 0 ? 500 : Math.min( limit, 5000 );
@@ -309,7 +327,12 @@ public class MetadataResource {
       List<String> vals = new ArrayList<>();
       f.path( "values" ).forEach( v -> vals.add( v.isNull() ? null : v.asText() ) );
       String op = Json.text( f, "op", "EQUAL" );
-      MqlFormula.Kind kind = kind( ref.column );
+      AggregationType fagg = aggregation( Json.text( f, "aggregation", "NONE" ) );
+      MqlFormula.Kind kind = filterKind( ref.column, fagg );
+      if ( fagg != AggregationType.NONE ) {
+        checkAggregateFilter( ref, fagg, op, Json.text( f, "combine", "AND" ) );
+      }
+      String fref = ref.formulaRef( fagg );
       String formula = null;
       if ( prompts != null ) {
         if ( vals.isEmpty() && !"IS_NULL".equals( op ) && !"NOT_NULL".equals( op ) ) {
@@ -317,7 +340,7 @@ public class MetadataResource {
         }
         String param = Json.text( f, "param", null );
         if ( param != null && ( kind == MqlFormula.Kind.STRING || kind == MqlFormula.Kind.NUMERIC ) ) {
-          formula = MqlFormula.buildParam( ref.formulaRef(), op, param );
+          formula = MqlFormula.buildParam( fref, op, param );
           if ( formula != null ) {
             boolean multi = MqlFormula.multiValued( op );
             vals.forEach( v -> MqlFormula.literal( v, kind ) ); // validates numbers
@@ -328,7 +351,7 @@ public class MetadataResource {
         }
       }
       if ( formula == null ) {
-        formula = MqlFormula.build( ref.formulaRef(), op, vals, kind );
+        formula = MqlFormula.build( fref, op, vals, kind );
       }
       String combine = Json.text( f, "combine", "AND" );
       q.getConstraints().add( new Constraint( "OR".equalsIgnoreCase( combine ) ? CombinationType.OR : CombinationType.AND,
@@ -344,7 +367,33 @@ public class MetadataResource {
       q.getOrders().add( new Order( sel, "DESC".equalsIgnoreCase( Json.text( s, "dir", "ASC" ) )
         ? Order.Type.DESC : Order.Type.ASC ) );
     }
+    tieBreak( q );
     return q;
+  }
+
+  /**
+   * Makes the row order deterministic: after the requested sorts, every other selected column is sorted
+   * ascending. Without it, rows that tie on the requested sorts (e.g. the detail rows of a group) come back in
+   * whatever order the database picks, which can differ between two runs of the same query. With a row limit
+   * that even changes which rows are returned. The live view, exports, schedules and dashboards all build their
+   * query here, so they agree row for row (found by the CWBA-92 parity suite).
+   */
+  static void tieBreak( Query q ) {
+    java.util.Set<Selection> ordered = java.util.Collections.newSetFromMap( new java.util.IdentityHashMap<>() );
+    java.util.Set<String> orderedKeys = new java.util.HashSet<>();
+    for ( Order o : q.getOrders() ) {
+      ordered.add( o.getSelection() );
+      orderedKeys.add( key( o.getSelection() ) );
+    }
+    for ( Selection sel : q.getSelections() ) {
+      if ( !ordered.contains( sel ) && orderedKeys.add( key( sel ) ) ) {
+        q.getOrders().add( new Order( sel, Order.Type.ASC ) );
+      }
+    }
+  }
+
+  private static String key( Selection s ) {
+    return s.getLogicalColumn().getId() + "|" + ( s.getAggregationType() == null ? "NONE" : s.getAggregationType().name() );
   }
 
   private Map<String, Object> execute( Query q, int maxRows ) {
@@ -411,6 +460,39 @@ public class MetadataResource {
     return b.toString();
   }
 
+  /** Operators a filter on an aggregated value may use: comparisons only (a list of sums has no values to pick). */
+  static final java.util.Set<String> AGGREGATE_OPS = java.util.Set.of( "EQUAL", "NOT_EQUAL", "GT", "GTE", "LT", "LTE", "BETWEEN" );
+
+  /** The type a filter compares: counts, sums and averages are numbers; minimum and maximum keep the column's type. */
+  static MqlFormula.Kind filterKind( LogicalColumn c, AggregationType agg ) {
+    switch ( agg ) {
+      case SUM:
+      case AVERAGE:
+      case COUNT:
+      case COUNT_DISTINCT:
+        return MqlFormula.Kind.NUMERIC;
+      default:
+        return kind( c );
+    }
+  }
+
+  /**
+   * A filter on an aggregated value (CWBA-175) becomes SQL HAVING. HAVING is applied after the row filters, so it
+   * cannot be OR-ed with them; sum and average need a numeric column; the operator must be a comparison.
+   */
+  static void checkAggregateFilter( ColumnRef ref, AggregationType agg, String op, String combine ) {
+    String name = agg.name() + " of " + ref.column.getId();
+    if ( "OR".equalsIgnoreCase( combine ) ) {
+      throw new Json.BadRequest( "The filter on " + name + " cannot be combined with OR: filters on totals apply after the row filters" );
+    }
+    if ( ( agg == AggregationType.SUM || agg == AggregationType.AVERAGE ) && kind( ref.column ) != MqlFormula.Kind.NUMERIC ) {
+      throw new Json.BadRequest( "Cannot filter on " + name + ": " + ref.column.getId() + " is not numeric" );
+    }
+    if ( !AGGREGATE_OPS.contains( op ) ) {
+      throw new Json.BadRequest( "A filter on " + name + " must compare (=, ≠, >, ≥, <, ≤, between), not " + op );
+    }
+  }
+
   static MqlFormula.Kind kind( LogicalColumn c ) {
     DataType t = c.getDataType();
     if ( t == null ) {
@@ -426,6 +508,11 @@ public class MetadataResource {
       default:
         return MqlFormula.Kind.STRING;
     }
+  }
+
+  /** The domain of a model the current user may read (access-checked, same as queries). */
+  public Domain readableDomain( String domainId, String modelId ) {
+    return resolve( domainId, modelId ).domain;
   }
 
   private Resolved resolve( String domainId, String modelId ) {
@@ -505,6 +592,10 @@ public class MetadataResource {
 
     String formulaRef() {
       return MqlFormula.ref( category.getId(), column.getId() );
+    }
+
+    String formulaRef( AggregationType agg ) {
+      return MqlFormula.ref( category.getId(), column.getId(), agg == null ? null : agg.name() );
     }
   }
 

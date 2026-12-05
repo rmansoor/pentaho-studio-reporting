@@ -34,9 +34,26 @@ platform and Jackson versions from it. plugin.xml, Spring or jar changes need a 
 | Path | What |
 |---|---|
 | `GET meta/models`, `GET meta/model`, `GET meta/values`, `POST meta/query` | Metadata models and queries (also used by studio-dashboards for report widgets and "report model column" filters) |
-| `POST prd/{pdf\|xlsx\|rtf\|html\|prpt}` | Compile the report (`{"file": …, "params": {…}}`) and render it through the Pentaho Reporting engine; `prpt` returns the bundle for Report Designer |
-| `POST export/{pdf\|csv}` | Table export of a report |
+| `POST report/render/{pdf\|xlsx\|rtf\|csv\|html\|prpt}` | Compile the report (`{"file": …, "params": {…}}`) and render it through the Pentaho Reporting engine (CWBA-88). `html?page=N` returns one page of the paginated layout with an `X-Page-Count` header; plain `html` is the whole report. `prpt` returns the bundle for Report Designer. Every editor export uses this. |
+| `POST report/save-prpt` | Save the report as a Report Designer file next to its `.xtable` (`{file, params, path}`); one-way copy, the `.xtable` is never written (CWBA-91). The domain's XMI is embedded when all its connections are JNDI, so Report Designer previews without edits; the bundle is stamped `<major>.0.0` so any Report Designer of the server's major version opens it. |
 | `GET system/status` | Health; (re)registers `.xtable` |
+
+## Report queries on approved sources: security (CWBA-104)
+
+- **Who:** writing SQL or MDX for a report needs the **Write Report Queries** permission
+  (`org.pentaho.studio.reporting.writeQueries`), which administrators assign to roles in Administration >
+  Users & Roles. Creating content is not enough. Everyone else only runs the query saved in a report they can read.
+- **The boundary is the database account.** Allowing a connection lets everyone with the permission read
+  everything its account can see. Use a read-only account limited to the data those people may read.
+- **The query checks are a safeguard, not the boundary.** Studio accepts one SELECT with bound parameters, and
+  opens the connection read-only with a row limit and timeout. The SQL check reads the statement's text, so it
+  can't stop a database function with side effects inside a SELECT (PostgreSQL `pg_sleep`, `dblink_exec`; H2
+  `CSVWRITE`; HSQLDB file functions).
+- **Saved `.prpt` copies** use the plain JNDI connection, as every `.prpt` does: Pentaho's own viewer and scheduler
+  run the query without Studio's read-only setting, row limit and timeout. The save dialog says so.
+- **Upgrading (release note):** on an existing server nobody but administrators has Write Report Queries
+  after the upgrade, so authors who wrote SQL or MDX before (any content creator could) can no longer write or
+  change queries until an administrator grants the permission to their role. Their saved reports keep running.
 
 ## Beans other plugins use
 
@@ -50,3 +67,22 @@ wizard-core generates the detail rows; groups, group headers, per-group summarie
 the column header (page header) are plain engine elements, so a saved `.prpt` opens in a stock Report
 Designer. Templates (Clean, Banded, Compact, Corporate) are band styles; prompts become MQL `[param:x]`
 parameters bound to report parameters. Tests boot the engine (surefire `additionalClasspathElements`).
+
+## Output parity suite (CWBA-92)
+
+One command checks that the Pentaho Reporting engine produces the same report as the pre-engine table renderer
+(`POST report/table`, which dashboards still use): every saved `.xtable` on the server, in CSV, XLSX, HTML and
+PDF. It compares group headers in order, every data row cell by cell (numbers as numbers, dates as dates) and the
+grand total; engine-only per-group summary rows are expected from the report spec. A failure prints the report,
+the format and the first differing row, and the exit code is 1.
+
+```sh
+python3 scripts/parity.py                                   # all reports on http://localhost:8090/pentaho
+python3 scripts/parity.py --folder "/home/admin/Studio split test" -v
+PENTAHO_URL=http://host:8080/pentaho PENTAHO_PASSWORD=… python3 scripts/parity.py --format csv --format xlsx
+python3 -m unittest discover -s scripts                     # offline self-tests of the comparison
+```
+
+Standard library only; PDF needs `pdftotext` (poppler) and is skipped without it. The fixture server is the
+:8090 sample server (Steel Wheels); its test reports live in `/home/admin/Studio split test`.
+
