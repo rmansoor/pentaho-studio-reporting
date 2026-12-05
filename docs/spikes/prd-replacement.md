@@ -1,6 +1,6 @@
 # Spike: Studio Reports as a web replacement for Pentaho Report Designer
 
-**Status:** proposal (2026-12-05). **Asked for by:** the user, via the "Active sessions review" session: *"the reporting
+**Status:** accepted; in Jira as spike CWBA-208 (Done), epics CWBA-209 to CWBA-222 and stories CWBA-223 to CWBA-277, labels `studio-reports` and `prd-replacement`. Phases 0 to 2 are in release Helix 1.0 (MVP); phases 3 to 4 in Helix 1.1 (Next). (2026-12-05) **Asked for by:** the user, via the "Active sessions review" session: *"the reporting
 feature is incomplete. I wanted the reporting to be as rich as the thick client application report-designer. Learn from
 this UI and build the reporting studio that will be a web replacement of this tool."*
 
@@ -431,9 +431,9 @@ All the missing areas, as one list:
 Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than a week; split before starting).
 "Deps" are story ids.
 
-### Epic RD-0: document foundation (phase 0)
+### Epic RD-0: document foundation (phase 0) · CWBA-209
 
-**RD-0.1 Report document JSON: read** (8)
+**RD-0.1 Report document JSON: read** (8) · CWBA-223
 - **Does:** a server-side, metadata-driven serializer from `MasterReport` (parsed from a repository `.prpt`) to JSON:
   - the element tree with attributes, styles, attribute and style expressions;
   - groups, the data definition (factories, queries, parameters, expressions);
@@ -446,7 +446,7 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
   - Endpoint `GET /designer/document?path=`, with the repository read permission.
 - **Deps:** none.
 
-**RD-0.2 Report document JSON: write** (8)
+**RD-0.2 Report document JSON: write** (8) · CWBA-224
 - **Does:** JSON → `MasterReport` → bundle via `BundleWriter`, keeping bundle entries the JSON doesn't own. Saves a new
   file or a new version, refusing on a version conflict.
 - **Acceptance:**
@@ -455,7 +455,7 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
   - A conflict returns 409.
 - **Deps:** RD-0.1.
 
-**RD-0.3 Designer metadata service** (5)
+**RD-0.3 Designer metadata service** (5) · CWBA-225
 - **Does:** `GET /designer/metadata` lists element, attribute, style key, expression and data factory types (and
   their properties), with localised labels, groups, value types, editor hints, and deprecated and hidden flags.
 - **Acceptance:**
@@ -464,7 +464,7 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
   - Cached; under 200 ms warm.
 - **Deps:** none.
 
-**RD-0.4 Designer shell and file type** (5)
+**RD-0.4 Designer shell and file type** (5) · CWBA-226
 - **Does:**
   - A `prpt.edit` perspective (Studio Report Designer) in Helix and the classic console.
   - New → Report (Designer).
@@ -477,7 +477,7 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
   - Several reports open in tabs.
 - **Deps:** RD-0.1.
 
-**RD-0.5 Edit operations and undo/redo** (3)
+**RD-0.5 Edit operations and undo/redo** (3) · CWBA-227
 - **Does:** every edit is an operation on the JSON (set property, insert, delete, move, reparent), with undo/redo,
   dirty state and save.
 - **Acceptance:**
@@ -486,23 +486,23 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
   - Leaving with unsaved changes asks first.
 - **Deps:** RD-0.1.
 
-**RD-0.6 Read-only fallback for unsupported parts** (2)
+**RD-0.6 Read-only fallback for unsupported parts** (2) · CWBA-228
 - **Does:** elements and data sources without a web editor show as read-only boxes and list entries, with "Edit in
   Report Designer", and are saved untouched.
 - **Acceptance:** a report with a TOC, a barcode and a scriptable source opens, saves and still works in Report
   Designer.
 - **Deps:** RD-0.2.
 
-**RD-0.7 Round-trip conformance suite** (3)
+**RD-0.7 Round-trip conformance suite** (3) · CWBA-229
 - **Does:** a backend test opens and saves the corpus and compares the models.
 - **Corpus:** the 36 samples, 4 templates, the Studio-exported `.prpt` files and the PIR corpus. It runs in CI with
   the server-ce jars.
 - **Acceptance:** CI fails on any model difference; the report lists elements, attributes and styles that differ.
 - **Deps:** RD-0.2.
 
-### Epic RD-1: banded canvas (phase 1)
+### Epic RD-1: banded canvas (phase 1) · CWBA-210
 
-**RD-1.1 Design layout service** (8)
+**RD-1.1 Design layout service** (8) · CWBA-230
 - **Does:** `POST /designer/layout` returns each band's element boxes for the document (or for one band), computed by
   the engine in design mode.
 - **Acceptance:**
@@ -510,7 +510,7 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
   - Under 300 ms for a band.
 - **Deps:** RD-0.1.
 
-**RD-1.2 Band canvas rendering** (8)
+**RD-1.2 Band canvas rendering** (8) · CWBA-231
 - **Does:**
   - Draws every band with its title, height and resize handle.
   - Collapse and expand; hidden bands greyed.
@@ -520,19 +520,19 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
   - Resizing a band updates its height.
 - **Deps:** RD-1.1.
 
-**RD-1.3 Palette and insert** (3)
+**RD-1.3 Palette and insert** (3) · CWBA-232
 - **Does:** a palette built from the metadata. Insert by click or drag into a band: label, text, number, date and
   message fields, image (embedded or URL), image field, rectangle, ellipse, lines, band.
 - **Acceptance:** each type inserts with Report Designer's defaults and saves.
 - **Deps:** RD-1.2, RD-0.5.
 
-**RD-1.4 Select, move, resize** (5)
+**RD-1.4 Select, move, resize** (5) · CWBA-233
 - **Does:** click, shift-click and rubber-band selection; drag to move (also into another band); resize handles;
   arrow keys nudge by 1 point, shift+arrow by the grid step.
 - **Acceptance:** moving or resizing 1 and 20 elements; moving between bands reparents; undo works.
 - **Deps:** RD-1.2.
 
-**RD-1.5 Grid, snapping, guides, rulers** (3)
+**RD-1.5 Grid, snapping, guides, rulers** (3) · CWBA-234
 - **Does:**
   - Rulers in points, mm or inches.
   - A grid with snap to grid.
@@ -542,18 +542,18 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
 - **Acceptance:** the same defaults as Report Designer (5 pt); each can be toggled and is remembered per user.
 - **Deps:** RD-1.4.
 
-**RD-1.6 Align, distribute, size, layer** (2)
+**RD-1.6 Align, distribute, size, layer** (2) · CWBA-235
 - **Does:** the 6 align, 8 distribute, same-size and 4 layer-order actions, plus morph (label ↔ field).
 - **Acceptance:** each matches Report Designer's result on a test selection.
 - **Deps:** RD-1.4.
 
-**RD-1.7 Copy, cut, paste, duplicate, paste format** (2)
+**RD-1.7 Copy, cut, paste, duplicate, paste format** (2) · CWBA-236
 - **Does:** a JSON clipboard that also works across reports in other tabs.
 - **Acceptance:** pasting into another report keeps styles and expressions; pasted fields missing from the target are
   flagged.
 - **Deps:** RD-1.4.
 
-**RD-1.8 Structure tree** (3)
+**RD-1.8 Structure tree** (3) · CWBA-237
 - **Does:**
   - A Report tab and a Data tab.
   - Selection in sync with the canvas.
@@ -562,15 +562,15 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
 - **Acceptance:** every element in Inventory is reachable; reordering changes the z-order and saves.
 - **Deps:** RD-1.2.
 
-**RD-1.9 Field selector** (2)
+**RD-1.9 Field selector** (2) · CWBA-238
 - **Does:** the query's fields, functions and parameters in a list. Dragging one onto a band makes a matching field;
   onto the details band, a field plus a header label.
 - **Acceptance:** a number column becomes a number field; a date becomes a date field.
 - **Deps:** RD-1.3, RD-3.1.
 
-### Epic RD-2: properties, styles and formulas (phase 1)
+### Epic RD-2: properties, styles and formulas (phase 1) · CWBA-211
 
-**RD-2.1 Generic property sheet** (8)
+**RD-2.1 Generic property sheet** (8) · CWBA-239
 - **Does:**
   - Tabs for Style and Attributes from the metadata, with typed editors (color, font, enum, length or percentage,
     boolean, text).
@@ -579,7 +579,7 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
 - **Acceptance:** every visible style key and attribute of the 26 palette elements is editable and round-trips.
 - **Deps:** RD-0.3, RD-1.4.
 
-**RD-2.2 Formula editor** (5)
+**RD-2.2 Formula editor** (5) · CWBA-240
 - **Does:**
   - A function browser (124 LibFormula functions by category, with descriptions).
   - Field, parameter and function pickers.
@@ -588,23 +588,23 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
 - **Acceptance:** for Income Statement's 22 style formulas, each opens, validates and evaluates.
 - **Deps:** RD-0.3.
 
-**RD-2.3 Expressions on any property** (3)
+**RD-2.3 Expressions on any property** (3) · CWBA-241
 - **Does:** an "ƒ" button on every style and attribute opens the formula editor and stores an attribute or style
   expression. Properties with an expression are marked.
 - **Acceptance:** conditional color and visibility work in the preview and in Report Designer.
 - **Deps:** RD-2.1, RD-2.2.
 
-**RD-2.4 Format editor** (2)
+**RD-2.4 Format editor** (2) · CWBA-242
 - **Does:** number, date and message patterns with a live preview, and null text.
 - **Acceptance:** the patterns in the Operational samples show the same text as Report Designer's preview.
 - **Deps:** RD-2.1.
 
-**RD-2.5 Conditional formatting shortcut** (2)
+**RD-2.5 Conditional formatting shortcut** (2) · CWBA-243
 - **Does:** Quick report's rules (value, rank, scale, icons) as a dialog that writes style expressions.
 - **Acceptance:** the same results as CWBA-95 on a designer report.
 - **Deps:** RD-2.3.
 
-**RD-2.6 Report properties and page setup** (3)
+**RD-2.6 Report properties and page setup** (3) · CWBA-244
 - **Does:**
   - Report title, author and description.
   - Output type lock, encoding, timezone.
@@ -613,9 +613,9 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
 - **Acceptance:** each setting round-trips and changes the output as in Report Designer.
 - **Deps:** RD-2.1.
 
-### Epic RD-3: data (phase 2)
+### Epic RD-3: data (phase 2) · CWBA-212
 
-**RD-3.1 Data sources panel and preview** (5)
+**RD-3.1 Data sources panel and preview** (5) · CWBA-245
 - **Does:**
   - A list of data sources and queries; add, rename, delete.
   - Set the active query.
@@ -623,7 +623,7 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
 - **Acceptance:** Sales Summary shows its queries; switching the active query changes the fields.
 - **Deps:** RD-0.1.
 
-**RD-3.2 SQL / JNDI editor** (5)
+**RD-3.2 SQL / JNDI editor** (5) · CWBA-246
 - **Does:** a query editor with `${param}` support, a test run and preview, row limit and timeout.
 - **Security:** only connections an administrator has approved (CWBA-104 allow-list); the query guard applies to
   authors who aren't administrators.
@@ -632,22 +632,22 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
   - A connection that isn't approved is refused with a message.
 - **Deps:** RD-3.1.
 
-**RD-3.3 Metadata (MQL) editor** (5)
+**RD-3.3 Metadata (MQL) editor** (5) · CWBA-247
 - **Does:** reuses the Quick report model picker, fields, filters and sort as an MQL query builder, plus raw MQL.
 - **Acceptance:** Order Status's query opens and edits, and its result matches Report Designer's.
 - **Deps:** RD-3.1.
 
-**RD-3.4 Mondrian (MDX) editor** (3)
+**RD-3.4 Mondrian (MDX) editor** (3) · CWBA-248
 - **Does:** catalog choice (approved catalogs), MDX text with `Parameter()`, banded or denormalized mode.
 - **Acceptance:** Top N Analysis edits and runs.
 - **Deps:** RD-3.1.
 
-**RD-3.5 Static table source** (2)
+**RD-3.5 Static table source** (2) · CWBA-249
 - **Does:** a grid editor for a table data factory: columns with types, rows.
 - **Acceptance:** Pie's table edits and saves.
 - **Deps:** RD-3.1.
 
-**RD-3.6 Data source security review** (2)
+**RD-3.6 Data source security review** (2) · CWBA-250
 - **Does:** a threat review of the designer endpoints:
   - who may add or change data sources (authors only);
   - JNDI and driver connections versus the allow-list;
@@ -656,9 +656,9 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
 - **Acceptance:** a written review and tests for each refusal.
 - **Deps:** RD-3.2.
 
-### Epic RD-4: parameters (phase 2)
+### Epic RD-4: parameters (phase 2) · CWBA-213
 
-**RD-4.1 Parameter editor** (5)
+**RD-4.1 Parameter editor** (5) · CWBA-251
 - **Does:**
   - Plain and list parameters.
   - All 7 display types plus multi-line and multi-value.
@@ -668,20 +668,20 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
 - **Acceptance:** every parameter in the 36 samples edits and round-trips.
 - **Deps:** RD-3.1, RD-2.2.
 
-**RD-4.2 Parameter preview and cascading** (3)
+**RD-4.2 Parameter preview and cascading** (3) · CWBA-252
 - **Does:** a preview of the parameter panel as the viewer will see it, with cascading lists using other parameters'
   values.
 - **Acceptance:** Product Sales' cascade works in preview.
 - **Deps:** RD-4.1, RD-7.1.
 
-**RD-4.3 System parameters** (1)
+**RD-4.3 System parameters** (1) · CWBA-253
 - **Does:** `env::username`, `env::roles` and the other system values in the field picker and formulas.
 - **Acceptance:** Pentaho Internal Parameters works.
 - **Deps:** RD-2.2.
 
-### Epic RD-5: groups and functions (phase 2)
+### Epic RD-5: groups and functions (phase 2) · CWBA-214
 
-**RD-5.1 Group editor** (3)
+**RD-5.1 Group editor** (3) · CWBA-254
 - **Does:**
   - Add, nest and reorder relational groups and their fields.
   - Header and footer options: repeat, page break, keep together, sticky.
@@ -689,33 +689,33 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
 - **Acceptance:** Invoice Statements' groups edit; a new group adds its bands.
 - **Deps:** RD-1.2.
 
-**RD-5.2 Functions and expressions list** (5)
+**RD-5.2 Functions and expressions list** (5) · CWBA-255
 - **Does:** add any of the 57 visible expression types, each with a metadata-driven property sheet (field, group,
   reset level and others). They appear in the field selector.
 - **Acceptance:** Invoice Statements' 5 functions edit; a new group sum works in preview.
 - **Deps:** RD-0.3, RD-2.1.
 
-**RD-5.3 Quick functions** (2)
+**RD-5.3 Quick functions** (2) · CWBA-256
 - **Does:** right-click a numeric field to add a sum, count, average, min, max, % or running total for the group or
   the report, creating the function and its footer field.
 - **Acceptance:** each creates the same function as Report Designer's wizard.
 - **Deps:** RD-5.2.
 
-### Epic RD-6: sub-reports (phase 2)
+### Epic RD-6: sub-reports (phase 2) · CWBA-215
 
-**RD-6.1 Sub-report editing** (5)
+**RD-6.1 Sub-report editing** (5) · CWBA-257
 - **Does:** insert an inline or banded sub-report, and open it in its own tab with its own data, groups and functions.
 - **Acceptance:** Sales Summary's two sub-reports open, edit and save inside the parent bundle.
 - **Deps:** RD-0.4, RD-3.1.
 
-**RD-6.2 Sub-report parameters** (2)
+**RD-6.2 Sub-report parameters** (2) · CWBA-258
 - **Does:** import parameters (master field → sub-report parameter) and export parameters.
 - **Acceptance:** an inline sub-report filtered by the master row works in preview.
 - **Deps:** RD-6.1.
 
-### Epic RD-7: preview and output (phase 2)
+### Epic RD-7: preview and output (phase 2) · CWBA-216
 
-**RD-7.1 Preview of the unsaved document** (3)
+**RD-7.1 Preview of the unsaved document** (3) · CWBA-259
 - **Does:** `POST /designer/preview` renders the in-memory JSON paginated (`html?page=N`, as in CWBA-89), with
   parameters, in a split or full view.
 - **Acceptance:**
@@ -724,25 +724,25 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
   - It matches Report Designer's PDF on 5 samples.
 - **Deps:** RD-0.2.
 
-**RD-7.2 Exports from the designer** (1)
+**RD-7.2 Exports from the designer** (1) · CWBA-260
 - **Does:** PDF, XLSX, XLS, CSV, RTF, HTML, plain text and XML.
 - **Acceptance:** each downloads from the unsaved document.
 - **Deps:** RD-7.1.
 
-**RD-7.3 Drill-down and hyperlink editor** (3)
+**RD-7.3 Drill-down and hyperlink editor** (3) · CWBA-261
 - **Does:** a drill-down editor (Studio content, `.prpt`, URL, with parameters), a hyperlink formula, tooltip and
   window target.
 - **Acceptance:** Sales Summary's links edit and work in preview.
 - **Deps:** RD-2.3.
 
-**RD-7.4 Open a Quick report in the Designer** (2)
+**RD-7.4 Open a Quick report in the Designer** (2) · CWBA-262
 - **Does:** "Open in Report Designer" on an `.xtable` converts it with PrptExporter to a new `.prpt` and opens it.
 - **Acceptance:** the converted report matches the `.xtable` output; the UI says the conversion is one-way.
 - **Deps:** RD-0.4.
 
-### Epic RD-8: charts (phase 3)
+### Epic RD-8: charts (phase 3) · CWBA-217
 
-**RD-8.1 Chart editor** (8)
+**RD-8.1 Chart editor** (8) · CWBA-263
 - **Does:** the two-sided chart dialog:
   - data: a collector function with its fields;
   - chart: a metadata-driven property sheet of the chart expression;
@@ -750,89 +750,89 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
 - **Acceptance:** the 17 chart samples open, edit and render as in Report Designer.
 - **Deps:** RD-2.1, RD-7.1.
 
-**RD-8.2 All chart types** (5)
+**RD-8.2 All chart types** (5) · CWBA-264
 - **Does:** the 22 chart expressions with their type-specific properties (axes, 3D, stacking, series colors).
 - **Acceptance:** each type is created from scratch and previews.
 - **Deps:** RD-8.1.
 
-**RD-8.3 Sparklines, barcodes, survey scale** (3)
+**RD-8.3 Sparklines, barcodes, survey scale** (3) · CWBA-265
 - **Does:** palette entries and property sheets for bar, line and pie sparklines, simple-barcodes (all symbologies)
   and survey-scale.
 - **Acceptance:** Inventory's barcode edits; a pie sparkline works.
 - **Deps:** RD-2.1.
 
-### Epic RD-9: crosstab (phase 3)
+### Epic RD-9: crosstab (phase 3) · CWBA-218
 
-**RD-9.1 Crosstab designer** (8)
+**RD-9.1 Crosstab designer** (8) · CWBA-266
 - **Does:** insert a crosstab; row, column and other groups; measures with aggregation and format; totals per level;
   headers.
 - **Acceptance:** a crosstab built on the web matches one built in Report Designer on the same query.
 - **Deps:** RD-5.1, RD-2.1.
 
-### Epic RD-10: styles, resources and localisation (phase 3)
+### Epic RD-10: styles, resources and localisation (phase 3) · CWBA-219
 
-**RD-10.1 Stylesheet editor** (8)
+**RD-10.1 Stylesheet editor** (8) · CWBA-267
 - **Does:** the internal stylesheet's rules and selectors, element style classes, external `.prpti` style
   definitions, and inherited values in the property sheet.
 - **Acceptance:** External Style Definitions edits; a rule change restyles the matching elements.
 - **Deps:** RD-2.1.
 
-**RD-10.2 Bundle resources** (5)
+**RD-10.2 Bundle resources** (5) · CWBA-268
 - **Does:** a resource list for the bundle (images, files): upload, replace, delete; images from the repository.
 - **Acceptance:** an embedded image is replaced and kept on save.
 - **Deps:** RD-0.2.
 
-**RD-10.3 Localisation** (5)
+**RD-10.3 Localisation** (5) · CWBA-269
 - **Does:** resource bundles (`.properties` per locale) in the bundle; resource-label, resource-field and
   resource-message elements; key picker; preview per locale.
 - **Acceptance:** Inventory's resource labels edit; preview in German shows the German keys.
 - **Deps:** RD-10.2.
 
-### Epic RD-11: TOC and index (phase 3)
+### Epic RD-11: TOC and index (phase 3) · CWBA-220
 
-**RD-11.1 Table of contents and index** (5)
+**RD-11.1 Table of contents and index** (5) · CWBA-270
 - **Does:** the toc and index elements, with their generator functions, levels and formats.
 - **Acceptance:** Inventory's TOC and index edit and render.
 - **Deps:** RD-5.2.
 
-### Epic RD-12: templates, wizard, validator (phase 4)
+### Epic RD-12: templates, wizard, validator (phase 4) · CWBA-221
 
-**RD-12.1 Templates** (3)
+**RD-12.1 Templates** (3) · CWBA-271
 - **Does:** New report from a template (the 4 shipped, plus `.prpt` files in a repository templates folder); save as
   template.
 - **Acceptance:** the 4 templates create reports like Report Designer does.
 - **Deps:** RD-0.4.
 
-**RD-12.2 Report wizard** (8)
+**RD-12.2 Report wizard** (8) · CWBA-272
 - **Does:** the Report Designer wizard's steps: template, data source and query, layout (groups, fields), format.
 - **Acceptance:** the wizard makes the same report as Report Designer's from the same answers.
 - **Deps:** RD-3.1, RD-5.1, RD-12.1.
 
-**RD-12.3 Validator and inspections** (5)
+**RD-12.3 Validator and inspections** (5) · CWBA-273
 - **Does:** an inspections panel for missing fields, invalid formulas, overlapping elements, deprecated elements and
   missing resources. Clicking an item selects the element.
 - **Acceptance:** each inspection fires on a crafted report and is cleared when the report is fixed.
 - **Deps:** RD-2.2, RD-1.8.
 
-### Epic RD-13: more data sources (phase 4)
+### Epic RD-13: more data sources (phase 4) · CWBA-222
 
-**RD-13.1 PDI (Kettle) data source** (5)
+**RD-13.1 PDI (Kettle) data source** (5) · CWBA-274
 - **Does:** a transformation from the repository and its step, with parameters, under the data-access transformation
   policy (administrators choose the folder and refuse code steps, as in #31).
 - **Acceptance:** a policy-compliant transformation runs; a non-compliant one is refused.
 - **Deps:** RD-3.1.
 
-**RD-13.2 XML (XPath) data source** (2)
+**RD-13.2 XML (XPath) data source** (2) · CWBA-275
 - **Does:** an XML file from the repository with XPath queries, parsed XXE-safe.
 - **Acceptance:** XML controls JDBC's XPath query works; an external entity is refused.
 - **Deps:** RD-3.1.
 
-**RD-13.3 olap4j, CDA, external and sequence sources** (5)
+**RD-13.3 olap4j, CDA, external and sequence sources** (5) · CWBA-276
 - **Does:** editors for the remaining standard sources.
 - **Acceptance:** each creates a working query.
 - **Deps:** RD-3.1.
 
-**RD-13.4 Scriptable data source, admin-only** (3)
+**RD-13.4 Scriptable data source, admin-only** (3) · CWBA-277
 - **Does:** script data sources, available only when an administrator allows scripting. Off by default.
 - **Acceptance:** with scripting off, an existing report shows the source read-only and still runs (no change from
   today's viewer); with it on, ScriptDataSource edits.
