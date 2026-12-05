@@ -14,4 +14,4 @@ Plan:
    server dump in a Linux container to measure font drift. To do.
 5. Write-up in docs/spikes/prd-replacement.md: go / no-go, risks, estimate changes. To do.
 
-Still to port: `DesignerSubReportStyleSheet`, which `DesignerLayoutModelBuilder` uses.
+The port is complete: `DesignerSubReportStyleSheet` is a nested class of `DesignerLayoutModelBuilder`. Not compiled yet.
