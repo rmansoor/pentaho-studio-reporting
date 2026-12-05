@@ -56,6 +56,8 @@
 
   <!-- Cross-plugin table contract (studio-common PluginTables): dashboards run reports through this. -->
   <bean id="xtable.tableData" class="org.pentaho.studio.reporting.ReportTableProvider" scope="singleton"/>
+  <!-- Cross-plugin query contract (CWBA-140): one meta/query request as the endpoint runs it; studio-dashboards batches with it -->
+  <bean id="xtable.query" class="org.pentaho.studio.reporting.meta.MetaQueryProvider" scope="singleton"/>
 
   <!-- Make .xtable importable / exportable through the repository -->
   <bean class="org.pentaho.platform.engine.core.solution.ContentInfo">
