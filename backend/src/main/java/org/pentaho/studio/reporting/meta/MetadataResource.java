@@ -109,48 +109,7 @@ public class MetadataResource {
   @Produces( MediaType.APPLICATION_JSON )
   public Response model( @QueryParam( "domain" ) String domainId, @QueryParam( "model" ) String modelId ) {
     try {
-      Resolved rm = resolve( domainId, modelId );
-      String loc = locale();
-      Map<String, Object> out = new LinkedHashMap<>();
-      out.put( "domain", domainId );
-      out.put( "model", modelId );
-      out.put( "name", rm.model.getName( loc ) );
-      List<Map<String, Object>> cats = new ArrayList<>();
-      for ( Category c : rm.model.getCategories() ) {
-        Map<String, Object> cm = new LinkedHashMap<>();
-        cm.put( "id", c.getId() );
-        cm.put( "name", c.getName( loc ) );
-        List<Map<String, Object>> cols = new ArrayList<>();
-        for ( LogicalColumn col : c.getLogicalColumns() ) {
-          Object hidden = col.getProperty( "hidden" );
-          if ( hidden != null && "true".equalsIgnoreCase( String.valueOf( hidden ) ) ) {
-            continue;
-          }
-          Map<String, Object> m = new LinkedHashMap<>();
-          m.put( "id", col.getId() );
-          m.put( "category", c.getId() );
-          m.put( "name", col.getName( loc ) );
-          m.put( "description", col.getDescription( loc ) );
-          m.put( "dataType", col.getDataType() == null ? "STRING" : col.getDataType().name() );
-          m.put( "fieldType", col.getFieldType() == null ? null : col.getFieldType().name() );
-          AggregationType agg = col.getAggregationType();
-          m.put( "defaultAggregation", agg == null ? "NONE" : agg.name() );
-          List<String> aggs = new ArrayList<>();
-          if ( col.getAggregationList() != null ) {
-            col.getAggregationList().forEach( a -> aggs.add( a.name() ) );
-          }
-          m.put( "aggregations", aggs );
-          Object mask = col.getProperty( "mask" );
-          if ( mask != null ) {
-            m.put( "mask", String.valueOf( mask ) );
-          }
-          cols.add( m );
-        }
-        cm.put( "columns", cols );
-        cats.add( cm );
-      }
-      out.put( "categories", cats );
-      return Json.ok( out );
+      return Json.ok( describeModel( domainId, modelId ) );
     } catch ( Json.BadRequest e ) {
       return Json.error( 400, e.getMessage() );
     } catch ( SecurityException e ) {
@@ -159,6 +118,55 @@ public class MetadataResource {
       LOG.error( "model failed", e );
       return Json.error( 500, e.getMessage() );
     }
+  }
+
+  /**
+   * The model's categories and columns as {@code GET model} answers them, for the current user. Also answers
+   * {@code xtable.query}'s describe requests (CWBA-151).
+   */
+  Map<String, Object> describeModel( String domainId, String modelId ) throws Exception {
+    Resolved rm = resolve( domainId, modelId );
+    String loc = locale();
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put( "domain", domainId );
+    out.put( "model", modelId );
+    out.put( "name", rm.model.getName( loc ) );
+    List<Map<String, Object>> cats = new ArrayList<>();
+    for ( Category c : rm.model.getCategories() ) {
+      Map<String, Object> cm = new LinkedHashMap<>();
+      cm.put( "id", c.getId() );
+      cm.put( "name", c.getName( loc ) );
+      List<Map<String, Object>> cols = new ArrayList<>();
+      for ( LogicalColumn col : c.getLogicalColumns() ) {
+        Object hidden = col.getProperty( "hidden" );
+        if ( hidden != null && "true".equalsIgnoreCase( String.valueOf( hidden ) ) ) {
+          continue;
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put( "id", col.getId() );
+        m.put( "category", c.getId() );
+        m.put( "name", col.getName( loc ) );
+        m.put( "description", col.getDescription( loc ) );
+        m.put( "dataType", col.getDataType() == null ? "STRING" : col.getDataType().name() );
+        m.put( "fieldType", col.getFieldType() == null ? null : col.getFieldType().name() );
+        AggregationType agg = col.getAggregationType();
+        m.put( "defaultAggregation", agg == null ? "NONE" : agg.name() );
+        List<String> aggs = new ArrayList<>();
+        if ( col.getAggregationList() != null ) {
+          col.getAggregationList().forEach( a -> aggs.add( a.name() ) );
+        }
+        m.put( "aggregations", aggs );
+        Object mask = col.getProperty( "mask" );
+        if ( mask != null ) {
+          m.put( "mask", String.valueOf( mask ) );
+        }
+        cols.add( m );
+      }
+      cm.put( "columns", cols );
+      cats.add( cm );
+    }
+    out.put( "categories", cats );
+    return out;
   }
 
   /** Distinct values of one column, for filter pickers and prompts. */
