@@ -93,7 +93,7 @@ The registry has 56 element types, 26 of them visible in the palette:
 - **Sub-reports:** sub-report, both inline and banded.
 - **Charts:** legacy-chart (the JFreeChart-based chart) and community-chart.
 - **Sparklines:** bar-, line- and pie-sparkline.
-- **Others:** simple-barcodes (about 30 symbologies), survey-scale, toc, index.
+- **Others:** simple-barcodes (21 symbologies), survey-scale, toc, index.
 - **Crosstab:** a crosstab element with row, column and other groups, cells and headers.
 
 Samples:
@@ -177,7 +177,7 @@ Samples: Invoice Statements uses 5 functions; Top N Analysis uses 3.
   pie, radar, ring, scatter, stacked categorical, thermometer, waterfall, XY area, XY area-line, XY bar, XY line, and
   others.
 - **Data:** 7 dataset collectors: category set, pivot category set, pie set, time series, XY, XY series, XYZ series.
-- **Editor:** a two-sided chart editor (data on one side, chart properties on the other), with about 60 properties
+- **Editor:** a two-sided chart editor (data on one side, chart properties on the other), with dozens of properties
   per chart (titles, legends, axes, label formats, series colors, 3D, stacking, and others).
 - **Post-processing:** a script can adjust the chart after it is drawn (LineChartwPostProcessor-Marker).
 - **Samples:** all 17 Charts samples.
