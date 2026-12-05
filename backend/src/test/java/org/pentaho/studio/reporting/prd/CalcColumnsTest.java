@@ -57,7 +57,10 @@ class CalcColumnsTest {
       + ( calcs.isEmpty() ? "" : "," + calcs ) + "],"
       + "\"exec\":{\"query\":{\"columns\":[{\"column\":\"T\"},{\"column\":\"C\"},{\"column\":\"P\"},{\"column\":\"S\"},{\"column\":\"K\"}],"
       + "\"sorts\":[{\"column\":\"T\",\"dir\":\"ASC\"},{\"column\":\"C\",\"dir\":\"ASC\"}],\"filters\":[]}},"
-      + "\"options\":{\"template\":\"clean\",\"showGrandTotal\":true}}" );
+      // landscape: nine number columns fit side by side with any fonts (the CSV export is laid out, so text in
+      // overlapping cells runs together, as it did with Linux's wider fonts)
+      + "\"options\":{\"template\":\"clean\",\"showGrandTotal\":true,"
+      + "\"page\":{\"size\":\"A4\",\"orientation\":\"landscape\",\"unit\":\"mm\",\"margins\":{\"top\":10,\"right\":10,\"bottom\":10,\"left\":10}}}}" );
   }
 
   @BeforeAll

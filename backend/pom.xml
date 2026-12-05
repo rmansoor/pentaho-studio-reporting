@@ -62,6 +62,8 @@
 
     <!-- Shared Studio code; its own platform deps are the server's (system scope), so nothing transitive. -->
     <dependency><groupId>org.pentaho.studio</groupId><artifactId>studio-common</artifactId><version>0.1.0</version><exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
+    <!-- in-memory SQL data for engine tests (sub-reports, query sources); the server keeps it in tomcat/lib, which CI doesn't unpack -->
+    <dependency><groupId>org.hsqldb</groupId><artifactId>hsqldb</artifactId><version>2.7.4</version><scope>test</scope></dependency>
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.10.2</version><scope>test</scope></dependency>
   </dependencies>
 
@@ -78,8 +80,6 @@
             <additionalClasspathElement>${pentaho.lib}/libserializer-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/libformula-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/classic-extensions-drill-down-${pentaho.version}.jar</additionalClasspathElement>
-            <!-- in-memory SQL data for engine tests (sub-reports) -->
-            <additionalClasspathElement>${pentaho.lib}/../../../../lib/hsqldb-2.7.4.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/libfonts-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/libxml-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/libpixie-${pentaho.version}.jar</additionalClasspathElement>
