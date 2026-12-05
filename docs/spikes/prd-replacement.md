@@ -48,7 +48,7 @@ the Designer converts it once (the existing `PrptExporter`). Round-trip is a har
 - what the web can't edit yet is shown read-only and saved untouched;
 - a conformance suite of the 36 samples guards it.
 
-**MVP (phases 0 to 2, 150 points in 40 stories):**
+**MVP (phases 0 to 2, 145 points in 40 stories, after the RD-1.1 prototype in section 8):**
 - open, edit and save any `.prpt`;
 - the banded canvas with the core elements;
 - the generic property and style editor with expressions;
@@ -413,12 +413,12 @@ All the missing areas, as one list:
 | Phase | Goal | Contents (epics) | Size |
 |---|---|---|---|
 | **0. Foundation** | Open and save any `.prpt` without loss; metadata | RD-0 | 34 pts |
-| **1. MVP canvas** | Design a banded report on the web | RD-1 canvas, RD-2 properties and formulas | 59 pts |
+| **1. MVP canvas** | Design a banded report on the web | RD-1 canvas, RD-2 properties and formulas | 54 pts |
 | **2. MVP data and logic** | Data, parameters, groups, functions, sub-reports, preview: a Report Designer user can do daily work | RD-3 data, RD-4 parameters, RD-5 groups and functions, RD-6 sub-reports, RD-7 preview and output | 57 pts |
 | **3. Parity** | Charts, crosstab, stylesheets, resources, TOC/index, barcodes | RD-8 to RD-11 | 47 pts |
 | **4. Productivity** | Wizard, templates, validator, the rest of the data sources | RD-12 to RD-13 | 31 pts |
 
-**MVP = phases 0 to 2 (150 points, 40 stories).**
+**MVP = phases 0 to 2 (145 points, 40 stories).**
 - It replaces Report Designer for SQL, Metadata and Mondrian banded reports with groups, functions, parameters,
   sub-reports and the standard elements.
 - Charts open, render and are kept, and the 6 Quick report types can be edited; the full chart editor comes in
@@ -502,7 +502,7 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
 
 ### Epic RD-1: banded canvas (phase 1) · CWBA-210
 
-**RD-1.1 Design layout service** (8) · CWBA-230
+**RD-1.1 Design layout service** (3, was 8 before the prototype) · CWBA-230
 - **Does:** `POST /designer/layout` returns each band's element boxes for the document (or for one band), computed by
   the engine in design mode.
 - **Acceptance:**
@@ -843,20 +843,19 @@ Sizes are in points: 1 (hours), 2, 3, 5 (a few days), 8 (a week), 13 (more than 
 | Phase | Stories | Points |
 |---|---|---|
 | 0 | RD-0.1 to 0.7 | 34 |
-| 1 | RD-1.1 to 1.9, RD-2.1 to 2.6 | 59 |
+| 1 | RD-1.1 to 1.9, RD-2.1 to 2.6 | 54 |
 | 2 | RD-3.1 to 3.6, RD-4.1 to 4.3, RD-5.1 to 5.3, RD-6.1 to 6.2, RD-7.1 to 7.4 | 57 |
 | 3 | RD-8.1 to 11.1 | 47 |
 | 4 | RD-12.1 to 13.4 | 31 |
-| **All** | 55 stories | **228** |
+| **All** | 55 stories | **223** |
 
-The MVP (phases 0 to 2) is 150 points in 40 stories.
+The MVP (phases 0 to 2) is 145 points in 40 stories.
 
 ---
 
 ## 7. Risks and open questions
 
-1. **Server-side design layout fidelity (RD-1.1).** This is the riskiest piece. Spike it first: two days to render
-   Invoice Statements' bands to boxes with the engine's layouter outside Swing.
+1. **Server-side design layout fidelity (RD-1.1).** Resolved by the prototype: see section 8.
 2. **Lossless JSON for every attribute value type.** Some attributes hold objects: chart expressions, drill-down
    definitions, crosstab cell definitions. The fallback is to keep the original XML fragment for any value without a
    string converter. RD-0.7 tells us how often that happens.
@@ -866,3 +865,80 @@ The MVP (phases 0 to 2) is 150 points in 40 stories.
    extensions, legacy charts).
 5. **Scope of Quick report.** It stays. It is the dashboard, alert and PIR replacement path, and the simple entry
    point for business users.
+
+---
+
+## 8. RD-1.1 prototype result (CWBA-230, 2026-12-05)
+
+**Verdict: go** for editing the `.prpt` in the browser, with geometry from the server.
+
+**How Report Designer's design view gets its geometry.**
+- It lays the report out with the engine itself: `DesignerReportProcessor`, a `StreamReportProcessor`, with a
+  DESIGNTIME output processor.
+- In DESIGNTIME mode, `ProcessState` swaps in `DesignTimeDataFactory`, so no query runs.
+- It reads each element's `box.getX/Y/Width/Height` from the resulting `LogicalPageBox`
+  (`TransferGlobalLayoutProcessStep` → `CachedLayoutData`) and draws from that.
+- The 7 classes involved depend only on the engine. Copied with the package renamed, they compile unchanged against
+  the :8090 server's 11.1 engine.
+
+**The prototype** (`prototypes/design-layout/`, on branch `spike/CWBA-230-layout-prototype`):
+- **Reference:** Report Designer 11.0.0.1-259's own classes and jars from the installed app, run headless.
+- **Server candidate:** the same 7 classes (`server/src`) on the server's engine jars.
+- **Shared dump** (`common/Dump.java.in`): every element's box in points, plus timing (3 warm-up runs, median of 5, and
+  a fresh load plus layout).
+- **Comparison:** `compare.py`, per element.
+- **Run:** `run.sh ref|server <out> <list>`, over all 36 samples.
+
+**Results**
+
+| | Report Designer 11 (macOS) | Server port (macOS) | Server port (Linux container, 8 fonts) |
+|---|---|---|---|
+| Samples laid out | 36 / 36 | 35 / 36 | 35 / 36 |
+| Element boxes compared | — | 708 | 708 |
+| Within 1 pt of Report Designer | — | **708 (max Δ 0.000 pt)** | 702 (6 off by 5–12 pt, see below) |
+| Warm layout, whole report | max 59.5 ms, mean 12.2 | max 63.5 ms, mean 13.1 | max 79.5 ms, mean 14.4 |
+| Per root band | max 9.9 ms | max 10.6 ms | max 13.2 ms |
+| Fresh load + first layout | max 124 ms | max 312 ms | max 471 ms |
+
+**Against the bar:**
+- **Within 1 point:** met on the 35 samples that ran: canvas, block, row and inline bands, 708 boxes.
+- **Under 300 ms per band:** met by a factor of over 20. The slowest whole report (Invoice Statements, 75 boxes) lays
+  out in under 80 ms. The fresh-load figure is a once-per-open cost.
+
+**What didn't match, or wasn't laid out:**
+- **Fonts on Linux.** The 6 differences are all in inline-layout bands, where a label is followed by a field sized to
+  its text (Orphans Widows AvoidPagebreak, Buyer Product Analysis). The container had only 8 fonts, so the reports'
+  fonts were substituted and the text widths changed. Every canvas-positioned element matched on Linux too. This is
+  the same effect CI showed in CalcColumnsTest.
+  - Consequence: the canvas matches what this server prints, which is the right target. To match an author's Report
+    Designer exactly, the server needs the reports' fonts installed.
+  - Plan: add a "fonts the report uses that the server lacks" inspection (RD-12.3), and say in RD-1.1 that design and
+    output share the server's fonts.
+- **Order Status** (a Metadata/PMD data source) doesn't parse in the standalone harness. The PMD module requires the
+  Kettle data factory module, which doesn't start in a bare engine. On the platform it starts: Studio Report runs PMD
+  on :8090. Inside the plugin this is a non-issue; it is part of RD-1.1's live check.
+- **Unboxed elements are the same in all three runs.** They are empty or zero-sized bands: no-data band, details
+  header and footer, empty group and page headers and footers, empty details, one zero-size line. Report Designer
+  draws these from their own minimum height and style, and so will the canvas (RD-1.2). No element with content went
+  without a box.
+- **Not measured:**
+  - **Sub-report tabs** (each sub-report laid out as its own root). Inline sub-report placeholders are boxed. This
+    affects RD-6.1.
+  - **Crosstabs:** none of the samples has one. This affects RD-9.1.
+  - **A live check on :8090:** not needed for the verdict, and it would need a deploy, so not done.
+
+**Changes to the plan:**
+- **RD-1.1: 8 → 3 points.** The layout is the engine plus 7 ported classes. What remains is the endpoint, the JSON
+  output (band-relative boxes plus empty bands' style heights), re-layout of one changed band, and the live check
+  (including PMD).
+- **RD-1.2:** unchanged (8). It now also draws empty bands from their style height.
+- **RD-12.3:** unchanged (5). It adds a missing-fonts inspection.
+- **Totals:** phase 1 59 → 54, total 228 → 223, MVP 150 → 145.
+
+**Risks left:**
+1. Font parity between authors' machines and the server, for inline and flowing layouts.
+2. Sub-report and crosstab layout, measured when RD-6.1 and RD-9.1 start.
+3. Parsing cost on very large reports: the cold open is up to 0.5 s; cache the parsed report per editing session.
+
+*Note: the request named CWBA-232 for this prototype, but RD-1.1 is CWBA-230 (CWBA-232 is RD-1.3). The first
+prototype commits say CWBA-232.*
