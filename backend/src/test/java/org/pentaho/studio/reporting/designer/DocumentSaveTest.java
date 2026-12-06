@@ -202,4 +202,21 @@ class DocumentSaveTest {
     if ( "band".equals( n.path( "type" ).asText() ) && n.path( "children" ).size() >= 2 ) out.add( (ObjectNode) n );
     for ( JsonNode c : n.path( "children" ) ) collectBands( c, out );
   }
+
+  /** Review of #34: only registered, unrestricted expression types are built; nothing named is loaded or initialised. */
+  @Test
+  void onlyRegisteredExpressionTypesAreBuiltAndNothingElseIsInitialised() throws Exception {
+    for ( String cls : new String[] { ExpressionProbes.class.getName() + "$NotAnExpression",
+      ExpressionProbes.class.getName() + "$UnregisteredExpression", "java.lang.ProcessBuilder" } ) {
+      ObjectNode edited = doc( invoices );
+      ObjectNode tf = find( edited.get( "report" ), n -> "text-field".equals( n.path( "type" ).asText() ) );
+      ObjectNode x = ( (ObjectNode) tf.get( "styleExpressions" ) ).putObject( "visible" );
+      x.put( "class", cls );
+      x.putObject( "properties" );
+      DocumentApplier.Refused r = assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( invoices, edited ), cls );
+      assertTrue( r.getMessage().contains( "isn't an expression type" ), r.getMessage() );
+    }
+    assertFalse( ExpressionProbes.notAnExpressionInitialised, "a named non-expression class was initialised" );
+    assertFalse( ExpressionProbes.unregisteredInitialised, "an unregistered Expression subclass was initialised" );
+  }
 }
