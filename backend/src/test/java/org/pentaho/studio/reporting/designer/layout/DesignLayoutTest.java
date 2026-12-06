@@ -87,19 +87,44 @@ class DesignLayoutTest {
   }
 
   @Test
-  void theCacheKeepsAParsedReportPerUserPathAndVersion() throws Exception {
+  void theCacheIsPerUserPathAndVersionAndBoundedByCountSizeAndIdleTime() throws Exception {
     ReportCache.clear();
-    int[] parses = { 0 };
-    java.util.concurrent.Callable<MasterReport> parse = () -> {
-      parses[ 0 ]++;
-      return parse( "evaluation_blank.prpt" );
-    };
-    MasterReport a = ReportCache.get( ReportCache.key( "suzy", "/x.prpt", "1" ), parse );
-    assertSame( a, ReportCache.get( ReportCache.key( "suzy", "/x.prpt", "1" ), parse ) );
-    assertNotSame( a, ReportCache.get( ReportCache.key( "pat", "/x.prpt", "1" ), parse ), "not shared between users" );
-    assertNotSame( a, ReportCache.get( ReportCache.key( "suzy", "/x.prpt", "2" ), parse ), "a new version is parsed again" );
-    assertEquals( 3, parses[ 0 ] );
-    for ( int i = 0; i < ReportCache.MAX + 5; i++ ) ReportCache.get( ReportCache.key( "u", "/f" + i + ".prpt", "1" ), parse );
-    assertEquals( ReportCache.MAX, ReportCache.size(), "bounded" );
+    long[] now = { 1_000_000 };
+    ReportCache.clock = () -> now[ 0 ];
+    try {
+      int[] parses = { 0 };
+      MasterReport blank = parse( "evaluation_blank.prpt" );
+      ReportCache.Parse small = () -> {
+        parses[ 0 ]++;
+        return new ReportCache.Parsed( blank, 1000 );
+      };
+      MasterReport a = ReportCache.get( ReportCache.key( "suzy", "/x.prpt", "1" ), small );
+      assertSame( a, ReportCache.get( ReportCache.key( "suzy", "/x.prpt", "1" ), small ) );
+      ReportCache.get( ReportCache.key( "pat", "/x.prpt", "1" ), small );
+      ReportCache.get( ReportCache.key( "suzy", "/x.prpt", "2" ), small );
+      assertEquals( 3, parses[ 0 ], "not shared between users; a new version is parsed again" );
+
+      // count
+      for ( int i = 0; i < ReportCache.MAX_ENTRIES + 5; i++ ) ReportCache.get( ReportCache.key( "u", "/f" + i + ".prpt", "1" ), small );
+      assertEquals( ReportCache.MAX_ENTRIES, ReportCache.size() );
+
+      // size: two reports near the byte bound leave room for only one
+      ReportCache.clear();
+      long big = ReportCache.MAX_BYTES / 2 + 1;
+      ReportCache.get( ReportCache.key( "u", "/big1.prpt", "1" ), () -> new ReportCache.Parsed( blank, big ) );
+      ReportCache.get( ReportCache.key( "u", "/big2.prpt", "1" ), () -> new ReportCache.Parsed( blank, big ) );
+      assertEquals( 1, ReportCache.size() );
+      assertTrue( ReportCache.bytes() <= ReportCache.MAX_BYTES );
+      assertNotNull( ReportCache.cached( ReportCache.key( "u", "/big2.prpt", "1" ) ), "the newest stays" );
+
+      // idle time
+      now[ 0 ] += ReportCache.IDLE_MS + 1;
+      assertNull( ReportCache.cached( ReportCache.key( "u", "/big2.prpt", "1" ) ), "idle entries are dropped" );
+      assertEquals( 0, ReportCache.size() );
+      assertEquals( 0, ReportCache.bytes() );
+    } finally {
+      ReportCache.clock = System::currentTimeMillis;
+      ReportCache.clear();
+    }
   }
 }

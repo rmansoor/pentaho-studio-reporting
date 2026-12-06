@@ -17,6 +17,7 @@ import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.studio.reporting.designer.DocumentIO;
+import org.pentaho.studio.reporting.designer.OpenLimit;
 import org.pentaho.studio.util.Json;
 
 import java.io.InputStream;
@@ -48,11 +49,25 @@ public class DesignerLayoutResource {
       }
       String version = f.getVersionId() != null ? String.valueOf( f.getVersionId() )
         : String.valueOf( f.getLastModifiedDate() == null ? 0 : f.getLastModifiedDate().getTime() );
-      MasterReport report = ReportCache.get( ReportCache.key( user(), path, version ), () -> {
-        try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
-          return DocumentIO.parse( in.readNBytes( DocumentIO.MAX_BYTES + 1 ) );
+      String key = ReportCache.key( user(), path, version );
+      MasterReport report = ReportCache.cached( key );
+      if ( report == null ) {
+        // a cache miss parses the file: it shares the user's limit with opening and saving (review of #38)
+        java.util.concurrent.Semaphore slot = OpenLimit.acquire( user() );
+        if ( slot == null ) {
+          return Json.error( 429, OpenLimit.busyMessage() );
         }
-      } );
+        try {
+          report = ReportCache.get( key, () -> {
+            try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
+              byte[] bytes = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
+              return new ReportCache.Parsed( DocumentIO.parse( bytes ), bytes.length );
+            }
+          } );
+        } finally {
+          OpenLimit.release( slot );
+        }
+      }
       ObjectNode out;
       synchronized ( report ) {
         out = DesignLayout.layout( report );
