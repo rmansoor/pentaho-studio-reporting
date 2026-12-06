@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignLayout, DesignerDocument, DesignerElement } from './designerApi';
-import { GRID, batch, movable, num, placeOps, placements, rect, resized, rubberBand } from './arrange';
+import { batch, movable, num, placeOps, placements, rect, resized, rubberBand } from './arrange';
 import { History, apply } from './ops';
 
 const el = (id: string, type: string, children?: DesignerElement[], extra: Partial<DesignerElement> = {}): DesignerElement => ({
@@ -73,8 +73,8 @@ describe('moving', () => {
     const ids = movable(doc.report, placed, doc.report.children![1].children!.map((c) => c.id));
     expect(ids).toHaveLength(20);
     const h = new History(doc);
-    h.do(batch(ids.flatMap((id) => { const p = placed.get(id)!; return placeOps(p, { ...p.box, x: p.box.x + GRID, y: p.box.y + 1 }, null, false); }))!);
-    expect(ids.map((id) => styles(h.doc, id).x)).toEqual(Array.from({ length: 20 }, (_, i) => String(i * 20 + 4)));
+    h.do(batch(ids.flatMap((id) => { const p = placed.get(id)!; return placeOps(p, { ...p.box, x: p.box.x + 5, y: p.box.y + 1 }, null, false); }))!);
+    expect(ids.map((id) => styles(h.doc, id).x)).toEqual(Array.from({ length: 20 }, (_, i) => String(i * 20 + 5)));
     expect(styles(h.doc, 'r.1.19').y).toBe('1');
     h.undo();
     expect(h.dirty).toBe(false);

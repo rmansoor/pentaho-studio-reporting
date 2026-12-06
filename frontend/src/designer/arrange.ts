@@ -18,9 +18,6 @@ export interface Box {
 export type Handle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 export const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
-/** Shift+arrow nudges by the grid step: Report Designer's default grid is 4 pt. */
-export const GRID = 4;
-
 /** Where an element is: its band, the root band it is drawn in, its box there, and its band's origin there. */
 export interface Placed {
   el: DesignerElement;

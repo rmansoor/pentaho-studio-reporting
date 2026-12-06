@@ -5,7 +5,10 @@ import { ErrorBox, cx } from '@studio/common/components/ui';
 import { bands, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement } from './designerApi';
 import { SHAPES, cssFor, designText, inherit, pageWidth, type StyleMap } from './canvasStyle';
 import { lockedBy, type Op } from './ops';
-import { GRID, HANDLES, batch, movable, placeOps, placements, rect, resized, rubberBand, type Box as Geom, type Handle, type Placed, type Target } from './arrange';
+import { HANDLES, batch, movable, placeOps, placements, rect, resized, rubberBand, type Box as Geom, type Handle, type Placed, type Target } from './arrange';
+import type { CanvasSettings } from './canvasSettings';
+import { RULER, Ruler } from './Ruler';
+import { DESIGNER_NS, X_GUIDES, Y_GUIDES, formatGuides, guidesOf, movingEdges, overlaps, snapEdges, snapLines, union, type Guide } from './snap';
 import { PALETTE_MIME, previewSrc } from './paletteModel';
 
 /** A palette entry dropped on a band, at a point in that band (points). */
@@ -20,6 +23,10 @@ export type DropHandler = (type: string, band: DesignerElement, at: { x: number;
  * RD-1.4 (CWBA-233): click, shift-click and rubber-band selection; drag to move (onto another band reparents);
  * resize handles; arrow keys nudge by 1 pt, shift+arrow by the grid step. Each gesture is one undo step. Until the
  * edited document's layout arrives, the canvas draws the boxes where the gesture put them.
+ *
+ * RD-1.5 (CWBA-234): rulers, a grid, snapping to the grid, to other elements and to guide lines (dragged from the
+ * rulers and saved in the report, as Report Designer saves them), alignment hints and overlapping elements, each
+ * switched in the view settings.
  */
 
 /** Points to CSS pixels at 100% (72 pt per inch, 96 px per inch). */
@@ -28,7 +35,7 @@ const TITLE_W = 132;
 /** Empty bands still get room for their title and resize handle (Report Designer keeps them visible too). */
 const MIN_BAND_PX = 22;
 
-export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop }: {
+export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings }: {
   doc: DesignerDocument;
   /** Whether the document differs from the stored file (the layout then comes from the document). */
   edited: boolean;
@@ -36,10 +43,12 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   /** Selected element ids; the last is the one the details panel shows. */
   selection: string[];
   onSelect: (ids: string[]) => void;
-  /** Applies an edit; false when it was refused (the editor says why). */
-  edit: (op: Op) => boolean | void;
+  /** Applies an edit (repeats of `mergeKey` join one undo step); false when it was refused (the editor says why). */
+  edit: (op: Op, mergeKey?: string) => boolean | void;
   /** RD-1.3: a palette entry dropped on a band. */
   onDrop?: DropHandler;
+  /** RD-1.5: the view settings. */
+  settings: CanvasSettings;
 }) {
   const layout = useLayout(doc, edited);
   const scale = zoom * PX_PER_PT;
@@ -58,11 +67,12 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   const placed = useMemo(() => placements(doc.report, l, own, pageWidth(doc.report)), [doc.report, l, own]);
 
   const [gesture, setGesture] = useState<Gesture | null>(null);
-  const live = useRef({ doc, placed, selection, scale, edit, onSelect, own });
-  live.current = { doc, placed, selection, scale, edit, onSelect, own };
+  const xGuides = useMemo(() => guidesOf(doc.report, X_GUIDES), [doc.report]);
+  const live = useRef({ doc, placed, selection, scale, edit, onSelect, own, settings, xGuides, layout: l });
+  live.current = { doc, placed, selection, scale, edit, onSelect, own, settings, xGuides, layout: l };
 
   /** Applies a move or resize: the operations, as one undo step, and the boxes to show until the new layout. */
-  const commit = useCallback((boxes: Map<string, Geom>, targetOf: (p: Placed) => Target | null, sized: boolean) => {
+  const commit = useCallback((boxes: Map<string, Geom>, targetOf: (p: Placed) => Target | null, sized: boolean, mergeKey?: string) => {
     const { doc, placed, edit, own } = live.current;
     const ops: Op[] = [];
     const next = new Map(own ?? []);
@@ -80,7 +90,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
     const op = batch(ops);
     if (!op) return;
     shown.current = { base: doc, boxes: next };
-    if (edit(op) === false) shown.current = null;
+    if (edit(op, mergeKey) === false) shown.current = null;
   }, []);
 
   // arrow keys nudge the selection: 1 pt, or the grid step with shift
@@ -91,15 +101,16 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
       if (!d || e.ctrlKey || e.metaKey || e.altKey) return;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (document.querySelector('[role=dialog]')) return;
-      const { doc, placed, selection } = live.current;
+      const { doc, placed, selection, settings } = live.current;
       const ids = movable(doc.report, placed, selection);
       if (!ids.length) return;
       e.preventDefault();
-      const step = e.shiftKey ? GRID : 1;
+      const step = e.shiftKey ? settings.gridSize : 1;
+      // holding an arrow key, or pressing it again and again, is one undo step for the same selection
       commit(new Map(ids.map((id) => {
         const b = placed.get(id)!.box;
         return [id, { ...b, x: Math.max(0, b.x + d[0] * step), y: Math.max(0, b.y + d[1] * step) }];
-      })), () => null, false);
+      })), () => null, false, `nudge:${[...ids].sort().join(',')}`);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -128,8 +139,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
 
   const finish = (g: Gesture, e: PointerEvent) => {
     const { doc, placed, selection, scale, onSelect } = live.current;
-    const dx = Math.round((g.x - g.x0) / scale);
-    const dy = Math.round((g.y - g.y0) / scale);
+    const { dx, dy } = snapped(g);
     if (g.kind === 'rubber') {
       if (!g.active) return onSelect([g.root]);
       const r = rubberRect(g, scale);
@@ -166,12 +176,40 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
     commit(boxes, into, false);
   };
 
+  /**
+   * How far a move or resize goes (points): the pointer's travel, rounded to points, then snapped to the grid, other
+   * elements' edges and guides of the band the elements are in, as switched on; with the lines it snapped to.
+   */
+  function snapped(g: Gesture): { dx: number; dy: number; hints: { x?: number; y?: number; root?: string } } {
+    const { doc, placed, scale, settings, xGuides, layout } = live.current;
+    let dx = Math.round((g.x - g.x0) / scale);
+    let dy = Math.round((g.y - g.y0) / scale);
+    const items = g.ids.map((id) => placed.get(id)).filter((p): p is Placed => !!p);
+    if (g.kind === 'rubber' || !items.length) return { dx, dy, hints: {} };
+    const root = items[0].root;
+    const handle = g.kind === 'resize' ? g.handle : null;
+    const base = union(items.map((p) => p.box));
+    const moved = handle ? resized(base, handle, dx, dy) : { ...base, x: base.x + dx, y: base.y + dy };
+    const exclude = new Set(g.ids);
+    for (const p of items) for (const [cid] of placed) if (within(p.el, cid)) exclude.add(cid);
+    const band = bands(doc.report).find((b) => b.el.id === root)?.el;
+    const lines = snapLines(placed, root, exclude, settings, { x: xGuides, y: band ? guidesOf(band, Y_GUIDES) : [] },
+      { width: pageWidth(doc.report), height: layout?.bands[root]?.height ?? 0 });
+    const grid = settings.snapToGrid ? settings.gridSize : null;
+    const edges = movingEdges(moved, handle);
+    const sx = snapEdges(edges.x, lines.x, grid, settings.snapThreshold);
+    const sy = snapEdges(edges.y, lines.y, grid, settings.snapThreshold);
+    if (sx) dx += sx.delta;
+    if (sy) dy += sy.delta;
+    return { dx: round2(dx), dy: round2(dy), hints: { x: sx?.line, y: sy?.line, root } };
+  }
+
   /** Where the gesture currently draws each element it changes (CSS pixels, in its root band). */
+  const snap = gesture?.active && gesture.kind !== 'rubber' ? snapped(gesture) : null;
   const preview = useMemo(() => {
     const out = new Map<string, Geom>();
-    if (!gesture || !gesture.active || gesture.kind === 'rubber') return out;
-    const dx = (gesture.x - gesture.x0) / scale;
-    const dy = (gesture.y - gesture.y0) / scale;
+    if (!gesture || !gesture.active || gesture.kind === 'rubber' || !snap) return out;
+    const { dx, dy } = snap;
     for (const id of gesture.ids) {
       const p = placed.get(id);
       if (!p) continue;
@@ -182,10 +220,17 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
       }
     }
     return out;
-  }, [gesture, placed, scale]);
+    // snap is derived from the gesture and the placements
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gesture, placed, scale, snap?.dx, snap?.dy]);
 
+  const overlapping = useMemo(() => (settings.showOverlaps ? overlaps(placed) : new Set<string>()), [placed, settings.showOverlaps]);
+  const setGuides = (el: DesignerElement, name: string, gs: Guide[]) =>
+    edit({ kind: 'attribute', id: el.id, ns: DESIGNER_NS, name, value: formatGuides([...gs].sort((a, b) => a.position - b.position)) });
   const ctx: Ctx = {
-    placed, preview, scale, selection, inheritedOf, onDrop,
+    placed, preview, scale, selection, inheritedOf, onDrop, settings, overlapping, xGuides,
+    hints: settings.alignmentHints && snap ? snap.hints : {},
+    setYGuides: (band, gs) => setGuides(band, Y_GUIDES, gs),
     handlesFor: new Set(movable(doc.report, placed, selection)),
     moving: gesture?.active && gesture.kind === 'move',
     select: onSelect,
@@ -221,6 +266,10 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
     // the canvas is a drawing: dragging on it moves or selects elements, never page text
     <div className="inline-block min-w-full select-none pb-10" style={{ paddingLeft: TITLE_W }}>
       {layout.error && <div role="alert" className="mb-2 text-xs text-danger">The layout couldn't be updated: {(layout.error as Error).message}</div>}
+      {settings.rulers && (
+        <Ruler orientation="h" label="Horizontal ruler" lengthPt={pageWidth(doc.report)} scale={scale} unit={settings.unit}
+          guides={xGuides} onChange={(gs) => setGuides(doc.report, X_GUIDES, gs)} />
+      )}
       <div className={cx('relative bg-surface shadow-sm transition-opacity', layout.isFetching && 'opacity-80')} style={{ width }}>
         {bands(doc.report).map(({ el, label, group }) => (
           <Band key={el.id} el={el} label={label} group={group} layout={l} width={width} ctx={ctx}
@@ -272,6 +321,14 @@ function within(e: DesignerElement, id: string): boolean {
 
 /** What every band and box needs from the canvas. */
 interface Ctx {
+  settings: CanvasSettings;
+  /** Elements that overlap another one of their band (highlighted when switched on). */
+  overlapping: Set<string>;
+  /** Vertical guide lines (x positions, across every band). */
+  xGuides: Guide[];
+  setYGuides: (band: DesignerElement, gs: Guide[]) => void;
+  /** Alignment hints: the lines a gesture snapped to, in its root band. */
+  hints: { x?: number; y?: number; root?: string };
   placed: Map<string, Placed>;
   preview: Map<string, Geom>;
   scale: number;
@@ -348,6 +405,7 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
   const shownPt = drag ?? heightPt;
   const elements = descendants(el).filter((d) => ctx.placed.has(d.id));
   const selected = selection.includes(el.id);
+  const yGuides = useMemo(() => guidesOf(el, Y_GUIDES), [el]);
 
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -369,7 +427,7 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
 
   return (
     <section aria-label={label} className={cx('relative border-b border-dashed border-line', hidden && 'opacity-45')} data-band={el.id}>
-      <div className="absolute top-0 flex items-start gap-1 text-right text-[11px] font-semibold text-ink-soft" style={{ left: -TITLE_W, width: TITLE_W - 10 }}>
+      <div className="absolute top-0 flex items-start gap-1 text-right text-[11px] font-semibold text-ink-soft" style={{ left: -TITLE_W, width: TITLE_W - 10 - (ctx.settings.rulers ? RULER : 0) }}>
         <button aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`} aria-expanded={!collapsed} className="ml-auto mt-0.5 text-ink-faint hover:text-ink" onClick={onToggle}>
           {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
         </button>
@@ -377,12 +435,23 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
           {label}{group && <span className="block font-normal">{group}</span>}{hidden && <span className="block font-normal italic">hidden</span>}
         </button>
       </div>
+      {ctx.settings.rulers && !collapsed && (
+        // outside the band's clipped drawing area, against its left edge
+        <div className="absolute top-0 z-10" style={{ left: -RULER - 1, height: Math.max(shownPt * scale, MIN_BAND_PX) }}>
+          <Ruler orientation="v" label={`${label} ruler`} lengthPt={Math.max(shownPt, MIN_BAND_PX / scale)} scale={scale} unit={ctx.settings.unit}
+            guides={yGuides} onChange={(gs) => ctx.setYGuides(el, gs)} />
+        </div>
+      )}
       {collapsed ? (
         <div className="h-4 bg-sunken" />
       ) : (
         <div className={cx('relative', ctx.moving ? 'overflow-visible' : 'overflow-hidden', selected && 'bg-accent-soft/40', over && 'bg-accent-soft/60 outline-2 outline-dashed outline-accent')}
-          style={{ height: Math.max(shownPt * scale, MIN_BAND_PX), width }} data-drop-band={el.id} data-root={el.id} {...drop}
+          style={{ height: Math.max(shownPt * scale, MIN_BAND_PX), width, ...gridBackground(ctx.settings, scale) }} data-drop-band={el.id} data-root={el.id} {...drop}
           onPointerDown={(e) => { if (e.target === e.currentTarget) ctx.startRubber(el.id, e); }}>
+          {ctx.settings.showGuides && ctx.xGuides.map((g, i) => <span key={`gx${i}`} aria-hidden="true" className={cx('pointer-events-none absolute inset-y-0 z-[5] border-l border-dashed border-[#0a84ff]', !g.active && 'opacity-30')} style={{ left: g.position * scale }} />)}
+          {ctx.settings.showGuides && yGuides.map((g, i) => <span key={`gy${i}`} aria-hidden="true" className={cx('pointer-events-none absolute inset-x-0 z-[5] border-t border-dashed border-[#0a84ff]', !g.active && 'opacity-30')} style={{ top: g.position * scale }} />)}
+          {ctx.hints.root === el.id && ctx.hints.x != null && <span aria-hidden="true" data-hint="x" className="pointer-events-none absolute inset-y-0 z-40 border-l border-[#ff2d55]" style={{ left: ctx.hints.x * scale }} />}
+          {ctx.hints.root === el.id && ctx.hints.y != null && <span aria-hidden="true" data-hint="y" className="pointer-events-none absolute inset-x-0 z-40 border-t border-[#ff2d55]" style={{ top: ctx.hints.y * scale }} />}
           {elements.map((d) => <Box key={d.id} el={d} ctx={ctx} />)}
           {elements.filter((d) => ctx.handlesFor.has(d.id)).map((d) => <Handles key={`h-${d.id}`} box={ctx.preview.get(d.id) ?? ctx.placed.get(d.id)!.box} ctx={ctx} />)}
           {rubber && <div aria-hidden="true" className="pointer-events-none absolute z-40 border border-accent bg-accent/10"
@@ -467,15 +536,16 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
   const text = shape ? '' : designText(el);
   const readOnly = !!el.readOnly;
   const selected = ctx.selection.includes(el.id);
+  const overlap = ctx.overlapping.has(el.id);
   return (
     <button type="button" title={`${el.type}${el.name && !el.name.startsWith('anonymous') ? ` · ${el.name}` : ''}${readOnly ? ` · read-only: ${el.readOnly}` : ''}`}
-      aria-pressed={selected} data-element={el.id} data-drop-band={el.type === 'band' ? el.id : undefined}
+      aria-pressed={selected} data-element={el.id} data-overlap={overlap || undefined} data-drop-band={el.type === 'band' ? el.id : undefined}
       onPointerDown={(e) => { e.stopPropagation(); ctx.startMove(el.id, e); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.select(e.shiftKey ? toggle(ctx.selection, el.id) : [el.id]); } }}
       className={cx('absolute box-border overflow-hidden whitespace-nowrap text-left', el.type === 'band' ? 'border border-dashed border-line' : !css.borderTop && !css.borderLeft && !shape && 'outline outline-1 outline-line/70',
         el.type === 'ellipse' && 'rounded-[50%] border border-ink', el.type === 'rectangle' && !css.borderTop && 'border border-ink',
         readOnly && 'bg-[repeating-linear-gradient(135deg,#fdf3d8_0_6px,#fffaf0_6px_12px)] outline-[#c9a54a]',
-        selected && 'z-10 outline outline-2 outline-accent', moving && 'pointer-events-none z-20 opacity-80',
+        overlap && !selected && 'outline outline-1 outline-[#ff3b30] bg-[#ff3b30]/10', selected && 'z-10 outline outline-2 outline-accent', moving && 'pointer-events-none z-20 opacity-80',
         over && 'bg-accent-soft/60 outline-2 outline-dashed outline-accent')} {...drop}
       style={{ ...css, left: b.x * scale, top: b.y * scale, width: Math.max(b.width * scale, 1), height: Math.max(b.height * scale, 1), padding: css.paddingTop ? undefined : `0 ${2 * scale}px` }}>
       {el.type === 'horizontal-line' && <span aria-hidden="true" className="absolute inset-x-0 top-1/2 border-t border-ink" />}
@@ -487,3 +557,21 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
 }
 
 const toggle = (sel: string[], id: string) => (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The grid as the band's background: a line every grid step and a darker one every `gridDivisions` steps (minor lines
+ * closer than 4 px are left out), as Report Designer draws it.
+ */
+function gridBackground(s: CanvasSettings, scale: number): Record<string, string> {
+  if (!s.showGrid) return {};
+  const minor = s.gridSize * scale;
+  const major = minor * s.gridDivisions;
+  // images and sizes only, so a selected band keeps its background colour
+  const layers: [string, number][] = [['rgba(0,0,0,0.10)', major], ...(minor >= 4 ? [['rgba(0,0,0,0.045)', minor] as [string, number]] : [])];
+  return {
+    backgroundImage: layers.flatMap(([c]) => [`linear-gradient(to right, ${c} 1px, transparent 1px)`, `linear-gradient(to bottom, ${c} 1px, transparent 1px)`]).join(', '),
+    backgroundSize: layers.flatMap(([, st]) => [`${st}px ${st}px`, `${st}px ${st}px`]).join(', '),
+  };
+}
