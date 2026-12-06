@@ -5,7 +5,8 @@ import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Spinner, cx, toast } from '@studio/common/components/ui';
 import { BAND_LABEL, designerApi, designerUrl, downloadUrl, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
 import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
-import { BandCanvas } from './BandCanvas';
+import { BandCanvas, type CanvasApi } from './BandCanvas';
+import { ArrangeMenu } from './ArrangeMenu';
 import { useCanvasSettings } from './canvasSettings';
 import { ViewSettings } from './ViewSettings';
 import { ImageDialog, Palette, typeLabel } from './Palette';
@@ -99,6 +100,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   const [saving, setSaving] = useState(false);
   const h = history.current;
   const [settings, setSettings] = useCanvasSettings();
+  const canvas = useRef<CanvasApi | null>(null);
   const edit = useCallback((op: Op, mergeKey?: string): boolean => {
     try {
       setD(history.current.do(op, mergeKey));
@@ -175,6 +177,8 @@ function Editor({ initial }: { initial: DesignerDocument }) {
           </select>
         </label>
         <ViewSettings settings={settings} onChange={setSettings} />
+        <ArrangeMenu api={canvas} report={d.report} md={md.data} edit={edit}
+          selected={selection.map((id) => find(d.report, id)).filter((e): e is DesignerElement => !!e && !lockedBy(d.report, e.id) && CONTAINERS.has(parentOf(d.report, e.id)?.type ?? ''))} />
         <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge. The property sheet comes next.</span>
       </div>
       <div className="flex min-h-0 flex-1">
@@ -190,7 +194,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
           <TreeNode el={d.report} depth={0} selected={selected} onSelect={setSelected} />
         </aside>
         <main className="min-w-0 flex-1 overflow-auto bg-canvas p-6">
-          <BandCanvas doc={d} edited={h.dirty} zoom={zoom} settings={settings} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : ['r'])} edit={edit}
+          <BandCanvas doc={d} edited={h.dirty} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : ['r'])} edit={edit}
             onDrop={(name, band, at) => { const t = types.find((x) => x.name === name); if (t) insert(t, band, at); }} />
         </main>
         <aside aria-label="Details" className="w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm">

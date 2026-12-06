@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { ErrorBox, cx } from '@studio/common/components/ui';
 import { bands, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement } from './designerApi';
 import { SHAPES, cssFor, designText, inherit, pageWidth, type StyleMap } from './canvasStyle';
@@ -10,6 +10,14 @@ import type { CanvasSettings } from './canvasSettings';
 import { RULER, Ruler } from './Ruler';
 import { DESIGNER_NS, X_GUIDES, Y_GUIDES, formatGuides, guidesOf, movingEdges, overlaps, snapEdges, snapLines, union, type Guide } from './snap';
 import { PALETTE_MIME, previewSrc } from './paletteModel';
+
+/**
+ * What the editor's Arrange menu asks of the canvas (RD-1.6): new boxes for the selection, made from where the canvas
+ * draws it, applied as one undo step like a drag.
+ */
+export interface CanvasApi {
+  arrange: (make: (placed: Map<string, Placed>, ids: string[], primary: string) => Map<string, Geom>, sized: boolean) => void;
+}
 
 /** A palette entry dropped on a band, at a point in that band (points). */
 export type DropHandler = (type: string, band: DesignerElement, at: { x: number; y: number }) => void;
@@ -35,7 +43,7 @@ const TITLE_W = 132;
 /** Empty bands still get room for their title and resize handle (Report Designer keeps them visible too). */
 const MIN_BAND_PX = 22;
 
-export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings }: {
+export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api }: {
   doc: DesignerDocument;
   /** Whether the document differs from the stored file (the layout then comes from the document). */
   edited: boolean;
@@ -49,6 +57,8 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   onDrop?: DropHandler;
   /** RD-1.5: the view settings. */
   settings: CanvasSettings;
+  /** RD-1.6: filled with what the Arrange menu calls. */
+  api?: MutableRefObject<CanvasApi | null>;
 }) {
   const layout = useLayout(doc, edited);
   const scale = zoom * PX_PER_PT;
@@ -92,6 +102,16 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
     shown.current = { base: doc, boxes: next };
     if (edit(op, mergeKey) === false) shown.current = null;
   }, []);
+
+  if (api) {
+    api.current = {
+      arrange: (make, sized) => {
+        const { doc, placed, selection } = live.current;
+        const boxes = make(placed, movable(doc.report, placed, selection), selection[selection.length - 1]);
+        if (boxes.size) commit(boxes, () => null, sized);
+      },
+    };
+  }
 
   // arrow keys nudge the selection: 1 pt, or the grid step with shift
   useEffect(() => {

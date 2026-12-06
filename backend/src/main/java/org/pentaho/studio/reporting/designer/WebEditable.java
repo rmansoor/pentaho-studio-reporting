@@ -25,6 +25,11 @@ public final class WebEditable {
     "label", "text-field", "number-field", "date-field", "message", "content", "content-field",
     "rectangle", "ellipse", "horizontal-line", "vertical-line", "band" );
 
+  /** Types an element can be morphed between (RD-1.6): the palette's, except bands. */
+  public static final java.util.Set<String> MORPHABLE = java.util.Set.of(
+    "label", "text-field", "number-field", "date-field", "message", "content", "content-field",
+    "rectangle", "ellipse", "horizontal-line", "vertical-line" );
+
   /** Read-only element types and when they become editable. */
   static final Map<String, String> LATER = Map.ofEntries(
     Map.entry( "legacy-chart", "charts (RD-8)" ),

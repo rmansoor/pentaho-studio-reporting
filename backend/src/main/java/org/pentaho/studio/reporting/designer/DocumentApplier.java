@@ -152,7 +152,7 @@ public final class DocumentApplier {
         throw new Refused( "Element " + id + " isn't in the stored report; reopen the report" );
       }
       if ( !Objects.equals( before.path( "type" ).asText(), after.path( "type" ).asText() ) ) {
-        throw new Refused( "Element " + id + " changed type; that isn't supported yet" );
+        morph( e, id, before.path( "type" ).asText(), after.path( "type" ).asText() );
       }
       // RD-0.6: what the designer can't edit yet stays exactly as it was (it may still be moved or deleted whole)
       if ( WebEditable.elementReason( before.path( "type" ).asText() ) != null ) {
@@ -207,6 +207,34 @@ public final class DocumentApplier {
     java.util.List<String> out = new java.util.ArrayList<>();
     list.forEach( n -> out.add( n.path( "id" ).asText() ) );
     return out;
+  }
+
+  /**
+   * Morph (RD-1.6, CWBA-235): an element becomes another basic type in place, as Report Designer's MorphAction does:
+   * the attributes (and attribute expressions) the new type doesn't have are removed, the element type is replaced;
+   * the document then sets the new type's values. Only between the basic palette types (not bands or sub-reports).
+   */
+  private void morph( Element e, String id, String from, String to ) {
+    if ( !WebEditable.MORPHABLE.contains( from ) || !WebEditable.MORPHABLE.contains( to ) ) {
+      throw new Refused( "Element " + id + " can't change from " + from + " to " + to );
+    }
+    ElementMetaData target;
+    try {
+      target = ElementTypeRegistry.getInstance().getElementType( to );
+      ElementMetaData source = e.getMetaData();
+      for ( AttributeMetaData a : source.getAttributeDescriptions() ) {
+        if ( target.getAttributeDescription( a.getNameSpace(), a.getName() ) == null ) {
+          e.setAttribute( a.getNameSpace(), a.getName(), null );
+          e.setAttributeExpression( a.getNameSpace(), a.getName(), null );
+        }
+      }
+      e.setElementType( target.create() );
+    } catch ( Refused r ) {
+      throw r;
+    } catch ( Exception ex ) {
+      throw new Refused( "Element " + id + ": " + to + " isn't an element type the engine knows" );
+    }
+    changes++;
   }
 
   /** A new element of a palette type (RD-1.3): a band, or an element of that type. */
