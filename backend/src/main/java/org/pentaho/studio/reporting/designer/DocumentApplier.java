@@ -139,7 +139,7 @@ public final class DocumentApplier {
       }
       // RD-0.6: what the designer can't edit yet stays exactly as it was (it may still be moved or deleted whole)
       if ( WebEditable.elementReason( before.path( "type" ).asText() ) != null ) {
-        if ( !before.equals( after ) ) {
+        if ( !same( before, after ) ) {
           throw new Refused( "Element " + id + " (" + before.path( "type" ).asText() + ") can't be edited on the web yet; edit it in Report Designer" );
         }
         markSeen( after );

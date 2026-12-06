@@ -131,4 +131,16 @@ class ReadOnlyFallbackTest {
     }
     return null;
   }
+
+  /** A document from the browser (whole numbers without ".0") still saves next to read-only parts. */
+  @Test
+  void browserFormDocumentsSaveNextToReadOnlyParts() throws Exception {
+    ObjectNode doc = DocumentSaveTest.doc( inventory );
+    ObjectNode asBrowser = (ObjectNode) org.pentaho.studio.util.Json.MAPPER.readTree(
+      org.pentaho.studio.util.Json.MAPPER.writeValueAsString( doc ).replaceAll( "(\\d)\\.0([,}\\]])", "$1$2" ) );
+    assertNull( DocumentSave.save( inventory, asBrowser ), "unchanged" );
+    ObjectNode label = editable( asBrowser.get( "report" ), n -> "label".equals( n.path( "type" ).asText() ) );
+    label.put( "name", "editedInBrowserForm" );
+    assertNotNull( DocumentSave.save( inventory, asBrowser ) );
+  }
 }
