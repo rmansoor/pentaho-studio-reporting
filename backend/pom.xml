@@ -98,6 +98,20 @@
             <additionalClasspathElement>${pentaho.lib}/poi-ooxml-full-5.5.1.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/openpdf-1.3.32.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/bsf-2.4.0.jar</additionalClasspathElement>
+            <!-- the web Report Designer's tests read every Report Designer sample (RD-0): the engine extensions
+                 those reports use (CSS style definitions, TOC/index, barcodes, scripting, XPath data sources) -->
+            <additionalClasspathElement>${pentaho.lib}/classic-extensions-${pentaho.version}.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/classic-extensions-toc-${pentaho.version}.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/classic-extensions-scripting-${pentaho.version}.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/classic-extensions-xpath-${pentaho.version}.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/classic-extensions-reportdesigner-parser-${pentaho.version}.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/flute-${pentaho.version}.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/sac-1.3.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/net.sourceforge.barbecue-barbecue-1.5-beta1.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/barcode4j-2.0.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/bsh-2.1.1.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/rhino-1.7.15.1.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/jaxen-1.1.6.jar</additionalClasspathElement>
           </additionalClasspathElements>
         </configuration>
       </plugin>

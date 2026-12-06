@@ -102,7 +102,7 @@ public final class DocumentReader {
           continue;
         }
         Object v = e.getAttribute( ns, name );
-        if ( v != null && !( v instanceof Element ) ) {
+        if ( v != null && !( v instanceof Element ) && !internal( v ) ) {
           a.set( name, value( v ) );
         }
       }
@@ -300,7 +300,16 @@ public final class DocumentReader {
     return a;
   }
 
-  /** A value as the bundle writer would store it, or {"$opaque": class} when no converter knows its type. */
+  /** The engine's own bookkeeping on the master report: the bundle it came from and its resource keys. */
+  private static boolean internal( Object v ) {
+    return v instanceof DocumentBundle || v instanceof org.pentaho.reporting.libraries.resourceloader.ResourceKey;
+  }
+
+  /**
+   * A value as the bundle writer would store it: a string from the engine's converters; otherwise a structured value:
+   * {"$expression": …}, {"$array": […], "of": class}, {"$map": {…}}, {"$page": {…}} or {"$bean": class, "properties":
+   * {…}}. Only a value none of these fit is {"$opaque": class}.
+   */
   private com.fasterxml.jackson.databind.JsonNode value( Object v ) {
     if ( v instanceof String ) {
       return F.textNode( (String) v );
@@ -311,10 +320,80 @@ public final class DocumentReader {
         return F.textNode( s );
       }
     } catch ( Exception ignored ) {
-      // falls through to opaque
+      // not a simple value
+    }
+    if ( v instanceof Expression ) {
+      return F.objectNode().set( "$expression", expression( (Expression) v ) );
+    }
+    if ( v.getClass().isArray() && !v.getClass().getComponentType().isPrimitive() ) {
+      ObjectNode n = F.objectNode();
+      ArrayNode a = n.putArray( "$array" );
+      for ( Object o : (Object[]) v ) {
+        a.add( o == null ? F.nullNode() : value( o ) );
+      }
+      n.put( "of", v.getClass().getComponentType().getName() );
+      return n;
+    }
+    if ( v instanceof Map ) {
+      ObjectNode m = F.objectNode();
+      for ( Map.Entry<?, ?> e : ( (Map<?, ?>) v ).entrySet() ) {
+        if ( e.getKey() != null && e.getValue() != null ) {
+          m.set( String.valueOf( e.getKey() ), value( e.getValue() ) );
+        }
+      }
+      return F.objectNode().put( "class", v.getClass().getName() ).set( "$map", m );
+    }
+    if ( v instanceof org.pentaho.reporting.engine.classic.core.PageDefinition ) {
+      return F.objectNode().set( "$page", page( (org.pentaho.reporting.engine.classic.core.PageDefinition) v ) );
+    }
+    ObjectNode bean = bean( v );
+    if ( bean != null ) {
+      return bean;
     }
     opaque++;
     return F.objectNode().put( OPAQUE, v.getClass().getName() );
+  }
+
+  /** Page setup (RD-2.6): paper size, imageable area and orientation per physical page, in points. */
+  private static ObjectNode page( org.pentaho.reporting.engine.classic.core.PageDefinition pd ) {
+    ObjectNode n = F.objectNode();
+    n.put( "class", pd.getClass().getName() );
+    ArrayNode pages = n.putArray( "pages" );
+    for ( int i = 0; i < pd.getPageCount(); i++ ) {
+      java.awt.print.PageFormat f = pd.getPageFormat( i );
+      pages.add( F.objectNode()
+        .put( "width", f.getPaper().getWidth() ).put( "height", f.getPaper().getHeight() )
+        .put( "imageableX", f.getPaper().getImageableX() ).put( "imageableY", f.getPaper().getImageableY() )
+        .put( "imageableWidth", f.getPaper().getImageableWidth() ).put( "imageableHeight", f.getPaper().getImageableHeight() )
+        .put( "orientation", f.getOrientation() == java.awt.print.PageFormat.PORTRAIT ? "portrait"
+          : f.getOrientation() == java.awt.print.PageFormat.LANDSCAPE ? "landscape" : "reverse-landscape" ) );
+    }
+    return n;
+  }
+
+  /** A bean-like value as its class and readable-and-writable properties; null when it has none. */
+  private ObjectNode bean( Object v ) {
+    try {
+      BeanUtility b = new BeanUtility( v );
+      ObjectNode props = F.objectNode();
+      int writable = 0;
+      for ( PropertyDescriptor p : b.getPropertyInfos() ) {
+        if ( p.getReadMethod() == null || p.getWriteMethod() == null || "class".equals( p.getName() ) ) {
+          continue;
+        }
+        writable++;
+        Object pv = b.getProperty( p.getName() );
+        if ( pv != null && pv != v ) {
+          props.set( p.getName(), value( pv ) );
+        }
+      }
+      if ( writable == 0 ) {
+        return null;
+      }
+      return F.objectNode().put( "$bean", v.getClass().getName() ).set( "properties", props );
+    } catch ( Exception e ) {
+      return null;
+    }
   }
 
   private static String[] sorted( String[] a ) {
