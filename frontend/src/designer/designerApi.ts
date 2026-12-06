@@ -121,6 +121,8 @@ export interface ElementTypeInfo {
   container: boolean;
   insertable?: boolean;
   paletteOrder?: number;
+  /** The attributes the type declares (morph keeps only those the new type also has). */
+  attributes?: { namespace: string; name: string }[];
   defaults?: { attributes: Record<string, Record<string, DocValue>>; styles: Record<string, DocValue> };
 }
 

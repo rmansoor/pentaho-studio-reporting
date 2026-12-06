@@ -137,6 +137,7 @@ public final class DocumentApplier {
     }
     Element e;
     JsonNode before;
+    boolean morphed = false;
     if ( id.startsWith( NEW ) ) {
       String readOnly = WebEditable.elementReason( after.path( "type" ).asText() );
       if ( readOnly != null && !after.path( "type" ).asText().isBlank() ) {
@@ -152,7 +153,8 @@ public final class DocumentApplier {
         throw new Refused( "Element " + id + " isn't in the stored report; reopen the report" );
       }
       if ( !Objects.equals( before.path( "type" ).asText(), after.path( "type" ).asText() ) ) {
-        throw new Refused( "Element " + id + " changed type; that isn't supported yet" );
+        morph( e, id, before.path( "type" ).asText(), after.path( "type" ).asText() );
+        morphed = true;
       }
       // RD-0.6: what the designer can't edit yet stays exactly as it was (it may still be moved or deleted whole)
       if ( WebEditable.elementReason( before.path( "type" ).asText() ) != null ) {
@@ -168,7 +170,7 @@ public final class DocumentApplier {
       e.setName( text( after, "name" ) );
       changes++;
     }
-    attributes( e, id, before.path( "attributes" ), after.path( "attributes" ) );
+    attributes( e, id, before.path( "attributes" ), after.path( "attributes" ), morphed );
     styles( e, id, before.path( "styles" ), after.path( "styles" ) );
     attributeExpressions( e, id, before.path( "attributeExpressions" ), after.path( "attributeExpressions" ) );
     styleExpressions( e, id, before.path( "styleExpressions" ), after.path( "styleExpressions" ) );
@@ -209,6 +211,34 @@ public final class DocumentApplier {
     return out;
   }
 
+  /**
+   * Morph (RD-1.6, CWBA-235): an element becomes another basic type in place, as Report Designer's MorphAction does:
+   * the attributes (and attribute expressions) the new type doesn't have are removed, the element type is replaced;
+   * the document then sets the new type's values. Only between the basic palette types (not bands or sub-reports).
+   */
+  private void morph( Element e, String id, String from, String to ) {
+    if ( !WebEditable.MORPHABLE.contains( from ) || !WebEditable.MORPHABLE.contains( to ) ) {
+      throw new Refused( "Element " + id + " can't change from " + from + " to " + to );
+    }
+    ElementMetaData target;
+    try {
+      target = ElementTypeRegistry.getInstance().getElementType( to );
+      ElementMetaData source = e.getMetaData();
+      for ( AttributeMetaData a : source.getAttributeDescriptions() ) {
+        if ( target.getAttributeDescription( a.getNameSpace(), a.getName() ) == null ) {
+          e.setAttribute( a.getNameSpace(), a.getName(), null );
+          e.setAttributeExpression( a.getNameSpace(), a.getName(), null );
+        }
+      }
+      e.setElementType( target.create() );
+    } catch ( Refused r ) {
+      throw r;
+    } catch ( Exception ex ) {
+      throw new Refused( "Element " + id + ": " + to + " isn't an element type the engine knows" );
+    }
+    changes++;
+  }
+
   /** A new element of a palette type (RD-1.3): a band, or an element of that type. */
   private static Element create( String type, String id ) {
     if ( "band".equals( type ) ) {
@@ -226,7 +256,12 @@ public final class DocumentApplier {
     }
   }
 
-  private void attributes( Element e, String id, JsonNode before, JsonNode after ) {
+  /**
+   * @param recheck after a morph (review of #44): every value the element keeps is applied again as if new, through the
+   *                converters and {@link ImageValues}, since a value that was harmless as one type's attribute (a label's
+   *                text) can mean something else to the new type (an image's source)
+   */
+  private void attributes( Element e, String id, JsonNode before, JsonNode after, boolean recheck ) {
     ElementMetaData md = e.getMetaData();
     for ( String ns : union( before, after ) ) {
       JsonNode b = before.path( ns );
@@ -234,12 +269,13 @@ public final class DocumentApplier {
       for ( String name : union( b, a ) ) {
         JsonNode bv = b.get( name );
         JsonNode av = a.get( name );
-        if ( same( bv, av ) ) {
+        AttributeMetaData am = md == null ? null : md.getAttributeDescription( ns, name );
+        boolean resource = am != null && ImageValues.ROLE.equals( am.getValueRole() );
+        if ( same( bv, av ) && !( recheck && av != null && ( av.isTextual() || resource ) ) ) {
           continue;
         }
-        AttributeMetaData am = md == null ? null : md.getAttributeDescription( ns, name );
         // RD-1.3: an image (or any other resource) is a web address, a file in the report, or an embedded upload
-        if ( am != null && ImageValues.ROLE.equals( am.getValueRole() ) && ImageValues.editable( bv ) && ImageValues.editable( av ) ) {
+        if ( resource && ImageValues.editable( bv ) && ImageValues.editable( av ) ) {
           e.setAttribute( ns, name, av == null ? null : ImageValues.toValue( report, av, id + ": " + name ) );
           changes++;
           continue;

@@ -11,6 +11,8 @@ export type Op =
   | { kind: 'attributeExpression'; id: string; ns: string; name: string; value: unknown }
   | { kind: 'styleExpression'; id: string; name: string; value: unknown }
   | { kind: 'rename'; id: string; name: string | undefined }
+  /** RD-1.6: morph, an element becoming another basic type in place (its values are separate operations). */
+  | { kind: 'retype'; id: string; type: string }
   | { kind: 'insert'; parent: string; index: number; element: DesignerElement }
   | { kind: 'delete'; id: string }
   | { kind: 'move'; id: string; parent: string; index: number }
@@ -21,6 +23,9 @@ export type Op =
 export const CONTAINERS = new Set(['band', 'page-header', 'page-footer', 'report-header', 'report-footer', 'group-header', 'group-footer', 'details-header', 'details-footer', 'itemband', 'no-data-band', 'watermark']);
 
 export class OpError extends Error {}
+
+/** Types an element can be morphed between (WebEditable.MORPHABLE on the server): the palette's, except bands. */
+export const MORPHABLE = new Set(['label', 'text-field', 'number-field', 'date-field', 'message', 'content', 'content-field', 'rectangle', 'ellipse', 'horizontal-line', 'vertical-line']);
 
 let seq = 0;
 /** An id for a new element: the server creates elements whose id starts with "new:" (DocumentApplier.NEW). */
@@ -77,6 +82,7 @@ function guard(root: DesignerElement, op: Op) {
     case 'attributeExpression':
     case 'styleExpression':
     case 'rename':
+    case 'retype':
       return editOf(op.id);
     case 'insert':
       if (op.element.readOnly) throw new OpError(`A ${op.element.type} can't be added on the web yet`);
@@ -148,6 +154,13 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       if (op.name === undefined) delete el.name;
       else el.name = op.name;
       return { doc: next, inverse: { ...op, name: old } };
+    }
+    case 'retype': {
+      const { el } = need(root, op.id);
+      if (!MORPHABLE.has(el.type) || !MORPHABLE.has(op.type)) throw new OpError(`A ${el.type} can't become a ${op.type}`);
+      const old = el.type;
+      el.type = op.type;
+      return { doc: next, inverse: { kind: 'retype', id: op.id, type: old } };
     }
     case 'insert': {
       const parent = container(root, op.parent);
