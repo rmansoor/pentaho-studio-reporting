@@ -17,6 +17,10 @@ import org.pentaho.platform.util.messages.LocaleHelper;
 import org.pentaho.studio.util.Json;
 
 import java.io.InputStream;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Semaphore;
 
 /**
  * The web Report Designer's document API (RD-0, CWBA-209): /pentaho/plugin/studio-reporting/api/designer/*.
@@ -25,6 +29,9 @@ import java.io.InputStream;
 @Path( "/studio-reporting/api/designer" )
 public class DesignerResource {
   private static final Log LOG = LogFactory.getLog( DesignerResource.class );
+  /** Parsing a report costs memory and CPU: at most this many opens per user at a time (review of #31). */
+  static final int MAX_PARALLEL_PER_USER = 2;
+  private static final Map<String, Semaphore> OPENING = new ConcurrentHashMap<>();
 
   /** RD-0.1 (CWBA-223): a .prpt as the designer's JSON document (see {@link DocumentReader}). */
   @GET
@@ -33,6 +40,11 @@ public class DesignerResource {
   public Response document( @QueryParam( "path" ) String path ) {
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
+    }
+    String user = currentUser();
+    Semaphore slots = OPENING.computeIfAbsent( user, u -> new Semaphore( MAX_PARALLEL_PER_USER ) );
+    if ( !slots.tryAcquire() ) {
+      return Json.error( 429, "You are already opening " + MAX_PARALLEL_PER_USER + " reports; try again in a moment" );
     }
     try {
       IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
@@ -57,8 +69,21 @@ public class DesignerResource {
     } catch ( IllegalArgumentException e ) {
       return Json.error( 413, e.getMessage() );
     } catch ( Exception e ) {
-      LOG.error( "Opening " + path + " in the designer failed", e );
-      return Json.error( 500, "The report couldn't be read: " + e.getMessage() );
+      // the details (parser messages, resource keys) stay in the server log; the user gets an id to quote
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Opening " + path + " in the designer failed [" + id + "]", e );
+      return Json.error( 500, "The report couldn't be opened in the web designer (error " + id + ")" );
+    } finally {
+      slots.release();
+    }
+  }
+
+  static String currentUser() {
+    try {
+      org.pentaho.platform.api.engine.IPentahoSession s = org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession();
+      return s == null || s.getName() == null ? "" : s.getName();
+    } catch ( RuntimeException e ) {
+      return "";
     }
   }
 }

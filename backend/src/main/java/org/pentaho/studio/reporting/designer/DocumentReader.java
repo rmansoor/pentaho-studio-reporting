@@ -300,9 +300,16 @@ public final class DocumentReader {
     return a;
   }
 
-  /** The engine's own bookkeeping on the master report: the bundle it came from and its resource keys. */
+  /**
+   * The engine's own bookkeeping: the bundle the report came from, and keys of the bytes or bundle it was read from
+   * (their identifiers are in-memory objects, not references anyone wrote).
+   */
   private static boolean internal( Object v ) {
-    return v instanceof DocumentBundle || v instanceof org.pentaho.reporting.libraries.resourceloader.ResourceKey;
+    if ( v instanceof DocumentBundle ) {
+      return true;
+    }
+    return v instanceof org.pentaho.reporting.libraries.resourceloader.ResourceKey
+      && !( ( (org.pentaho.reporting.libraries.resourceloader.ResourceKey) v ).getIdentifier() instanceof String );
   }
 
   /**
@@ -324,6 +331,11 @@ public final class DocumentReader {
     }
     if ( v instanceof Expression ) {
       return F.objectNode().set( "$expression", expression( (Expression) v ) );
+    }
+    if ( v instanceof org.pentaho.reporting.libraries.resourceloader.ResourceKey ) {
+      // a reference (a stylesheet, an image): shown as written, never loaded (see DocumentIO)
+      org.pentaho.reporting.libraries.resourceloader.ResourceKey k = (org.pentaho.reporting.libraries.resourceloader.ResourceKey) v;
+      return F.objectNode().put( "$resource", String.valueOf( k.getIdentifier() ) );
     }
     if ( v.getClass().isArray() && !v.getClass().getComponentType().isPrimitive() ) {
       ObjectNode n = F.objectNode();
