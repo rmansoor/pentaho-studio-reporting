@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import type { DesignerElement } from './designerApi';
+import { CORE, cssFor, designText, fontFamily, inherit, pageWidth } from './canvasStyle';
+
+const el = (type: string, styles: Record<string, string> = {}, core: Record<string, string> = {}): DesignerElement => ({
+  id: 'x', type, attributes: { [CORE]: core }, styles, attributeExpressions: {}, styleExpressions: {},
+});
+
+describe('band canvas styles (RD-1.2)', () => {
+  it('draws own styles over inherited ones, at the zoom', () => {
+    const report = el('master-report', { font: 'Serif', 'font-size': '12', paint: '#333333' });
+    const band = el('itemband', { 'font-bold': 'true' });
+    const inherited = inherit(inherit({}, report), band);
+    const css = cssFor(el('label', { 'font-size': '20', alignment: 'right', 'background-color': '#ffeeee' }), inherited, 2);
+    expect(css.fontSize).toBe('40px');
+    expect(css.fontWeight).toBe(700);
+    expect(css.fontFamily).toBe(fontFamily('Serif'));
+    expect(css.color).toBe('#333333');
+    expect(css.textAlign).toBe('right');
+    expect(css.backgroundColor).toBe('#ffeeee');
+  });
+
+  it('draws borders and dims hidden elements', () => {
+    const css = cssFor(el('rectangle', { 'border-top-width': '2', 'border-top-color': '#ff0000', 'border-top-style': 'dashed', visible: 'false' }), {}, 1);
+    expect(css.borderTop).toBe('2px dashed #ff0000');
+    expect(css.opacity).toBe(0.35);
+  });
+
+  it('shows design-time text, never data', () => {
+    expect(designText(el('label', {}, { value: 'Invoice' }))).toBe('Invoice');
+    expect(designText(el('number-field', {}, { field: 'PRICEEACH' }))).toBe('PRICEEACH');
+    expect(designText(el('text-field'))).toBe('(no field)');
+    expect(designText(el('message', {}, { value: '$(page) of $(totalPages)' }))).toBe('$(page) of $(totalPages)');
+    expect(designText(el('content'))).toBe('image');
+  });
+
+  it('reads the printable width from the page definition', () => {
+    const r = el('master-report');
+    expect(pageWidth(r)).toBe(468);
+    r.attributes[CORE]['page-definition'] = { $page: { pages: [{ imageableWidth: 770 }] } };
+    expect(pageWidth(r)).toBe(770);
+  });
+});

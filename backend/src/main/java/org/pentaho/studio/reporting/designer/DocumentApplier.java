@@ -48,12 +48,22 @@ public final class DocumentApplier {
   private final Map<Band, java.util.List<Element>> newChildren = new java.util.LinkedHashMap<>();
   private final java.util.Set<String> seen = new java.util.HashSet<>();
   private int changes;
+  /** Each element the document names, with the id the document gives it (the designer's ids, new: ones included). */
+  private final Map<Element, String> clientIds = new java.util.IdentityHashMap<>();
 
   private DocumentApplier() {
   }
 
   /** @return the number of changes applied (0: nothing to save). */
   public static int apply( MasterReport report, JsonNode stored, JsonNode edited ) {
+    return apply( report, stored, edited, null );
+  }
+
+  /**
+   * As {@link #apply(MasterReport, JsonNode, JsonNode)}; also fills {@code idsOut} with each element and the id the
+   * edited document gives it, so a layout of the edited report can answer in the designer's ids (RD-1.2).
+   */
+  public static int apply( MasterReport report, JsonNode stored, JsonNode edited, Map<Element, String> idsOut ) {
     if ( edited.path( "version" ).asInt() != DocumentReader.VERSION ) {
       throw new Refused( "This document was made by a different version of the designer; reopen the report" );
     }
@@ -62,6 +72,9 @@ public final class DocumentApplier {
     Map<String, JsonNode> storedNodes = new HashMap<>();
     indexJson( stored.get( "report" ), storedNodes );
     a.element( storedNodes, edited.get( "report" ) );
+    if ( idsOut != null ) {
+      idsOut.putAll( a.clientIds );
+    }
     // bands are rebuilt only after the whole document is checked, cleared first so moves between bands work
     for ( Band b : a.newChildren.keySet() ) {
       b.clear();
@@ -143,6 +156,7 @@ public final class DocumentApplier {
           throw new Refused( "Element " + id + " (" + before.path( "type" ).asText() + ") can't be edited on the web yet; edit it in Report Designer" );
         }
         markSeen( after );
+        clientIds.put( e, id );
         return e;
       }
     }
@@ -161,6 +175,7 @@ public final class DocumentApplier {
     for ( JsonNode s : after.path( "subreports" ) ) {
       element( storedNodes, s );
     }
+    clientIds.put( e, id );
     return e;
   }
 

@@ -3,8 +3,9 @@ import { ChevronDown, ChevronRight, FilePlus2, FileText, FolderOpen, Lock, Redo2
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Spinner, cx, toast } from '@studio/common/components/ui';
-import { BAND_LABEL, bands, designerApi, designerUrl, downloadUrl, openFromUrl, points, readOnlyParts, type DesignerDocument, type DesignerElement } from './designerApi';
+import { BAND_LABEL, designerApi, designerUrl, downloadUrl, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement } from './designerApi';
 import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
+import { BandCanvas } from './BandCanvas';
 
 /**
  * The web Report Designer's shell (RD-0.4, CWBA-226): open .prpt reports in tabs, create a new one, and see each
@@ -87,6 +88,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   const history = useRef(new History(initial));
   const [d, setD] = useState(initial);
   const [selected, setSelected] = useState<string>('r');
+  const [zoom, setZoom] = useState(1);
   const [saving, setSaving] = useState(false);
   const h = history.current;
   const edit = useCallback((op: Op) => {
@@ -144,7 +146,12 @@ function Editor({ initial }: { initial: DesignerDocument }) {
         <Button size="sm" variant="ghost" disabled={!h.canUndo} onClick={undo} aria-label="Undo"><Undo2 size={15} /></Button>
         <Button size="sm" variant="ghost" disabled={!h.canRedo} onClick={redo} aria-label="Redo"><Redo2 size={15} /></Button>
         <span className="ml-2 text-xs text-ink-soft">{h.dirty ? 'Unsaved changes' : 'Saved'}</span>
-        <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> The canvas and property sheet come next; for now you can rename and delete elements.</span>
+        <label className="ml-4 flex items-center gap-1 text-xs text-ink-soft">Zoom
+          <select aria-label="Zoom" className="h-7 rounded-md border border-line bg-surface px-1 text-xs text-ink" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
+            {[0.5, 0.75, 1, 1.25, 1.5, 2].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
+          </select>
+        </label>
+        <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag a band's bottom edge to resize it; moving elements and the property sheet come next.</span>
       </div>
       <div className="flex min-h-0 flex-1">
         <aside aria-label="Structure" className="w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2">
@@ -152,7 +159,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
           <TreeNode el={d.report} depth={0} selected={selected} onSelect={setSelected} />
         </aside>
         <main className="min-w-0 flex-1 overflow-auto bg-canvas p-6">
-          <BandOutline doc={d} selected={selected} onSelect={setSelected} />
+          <BandCanvas doc={d} edited={h.dirty} zoom={zoom} selected={selected} onSelect={setSelected} edit={edit} />
         </main>
         <aside aria-label="Details" className="w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm">
           <Details doc={d} el={sel} parent={parent} lock={lockedBy(d.report, sel.id)} edit={edit} onDeleted={() => setSelected(parent?.id ?? 'r')} />
@@ -230,40 +237,6 @@ function TreeNode({ el, depth, selected, onSelect }: { el: DesignerElement; dept
     </div>
   );
 }
-
-/** The report's bands top to bottom with their elements: a stand-in for the canvas (RD-1) that already uses the same document. */
-function BandOutline({ doc, selected, onSelect }: { doc: DesignerDocument; selected: string; onSelect: (id: string) => void }) {
-  return (
-    <div className="mx-auto max-w-4xl rounded-xl border border-line bg-surface shadow-sm">
-      {bands(doc.report).map(({ el, label: l, group }) => {
-        const height = points(el.styles['min-height']);
-        const hidden = el.styles.visible === 'false';
-        return (
-          <section key={el.id} aria-label={l} className={cx('border-b border-dashed border-line px-4 py-2 last:border-b-0', hidden && 'opacity-50', selected === el.id && 'bg-accent-soft')}>
-            <button className="mb-1 flex w-full items-baseline gap-2 text-left text-xs font-semibold text-ink-soft" onClick={() => onSelect(el.id)}>
-              {l}{group && <span className="font-normal">· {group}</span>}
-              <span className="ml-auto font-normal text-ink-faint">{hidden ? 'hidden' : height != null ? `${height} pt` : ''}</span>
-            </button>
-            <div className="flex flex-wrap gap-1">
-              {(el.children ?? []).length === 0 && <span className="text-xs text-ink-faint">empty</span>}
-              {(el.children ?? []).map((c) => (
-                <button key={c.id} onClick={() => onSelect(c.id)} className={cx('rounded border px-1.5 py-0.5 text-xs', selected === c.id ? 'border-accent bg-accent-soft text-accent-strong' : 'border-line bg-canvas hover:border-accent')}>
-                  {c.type}{c.name && !c.name.startsWith('anonymous') ? ` · ${c.name}` : ''}{fieldOf(c) ? ` · ${fieldOf(c)}` : ''}
-                </button>
-              ))}
-            </div>
-          </section>
-        );
-      })}
-    </div>
-  );
-}
-
-const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
-const fieldOf = (e: DesignerElement) => {
-  const f = e.attributes[CORE]?.field ?? e.attributes[CORE]?.value;
-  return typeof f === 'string' ? (f.length > 32 ? `${f.slice(0, 30)}…` : f) : null;
-};
 
 function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocument; el: DesignerElement; parent: DesignerElement | null; lock: DesignerElement | null; edit: (op: Op) => void; onDeleted: () => void }) {
   const [name, setName] = useState(el.name ?? '');
