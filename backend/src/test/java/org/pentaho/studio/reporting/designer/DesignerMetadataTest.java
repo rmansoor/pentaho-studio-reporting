@@ -97,6 +97,23 @@ class DesignerMetadataTest {
     assertTrue( ds.containsKey( "SQLReportDataFactory" ) );
     assertTrue( ds.containsKey( "TableDataFactory" ) );
     assertTrue( ds.get( "SQLReportDataFactory" ).hasNonNull( "label" ) );
+    assertFalse( ds.get( "SQLReportDataFactory" ).get( "restricted" ).asBoolean() );
+  }
+
+  @Test
+  void codeRunningTypesAreRestricted() {
+    assertNotNull( DesignerMetadata.restriction( "org.pentaho.reporting.engine.classic.extensions.datasources.scriptable.ScriptableDataFactory" ) );
+    assertNotNull( DesignerMetadata.restriction( "org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory" ) );
+    assertNotNull( DesignerMetadata.restriction( "org.pentaho.reporting.engine.classic.core.function.BSHExpression" ) );
+    assertNull( DesignerMetadata.restriction( "org.pentaho.reporting.engine.classic.core.function.ItemSumFunction" ) );
+    int restricted = 0;
+    for ( com.fasterxml.jackson.databind.JsonNode n : md.get( "expressions" ) ) {
+      if ( n.get( "restricted" ).asBoolean() ) {
+        restricted++;
+        assertTrue( n.hasNonNull( "restrictedReason" ) );
+      }
+    }
+    assertTrue( restricted > 0, "script expressions are flagged" );
   }
 
   @Test

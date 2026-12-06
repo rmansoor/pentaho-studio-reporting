@@ -36,6 +36,21 @@ public final class DesignerMetadata {
   /** The registries are fixed once the engine has booted, so the result is cached per locale. */
   private static final Map<Locale, ObjectNode> CACHE = new ConcurrentHashMap<>();
 
+  /**
+   * Types that run code or reach outside the report (review of #32): listed, but marked restricted with the reason,
+   * so the designer shows them read-only unless an administrator has allowed them (RD-13.1, RD-13.4).
+   */
+  static String restriction( String className ) {
+    String n = className.substring( className.lastIndexOf( '.' ) + 1 );
+    if ( n.startsWith( "Scriptable" ) || n.startsWith( "BSF" ) || n.startsWith( "BSH" ) || n.contains( "Script" ) ) {
+      return "Runs scripts on the server: off unless an administrator allows scripting";
+    }
+    if ( n.startsWith( "Kettle" ) ) {
+      return "Runs a PDI transformation: only under the administrator's transformation policy";
+    }
+    return null;
+  }
+
   private DesignerMetadata() {
   }
 
@@ -90,6 +105,7 @@ public final class DesignerMetadata {
       n.put( "class", x.getExpressionType().getName() );
       n.put( "function", Function.class.isAssignableFrom( x.getExpressionType() ) );
       n.put( "resultType", x.getResultType() == null ? null : x.getResultType().getName() );
+      restrict( n, x.getExpressionType().getName() );
       ArrayNode props = n.putArray( "properties" );
       for ( ExpressionPropertyMetaData p : x.getPropertyDescriptions() ) {
         ObjectNode pn = common( p, locale );
@@ -111,9 +127,18 @@ public final class DesignerMetadata {
       n.put( "class", d.getName() );
       n.put( "editable", d.isEditable() );
       n.put( "freeFormQuery", d.isFreeFormQuery() );
+      restrict( n, d.getName() );
       sources.add( n );
     }
     return out;
+  }
+
+  private static void restrict( ObjectNode n, String className ) {
+    String why = restriction( className );
+    n.put( "restricted", why != null );
+    if ( why != null ) {
+      n.put( "restrictedReason", why );
+    }
   }
 
   private static ObjectNode style( StyleMetaData s, Locale locale ) {
