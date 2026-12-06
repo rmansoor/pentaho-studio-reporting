@@ -91,6 +91,11 @@ public final class DocumentReader {
     ObjectNode n = F.objectNode();
     n.put( "id", id );
     n.put( "type", e.getElementTypeName() );
+    // RD-0.6: shown read-only and kept as it is when the designer has no editor for it yet
+    String readOnly = WebEditable.elementReason( e.getElementTypeName() );
+    if ( readOnly != null ) {
+      n.put( "readOnly", readOnly );
+    }
     if ( e.getName() != null && !e.getName().isEmpty() ) {
       n.put( "name", e.getName() );
     }
@@ -243,6 +248,8 @@ public final class DocumentReader {
     }
     // no web editor yet (RD-3): kept as it is when the document is written back
     n.put( "editable", false );
+    n.put( "readOnly", WebEditable.dataSourceReason( df.getClass().getName() ) );
+    n.put( "restricted", DesignerMetadata.restriction( df.getClass().getName() ) != null );
     return n;
   }
 

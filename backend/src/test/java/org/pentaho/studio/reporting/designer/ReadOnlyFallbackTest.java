@@ -1,0 +1,146 @@
+package org.pentaho.studio.reporting.designer;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * RD-0.6 (CWBA-228): parts the web designer can't edit yet open read-only, are kept exactly as they are when the
+ * report is saved, and can still be moved or deleted whole.
+ */
+class ReadOnlyFallbackTest {
+  static byte[] inventory;
+  static byte[] script;
+
+  @BeforeAll
+  static void boot() throws Exception {
+    ClassicEngineBoot.getInstance().start();
+    inventory = Files.readAllBytes( new File( DocumentReaderTest.CORPUS, "Operational Reports/Inventory.prpt" ).toPath() );
+    script = Files.readAllBytes( new File( DocumentReaderTest.CORPUS, "Advanced/ScriptDataSource.prpt" ).toPath() );
+  }
+
+  /** Elements outside read-only parts (editing inside a TOC changes the TOC, which is refused). */
+  static ObjectNode editable( JsonNode n, java.util.function.Predicate<JsonNode> p ) {
+    if ( n.has( "readOnly" ) ) return null;
+    if ( p.test( n ) ) return (ObjectNode) n;
+    for ( String l : new String[] { "children", "subreports" } ) {
+      for ( JsonNode c : n.path( l ) ) {
+        ObjectNode f = editable( c, p );
+        if ( f != null ) return f;
+      }
+    }
+    return null;
+  }
+
+  static List<ObjectNode> editableBands( JsonNode n, List<ObjectNode> out ) {
+    if ( n.has( "readOnly" ) ) return out;
+    if ( "band".equals( n.path( "type" ).asText() ) || n.path( "type" ).asText().endsWith( "-header" ) || n.path( "type" ).asText().endsWith( "-footer" ) || "itemband".equals( n.path( "type" ).asText() ) ) out.add( (ObjectNode) n );
+    for ( String l : new String[] { "children", "subreports" } ) n.path( l ).forEach( c -> editableBands( c, out ) );
+    return out;
+  }
+
+  static List<ObjectNode> ofType( JsonNode n, String type, List<ObjectNode> out ) {
+    if ( type.equals( n.path( "type" ).asText() ) ) out.add( (ObjectNode) n );
+    for ( String l : new String[] { "children", "subreports" } ) n.path( l ).forEach( c -> ofType( c, type, out ) );
+    return out;
+  }
+
+  @Test
+  void unsupportedPartsAreMarkedWithTheirReason() throws Exception {
+    ObjectNode doc = DocumentSaveTest.doc( inventory );
+    for ( String type : new String[] { "toc", "index", "simple-barcodes" } ) {
+      List<ObjectNode> found = ofType( doc.get( "report" ), type, new ArrayList<>() );
+      assertFalse( found.isEmpty(), type + " in Inventory" );
+      assertTrue( found.get( 0 ).path( "readOnly" ).asText().contains( "later release" ), type );
+    }
+    assertTrue( ofType( doc.get( "report" ), "label", new ArrayList<>() ).stream().noneMatch( n -> n.has( "readOnly" ) ), "labels are editable" );
+
+    ObjectNode s = DocumentSaveTest.doc( script );
+    JsonNode ds = s.at( "/report/dataSources/0" );
+    assertTrue( ds.get( "restricted" ).asBoolean(), "a scripting data source is restricted" );
+    assertTrue( ds.get( "readOnly" ).asText().contains( "scripts" ) );
+  }
+
+  @Test
+  void savingKeepsReadOnlyPartsExactly() throws Exception {
+    ObjectNode edited = DocumentSaveTest.doc( inventory );
+    ObjectNode label = editable( edited.get( "report" ), n -> "label".equals( n.path( "type" ).asText() ) );
+    label.put( "name", "editedNextToReadOnlyParts" );
+    ObjectNode reopened = DocumentSaveTest.doc( DocumentSave.save( inventory, edited ) );
+    assertEquals( List.of(), DocumentSaveTest.diff( edited, reopened ), "TOC, index, barcode and the rest come back as they were" );
+
+    ObjectNode s = DocumentSaveTest.doc( script );
+    ObjectNode l2 = editable( s.get( "report" ), n -> "label".equals( n.path( "type" ).asText() ) );
+    l2.put( "name", "editedNextToAScript" );
+    ObjectNode s2 = DocumentSaveTest.doc( DocumentSave.save( script, s ) );
+    assertEquals( s.at( "/report/dataSources" ), s2.at( "/report/dataSources" ), "the scripting data source is kept" );
+  }
+
+  @Test
+  void readOnlyPartsCanBeMovedButNotEdited() throws Exception {
+    ObjectNode edit = DocumentSaveTest.doc( inventory );
+    ObjectNode toc = ofType( edit.get( "report" ), "toc", new ArrayList<>() ).get( 0 );
+    ( (ObjectNode) toc.get( "styles" ) ).put( "font-size", "30" );
+    DocumentApplier.Refused r = assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( inventory, edit ) );
+    assertTrue( r.getMessage().contains( "Report Designer" ) );
+
+    ObjectNode add = DocumentSaveTest.doc( inventory );
+    ObjectNode band = editableBands( add.get( "report" ), new ArrayList<>() ).get( 0 );
+    ( (ArrayNode) band.get( "children" ) ).addObject().put( "id", "new:t" ).put( "type", "toc" );
+    assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( inventory, add ) );
+
+    // moving the barcode, unchanged, into another band is fine
+    ObjectNode move = DocumentSaveTest.doc( inventory );
+    ObjectNode barcode = ofType( move.get( "report" ), "simple-barcodes", new ArrayList<>() ).get( 0 );
+    String barcodeName = barcode.path( "name" ).asText( null );
+    ObjectNode from = parentOf( move.get( "report" ), barcode.get( "id" ).asText() );
+    ObjectNode to = editableBands( move.get( "report" ), new ArrayList<>() ).stream().filter( b -> b != from ).findFirst().orElseThrow();
+    ArrayNode fk = (ArrayNode) from.get( "children" );
+    for ( int i = 0; i < fk.size(); i++ ) {
+      if ( fk.get( i ) == barcode ) {
+        fk.remove( i );
+        break;
+      }
+    }
+    ( (ArrayNode) to.get( "children" ) ).add( barcode );
+    ObjectNode after = DocumentSaveTest.doc( DocumentSave.save( inventory, move ) );
+    List<ObjectNode> moved = ofType( after.get( "report" ), "simple-barcodes", new ArrayList<>() );
+    assertEquals( 1, moved.size() );
+    if ( barcodeName != null ) assertEquals( barcodeName, moved.get( 0 ).path( "name" ).asText() );
+  }
+
+  static ObjectNode parentOf( JsonNode n, String id ) {
+    for ( JsonNode c : n.path( "children" ) ) {
+      if ( id.equals( c.path( "id" ).asText() ) ) return (ObjectNode) n;
+      ObjectNode p = parentOf( c, id );
+      if ( p != null ) return p;
+    }
+    for ( JsonNode c : n.path( "subreports" ) ) {
+      ObjectNode p = parentOf( c, id );
+      if ( p != null ) return p;
+    }
+    return null;
+  }
+
+  /** A document from the browser (whole numbers without ".0") still saves next to read-only parts. */
+  @Test
+  void browserFormDocumentsSaveNextToReadOnlyParts() throws Exception {
+    ObjectNode doc = DocumentSaveTest.doc( inventory );
+    ObjectNode asBrowser = (ObjectNode) org.pentaho.studio.util.Json.MAPPER.readTree(
+      org.pentaho.studio.util.Json.MAPPER.writeValueAsString( doc ).replaceAll( "(\\d)\\.0([,}\\]])", "$1$2" ) );
+    assertNull( DocumentSave.save( inventory, asBrowser ), "unchanged" );
+    ObjectNode label = editable( asBrowser.get( "report" ), n -> "label".equals( n.path( "type" ).asText() ) );
+    label.put( "name", "editedInBrowserForm" );
+    assertNotNull( DocumentSave.save( inventory, asBrowser ) );
+  }
+}
