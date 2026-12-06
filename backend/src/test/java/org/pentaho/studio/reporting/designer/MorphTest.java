@@ -72,4 +72,41 @@ class MorphTest {
     ( (ObjectNode) PaletteInsertTest.details( doc2 ).get( "children" ).get( 0 ) ).put( "type", "legacy-chart" );
     assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( stored, doc2 ) );
   }
+
+  /** Review of #44: a label's text becomes an image's source only through the same checks as any image link. */
+  @Test
+  void morphingToAnImageChecksTheValueLikeAnyImageLink() throws Exception {
+    java.util.function.Function<String, java.net.InetAddress[]> real = ImageValues.resolver;
+    ImageValues.resolver = h -> {
+      try {
+        return "example.com".equals( h ) ? new java.net.InetAddress[] { java.net.InetAddress.getByAddress( h, new byte[] { 93, (byte) 184, (byte) 215, 14 } ) }
+          : java.net.InetAddress.getAllByName( h );
+      } catch ( java.net.UnknownHostException ex ) {
+        throw new IllegalArgumentException( ex );
+      }
+    };
+    try {
+      for ( String text : new String[] { "http://127.0.0.1/a.png", "http://169.254.169.254/latest/meta-data/", "file:///etc/passwd", "../../secret.png" } ) {
+        DocumentApplier.Refused r = assertThrows( DocumentApplier.Refused.class, () -> morphLabelToImage( text ), text );
+        assertTrue( r.getMessage().contains( "image" ), text + ": " + r.getMessage() );
+      }
+      MasterReport ok = DocumentIO.parse( morphLabelToImage( "https://example.com/logo.png" ) );
+      assertEquals( "content", ok.getItemBand().getElement( 0 ).getElementTypeName() );
+      assertEquals( "https://example.com/logo.png", ok.getItemBand().getElement( 0 ).getAttribute( CORE, "value" ) );
+    } finally {
+      ImageValues.resolver = real;
+    }
+  }
+
+  /** A label holding the text, saved, then morphed into an image keeping that value (as the designer sends it). */
+  static byte[] morphLabelToImage( String text ) throws Exception {
+    byte[] blank = BlankReport.create( "Morph" );
+    ObjectNode edited = DocumentSaveTest.doc( blank );
+    ObjectNode label = PaletteInsertTest.insert( (ArrayNode) PaletteInsertTest.details( edited ).withArray( "children" ), "label", 0 );
+    PaletteInsertTest.core( label ).put( "value", text );
+    byte[] stored = DocumentSave.save( blank, edited );
+    ObjectNode doc = DocumentSaveTest.doc( stored );
+    ( (ObjectNode) PaletteInsertTest.details( doc ).get( "children" ).get( 0 ) ).put( "type", "content" );
+    return DocumentSave.save( stored, doc );
+  }
 }
