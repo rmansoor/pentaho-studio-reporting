@@ -80,6 +80,13 @@ The schedule button runs the report on a timetable and saves the output (PDF or 
 set its own prompt values. A schedule can also have an alert, which delivers the report only when a condition on its
 data is met. Scheduled runs appear in the console under **Schedules**.
 
+## Report Designer files
+
+Studio Report and the web Report Designer (coming in a later release) both work with Pentaho Report Designer
+(`.prpt`) files. Files the server saves are stamped with the server's reporting version (11.1), as Report Designer stamps
+the files it saves. **Report Designer 11.0 can't open them**; use Report Designer 11.1 or later. This applies to
+**Save a copy for Report Designer** today, and to every save from the web Report Designer.
+
 ## What to expect
 
 - You only see models, and rows within them, that your permissions and the model's row-level security allow.

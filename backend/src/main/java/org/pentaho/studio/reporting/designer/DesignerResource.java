@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
@@ -74,6 +75,82 @@ public class DesignerResource {
       String id = UUID.randomUUID().toString().substring( 0, 8 );
       LOG.error( "Opening " + path + " in the designer failed [" + id + "]", e );
       return Json.error( 500, "The report couldn't be opened in the web designer (error " + id + ")" );
+    } finally {
+      OpenLimit.release( slots );
+    }
+  }
+
+  /** Largest document a save accepts (the JSON of the 36 samples is at most a few hundred KB). */
+  static final int MAX_SAVE_CHARS = 20 * 1024 * 1024;
+
+  /**
+   * RD-0.2 (CWBA-224): save an edited document to the .prpt it was opened from. Body: {path, fileVersion, document}.
+   * The file is written as the signed-in user, so the repository's write permission applies. 409 when the file changed
+   * since it was opened (another save, or Report Designer); 400 for an edit the designer can't apply yet.
+   */
+  @PUT
+  @Path( "/document" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response save( String body ) {
+    if ( body == null || body.length() > MAX_SAVE_CHARS ) {
+      return Json.error( 413, "The document is too large" );
+    }
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Json.error( 400, "The request isn't valid JSON" );
+    }
+    String path = Json.text( req, "path", null );
+    if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) || !req.has( "document" ) ) {
+      return Json.error( 400, "path (a .prpt) and document are required" );
+    }
+    String user = currentUser();
+    Semaphore slots = OpenLimit.acquire( user );
+    if ( slots == null ) {
+      return Json.error( 429, OpenLimit.busyMessage() );
+    }
+    try {
+      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      RepositoryFile f = repo.getFile( path );
+      if ( f == null || f.isFolder() ) {
+        return Json.error( 404, "No such report: " + path );
+      }
+      String opened = Json.text( req, "fileVersion", null );
+      String current = f.getVersionId() == null ? null : String.valueOf( f.getVersionId() );
+      long openedModified = req.path( "lastModified" ).asLong( 0 );
+      long currentModified = f.getLastModifiedDate() == null ? 0L : f.getLastModifiedDate().getTime();
+      boolean changed = current != null ? !current.equals( opened ) : openedModified != 0 && openedModified != currentModified;
+      if ( changed ) {
+        return Json.error( 409, "The report was changed since you opened it; reopen it to see the changes" );
+      }
+      byte[] stored;
+      try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
+        stored = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
+      }
+      byte[] saved = DocumentSave.save( stored, req.get( "document" ) );
+      ObjectNode out = Json.MAPPER.createObjectNode();
+      if ( saved == null ) {
+        out.put( "saved", false );
+        out.put( "fileVersion", current );
+        out.put( "lastModified", currentModified );
+        return Json.ok( out );
+      }
+      RepositoryFile updated = repo.updateFile( f, new SimpleRepositoryFileData( new ByteArrayInputStream( saved ), "UTF-8",
+        "application/zip" ), "Saved in the web Report Designer" );
+      out.put( "saved", true );
+      out.put( "fileVersion", updated.getVersionId() == null ? null : String.valueOf( updated.getVersionId() ) );
+      out.put( "lastModified", updated.getLastModifiedDate() == null ? 0L : updated.getLastModifiedDate().getTime() );
+      return Json.ok( out );
+    } catch ( DocumentApplier.Refused r ) {
+      return Json.error( 400, r.getMessage() );
+    } catch ( IllegalArgumentException e ) {
+      return Json.error( 413, e.getMessage() );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Saving " + path + " from the designer failed [" + id + "]", e );
+      return Json.error( 500, "The report couldn't be saved (error " + id + ")" );
     } finally {
       OpenLimit.release( slots );
     }

@@ -55,6 +55,22 @@ platform and Jackson versions from it. plugin.xml, Spring or jar changes need a 
   after the upgrade, so authors who wrote SQL or MDX before (any content creator could) can no longer write or
   change queries until an administrator grants the permission to their role. Their saved reports keep running.
 
+## Web Report Designer (epic CWBA-209, in progress)
+
+A browser editor for Report Designer reports (`.prpt`), next to Studio Report's `.xtable` builder. Design:
+`docs/spikes/prd-replacement.md`. Its API is under `/designer`:
+
+- `GET /designer/document?path=` — a `.prpt` as the designer's JSON document, read as the signed-in user. Parsing is
+  confined to the file itself: nothing it references by `file:`, `http(s):` or `res:` is loaded.
+- `PUT /designer/document` — saves an edited document (409 if the file changed since it was opened).
+- `GET /designer/metadata` — element, style, expression and data source types from the engine's metadata.
+
+- **Report Designer version (release note):** the server writes reports with its own reporting engine (11.1) and
+  stamps them with that version, as Report Designer does when it saves. Report Designer **11.0** refuses files stamped
+  by a newer version ("created with Pentaho Reporting 11.1"), so a report saved from the web designer, or exported with
+  Studio Report's **Save a copy for Report Designer**, opens in Report Designer **11.1** or later. Authors who still use
+  Report Designer 11.0 need to upgrade before editing such files on the desktop.
+
 ## Beans other plugins use
 
 - `xtable.backgroundExecution` — scheduler action.

@@ -101,6 +101,9 @@ public final class DocumentReader {
         if ( INTERNAL.contains( name ) ) {
           continue;
         }
+        if ( "name".equals( name ) && org.pentaho.reporting.engine.classic.core.AttributeNames.Core.NAMESPACE.equals( ns ) ) {
+          continue; // the element's name, given once as "name"
+        }
         Object v = e.getAttribute( ns, name );
         if ( v != null && !( v instanceof Element ) && !internal( v ) ) {
           a.set( name, value( v ) );
