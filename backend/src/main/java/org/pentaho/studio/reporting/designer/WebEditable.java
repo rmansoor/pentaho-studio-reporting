@@ -17,6 +17,14 @@ public final class WebEditable {
     "label", "text-field", "number-field", "date-field", "message", "content", "content-field",
     "rectangle", "ellipse", "horizontal-line", "vertical-line" );
 
+  /**
+   * The palette (RD-1.3, CWBA-232): the types a report can gain on the web, in Report Designer's palette order.
+   * Sub-reports, charts and the other read-only types come with their own stories.
+   */
+  public static final java.util.List<String> PALETTE = java.util.List.of(
+    "label", "text-field", "number-field", "date-field", "message", "content", "content-field",
+    "rectangle", "ellipse", "horizontal-line", "vertical-line", "band" );
+
   /** Read-only element types and when they become editable. */
   static final Map<String, String> LATER = Map.ofEntries(
     Map.entry( "legacy-chart", "charts (RD-8)" ),

@@ -87,6 +87,16 @@ Studio Report and the web Report Designer (coming in a later release) both work 
 the files it saves. **Report Designer 11.0 can't open them**; use Report Designer 11.1 or later. This applies to
 **Save a copy for Report Designer** today, and to every save from the web Report Designer.
 
+### Images in the web Report Designer
+
+An image is either **embedded** (a PNG, JPEG or GIF of up to 5 MB and 40 megapixels, saved inside the report) or
+**linked** to a web address that the server fetches each time the report runs. Linked images must be on the public
+internet. Addresses on the server itself or on a private network (localhost, 10.x, 192.168.x, cloud metadata
+addresses and the like) are refused, as are addresses with a user name or password. To use images from an internal
+server, embed them. Alternatively, an administrator can list the hosts images may be linked from with the system
+property `studio.reporting.designer.imageHosts`, for example `-Dstudio.reporting.designer.imageHosts=*.corp.example,cdn.example.com`.
+Only the listed hosts are then accepted, and they're trusted even on a private network.
+
 ## What to expect
 
 - You only see models, and rows within them, that your permissions and the model's row-level security allow.

@@ -1,10 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { ErrorBox, cx } from '@studio/common/components/ui';
 import { bands, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement } from './designerApi';
 import { SHAPES, cssFor, designText, inherit, pageWidth, type StyleMap } from './canvasStyle';
 import type { Op } from './ops';
+import { PALETTE_MIME, previewSrc } from './paletteModel';
+
+/** A palette entry dropped on a band, at a point in that band (points). */
+export type DropHandler = (type: string, band: DesignerElement, at: { x: number; y: number }) => void;
 
 /**
  * The band canvas (RD-1.2, CWBA-231): the report's bands top to bottom, each with its title, height and a resize
@@ -19,7 +23,7 @@ const TITLE_W = 132;
 /** Empty bands still get room for their title and resize handle (Report Designer keeps them visible too). */
 const MIN_BAND_PX = 22;
 
-export function BandCanvas({ doc, edited, zoom, selected, onSelect, edit }: {
+export function BandCanvas({ doc, edited, zoom, selected, onSelect, edit, onDrop }: {
   doc: DesignerDocument;
   /** Whether the document differs from the stored file (the layout then comes from the document). */
   edited: boolean;
@@ -27,6 +31,8 @@ export function BandCanvas({ doc, edited, zoom, selected, onSelect, edit }: {
   selected: string;
   onSelect: (id: string) => void;
   edit: (op: Op) => void;
+  /** RD-1.3: a palette entry dropped on a band. */
+  onDrop?: DropHandler;
 }) {
   const layout = useLayout(doc, edited);
   const scale = zoom * PX_PER_PT;
@@ -46,7 +52,7 @@ export function BandCanvas({ doc, edited, zoom, selected, onSelect, edit }: {
           <Band key={el.id} el={el} label={label} group={group} layout={l} scale={scale} width={width}
             collapsed={collapsed.has(el.id)}
             onToggle={() => setCollapsed((c) => { const n = new Set(c); if (n.has(el.id)) n.delete(el.id); else n.add(el.id); return n; })}
-            selected={selected} onSelect={onSelect} edit={edit} inheritedOf={inheritedOf} />
+            selected={selected} onSelect={onSelect} edit={edit} inheritedOf={inheritedOf} onDrop={onDrop} />
         ))}
       </div>
     </div>
@@ -64,7 +70,7 @@ function useLayout(doc: DesignerDocument, edited: boolean) {
   // instead of hashing the whole document on every render
   return useQuery({
     queryKey: ['designerLayout', doc.path, edited ? versionOf(debounced) : 'stored'],
-    queryFn: () => (edited ? layoutApi.edited(debounced) : layoutApi.stored(doc.path)),
+    queryFn: ({ signal }) => (edited ? layoutApi.edited(debounced, signal) : layoutApi.stored(doc.path, signal)),
     placeholderData: (prev) => prev,
     staleTime: Infinity,
     gcTime: 60_000,
@@ -96,11 +102,13 @@ function inheritance(report: DesignerElement): Map<string, StyleMap> {
   return out;
 }
 
-function Band({ el, label, group, layout, scale, width, collapsed, onToggle, selected, onSelect, edit, inheritedOf }: {
+function Band({ el, label, group, layout, scale, width, collapsed, onToggle, selected, onSelect, edit, inheritedOf, onDrop }: {
   el: DesignerElement; label: string; group?: string; layout: DesignLayout | undefined; scale: number; width: number;
   collapsed: boolean; onToggle: () => void; selected: string; onSelect: (id: string) => void; edit: (op: Op) => void;
-  inheritedOf: Map<string, StyleMap>;
+  inheritedOf: Map<string, StyleMap>; onDrop?: DropHandler;
 }) {
+  const [over, setOver] = useState(false);
+  const drop = dropTarget(el, scale, onDrop, setOver);
   const box = layout?.bands[el.id];
   const styleHeight = points(el.styles['min-height']) ?? 0;
   // a band is never shorter than its own minimum height, so a resize shows at once, before the new layout arrives
@@ -142,12 +150,13 @@ function Band({ el, label, group, layout, scale, width, collapsed, onToggle, sel
       {collapsed ? (
         <div className="h-4 bg-sunken" />
       ) : (
-        <div className={cx('relative overflow-hidden', selected === el.id && 'bg-accent-soft/40')} style={{ height: Math.max(shownPt * scale, MIN_BAND_PX), width }}
+        <div className={cx('relative overflow-hidden', selected === el.id && 'bg-accent-soft/40', over && 'bg-accent-soft/60 outline-2 outline-dashed outline-accent')}
+          style={{ height: Math.max(shownPt * scale, MIN_BAND_PX), width }} data-drop-band={el.id} {...drop}
           onClick={(e) => { if (e.target === e.currentTarget) onSelect(el.id); }}>
           {elements.map((d) => {
             const b = layout!.elements[d.id];
             return <Box key={d.id} el={d} scale={scale} left={b.x * scale} top={b.y * scale} w={b.width * scale} h={b.height * scale}
-              selected={selected === d.id} onSelect={onSelect} inherited={inheritedOf.get(d.id) ?? {}} />;
+              selected={selected === d.id} onSelect={onSelect} inherited={inheritedOf.get(d.id) ?? {}} onDrop={onDrop} />;
           })}
         </div>
       )}
@@ -160,6 +169,33 @@ function Band({ el, label, group, layout, scale, width, collapsed, onToggle, sel
   );
 }
 
+/**
+ * Drag-and-drop handlers that accept palette entries on a band (the root band, or a band inside it); the drop point
+ * becomes the new element's position in that band, in points, as Report Designer places a dropped element.
+ */
+function dropTarget(band: DesignerElement, scale: number, onDrop: DropHandler | undefined, setOver: (o: boolean) => void) {
+  if (!onDrop || band.readOnly) return {};
+  const accepts = (e: ReactDragEvent) => e.dataTransfer.types.includes(PALETTE_MIME);
+  return {
+    onDragOver: (e: ReactDragEvent<HTMLElement>) => {
+      if (!accepts(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'copy';
+      setOver(true);
+    },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: ReactDragEvent<HTMLElement>) => {
+      if (!accepts(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOver(false);
+      const r = e.currentTarget.getBoundingClientRect();
+      onDrop(e.dataTransfer.getData(PALETTE_MIME), band, { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale });
+    },
+  };
+}
+
 /** A band's elements at every depth (nested bands' boxes are also relative to the root band). */
 function descendants(e: DesignerElement): DesignerElement[] {
   const out: DesignerElement[] = [];
@@ -168,10 +204,14 @@ function descendants(e: DesignerElement): DesignerElement[] {
   return out;
 }
 
-function Box({ el, scale, left, top, w, h, selected, onSelect, inherited }: {
+function Box({ el, scale, left, top, w, h, selected, onSelect, inherited, onDrop }: {
   el: DesignerElement; scale: number; left: number; top: number; w: number; h: number; selected: boolean;
-  onSelect: (id: string) => void; inherited: StyleMap;
+  onSelect: (id: string) => void; inherited: StyleMap; onDrop?: DropHandler;
 }) {
+  const [over, setOver] = useState(false);
+  // a band inside a band takes drops too (its position is the drop point inside it)
+  const drop = el.type === 'band' ? dropTarget(el, scale, onDrop, setOver) : {};
+  const preview = el.type === 'content' ? previewSrc(el) : null;
   const css = cssFor(el, inherited, scale);
   const shape = SHAPES.has(el.type);
   const text = shape ? '' : designText(el);
@@ -182,11 +222,12 @@ function Box({ el, scale, left, top, w, h, selected, onSelect, inherited }: {
       className={cx('absolute box-border overflow-hidden whitespace-nowrap text-left', el.type === 'band' ? 'border border-dashed border-line' : !css.borderTop && !css.borderLeft && !shape && 'outline outline-1 outline-line/70',
         el.type === 'ellipse' && 'rounded-[50%] border border-ink', el.type === 'rectangle' && !css.borderTop && 'border border-ink',
         readOnly && 'bg-[repeating-linear-gradient(135deg,#fdf3d8_0_6px,#fffaf0_6px_12px)] outline-[#c9a54a]',
-        selected && 'z-10 outline outline-2 outline-accent')}
+        selected && 'z-10 outline outline-2 outline-accent', over && 'bg-accent-soft/60 outline-2 outline-dashed outline-accent')} {...drop}
       style={{ ...css, left, top, width: Math.max(w, 1), height: Math.max(h, 1), padding: css.paddingTop ? undefined : `0 ${2 * scale}px` }}>
       {el.type === 'horizontal-line' && <span aria-hidden="true" className="absolute inset-x-0 top-1/2 border-t border-ink" />}
       {el.type === 'vertical-line' && <span aria-hidden="true" className="absolute inset-y-0 left-1/2 border-l border-ink" />}
-      {readOnly ? <span className="text-[10px] font-semibold text-[#7a5300]">{el.type} · read-only</span> : text}
+      {readOnly ? <span className="text-[10px] font-semibold text-[#7a5300]">{el.type} · read-only</span>
+        : preview ? <img src={preview} alt="" className="pointer-events-none h-full w-full object-contain" /> : text}
     </button>
   );
 }

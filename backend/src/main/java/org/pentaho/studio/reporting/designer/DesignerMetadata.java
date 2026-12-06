@@ -70,6 +70,11 @@ public final class DesignerMetadata {
       n.put( "namespace", e.getNamespace() );
       n.put( "container", e.isContainerElement() );
       n.put( "kind", String.valueOf( e.getReportElementType() ) );
+      if ( WebEditable.PALETTE.contains( e.getName() ) ) {
+        n.put( "insertable", true );
+        n.put( "paletteOrder", WebEditable.PALETTE.indexOf( e.getName() ) );
+        n.set( "defaults", DocumentReader.values( designDefaults( e, locale ) ) );
+      }
       ArrayNode attrs = n.putArray( "attributes" );
       for ( AttributeMetaData a : e.getAttributeDescriptions() ) {
         ObjectNode an = common( a, locale );
@@ -131,6 +136,39 @@ public final class DesignerMetadata {
       sources.add( n );
     }
     return out;
+  }
+
+  /** Report Designer's default size for an inserted element (AbstractReportElementDragHandler), in points. */
+  static final float DEFAULT_WIDTH = 100f;
+  static final float DEFAULT_HEIGHT = 20f;
+
+  /**
+   * A new element of a palette type as Report Designer inserts it (DefaultReportElementDragHandler and
+   * BandReportElementDragHandler): 100 x 20 pt, then the type's own design-time defaults (a label's "Label", an
+   * image's 50 x 50 pt and scaling, a line's zero thickness...), which may override the size.
+   */
+  static org.pentaho.reporting.engine.classic.core.Element designDefaults( ElementMetaData md, Locale locale ) {
+    try {
+      org.pentaho.reporting.engine.classic.core.metadata.ElementType type = md.create();
+      org.pentaho.reporting.engine.classic.core.Element e;
+      if ( "band".equals( md.getName() ) ) {
+        e = new org.pentaho.reporting.engine.classic.core.Band();
+        type.configureDesignTimeDefaults( e, locale );
+        size( e );
+      } else {
+        e = (org.pentaho.reporting.engine.classic.core.Element) type.create();
+        size( e );
+        type.configureDesignTimeDefaults( e, locale );
+      }
+      return e;
+    } catch ( InstantiationException ex ) {
+      throw new IllegalStateException( "The engine can't create a " + md.getName(), ex );
+    }
+  }
+
+  private static void size( org.pentaho.reporting.engine.classic.core.Element e ) {
+    e.getStyle().setStyleProperty( org.pentaho.reporting.engine.classic.core.style.ElementStyleKeys.MIN_WIDTH, DEFAULT_WIDTH );
+    e.getStyle().setStyleProperty( org.pentaho.reporting.engine.classic.core.style.ElementStyleKeys.MIN_HEIGHT, DEFAULT_HEIGHT );
   }
 
   private static void restrict( ObjectNode n, String className ) {
