@@ -7,6 +7,8 @@ import { BAND_LABEL, designerApi, designerUrl, downloadUrl, metadataApi, openFro
 import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
 import { BandCanvas, type CanvasApi } from './BandCanvas';
 import { ArrangeMenu } from './ArrangeMenu';
+import { EditMenu, useClipboard } from './EditMenu';
+import { copyable } from './clipboard';
 import { useCanvasSettings } from './canvasSettings';
 import { ViewSettings } from './ViewSettings';
 import { ImageDialog, Palette, typeLabel } from './Palette';
@@ -112,6 +114,8 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   }, []);
   // RD-1.3: the palette, from the engine's metadata (the same for every report, so cached for the session)
   const md = useQuery({ queryKey: ['designerMetadata'], queryFn: ({ signal }) => metadataApi.get(signal), staleTime: Infinity });
+  // RD-1.7: copy, cut, paste (where the elements were in their band, as Report Designer pastes), duplicate (10 pt down and right), paste format
+  const clip = useClipboard({ doc: d, selection, setSelection, edit, md: md.data, duplicateOffset: 10 });
   const types = useMemo(() => (md.data ? paletteOf(md.data) : []), [md.data]);
   /** An insert waiting for its image source. */
   const [pendingImage, setPendingImage] = useState<{ t: ElementTypeInfo; band: DesignerElement; at?: { x: number; y: number } } | null>(null);
@@ -176,6 +180,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
             {[0.5, 0.75, 1, 1.25, 1.5, 2].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
           </select>
         </label>
+        <EditMenu actions={clip} has={copyable(d.report, selection).length > 0} />
         <ViewSettings settings={settings} onChange={setSettings} />
         <ArrangeMenu api={canvas} report={d.report} md={md.data} edit={edit}
           selected={selection.map((id) => find(d.report, id)).filter((e): e is DesignerElement => !!e && !lockedBy(d.report, e.id) && CONTAINERS.has(parentOf(d.report, e.id)?.type ?? ''))} />
