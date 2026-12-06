@@ -89,7 +89,10 @@ function DocumentView({ path }: { path: string }) {
 function Editor({ initial }: { initial: DesignerDocument }) {
   const history = useRef(new History(initial));
   const [d, setD] = useState(initial);
-  const [selected, setSelected] = useState<string>('r');
+  // RD-1.4: several elements can be selected; the last one selected is the one the details panel shows
+  const [selection, setSelection] = useState<string[]>(['r']);
+  const selected = selection[selection.length - 1] ?? 'r';
+  const setSelected = useCallback((id: string) => setSelection([id]), []);
   const [zoom, setZoom] = useState(1);
   const [saving, setSaving] = useState(false);
   const h = history.current;
@@ -168,7 +171,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
             {[0.5, 0.75, 1, 1.25, 1.5, 2].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
           </select>
         </label>
-        <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Add elements from the palette; moving them and the property sheet come next.</span>
+        <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge. The property sheet comes next.</span>
       </div>
       <div className="flex min-h-0 flex-1">
         <aside aria-label="Structure" className="w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2">
@@ -183,10 +186,11 @@ function Editor({ initial }: { initial: DesignerDocument }) {
           <TreeNode el={d.report} depth={0} selected={selected} onSelect={setSelected} />
         </aside>
         <main className="min-w-0 flex-1 overflow-auto bg-canvas p-6">
-          <BandCanvas doc={d} edited={h.dirty} zoom={zoom} selected={selected} onSelect={setSelected} edit={edit}
+          <BandCanvas doc={d} edited={h.dirty} zoom={zoom} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : ['r'])} edit={edit}
             onDrop={(name, band, at) => { const t = types.find((x) => x.name === name); if (t) insert(t, band, at); }} />
         </main>
         <aside aria-label="Details" className="w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm">
+          {selection.length > 1 && <div className="mb-3 rounded-md bg-sunken px-2 py-1.5 text-xs text-ink-soft">{selection.length} elements selected; the last one selected is shown.</div>}
           <Details doc={d} el={sel} parent={parent} lock={lockedBy(d.report, sel.id)} edit={edit} onDeleted={() => setSelected(parent?.id ?? 'r')} />
         </aside>
       </div>
