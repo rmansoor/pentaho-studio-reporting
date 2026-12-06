@@ -152,7 +152,7 @@ class PropertyRoundTripTest {
     for ( JsonNode a : label.get( "attributes" ) ) {
       if ( a.path( "restricted" ).asBoolean() ) {
         restricted++;
-        assertTrue( a.get( "name" ).asText().startsWith( "on" ) || a.get( "name" ).asText().startsWith( "extra-raw-" ), a.toString() );
+        assertFalse( WebEditable.HTML_EDITABLE.contains( a.get( "name" ).asText() ), a.toString() );
       }
     }
     assertTrue( restricted >= 10, "the html event handlers and raw content: " + restricted );

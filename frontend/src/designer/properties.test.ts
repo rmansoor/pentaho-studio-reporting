@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignerDocument, DesignerElement, DesignerMetadata } from './designerApi';
 import { History } from './ops';
-import { editorFor, hexOf, inherited, parse, rows, setOps, shared, showLength, type Row } from './properties';
+import { editorFor, hexOf, inherited, linkReason, parse, rows, setOps, shared, showLength, type Row } from './properties';
 
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
 const HTML = 'http://reporting.pentaho.org/namespaces/engine/attributes/html';
@@ -104,5 +104,17 @@ describe('inherited values', () => {
     expect(inherited(report, 'x', 'font')).toMatchObject({ value: 'Serif', from: { id: 'r.0' } });
     expect(inherited(report, 'x', 'font-size')).toMatchObject({ value: '9', from: { id: 'r' } });
     expect(inherited(report, 'x', 'paint')).toBeNull();
+  });
+});
+
+describe('link targets (review of #49)', () => {
+  it('allows web, mail, paths and anchors, and refuses script schemes however written', () => {
+    for (const ok of ['https://example.com', 'mailto:a@b.c', '/pentaho/x', 'r.prpt?a=1', '#top', '']) expect(linkReason(ok), ok).toBeNull();
+    for (const bad of ['javascript:alert(1)', ' JaVaScRiPt:x', 'java\tscript:x', '\u0000javascript:x', '\u200bjavascript:x', 'jav&#x09;ascript:x', '&#106;avascript:x', 'javascript&colon;x', 'vbscript:x', 'data:text/html,x', 'file:///etc/passwd']) {
+      expect(linkReason(bad), JSON.stringify(bad)).not.toBeNull();
+    }
+    const row = { kind: 'style', key: 's:href-target', name: 'href-target', info: { name: 'href-target', label: 'href-target', type: 'java.lang.String' }, editor: 'text' } as Row;
+    expect('error' in parse(row, 'javascript:alert(1)')).toBe(true);
+    expect(parse(row, 'https://example.com')).toEqual({ value: 'https://example.com' });
   });
 });

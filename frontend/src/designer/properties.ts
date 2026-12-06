@@ -142,6 +142,10 @@ const trim = (n: number) => String(Math.round(n * 1000) / 1000);
 export function parse(row: Row, text: string): { value: string | undefined } | { error: string } {
   const t = text.trim();
   if (t === '') return { value: undefined };
+  if (row.kind === 'style' && row.name === 'href-target') {
+    const why = linkReason(t);
+    if (why) return { error: why };
+  }
   switch (row.editor) {
     case 'length': {
       const pct = t.endsWith('%');
@@ -183,4 +187,26 @@ export function hexOf(v: DocValue | undefined): string {
   if (/^#[0-9a-fA-F]{6}$/.test(v)) return v.toLowerCase();
   const named: Record<string, string> = { black: '#000000', white: '#ffffff', red: '#ff0000', green: '#00ff00', blue: '#0000ff', yellow: '#ffff00', gray: '#808080', grey: '#808080', lightgray: '#c0c0c0', darkgray: '#404040', orange: '#ffc800', pink: '#ffafaf', cyan: '#00ffff', magenta: '#ff00ff' };
   return named[v.toLowerCase()] ?? '#000000';
+}
+
+/**
+ * Link targets (review of #49), as the server checks them (LinkTargets): http, https and mailto addresses, paths and
+ * #anchors; never javascript:, vbscript:, data:, file: or other schemes, however they are written.
+ */
+export function linkReason(target: string): string | null {
+  let s = target;
+  for (let i = 0; i < 3 && s.includes('&'); i++) {
+    const before = s;
+    s = s.replace(/&#(?:[xX]([0-9a-fA-F]+)|([0-9]+));?/g, (_m, h: string | undefined, d: string | undefined) => {
+      const cp = h ? parseInt(h, 16) : parseInt(d!, 10);
+      return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : '';
+    }).replace(/&amp;/gi, '&').replace(/&(colon|tab|newline|nbsp|lpar|rpar|sol|period|comma);?/gi, (_m, n: string) =>
+      ({ colon: ':', tab: '\t', newline: '\n', lpar: '(', rpar: ')', sol: '/', period: '.', comma: ',' } as Record<string, string>)[n.toLowerCase()] ?? ' ');
+    if (s === before) break;
+  }
+  // eslint-disable-next-line no-control-regex
+  const plain = s.replace(/[\u0000-\u0020\u007f-\u009f\u00ad\u200b-\u200f\u2028\u2029\u2060-\u2064\ufeff\s]/g, '');
+  const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(plain);
+  if (!m || ['http', 'https', 'mailto'].includes(m[1].toLowerCase())) return null;
+  return `A link is a web address (http or https), a mailto: address, a path in the server or a #anchor; ${m[1].toLowerCase()}: links aren't allowed`;
 }

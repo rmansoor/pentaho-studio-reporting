@@ -65,11 +65,16 @@ public final class WebEditable {
    * output, where whoever views the report would run it. Reports that already have them keep them as they are.
    */
   public static String attributeReason( String namespace, String name ) {
-    if ( namespace != null && namespace.endsWith( "/html" ) && ( name.startsWith( "on" ) || name.startsWith( "extra-raw-" ) ) ) {
+    // review of #49: an allow-list, not a block-list; the rest of html (event handlers, raw content, append-header,
+    // append-body, image maps...) puts markup or script into the HTML output
+    if ( namespace != null && namespace.endsWith( "/html" ) && !HTML_EDITABLE.contains( name ) ) {
       return "Puts raw HTML or script into the report's HTML output; edit it in Report Designer";
     }
     return null;
   }
+
+  /** The html attributes the web designer edits: plain text the HTML writer escapes. */
+  static final Set<String> HTML_EDITABLE = Set.of( "alt", "class", "name", "title", "xml-id" );
 
   /** Why a data source is read-only on the web; every type is until its editor (RD-3); restricted types say so. */
   public static String dataSourceReason( String className ) {
