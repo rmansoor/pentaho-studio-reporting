@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeAll;
+import org.pentaho.studio.util.Json;
 import org.junit.jupiter.api.Test;
 import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
 
@@ -161,5 +162,19 @@ class DocumentSaveTest {
     }
     assertFalse( ExpressionProbes.notAnExpressionInitialised, "a named non-expression class was initialised" );
     assertFalse( ExpressionProbes.unregisteredInitialised, "an unregistered Expression subclass was initialised" );
+  }
+
+  /** A browser's JSON drops ".0" from whole numbers (612.0 becomes 612); that alone is no edit (live check, :8090). */
+  @Test
+  void numbersThatOnlyLostTheirFractionAreNotEdits() throws Exception {
+    byte[] blank = BlankReport.create( "Live check" );
+    ObjectNode doc = doc( blank );
+    ObjectNode asBrowser = (ObjectNode) Json.MAPPER.readTree( Json.MAPPER.writeValueAsString( doc ).replaceAll( "(\\d)\\.0([,}\\]])", "$1$2" ) );
+    assertNotEquals( doc, asBrowser, "the browser form differs textually" );
+    assertNull( DocumentSave.save( blank, asBrowser ), "but it is the same document" );
+    // and an edit next to such values still saves
+    ObjectNode header = find( asBrowser.get( "report" ), n -> "report-header".equals( n.path( "type" ).asText() ) );
+    header.put( "name", "edited" );
+    assertNotNull( DocumentSave.save( blank, asBrowser ) );
   }
 }
