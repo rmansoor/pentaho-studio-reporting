@@ -1,7 +1,10 @@
 package org.pentaho.studio.reporting.designer;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.pentaho.reporting.engine.classic.core.Band;
 import org.pentaho.reporting.engine.classic.core.Element;
+import org.pentaho.reporting.engine.classic.core.SubReport;
+import org.pentaho.reporting.engine.classic.core.metadata.ElementTypeRegistry;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.reporting.engine.classic.core.RootLevelBand;
 import org.pentaho.reporting.engine.classic.core.Section;
@@ -23,10 +26,12 @@ import java.util.Objects;
  * differs is changed in the model; everything else (values the JSON can't express, data sources, bundle entries) is
  * left exactly as parsed, so the bundle writer keeps it.
  * <p>
- * What a save can change today: element names, attribute values (converted to the type the engine's metadata
- * declares), own styles (set or removed), and attribute and style expressions (set, changed, removed). Structural
- * edits (inserting, deleting, moving elements) come with RD-0.5's operations and are refused here; so are changes to
- * values only shown as structured or opaque, and expressions that run scripts (see {@link DesignerMetadata}).
+ * What a save can change: element names, attribute values (converted to the type the engine's metadata declares),
+ * own styles (set or removed), attribute and style expressions (set, changed, removed), and the children of bands
+ * (RD-0.5, CWBA-227): elements inserted (an {@code id} starting with {@code new:} and a type), deleted (left out) or
+ * moved (an existing {@code id} under another band, or at another position). The fixed structure (report, groups,
+ * group bodies and their bands) can't change, nor can sub-reports be added or removed yet; changes to values only
+ * shown as structured or opaque, and expressions that run scripts (see {@link DesignerMetadata}), are refused.
  */
 public final class DocumentApplier {
   /** A document change the save can't apply; the message is for the author. */
@@ -36,7 +41,12 @@ public final class DocumentApplier {
     }
   }
 
+  /** New elements are given ids starting with this by the designer; the server assigns tree positions again on read. */
+  public static final String NEW = "new:";
   private final Map<String, Element> byId = new HashMap<>();
+  /** Bands whose children change, with their children in the new order (applied once the whole tree is checked). */
+  private final Map<Band, java.util.List<Element>> newChildren = new java.util.LinkedHashMap<>();
+  private final java.util.Set<String> seen = new java.util.HashSet<>();
   private int changes;
 
   private DocumentApplier() {
@@ -49,7 +59,18 @@ public final class DocumentApplier {
     }
     DocumentApplier a = new DocumentApplier();
     a.index( report, "r" );
-    a.element( stored.get( "report" ), edited.get( "report" ) );
+    Map<String, JsonNode> storedNodes = new HashMap<>();
+    indexJson( stored.get( "report" ), storedNodes );
+    a.element( storedNodes, edited.get( "report" ) );
+    // bands are rebuilt only after the whole document is checked, cleared first so moves between bands work
+    for ( Band b : a.newChildren.keySet() ) {
+      b.clear();
+    }
+    for ( Map.Entry<Band, java.util.List<Element>> e : a.newChildren.entrySet() ) {
+      for ( Element c : e.getValue() ) {
+        e.getKey().addElement( c );
+      }
+    }
     return a.changes;
   }
 
@@ -69,17 +90,38 @@ public final class DocumentApplier {
     }
   }
 
-  private void element( JsonNode before, JsonNode after ) {
+  private static void indexJson( JsonNode n, Map<String, JsonNode> out ) {
+    out.put( n.path( "id" ).asText(), n );
+    n.path( "children" ).forEach( c -> indexJson( c, out ) );
+    n.path( "subreports" ).forEach( c -> indexJson( c, out ) );
+  }
+
+  private static final JsonNode EMPTY = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode();
+
+  /** Applies one edited element (and its subtree) and returns the engine element it stands for. */
+  private Element element( Map<String, JsonNode> storedNodes, JsonNode after ) {
     if ( after == null || !after.isObject() ) {
       throw new Refused( "The document has no report" );
     }
     String id = after.path( "id" ).asText();
-    Element e = byId.get( id );
-    if ( e == null || before == null || !id.equals( before.path( "id" ).asText() ) ) {
-      throw new Refused( "Element " + id + " isn't in the stored report; adding and moving elements isn't supported yet" );
+    if ( !seen.add( id ) ) {
+      throw new Refused( "Element " + id + " appears twice in the document" );
     }
-    if ( !Objects.equals( before.path( "type" ).asText(), after.path( "type" ).asText() ) ) {
-      throw new Refused( "Element " + id + " changed type; that isn't supported yet" );
+    Element e;
+    JsonNode before;
+    if ( id.startsWith( NEW ) ) {
+      e = create( after.path( "type" ).asText(), id );
+      before = EMPTY;
+      changes++;
+    } else {
+      e = byId.get( id );
+      before = storedNodes.get( id );
+      if ( e == null || before == null ) {
+        throw new Refused( "Element " + id + " isn't in the stored report; reopen the report" );
+      }
+      if ( !Objects.equals( before.path( "type" ).asText(), after.path( "type" ).asText() ) ) {
+        throw new Refused( "Element " + id + " changed type; that isn't supported yet" );
+      }
     }
     if ( !Objects.equals( text( before, "name" ), text( after, "name" ) ) ) {
       e.setName( text( after, "name" ) );
@@ -89,16 +131,56 @@ public final class DocumentApplier {
     styles( e, id, before.path( "styles" ), after.path( "styles" ) );
     attributeExpressions( e, id, before.path( "attributeExpressions" ), after.path( "attributeExpressions" ) );
     styleExpressions( e, id, before.path( "styleExpressions" ), after.path( "styleExpressions" ) );
-    children( id, before.path( "children" ), after.path( "children" ) );
-    children( id, before.path( "subreports" ), after.path( "subreports" ) );
+    children( storedNodes, e, id, before.path( "children" ), after.path( "children" ) );
+    if ( !ids( before.path( "subreports" ) ).equals( ids( after.path( "subreports" ) ) ) ) {
+      throw new Refused( "Element " + id + ": adding, removing or moving sub-reports isn't supported yet" );
+    }
+    for ( JsonNode s : after.path( "subreports" ) ) {
+      element( storedNodes, s );
+    }
+    return e;
   }
 
-  private void children( String id, JsonNode before, JsonNode after ) {
-    if ( before.size() != after.size() ) {
-      throw new Refused( "Element " + id + " has a different number of children; adding and deleting elements isn't supported yet" );
+  private void children( Map<String, JsonNode> storedNodes, Element e, String id, JsonNode before, JsonNode after ) {
+    java.util.List<Element> kids = new java.util.ArrayList<>();
+    for ( JsonNode c : after ) {
+      kids.add( element( storedNodes, c ) );
     }
-    for ( int i = 0; i < after.size(); i++ ) {
-      element( before.get( i ), after.get( i ) );
+    if ( ids( before ).equals( ids( after ) ) ) {
+      return;
+    }
+    if ( !( e instanceof Band ) || e instanceof SubReport ) {
+      throw new Refused( "Element " + id + " (" + e.getElementTypeName() + ") has a fixed structure; only bands' contents can change" );
+    }
+    for ( Element k : kids ) {
+      if ( k instanceof SubReport ) {
+        throw new Refused( "Element " + id + ": adding or moving sub-reports isn't supported yet" );
+      }
+    }
+    newChildren.put( (Band) e, kids );
+    changes++;
+  }
+
+  private static java.util.List<String> ids( JsonNode list ) {
+    java.util.List<String> out = new java.util.ArrayList<>();
+    list.forEach( n -> out.add( n.path( "id" ).asText() ) );
+    return out;
+  }
+
+  /** A new element of a palette type (RD-1.3): a band, or an element of that type. */
+  private static Element create( String type, String id ) {
+    if ( "band".equals( type ) ) {
+      return new Band();
+    }
+    if ( "sub-report".equals( type ) || type.isBlank() ) {
+      throw new Refused( "Element " + id + ": a " + ( type.isBlank() ? "new element needs a type" : "sub-report can't be added yet" ) );
+    }
+    try {
+      Element e = new Element();
+      e.setElementType( ElementTypeRegistry.getInstance().getElementType( type ).create() );
+      return e;
+    } catch ( Exception ex ) {
+      throw new Refused( "Element " + id + ": " + type + " isn't an element type the engine knows" );
     }
   }
 

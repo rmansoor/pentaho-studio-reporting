@@ -1,0 +1,212 @@
+import type { DesignerDocument, DesignerElement, DocValue } from './designerApi';
+
+/**
+ * Every edit in the web Report Designer is an operation on the document (RD-0.5, CWBA-227), so it can be undone and
+ * redone, and a save sends the document they produced. Applying an operation returns the new document (the old one
+ * is untouched) and the operation that undoes it.
+ */
+export type Op =
+  | { kind: 'attribute'; id: string; ns: string; name: string; value: DocValue | undefined }
+  | { kind: 'style'; id: string; name: string; value: DocValue | undefined }
+  | { kind: 'attributeExpression'; id: string; ns: string; name: string; value: unknown }
+  | { kind: 'styleExpression'; id: string; name: string; value: unknown }
+  | { kind: 'rename'; id: string; name: string | undefined }
+  | { kind: 'insert'; parent: string; index: number; element: DesignerElement }
+  | { kind: 'delete'; id: string }
+  | { kind: 'move'; id: string; parent: string; index: number }
+  /** Several operations as one undo step (for example a paste or an alignment of many elements). */
+  | { kind: 'batch'; ops: Op[] };
+
+/** Element types whose children can change (the fixed structure can't: report, groups, group bodies). */
+export const CONTAINERS = new Set(['band', 'page-header', 'page-footer', 'report-header', 'report-footer', 'group-header', 'group-footer', 'details-header', 'details-footer', 'itemband', 'no-data-band', 'watermark']);
+
+export class OpError extends Error {}
+
+let seq = 0;
+/** An id for a new element: the server creates elements whose id starts with "new:" (DocumentApplier.NEW). */
+export const newId = () => `new:${Date.now().toString(36)}-${(seq++).toString(36)}`;
+
+/** A new, empty element of a palette type. */
+export function newElement(type: string, extra: Partial<DesignerElement> = {}): DesignerElement {
+  return { id: newId(), type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, ...(type === 'band' ? { children: [] } : {}), ...extra };
+}
+
+interface Located {
+  el: DesignerElement;
+  parent: DesignerElement | null;
+  index: number;
+}
+
+function locate(root: DesignerElement, id: string, parent: DesignerElement | null = null, index = -1): Located | null {
+  if (root.id === id) return { el: root, parent, index };
+  const kids = root.children ?? [];
+  for (let i = 0; i < kids.length; i++) {
+    const f = locate(kids[i], id, root, i);
+    if (f) return f;
+  }
+  for (const s of root.subreports ?? []) {
+    const f = locate(s, id, null, -1);
+    if (f) return f;
+  }
+  return null;
+}
+
+function isInside(root: DesignerElement, ancestorId: string, id: string): boolean {
+  const a = locate(root, ancestorId);
+  return !!a && !!locate(a.el, id);
+}
+
+/** Applies an operation; returns the new document and the operation that undoes it. */
+export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; inverse: Op } {
+  if (op.kind === 'batch') {
+    let d = doc;
+    const inverses: Op[] = [];
+    for (const o of op.ops) {
+      const r = apply(d, o);
+      d = r.doc;
+      inverses.unshift(r.inverse);
+    }
+    return { doc: d, inverse: { kind: 'batch', ops: inverses } };
+  }
+  const next: DesignerDocument = structuredClone(doc);
+  const root = next.report;
+  switch (op.kind) {
+    case 'attribute': {
+      const { el } = need(root, op.id);
+      const ns = (el.attributes[op.ns] ??= {});
+      const old = ns[op.name];
+      setOrDelete(ns, op.name, op.value);
+      if (!Object.keys(ns).length) delete el.attributes[op.ns];
+      return { doc: next, inverse: { ...op, value: old } };
+    }
+    case 'style': {
+      const { el } = need(root, op.id);
+      const old = el.styles[op.name];
+      setOrDelete(el.styles, op.name, op.value);
+      return { doc: next, inverse: { ...op, value: old } };
+    }
+    case 'attributeExpression': {
+      const { el } = need(root, op.id);
+      const ns = (el.attributeExpressions[op.ns] ??= {});
+      const old = ns[op.name];
+      setOrDelete(ns, op.name, op.value);
+      if (!Object.keys(ns).length) delete el.attributeExpressions[op.ns];
+      return { doc: next, inverse: { ...op, value: old } };
+    }
+    case 'styleExpression': {
+      const { el } = need(root, op.id);
+      const old = el.styleExpressions[op.name];
+      setOrDelete(el.styleExpressions, op.name, op.value);
+      return { doc: next, inverse: { ...op, value: old } };
+    }
+    case 'rename': {
+      const { el } = need(root, op.id);
+      const old = el.name;
+      if (op.name === undefined) delete el.name;
+      else el.name = op.name;
+      return { doc: next, inverse: { ...op, name: old } };
+    }
+    case 'insert': {
+      const parent = container(root, op.parent);
+      if (locate(root, op.element.id)) throw new OpError(`${op.element.id} is already in the report`);
+      const kids = (parent.children ??= []);
+      const at = clamp(op.index, kids.length);
+      kids.splice(at, 0, structuredClone(op.element));
+      return { doc: next, inverse: { kind: 'delete', id: op.element.id } };
+    }
+    case 'delete': {
+      const loc = need(root, op.id);
+      if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(`${op.id} is part of the report's fixed structure`);
+      loc.parent.children!.splice(loc.index, 1);
+      return { doc: next, inverse: { kind: 'insert', parent: loc.parent.id, index: loc.index, element: loc.el } };
+    }
+    case 'move': {
+      const loc = need(root, op.id);
+      if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(`${op.id} is part of the report's fixed structure`);
+      if (op.parent === op.id || isInside(root, op.id, op.parent)) throw new OpError('An element can\'t move into itself');
+      const target = container(root, op.parent);
+      const from = { parent: loc.parent.id, index: loc.index };
+      loc.parent.children!.splice(loc.index, 1);
+      const kids = (target.children ??= []);
+      kids.splice(clamp(op.index, kids.length), 0, loc.el);
+      return { doc: next, inverse: { kind: 'move', id: op.id, parent: from.parent, index: from.index } };
+    }
+  }
+}
+
+function need(root: DesignerElement, id: string): Located {
+  const l = locate(root, id);
+  if (!l) throw new OpError(`No element ${id}`);
+  return l;
+}
+
+function container(root: DesignerElement, id: string): DesignerElement {
+  const { el } = need(root, id);
+  if (!CONTAINERS.has(el.type)) throw new OpError(`${el.type} can't hold elements`);
+  return el;
+}
+
+function setOrDelete(o: Record<string, unknown>, k: string, v: unknown) {
+  if (v === undefined) delete o[k];
+  else o[k] = v;
+}
+
+const clamp = (i: number, n: number) => Math.max(0, Math.min(i, n));
+
+/** Undo and redo over operations; `dirty` is whether the document differs from the last save. */
+export class History {
+  private past: Op[] = [];
+  private future: Op[] = [];
+  private savedAt = 0;
+  private depth = 0;
+
+  constructor(public doc: DesignerDocument) {}
+
+  get canUndo() {
+    return this.past.length > 0;
+  }
+  get canRedo() {
+    return this.future.length > 0;
+  }
+  get dirty() {
+    return this.depth !== this.savedAt;
+  }
+
+  /** Applies an edit; throws OpError (and changes nothing) when it can't be applied. */
+  do(op: Op): DesignerDocument {
+    const r = apply(this.doc, op);
+    this.doc = r.doc;
+    this.past.push(r.inverse);
+    this.future = [];
+    // undone past the saved state and then edited: the saved state can't be reached again
+    if (this.depth < this.savedAt) this.savedAt = -1;
+    this.depth++;
+    return this.doc;
+  }
+
+  undo(): DesignerDocument {
+    const inv = this.past.pop();
+    if (!inv) return this.doc;
+    const r = apply(this.doc, inv);
+    this.doc = r.doc;
+    this.future.push(r.inverse);
+    this.depth--;
+    return this.doc;
+  }
+
+  redo(): DesignerDocument {
+    const op = this.future.pop();
+    if (!op) return this.doc;
+    const r = apply(this.doc, op);
+    this.doc = r.doc;
+    this.past.push(r.inverse);
+    this.depth++;
+    return this.doc;
+  }
+
+  /** After a save: this state is the saved one; the file's new version goes into the document. */
+  saved(fileVersion: string | null, lastModified: number) {
+    this.doc = { ...this.doc, fileVersion, lastModified };
+    this.savedAt = this.depth;
+  }
+}

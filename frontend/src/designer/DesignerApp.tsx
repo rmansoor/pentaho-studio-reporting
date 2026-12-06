@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, FilePlus2, FileText, FolderOpen, Lock, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, FilePlus2, FileText, FolderOpen, Lock, Redo2, Save, Trash2, Undo2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Spinner, cx, toast } from '@studio/common/components/ui';
 import { BAND_LABEL, bands, designerApi, designerUrl, openFromUrl, points, type DesignerDocument, type DesignerElement } from './designerApi';
+import { CONTAINERS, History, OpError, type Op } from './ops';
 
 /**
  * The web Report Designer's shell (RD-0.4, CWBA-226): open .prpt reports in tabs, create a new one, and see each
@@ -75,17 +76,72 @@ function Welcome({ onNew, onOpen }: { onNew: () => void; onOpen: () => void }) {
 }
 
 function DocumentView({ path }: { path: string }) {
-  const doc = useQuery({ queryKey: ['designerDocument', path], queryFn: () => designerApi.document(path), staleTime: 60_000 });
-  const [selected, setSelected] = useState<string>('r');
+  const doc = useQuery({ queryKey: ['designerDocument', path], queryFn: () => designerApi.document(path), staleTime: Infinity, gcTime: 0 });
   if (doc.isLoading) return <div className="flex flex-1 items-center justify-center"><Spinner label="Opening report…" /></div>;
   if (doc.error) return <div className="p-6"><ErrorBox error={doc.error} /></div>;
-  const d = doc.data!;
+  return <Editor initial={doc.data!} />;
+}
+
+/** One open report: its edit history (RD-0.5), save, and the views over the document. */
+function Editor({ initial }: { initial: DesignerDocument }) {
+  const history = useRef(new History(initial));
+  const [d, setD] = useState(initial);
+  const [selected, setSelected] = useState<string>('r');
+  const [saving, setSaving] = useState(false);
+  const h = history.current;
+  const edit = useCallback((op: Op) => {
+    try {
+      setD(history.current.do(op));
+    } catch (e) {
+      toast(e instanceof OpError ? e.message : String(e), 'error');
+    }
+  }, []);
+  const undo = useCallback(() => setD(history.current.undo()), []);
+  const redo = useCallback(() => setD(history.current.redo()), []);
+  const save = useCallback(async () => {
+    setSaving(true);
+    try {
+      const r = await designerApi.save(history.current.doc);
+      history.current.saved(r.fileVersion, r.lastModified);
+      setD(history.current.doc);
+      toast(r.saved ? 'Saved' : 'Nothing to save');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+  // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z (or Ctrl+Y), Ctrl/Cmd+S; typing in a field keeps the field's own undo
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+      else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
+      else if (k === 's') { e.preventDefault(); void save(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [undo, redo, save]);
+  // leaving with unsaved changes asks first
+  useEffect(() => {
+    if (!h.dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [d, h]);
   const sel = find(d.report, selected) ?? d.report;
+  const parent = parentOf(d.report, sel.id);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div role="status" className="flex items-center gap-2 border-b border-line bg-sunken px-4 py-1.5 text-xs text-ink-soft">
-        <Lock size={13} aria-hidden="true" />
-        This first version opens and shows reports; editing them on the web comes in the next releases.
+      <div className="flex items-center gap-1 border-b border-line bg-surface px-3 py-1">
+        <Button size="sm" variant="ghost" disabled={!h.dirty || saving} onClick={() => void save()}><Save size={15} /> {saving ? 'Saving…' : 'Save'}</Button>
+        <Button size="sm" variant="ghost" disabled={!h.canUndo} onClick={undo} aria-label="Undo"><Undo2 size={15} /></Button>
+        <Button size="sm" variant="ghost" disabled={!h.canRedo} onClick={redo} aria-label="Redo"><Redo2 size={15} /></Button>
+        <span className="ml-2 text-xs text-ink-soft">{h.dirty ? 'Unsaved changes' : 'Saved'}</span>
+        <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> The canvas and property sheet come next; for now you can rename and delete elements.</span>
       </div>
       <div className="flex min-h-0 flex-1">
         <aside aria-label="Structure" className="w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2">
@@ -96,11 +152,24 @@ function DocumentView({ path }: { path: string }) {
           <BandOutline doc={d} selected={selected} onSelect={setSelected} />
         </main>
         <aside aria-label="Details" className="w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm">
-          <Details doc={d} el={sel} />
+          <Details doc={d} el={sel} parent={parent} edit={edit} onDeleted={() => setSelected(parent?.id ?? 'r')} />
         </aside>
       </div>
     </div>
   );
+}
+
+function parentOf(root: DesignerElement, id: string): DesignerElement | null {
+  for (const c of root.children ?? []) {
+    if (c.id === id) return root;
+    const p = parentOf(c, id);
+    if (p) return p;
+  }
+  for (const s of root.subreports ?? []) {
+    const p = parentOf(s, id);
+    if (p) return p;
+  }
+  return null;
 }
 
 function find(e: DesignerElement, id: string): DesignerElement | null {
@@ -168,7 +237,10 @@ const fieldOf = (e: DesignerElement) => {
   return typeof f === 'string' ? (f.length > 32 ? `${f.slice(0, 30)}…` : f) : null;
 };
 
-function Details({ doc, el }: { doc: DesignerDocument; el: DesignerElement }) {
+function Details({ doc, el, parent, edit, onDeleted }: { doc: DesignerDocument; el: DesignerElement; parent: DesignerElement | null; edit: (op: Op) => void; onDeleted: () => void }) {
+  const [name, setName] = useState(el.name ?? '');
+  useEffect(() => setName(el.name ?? ''), [el.id, el.name]);
+  const deletable = !!parent && CONTAINERS.has(parent.type);
   const styles = Object.entries(el.styles);
   const attrs = Object.entries(el.attributes).flatMap(([ns, a]) => Object.entries(a).map(([k, v]) => [`${ns.split('/').pop()}:${k}`, v] as const));
   const exprs = Object.keys(el.styleExpressions).length + Object.values(el.attributeExpressions).reduce((n, a) => n + Object.keys(a).length, 0);
@@ -179,6 +251,14 @@ function Details({ doc, el }: { doc: DesignerDocument; el: DesignerElement }) {
         <div className="font-semibold">{label(el)}</div>
         {exprs > 0 && <div className="text-xs text-ink-soft">{exprs} expression{exprs > 1 ? 's' : ''}</div>}
       </div>
+      <label className="flex flex-col gap-1 text-xs text-ink-soft">Name
+        <input className="h-8 rounded-md border border-line px-2 text-sm text-ink" value={name} onChange={(e) => setName(e.target.value)}
+          onBlur={() => { if (name !== (el.name ?? '')) edit({ kind: 'rename', id: el.id, name: name || undefined }); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+      </label>
+      {deletable && (
+        <Button size="sm" variant="ghost" onClick={() => { edit({ kind: 'delete', id: el.id }); onDeleted(); }}><Trash2 size={14} /> Delete element</Button>
+      )}
       <Props title="Style" rows={styles} />
       <Props title="Attributes" rows={attrs} />
       {el.id === 'r' && (

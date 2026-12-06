@@ -111,11 +111,22 @@ class DocumentSaveTest {
 
   @Test
   void editsTheDesignerCantApplyYetAreRefused() throws Exception {
-    // structure: deleting a child
+    // fixed structure: removing the report header from the report
     ObjectNode del = doc( invoices );
-    ObjectNode band = find( del.get( "report" ), n -> n.path( "children" ).size() > 1 && "band".equals( n.path( "type" ).asText() ) );
-    ( (ArrayNode) band.get( "children" ) ).remove( 0 );
+    ( (ArrayNode) del.at( "/report/children" ) ).remove( 1 );
     assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( invoices, del ) );
+
+    // the same element twice
+    ObjectNode twice = doc( invoices );
+    ObjectNode band2 = find( twice.get( "report" ), n -> n.path( "children" ).size() > 1 && "band".equals( n.path( "type" ).asText() ) );
+    ( (ArrayNode) band2.get( "children" ) ).add( band2.get( "children" ).get( 0 ).deepCopy() );
+    assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( invoices, twice ) );
+
+    // an unknown element type
+    ObjectNode unknown = doc( invoices );
+    ObjectNode b3 = find( unknown.get( "report" ), n -> "band".equals( n.path( "type" ).asText() ) );
+    ( (ArrayNode) b3.get( "children" ) ).addObject().put( "id", "new:1" ).put( "type", "no-such-type" );
+    assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( invoices, unknown ) );
 
     // a script expression
     ObjectNode script = doc( invoices );
@@ -144,5 +155,51 @@ class DocumentSaveTest {
     ObjectNode old = doc( invoices );
     old.put( "version", 0 );
     assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( invoices, old ) );
+  }
+
+  /** RD-0.5 (CWBA-227): elements inserted, deleted and moved between bands are saved. */
+  @Test
+  void insertDeleteAndMoveInBands() throws Exception {
+    ObjectNode edited = doc( invoices );
+    List<ObjectNode> bandsWithKids = new ArrayList<>();
+    collectBands( edited.get( "report" ), bandsWithKids );
+    ObjectNode from = bandsWithKids.get( 0 );
+    ObjectNode to = bandsWithKids.get( 1 );
+    String fromId = from.get( "id" ).asText();
+    String toId = to.get( "id" ).asText();
+    int fromCount = from.get( "children" ).size();
+    int toCount = to.get( "children" ).size();
+    // move the first child of one band to the end of another
+    JsonNode moved = from.get( "children" ).get( 0 );
+    String movedType = moved.get( "type" ).asText();
+    ( (ArrayNode) from.get( "children" ) ).remove( 0 );
+    ( (ArrayNode) to.get( "children" ) ).add( moved );
+    // delete the (new) first child of the first band
+    String deletedType = from.get( "children" ).get( 0 ).get( "type" ).asText();
+    ( (ArrayNode) from.get( "children" ) ).remove( 0 );
+    // insert a new label with a value and a style
+    ObjectNode label = ( (ArrayNode) from.get( "children" ) ).addObject();
+    label.put( "id", "new:label-1" ).put( "type", "label" ).put( "name", "addedOnTheWeb" );
+    label.putObject( "attributes" ).putObject( CORE ).put( "value", "Added on the web" );
+    label.putObject( "styles" ).put( "font-size", "14" ).put( "x", "10" ).put( "y", "5" ).put( "min-width", "120" ).put( "min-height", "16" );
+    label.putObject( "attributeExpressions" );
+    label.putObject( "styleExpressions" );
+
+    ObjectNode reopened = doc( DocumentSave.save( invoices, edited ) );
+    ObjectNode f2 = byId( reopened, fromId );
+    ObjectNode t2 = byId( reopened, toId );
+    assertEquals( fromCount - 1, f2.get( "children" ).size(), "moved out one, deleted one, added one" );
+    assertEquals( toCount + 1, t2.get( "children" ).size() );
+    assertEquals( movedType, t2.get( "children" ).get( toCount ).get( "type" ).asText() );
+    ObjectNode added = find( f2, n -> "addedOnTheWeb".equals( n.path( "name" ).asText() ) );
+    assertNotNull( added, "the new label is saved" );
+    assertEquals( "Added on the web", added.at( "/attributes" ).get( CORE ).get( "value" ).asText() );
+    assertEquals( "14", added.at( "/styles/font-size" ).asText() );
+    assertNotNull( deletedType );
+  }
+
+  static void collectBands( JsonNode n, List<ObjectNode> out ) {
+    if ( "band".equals( n.path( "type" ).asText() ) && n.path( "children" ).size() >= 2 ) out.add( (ObjectNode) n );
+    for ( JsonNode c : n.path( "children" ) ) collectBands( c, out );
   }
 }
