@@ -202,6 +202,8 @@ export class History {
   private future: Op[] = [];
   private savedAt = 0;
   private depth = 0;
+  /** The last edit's merge key and time: repeated edits with the same key (nudges) become one undo step. */
+  private merge: { key: string; at: number } | null = null;
 
   constructor(public doc: DesignerDocument) {}
 
@@ -215,10 +217,22 @@ export class History {
     return this.depth !== this.savedAt;
   }
 
-  /** Applies an edit; throws OpError (and changes nothing) when it can't be applied. */
-  do(op: Op): DesignerDocument {
+  /**
+   * Applies an edit; throws OpError (and changes nothing) when it can't be applied. With `mergeKey`, an edit that
+   * repeats the previous one's key within `MERGE_MS` joins its undo step (holding an arrow key nudges many times;
+   * one undo puts it all back), unless the document was saved in between.
+   */
+  do(op: Op, mergeKey?: string, now = Date.now()): DesignerDocument {
     const r = apply(this.doc, op);
     this.doc = r.doc;
+    const m = this.merge;
+    this.merge = mergeKey ? { key: mergeKey, at: now } : null;
+    if (mergeKey && m && m.key === mergeKey && now - m.at <= History.MERGE_MS && this.past.length && this.savedAt !== this.depth) {
+      // undoing runs the newest inverse first, then the earlier ones
+      this.past.push({ kind: 'batch', ops: [r.inverse, this.past.pop()!] });
+      this.future = [];
+      return this.doc;
+    }
     this.past.push(r.inverse);
     this.future = [];
     // undone past the saved state and then edited: the saved state can't be reached again
@@ -227,7 +241,10 @@ export class History {
     return this.doc;
   }
 
+  static readonly MERGE_MS = 1000;
+
   undo(): DesignerDocument {
+    this.merge = null;
     const inv = this.past.pop();
     if (!inv) return this.doc;
     const r = apply(this.doc, inv);
@@ -238,6 +255,7 @@ export class History {
   }
 
   redo(): DesignerDocument {
+    this.merge = null;
     const op = this.future.pop();
     if (!op) return this.doc;
     const r = apply(this.doc, op);
@@ -251,5 +269,6 @@ export class History {
   saved(fileVersion: string | null, lastModified: number) {
     this.doc = { ...this.doc, fileVersion, lastModified };
     this.savedAt = this.depth;
+    this.merge = null;
   }
 }
