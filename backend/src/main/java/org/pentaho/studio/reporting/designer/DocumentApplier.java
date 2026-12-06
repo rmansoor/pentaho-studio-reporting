@@ -43,6 +43,9 @@ public final class DocumentApplier {
 
   /** New elements are given ids starting with this by the designer; the server assigns tree positions again on read. */
   public static final String NEW = "new:";
+  /** Report Designer's own attributes: guide lines (RD-1.5), hiding a band or element in the designer (RD-1.8). */
+  static final String DESIGNER_NS = "http://reporting.pentaho.org/namespaces/report-designer/2.0";
+  static final String HIDE_IN_DESIGNER = "hideInLayoutGUI";
   private final Map<String, Element> byId = new HashMap<>();
   /** Bands whose children change, with their children in the new order (applied once the whole tree is checked). */
   private final Map<Band, java.util.List<Element>> newChildren = new java.util.LinkedHashMap<>();
@@ -294,6 +297,8 @@ public final class DocumentApplier {
         Class<?> type = String.class;
         if ( am != null && am.getTargetType() != null ) {
           type = am.getTargetType();
+        } else if ( DESIGNER_NS.equals( ns ) && HIDE_IN_DESIGNER.equals( name ) ) {
+          type = Boolean.class; // Report Designer reads it as a Boolean (ModelUtility.isHideInLayoutGui)
         }
         e.setAttribute( ns, name, av == null ? null : convert( av.asText(), type, id + ": " + name ) );
         changes++;
