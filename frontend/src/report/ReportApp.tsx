@@ -21,8 +21,9 @@ import {
   Calculator,
   Settings2,
   FileInput,
+  Link2,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppHeader } from '@studio/common/components/AppHeader';
 import { ImportDialog } from './ImportDialog';
 import { hasTokens, resolveTokens, tokenFields, tokenPrompts, unknownToken } from '@studio/common/report/titleTokens';
@@ -48,6 +49,7 @@ import { CrosstabTable } from '@studio/common/report/CrosstabTable';
 import { urlFilters } from '@studio/common/report/drill';
 import { cascadeWhere, dependents, promptControl, validatePrompt } from '@studio/common/report/prompts';
 import { PrintPreview } from './PrintPreview';
+import { backLink, checkChoices, ignoredNote, readPromptHash, reportUrl, writePromptHash, type FromAddress } from './promptUrl';
 import { PrptDialog } from './PrptDialog';
 import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, setSourcePath, type RenderFormat } from './render';
 import { SourceDialog, SourcesAdminDialog } from './SourceDialog';
@@ -59,14 +61,37 @@ export function ReportApp({ path, mode }: { path: string | null; mode: 'edit' | 
   const spec = file.doc.value;
   const model = useQuery({ queryKey: ['metaModel', spec?.domain, spec?.model], queryFn: () => metaApi.model(spec!.domain, spec!.model), enabled: !!spec && !spec.source, staleTime: 600_000 });
   useEffect(() => setSourcePath(path), [path]);
+  const address = useAddressPrompts(spec, !!spec && (!!spec.source || !!model.data));
   if (file.loading) return <Center><Spinner label="Opening report…" /></Center>;
   if (file.loadError) return <ErrorBox error={file.loadError} />;
   if (!spec) return <ModelPicker onPick={(m) => file.doc.replace(newReport(m.domain, m.model, m.name))} onSource={(source) => file.doc.replace({ ...newReport('', '', 'Query'), source })} />;
   // CWBA-104: a report on a query takes its fields from the query's columns
-  if (spec.source) return <Workspace file={file} spec={spec} model={sourceModel(spec.source)} initialMode={mode} />;
+  if (spec.source) return address ? <Workspace file={file} spec={spec} model={sourceModel(spec.source)} initialMode={mode} address={address} /> : <Center><Spinner label="Checking the address…" /></Center>;
   if (model.error) return <ErrorBox error={model.error} />;
   if (!model.data) return <Center><Spinner label="Loading data model…" /></Center>;
-  return <Workspace file={file} spec={spec} model={model.data} initialMode={mode} />;
+  if (!address) return <Center><Spinner label="Checking the address…" /></Center>;
+  return <Workspace file={file} spec={spec} model={model.data} initialMode={mode} address={address} />;
+}
+
+/**
+ * CWBA-201: prompt values in the address (#f.<prompt>=…), read once when the report opens and checked before it
+ * runs: against each prompt's type and rules, and a listed prompt's choices (the metadata values service).
+ */
+function useAddressPrompts(spec: ReportSpec | null, ready: boolean): FromAddress | null {
+  const [state, setState] = useState<FromAddress | null>(null);
+  const started = useRef(false);
+  useEffect(() => {
+    if (!spec || !ready || started.current) return;
+    started.current = true;
+    const prompts = (spec.source ? sourcePrompts(spec) : spec.filters).filter((f) => f.prompt);
+    const read = readPromptHash(window.location.hash, prompts);
+    if (!Object.keys(read.values).length) {
+      setState(read);
+      return;
+    }
+    checkChoices(read, prompts, (f, v) => metaApi.values(spec.domain, spec.model, f.column, v, 50).then((r) => r.values.map(String))).then(setState);
+  }, [spec, ready]);
+  return state;
 }
 
 const Center = ({ children }: { children: ReactNode }) => <div className="flex h-full items-center justify-center">{children}</div>;
@@ -153,7 +178,7 @@ function Drop({ id, children, className, label }: { id: string; children: ReactN
   );
 }
 
-function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: ReportSpec; model: MetaModel; initialMode: 'edit' | 'view' }) {
+function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc; spec: ReportSpec; model: MetaModel; initialMode: 'edit' | 'view'; address: FromAddress }) {
   const set = file.doc.set;
   const [mode, setMode] = useState(initialMode);
   const edit = mode === 'edit';
@@ -163,7 +188,13 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   const [selected, setSelected] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[] } | null>(null);
   const [filterDlg, setFilterDlg] = useState<{ col: MetaColumn; existing?: ReportFilter | null; prompt?: boolean } | null>(null);
-  const [promptValues, setPromptValues] = useState<Record<string, string[]>>({});
+  // a value from the address replaces the prompt's default (CWBA-201)
+  const [promptValues, setPromptValues] = useState<Record<string, string[]>>(() => address.values);
+  // prompts' defaults as this run worked them out (formula defaults), so the address only shows what the viewer changed
+  const [formulaDefaults, setFormulaDefaults] = useState<Record<string, string[]>>({});
+  const [addressNote, setAddressNote] = useState(() => ignoredNote(address.ignored));
+  // opened from a dashboard link in this tab (CWBA-155): the way back, read once
+  const [back] = useState(() => backLink(window.location.hash));
   const [importOpen, setImportOpen] = useState(false);
   const [openDlg, setOpenDlg] = useState(false);
   const [queryDlg, setQueryDlg] = useState(false);
@@ -191,9 +222,12 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   // CWBA-103: formula defaults (evaluated by the server, like scheduled runs) for prompts without a value yet
   useEffect(() => {
     for (const f of spec.filters) {
-      if (!f.prompt?.defaultFormula || fromUrl.promptValues[f.id]) continue;
+      if (!f.prompt?.defaultFormula || fromUrl.promptValues[f.id] || address.values[f.id]) continue;
       postJson<{ values: string[] }>(`${pluginApi('report')}/formula/eval`, { formula: f.prompt.defaultFormula, control: f.prompt.control, dataType: f.dataType })
-        .then((r) => setPromptValues((v) => (v[f.id] ? v : { ...v, [f.id]: r.values })))
+        .then((r) => {
+          setFormulaDefaults((d) => ({ ...d, [f.id]: r.values }));
+          setPromptValues((v) => (v[f.id] ? v : { ...v, [f.id]: r.values }));
+        })
         .catch((e) => toast(`${f.prompt?.label}: ${(e as Error).message}`, 'error'));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -201,6 +235,17 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
   // invalid prompt values are shown with their message and not applied
   const promptErrors = useMemo(() => Object.fromEntries(promptFilters.filter((f) => f.prompt && promptValues[f.id]).map((f) => [f.id, validatePrompt(f, promptValues[f.id])] as const).filter(([, m]) => m)), [promptFilters, promptValues]);
   const validPromptValues = useMemo(() => Object.fromEntries(Object.entries(promptValues).filter(([id]) => !promptErrors[id])), [promptValues, promptErrors]);
+  // CWBA-201: the viewer's prompt choices stay in the address (no history entries), so reload and bookmarks keep them
+  useEffect(() => {
+    const prompts = promptFilters.filter((f) => f.prompt);
+    const h = writePromptHash(window.location.hash, prompts, promptValues, formulaDefaults);
+    if (h !== window.location.hash && (h || window.location.hash)) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${h}`);
+  }, [promptFilters, promptValues, formulaDefaults]);
+  const copyLink = () => {
+    if (!file.path) return;
+    const url = reportUrl(file.path, writePromptHash('', promptFilters.filter((f) => f.prompt), validPromptValues, null));
+    navigator.clipboard?.writeText(url).then(() => toast('Link copied, with the current prompt values'), () => toast(`Copy this link: ${url}`));
+  };
   const result = useReportResult(spec, validPromptValues, fromUrl.extraFilters.length ? fromUrl.extraFilters : undefined, file.path);
   // CWBA-176: {prompt:…} and {field:…} in the title and subtitle, filled as the server fills them
   const firstRow = useCallback((field: string): unknown => {
@@ -302,6 +347,7 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
       <AppHeader kind="report" newItems={[{ label: 'Import Interactive Reports…', icon: <FileInput size={16} />, onSelect: () => setImportOpen(true) }]} title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
         onSchedule={() => setScheduleOpen(true)}
         right={<>
+          <Button size="sm" variant="ghost" disabled={!file.path} onClick={copyLink} title={file.path ? 'Copy a link to this report with the current prompt values' : 'Save the report first'}><Link2 size={15} /> Copy link</Button>
           <Button size="sm" variant={printLayout ? 'primary' : 'ghost'} aria-pressed={printLayout} disabled={!spec.columns.length} onClick={() => setPrintLayout((v) => !v)} title="Show the report paginated by the Pentaho Reporting engine"><FileText size={15} /> Print layout</Button>
           <Menu align="end" items={[...RENDER_FORMATS.map(({ format, label }) => ({ label, disabled: !spec.columns.length, onSelect: () => exportAs(format) })), { label: 'Save a copy for Report Designer (.prpt)…', disabled: !spec.columns.length, onSelect: () => setPrptOpen(true) }]} trigger={<Button size="sm" variant="ghost"><Download size={15} /> Export</Button>} />
         </>}
@@ -359,6 +405,17 @@ function Workspace({ file, spec, model, initialMode }: { file: FileDoc; spec: Re
           )}
 
           <main className="flex min-w-0 flex-1 flex-col">
+            {back && !edit && (
+              <nav aria-label="Back" className="no-print border-b border-line bg-surface px-4 py-1 text-xs">
+                <a className="text-accent hover:underline" href={back.href}>← Back to {back.title}</a>
+              </nav>
+            )}
+            {addressNote && (
+              <div role="status" className="no-print flex items-start gap-2 border-b border-line bg-sunken px-4 py-1.5 text-xs text-ink-soft">
+                <span className="min-w-0 flex-1">{addressNote}</span>
+                <button aria-label="Dismiss" className="text-ink-faint hover:text-ink" onClick={() => setAddressNote(null)}><X size={12} /></button>
+              </div>
+            )}
             {(prompts.length > 0 || (edit && spec.filters.length > 0)) && (
               <div className="no-print flex flex-wrap items-end gap-3 border-b border-line bg-surface px-4 py-2">
                 {prompts.map((f) => (
