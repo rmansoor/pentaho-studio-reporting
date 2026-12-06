@@ -1,4 +1,4 @@
-import { CONTEXT, getJson, postJson } from '@studio/common/lib/api';
+import { ApiError, CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
 
 /** The web Report Designer's API (RD-0, CWBA-209): /pentaho/plugin/studio-reporting/api/designer. */
 export const DESIGNER_API = `${CONTEXT}/plugin/studio-reporting/api/designer`;
@@ -35,6 +35,24 @@ export interface DesignerDocument {
 export const designerApi = {
   document: (path: string) => getJson<DesignerDocument>(`${DESIGNER_API}/document?path=${encodeURIComponent(path)}`),
   create: (path: string) => postJson<{ path: string }>(`${DESIGNER_API}/document/new`, { path }),
+  /** RD-0.2: save the document to its file; 409 (ApiError) when the file changed since it was opened. */
+  save: async (doc: DesignerDocument) => {
+    const res = await send('PUT', `${DESIGNER_API}/document`, {
+      body: JSON.stringify({ path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, document: doc }),
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      let msg = text;
+      try {
+        msg = JSON.parse(text).error ?? text;
+      } catch {
+        /* plain text */
+      }
+      throw new ApiError(res.status, msg.startsWith('<') ? `${res.status} ${res.statusText}` : msg);
+    }
+    return JSON.parse(text) as { saved: boolean; fileVersion: string | null; lastModified: number };
+  },
 };
 
 /** The designer's address with these reports open (the plugin's launcher, type=designer). */
