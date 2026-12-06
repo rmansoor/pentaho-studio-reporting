@@ -60,6 +60,17 @@ public final class WebEditable {
     return later != null ? "Editing " + later + " comes in a later release" : "This element type isn't edited on the web yet";
   }
 
+  /**
+   * Attributes the web designer shows but doesn't change (RD-2.1): they put raw HTML or script into the report's HTML
+   * output, where whoever views the report would run it. Reports that already have them keep them as they are.
+   */
+  public static String attributeReason( String namespace, String name ) {
+    if ( namespace != null && namespace.endsWith( "/html" ) && ( name.startsWith( "on" ) || name.startsWith( "extra-raw-" ) ) ) {
+      return "Puts raw HTML or script into the report's HTML output; edit it in Report Designer";
+    }
+    return null;
+  }
+
   /** Why a data source is read-only on the web; every type is until its editor (RD-3); restricted types say so. */
   public static String dataSourceReason( String className ) {
     String restricted = DesignerMetadata.restriction( className );

@@ -277,6 +277,11 @@ public final class DocumentApplier {
         JsonNode bv = b.get( name );
         JsonNode av = a.get( name );
         AttributeMetaData am = md == null ? null : md.getAttributeDescription( ns, name );
+        // RD-2.1: raw HTML and script attributes stay as they are (a report from Report Designer keeps its own)
+        String restricted = WebEditable.attributeReason( ns, name );
+        if ( restricted != null && !same( bv, av ) ) {
+          throw new Refused( id + ": " + name + " can't be changed on the web. " + restricted );
+        }
         boolean resource = am != null && ImageValues.ROLE.equals( am.getValueRole() );
         if ( same( bv, av ) && !( recheck && av != null && ( av.isTextual() || resource ) ) ) {
           continue;
@@ -407,6 +412,10 @@ public final class DocumentApplier {
   private static Object convert( String value, Class<?> type, String where ) {
     if ( type == String.class || type == Object.class ) {
       return value;
+    }
+    // RD-2.1: the engine's converter reads anything but "true" as false; a value that is neither is a mistake
+    if ( type == Boolean.class && !"true".equalsIgnoreCase( value.trim() ) && !"false".equalsIgnoreCase( value.trim() ) ) {
+      throw new Refused( where + ": '" + value + "' isn't true or false" );
     }
     try {
       return ConverterRegistry.toPropertyValue( value, type );

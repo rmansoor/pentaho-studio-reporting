@@ -1,0 +1,142 @@
+import { ChevronDown, ChevronRight, Lock, RotateCcw } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { cx, toast } from '@studio/common/components/ui';
+import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
+import type { Op } from './ops';
+import { hexOf, inherited, parse, rows, setOps, shared, showLength, type Row } from './properties';
+
+/**
+ * The property sheet (RD-2.1, CWBA-239): Style and Attributes tabs built from the engine's metadata for the selected
+ * elements (the keys every selected type has), each with a typed editor: colour, font and other suggestions, choices,
+ * lengths in points or percent, true/false, numbers, text. Inherited values are shown where an element sets none;
+ * an edit applies to every selected element, as one undo step.
+ */
+export function PropertySheet({ md, report, selected, edit, locked }: {
+  md: DesignerMetadata | undefined;
+  report: DesignerElement;
+  selected: DesignerElement[];
+  edit: (op: Op) => boolean | void;
+  /** Why the selection can't be changed (a read-only part), if it can't. */
+  locked?: string;
+}) {
+  const [tab, setTab] = useState<'style' | 'attributes'>('style');
+  const [expert, setExpert] = useState(false);
+  const [filter, setFilter] = useState('');
+  const all = useMemo(() => (md ? rows(md, selected, expert) : { styles: [], attributes: [] }), [md, selected, expert]);
+  const list = (tab === 'style' ? all.styles : all.attributes).filter((r) => !filter || `${r.info.label} ${r.name} ${r.info.group ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
+  const groups = useMemo(() => {
+    const g = new Map<string, Row[]>();
+    for (const r of list) g.set(r.info.group ?? 'Other', [...(g.get(r.info.group ?? 'Other') ?? []), r]);
+    return [...g.entries()];
+  }, [list]);
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const selKey = selected.map((e) => e.id).join(',');
+  if (!md) return <p className="text-xs text-ink-faint">Loading the properties…</p>;
+  if (!selected.length) return null;
+
+  const set = (row: Row, value: string | undefined) => {
+    const ops = setOps(selected, row, value);
+    if (ops.length) edit(ops.length === 1 ? ops[0] : { kind: 'batch', ops });
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <div role="tablist" aria-label="Properties" className="flex gap-1">
+        {(['style', 'attributes'] as const).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+            className={cx('border-b-2 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide', tab === t ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
+            {t === 'style' ? `Style (${all.styles.length})` : `Attributes (${all.attributes.length})`}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <input aria-label="Find a property" placeholder="Find a property" value={filter} onChange={(e) => setFilter(e.target.value)}
+          className="h-7 min-w-0 flex-1 rounded-md border border-line px-2 text-xs" />
+        <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-soft"><input type="checkbox" checked={expert} onChange={(e) => setExpert(e.target.checked)} /> Expert</label>
+      </div>
+      {selected.length > 1 && <p className="text-[11px] text-ink-faint">Showing what all {selected.length} selected elements have; a change applies to each.</p>}
+      {locked && <p className="flex gap-1 text-[11px] text-[#7a5300]"><Lock size={12} className="mt-0.5 shrink-0" /> {locked}</p>}
+      {groups.map(([g, rs]) => (
+        <section key={g} aria-label={g}>
+          <button className="flex w-full items-center gap-1 py-0.5 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-soft" aria-expanded={!closed.has(g)}
+            onClick={() => setClosed((c) => { const n = new Set(c); if (n.has(g)) n.delete(g); else n.add(g); return n; })}>
+            {closed.has(g) ? <ChevronRight size={12} /> : <ChevronDown size={12} />} {g}
+          </button>
+          {/* a row belongs to the selection it shows: a new selection gets new rows, so text typed for the
+              old one (and committed when its box loses focus) is never applied to the new one */}
+          {!closed.has(g) && rs.map((r) => <PropertyRow key={`${r.key}@${selKey}`} row={r} report={report} selected={selected} disabled={!!locked} onSet={(v) => set(r, v)} />)}
+        </section>
+      ))}
+      {!list.length && <p className="text-xs text-ink-faint">No properties{filter ? ' match' : ''}.</p>}
+    </div>
+  );
+}
+
+function PropertyRow({ row, report, selected, disabled, onSet }: {
+  row: Row; report: DesignerElement; selected: DesignerElement[]; disabled: boolean; onSet: (v: string | undefined) => void;
+}) {
+  const { value, mixed } = shared(selected, row);
+  const inh = row.kind === 'style' && row.info.inheritable && value === undefined && !mixed && selected.length === 1 ? inherited(report, selected[0].id, row.name) : null;
+  const text = (v: DocValue | undefined) => (typeof v === 'string' ? (row.editor === 'length' ? showLength(v) : v) : '');
+  // elements that differ show "(mixed)", never one of their values
+  const [draft, setDraft] = useState(mixed ? '' : text(value));
+  useEffect(() => setDraft(mixed ? '' : text(value)), [value, mixed, row.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const structured = value !== undefined && typeof value !== 'string';
+  const ro = disabled || !!row.readOnly || structured;
+  const commit = (t: string) => {
+    // leaving a box whose text wasn't changed edits nothing (34% shown for the stored -34.0 is the same value)
+    if (t === (mixed ? '' : text(value))) return;
+    const r = parse(row, t);
+    if ('error' in r) {
+      toast(`${row.info.label}: ${r.error}`, 'error');
+      setDraft(mixed ? '' : text(value));
+      return;
+    }
+    if (mixed && r.value === undefined && t.trim() === '') return; // leaving a mixed box empty changes nothing
+    if (r.value !== (typeof value === 'string' ? value : undefined) || mixed) onSet(r.value);
+  };
+  const placeholder = mixed ? '(mixed)' : inh ? `${text(inh.value)} (inherited)` : '';
+  const id = `prop-${row.key}`;
+  const listId = row.info.suggestions?.length ? `${id}-list` : undefined;
+  const input = 'h-7 w-full min-w-0 rounded border border-line bg-surface px-1.5 text-xs text-ink disabled:bg-sunken disabled:text-ink-soft';
+  let editor: React.ReactNode;
+  if (ro) {
+    editor = <span className="truncate text-xs text-ink-soft" title={row.readOnly ?? (structured ? JSON.stringify(value) : undefined)}>{structured ? 'structured' : text(value) || placeholder || '—'}</span>;
+  } else if (row.editor === 'boolean' || row.editor === 'choice') {
+    const opts = row.editor === 'boolean' ? ['true', 'false'] : row.info.values!;
+    editor = (
+      <select id={id} className={input} value={mixed ? '\u0000' : typeof value === 'string' ? value : ''} onChange={(e) => onSet(e.target.value || undefined)}>
+        {mixed && <option value={'\u0000'} disabled>(mixed)</option>}
+        <option value="">{inh ? `${text(inh.value)} (inherited)` : '(not set)'}</option>
+        {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+    );
+  } else if (row.editor === 'color') {
+    editor = (
+      <span className="flex min-w-0 items-center gap-1">
+        <input type="color" aria-label={`${row.info.label} colour`} className="h-7 w-8 shrink-0 cursor-pointer rounded border border-line p-0.5" value={hexOf(value ?? inh?.value)} onChange={(e) => onSet(e.target.value)} />
+        <input id={id} className={input} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={() => commit(draft)} onKeyDown={(e) => { if (e.key === 'Enter') commit(draft); }} />
+      </span>
+    );
+  } else if (row.editor === 'longtext') {
+    editor = <textarea id={id} rows={2} className={cx(input, 'h-auto py-1')} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={() => commit(draft)} />;
+  } else {
+    editor = (
+      <>
+        <input id={id} list={listId} inputMode={row.editor === 'number' || row.editor === 'length' ? 'decimal' : undefined} className={input} value={draft} placeholder={placeholder}
+          onChange={(e) => setDraft(e.target.value)} onBlur={() => commit(draft)} onKeyDown={(e) => { if (e.key === 'Enter') commit(draft); }} />
+        {listId && <datalist id={listId}>{row.info.suggestions!.slice(0, 200).map((s) => <option key={s} value={s} />)}</datalist>}
+      </>
+    );
+  }
+  return (
+    <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_16px] items-center gap-1.5 py-0.5" data-property={row.name}>
+      <label htmlFor={id} className={cx('truncate text-xs', value !== undefined ? 'font-medium text-ink' : 'text-ink-soft')} title={`${row.info.label} (${row.name})${row.info.description ? `: ${row.info.description}` : ''}${row.readOnly ? `. ${row.readOnly}` : ''}`}>
+        {row.info.label}
+      </label>
+      {editor}
+      {value !== undefined && !ro ? (
+        <button aria-label={`Clear ${row.info.label}`} title="Clear: inherit or use the default" className="text-ink-faint hover:text-ink" onClick={() => onSet(undefined)}><RotateCcw size={12} /></button>
+      ) : <span />}
+    </div>
+  );
+}

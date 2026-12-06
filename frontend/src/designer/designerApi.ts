@@ -125,14 +125,16 @@ export interface ElementTypeInfo {
   paletteOrder?: number;
   /** The style keys the type has (paste format sets only those). */
   styles?: string[];
-  /** The attributes the type declares (morph keeps only those the new type also has). */
-  attributes?: { namespace: string; name: string }[];
+  /** The attributes the type declares (morph keeps only those the new type also has; the property sheet's rows). */
+  attributes?: (Partial<import('./properties').AttributeInfo> & { namespace: string; name: string })[];
   defaults?: { attributes: Record<string, Record<string, DocValue>>; styles: Record<string, DocValue> };
 }
 
 export interface DesignerMetadata {
   locale: string;
   elements: ElementTypeInfo[];
+  /** Every style key (RD-2.1: the property sheet's style rows), with its type, group and choices. */
+  styles?: import('./properties').StyleInfo[];
 }
 
 /** A field of the report (RD-1.9): a query column, a function or expression, or a parameter. */
