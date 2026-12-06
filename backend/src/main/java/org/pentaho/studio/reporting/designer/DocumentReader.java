@@ -121,6 +121,12 @@ public final class DocumentReader {
         Object v = e.getAttribute( ns, name );
         if ( v != null && !( v instanceof Element ) && !internal( v ) ) {
           a.set( name, value( v ) );
+        } else if ( embeddedImage( e, ns, name, v ) ) {
+          // RD-1.7: an image embedded in this report: its bytes stay in the report; the designer only needs to know
+          // there is one (it can't be copied elsewhere as a reference)
+          Object original = ( (org.pentaho.reporting.libraries.resourceloader.ResourceKey) v ).getFactoryParameters()
+            .get( org.pentaho.reporting.engine.classic.core.modules.parser.base.ClassicEngineFactoryParameters.ORIGINAL_VALUE );
+          a.set( name, F.objectNode().put( EMBEDDED, original == null ? "" : String.valueOf( original ) ) );
         }
       }
       if ( a.size() > 0 ) {
@@ -317,6 +323,20 @@ public final class DocumentReader {
       a.add( F.objectNode().put( "path", e ).put( "mimeType", b.getMetaData().getEntryMimeType( e ) ) );
     }
     return a;
+  }
+
+  /** Marks an image embedded in the report: {"$embedded": "<its original file name>"}. */
+  static final String EMBEDDED = "$embedded";
+
+  /** A Resource-role attribute holding the bytes of an image embedded in the report (a key over bytes). */
+  private static boolean embeddedImage( Element e, String ns, String name, Object v ) {
+    if ( !( v instanceof org.pentaho.reporting.libraries.resourceloader.ResourceKey )
+      || ( (org.pentaho.reporting.libraries.resourceloader.ResourceKey) v ).getIdentifier() instanceof String ) {
+      return false;
+    }
+    org.pentaho.reporting.engine.classic.core.metadata.AttributeMetaData am =
+      e.getMetaData() == null ? null : e.getMetaData().getAttributeDescription( ns, name );
+    return am != null && "Resource".equals( am.getValueRole() );
   }
 
   /**

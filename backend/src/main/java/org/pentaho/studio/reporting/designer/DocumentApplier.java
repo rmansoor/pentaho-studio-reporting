@@ -274,6 +274,10 @@ public final class DocumentApplier {
         if ( same( bv, av ) && !( recheck && av != null && ( av.isTextual() || resource ) ) ) {
           continue;
         }
+        // RD-1.7: an embedded image is only ever kept where it is (its bytes aren't in the document)
+        if ( av != null && av.has( DocumentReader.EMBEDDED ) ) {
+          throw new Refused( id + ": an image embedded in a report can't be copied or moved to another element; add it again from the palette" );
+        }
         // RD-1.3: an image (or any other resource) is a web address, a file in the report, or an embedded upload
         if ( resource && ImageValues.editable( bv ) && ImageValues.editable( av ) ) {
           e.setAttribute( ns, name, av == null ? null : ImageValues.toValue( report, av, id + ": " + name ) );
