@@ -1,0 +1,156 @@
+package org.pentaho.studio.reporting.designer;
+
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.pentaho.reporting.engine.classic.core.function.Function;
+import org.pentaho.reporting.engine.classic.core.metadata.AttributeMetaData;
+import org.pentaho.reporting.engine.classic.core.metadata.DataFactoryMetaData;
+import org.pentaho.reporting.engine.classic.core.metadata.DataFactoryRegistry;
+import org.pentaho.reporting.engine.classic.core.metadata.ElementMetaData;
+import org.pentaho.reporting.engine.classic.core.metadata.ElementTypeRegistry;
+import org.pentaho.reporting.engine.classic.core.metadata.ExpressionMetaData;
+import org.pentaho.reporting.engine.classic.core.metadata.ExpressionPropertyMetaData;
+import org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry;
+import org.pentaho.reporting.engine.classic.core.metadata.MetaData;
+import org.pentaho.reporting.engine.classic.core.metadata.StyleMetaData;
+import org.pentaho.reporting.engine.classic.core.style.StyleKey;
+
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * What the web Report Designer can edit, from the engine's own metadata (RD-0.3, CWBA-225): element types with their
+ * attributes and style keys, style keys, report functions and expressions with their properties, and data source
+ * types. The palette, property sheets, function list and data source list are built from this, so no element or
+ * function type needs designer code of its own. Labels, groups and descriptions are the engine's localised ones,
+ * as Report Designer shows them. Hidden and deprecated entries are included and flagged: opening an existing report
+ * can meet them.
+ */
+public final class DesignerMetadata {
+  private static final JsonNodeFactory F = JsonNodeFactory.instance;
+  /** The registries are fixed once the engine has booted, so the result is cached per locale. */
+  private static final Map<Locale, ObjectNode> CACHE = new ConcurrentHashMap<>();
+
+  private DesignerMetadata() {
+  }
+
+  public static ObjectNode get( Locale locale ) {
+    return CACHE.computeIfAbsent( locale, DesignerMetadata::build );
+  }
+
+  static ObjectNode build( Locale locale ) {
+    ObjectNode out = F.objectNode();
+    out.put( "locale", locale.toLanguageTag() );
+    Map<String, ObjectNode> styles = new LinkedHashMap<>();
+    ArrayNode elements = out.putArray( "elements" );
+    ElementMetaData[] els = ElementTypeRegistry.getInstance().getAllElementTypes();
+    Arrays.sort( els, Comparator.comparing( ElementMetaData::getName ) );
+    for ( ElementMetaData e : els ) {
+      ObjectNode n = common( e, locale );
+      n.put( "namespace", e.getNamespace() );
+      n.put( "container", e.isContainerElement() );
+      n.put( "kind", String.valueOf( e.getReportElementType() ) );
+      ArrayNode attrs = n.putArray( "attributes" );
+      for ( AttributeMetaData a : e.getAttributeDescriptions() ) {
+        ObjectNode an = common( a, locale );
+        an.put( "namespace", a.getNameSpace() );
+        an.put( "type", a.getTargetType() == null ? null : a.getTargetType().getName() );
+        an.put( "role", a.getValueRole() );
+        an.put( "mandatory", a.isMandatory() );
+        an.put( "computed", a.isComputed() );
+        an.put( "transient", a.isTransient() );
+        an.put( "designTime", a.isDesignTimeValue() );
+        attrs.add( an );
+      }
+      ArrayNode st = n.putArray( "styles" );
+      for ( StyleMetaData s : e.getStyleDescriptions() ) {
+        st.add( s.getName() );
+        styles.computeIfAbsent( s.getName(), k -> style( s, locale ) );
+      }
+      elements.add( n );
+    }
+    // every style key the engine defines, also those no element declares
+    for ( StyleKey k : StyleKey.getDefinedStyleKeys() ) {
+      styles.computeIfAbsent( k.getName(), name -> F.objectNode().put( "name", name ).put( "label", name )
+        .put( "type", k.getValueType().getName() ).put( "inheritable", k.isInheritable() ) );
+    }
+    ArrayNode sa = out.putArray( "styles" );
+    styles.values().stream().sorted( Comparator.comparing( o -> o.get( "name" ).asText() ) ).forEach( sa::add );
+
+    ArrayNode expressions = out.putArray( "expressions" );
+    ExpressionMetaData[] exs = ExpressionRegistry.getInstance().getAllExpressionMetaDatas();
+    Arrays.sort( exs, Comparator.comparing( ExpressionMetaData::getName ) );
+    for ( ExpressionMetaData x : exs ) {
+      ObjectNode n = common( x, locale );
+      n.put( "class", x.getExpressionType().getName() );
+      n.put( "function", Function.class.isAssignableFrom( x.getExpressionType() ) );
+      n.put( "resultType", x.getResultType() == null ? null : x.getResultType().getName() );
+      ArrayNode props = n.putArray( "properties" );
+      for ( ExpressionPropertyMetaData p : x.getPropertyDescriptions() ) {
+        ObjectNode pn = common( p, locale );
+        pn.put( "type", p.getPropertyType() == null ? null : p.getPropertyType().getName() );
+        pn.put( "role", p.getPropertyRole() );
+        pn.put( "mandatory", p.isMandatory() );
+        pn.put( "computed", p.isComputed() );
+        pn.put( "designTime", p.isDesignTimeProperty() );
+        props.add( pn );
+      }
+      expressions.add( n );
+    }
+
+    ArrayNode sources = out.putArray( "dataSources" );
+    DataFactoryMetaData[] dfs = DataFactoryRegistry.getInstance().getAll();
+    Arrays.sort( dfs, Comparator.comparing( DataFactoryMetaData::getName ) );
+    for ( DataFactoryMetaData d : dfs ) {
+      ObjectNode n = common( d, locale );
+      n.put( "class", d.getName() );
+      n.put( "editable", d.isEditable() );
+      n.put( "freeFormQuery", d.isFreeFormQuery() );
+      sources.add( n );
+    }
+    return out;
+  }
+
+  private static ObjectNode style( StyleMetaData s, Locale locale ) {
+    ObjectNode n = common( s, locale );
+    n.put( "type", s.getTargetType() == null ? null : s.getTargetType().getName() );
+    n.put( "inheritable", s.getStyleKey() != null && s.getStyleKey().isInheritable() );
+    return n;
+  }
+
+  private static ObjectNode common( MetaData m, Locale locale ) {
+    ObjectNode n = F.objectNode();
+    n.put( "name", m.getName() );
+    n.put( "label", safe( () -> m.getDisplayName( locale ), m.getName() ) );
+    String group = safe( () -> m.getGrouping( locale ), null );
+    if ( group != null ) {
+      n.put( "group", group );
+      n.put( "groupOrder", safe( () -> m.getGroupingOrdinal( locale ), 0 ) );
+    }
+    n.put( "order", safe( () -> m.getItemOrdinal( locale ), 0 ) );
+    String description = safe( () -> m.getDescription( locale ), null );
+    if ( description != null && !description.isBlank() ) {
+      n.put( "description", description );
+    }
+    n.put( "hidden", m.isHidden() );
+    n.put( "deprecated", m.isDeprecated() );
+    n.put( "expert", m.isExpert() );
+    n.put( "experimental", m.isExperimental() );
+    return n;
+  }
+
+  /** A missing message key in an engine bundle must not take down the whole list. */
+  private static <T> T safe( java.util.function.Supplier<T> s, T dflt ) {
+    try {
+      T v = s.get();
+      return v == null ? dflt : v;
+    } catch ( RuntimeException e ) {
+      return dflt;
+    }
+  }
+}
