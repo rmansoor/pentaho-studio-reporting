@@ -42,6 +42,8 @@
     <dependency><groupId>pentaho.sys</groupId><artifactId>classic-extensions-pmd</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/classic-extensions-pmd-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>wizard-core</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/wizard-core-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>libloader</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/libloader-${pentaho.version}.jar</systemPath></dependency>
+    <!-- design-mode layout for the web Report Designer (RD-1.1): font metrics -->
+    <dependency><groupId>pentaho.sys</groupId><artifactId>libfonts</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/libfonts-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>libbase</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/libbase-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>librepository</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/librepository-${pentaho.version}.jar</systemPath></dependency>
     <!-- tests read engine PDFs (page count and text) -->
