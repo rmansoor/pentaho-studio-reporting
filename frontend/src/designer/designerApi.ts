@@ -85,8 +85,11 @@ export interface DesignLayout {
   ms: number;
 }
 
-async function sendJson<T>(method: 'POST' | 'PUT', url: string, body: unknown): Promise<T> {
-  const res = await send(method, url, { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', Accept: 'application/json' } });
+async function sendJson<T>(method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  // reads need no CSRF token; writes go through send(), which adds it
+  const res = method === 'GET'
+    ? await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal })
+    : await send(method, url, { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, signal });
   const text = await res.text();
   if (!res.ok) {
     let msg = text;
@@ -100,11 +103,34 @@ async function sendJson<T>(method: 'POST' | 'PUT', url: string, body: unknown): 
   return JSON.parse(text) as T;
 }
 
+/** Layouts are asked for again as the author edits; the query's signal cancels one that is no longer wanted. */
 export const layoutApi = {
   /** The stored report's layout. */
-  stored: (path: string) => getJson<DesignLayout>(`${DESIGNER_API}/layout?path=${encodeURIComponent(path)}`),
+  stored: (path: string, signal?: AbortSignal) => sendJson<DesignLayout>('GET', `${DESIGNER_API}/layout?path=${encodeURIComponent(path)}`, undefined, signal),
   /** The layout of the current, unsaved document (RD-1.2). */
-  edited: (doc: DesignerDocument) => sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, { path: doc.path, document: doc }),
+  edited: (doc: DesignerDocument, signal?: AbortSignal) => sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, { path: doc.path, document: doc }, signal),
+};
+
+/** An element type as the engine describes it (RD-0.3); palette types carry Report Designer's insert defaults (RD-1.3). */
+export interface ElementTypeInfo {
+  name: string;
+  label: string;
+  description?: string;
+  group?: string;
+  hidden: boolean;
+  container: boolean;
+  insertable?: boolean;
+  paletteOrder?: number;
+  defaults?: { attributes: Record<string, Record<string, DocValue>>; styles: Record<string, DocValue> };
+}
+
+export interface DesignerMetadata {
+  locale: string;
+  elements: ElementTypeInfo[];
+}
+
+export const metadataApi = {
+  get: (signal?: AbortSignal) => sendJson<DesignerMetadata>('GET', `${DESIGNER_API}/metadata`, undefined, signal),
 };
 
 /** The designer's address with these reports open (the plugin's launcher, type=designer). */

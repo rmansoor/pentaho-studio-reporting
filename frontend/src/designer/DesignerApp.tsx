@@ -3,9 +3,11 @@ import { ChevronDown, ChevronRight, FilePlus2, FileText, FolderOpen, Lock, Redo2
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Spinner, cx, toast } from '@studio/common/components/ui';
-import { BAND_LABEL, designerApi, designerUrl, downloadUrl, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement } from './designerApi';
+import { BAND_LABEL, designerApi, designerUrl, downloadUrl, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
 import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
 import { BandCanvas } from './BandCanvas';
+import { ImageDialog, Palette, typeLabel } from './Palette';
+import { insertOp, insertTarget, needsImage, paletteElement, paletteOf } from './paletteModel';
 
 /**
  * The web Report Designer's shell (RD-0.4, CWBA-226): open .prpt reports in tabs, create a new one, and see each
@@ -91,13 +93,28 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   const [zoom, setZoom] = useState(1);
   const [saving, setSaving] = useState(false);
   const h = history.current;
-  const edit = useCallback((op: Op) => {
+  const edit = useCallback((op: Op): boolean => {
     try {
       setD(history.current.do(op));
+      return true;
     } catch (e) {
       toast(e instanceof OpError ? e.message : String(e), 'error');
+      return false;
     }
   }, []);
+  // RD-1.3: the palette, from the engine's metadata (the same for every report, so cached for the session)
+  const md = useQuery({ queryKey: ['designerMetadata'], queryFn: ({ signal }) => metadataApi.get(signal), staleTime: Infinity });
+  const types = useMemo(() => (md.data ? paletteOf(md.data) : []), [md.data]);
+  /** An insert waiting for its image source. */
+  const [pendingImage, setPendingImage] = useState<{ t: ElementTypeInfo; band: DesignerElement; at?: { x: number; y: number } } | null>(null);
+  const place = useCallback((t: ElementTypeInfo, band: DesignerElement, at?: { x: number; y: number }, value?: DocValue) => {
+    const el = paletteElement(t, at, value);
+    if (edit(insertOp(band, el))) setSelected(el.id);
+  }, [edit]);
+  const insert = useCallback((t: ElementTypeInfo, band: DesignerElement, at?: { x: number; y: number }) => {
+    if (needsImage(t.name)) setPendingImage({ t, band, at });
+    else place(t, band, at);
+  }, [place]);
   const undo = useCallback(() => setD(history.current.undo()), []);
   const redo = useCallback(() => setD(history.current.redo()), []);
   const save = useCallback(async () => {
@@ -151,20 +168,30 @@ function Editor({ initial }: { initial: DesignerDocument }) {
             {[0.5, 0.75, 1, 1.25, 1.5, 2].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
           </select>
         </label>
-        <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag a band's bottom edge to resize it; moving elements and the property sheet come next.</span>
+        <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Add elements from the palette; moving them and the property sheet come next.</span>
       </div>
       <div className="flex min-h-0 flex-1">
         <aside aria-label="Structure" className="w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2">
-          <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Structure</div>
+          <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Insert</div>
+          {md.error ? <div className="px-3 pb-2 text-xs text-danger">The palette couldn't be loaded: {(md.error as Error).message}</div>
+            : <Palette types={types} onInsert={(t) => {
+              const band = insertTarget(d.report, selected);
+              if (band) insert(t, band);
+              else toast(`Select a band (or an element in one) to add a ${typeLabel(t).toLowerCase()} to it, or drag it onto a band`, 'error');
+            }} />}
+          <div className="mt-3 border-t border-line px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Structure</div>
           <TreeNode el={d.report} depth={0} selected={selected} onSelect={setSelected} />
         </aside>
         <main className="min-w-0 flex-1 overflow-auto bg-canvas p-6">
-          <BandCanvas doc={d} edited={h.dirty} zoom={zoom} selected={selected} onSelect={setSelected} edit={edit} />
+          <BandCanvas doc={d} edited={h.dirty} zoom={zoom} selected={selected} onSelect={setSelected} edit={edit}
+            onDrop={(name, band, at) => { const t = types.find((x) => x.name === name); if (t) insert(t, band, at); }} />
         </main>
         <aside aria-label="Details" className="w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm">
           <Details doc={d} el={sel} parent={parent} lock={lockedBy(d.report, sel.id)} edit={edit} onDeleted={() => setSelected(parent?.id ?? 'r')} />
         </aside>
       </div>
+      <ImageDialog open={!!pendingImage} onCancel={() => setPendingImage(null)}
+        onChoose={(value) => { if (pendingImage) place(pendingImage.t, pendingImage.band, pendingImage.at, value); setPendingImage(null); }} />
     </div>
   );
 }

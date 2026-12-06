@@ -74,6 +74,15 @@ public final class DocumentReader {
     return doc;
   }
 
+  /** An element's own attributes and styles as the document gives them (RD-1.3: a palette type's defaults). */
+  static ObjectNode values( Element e ) {
+    ObjectNode n = new DocumentReader( Locale.ROOT ).element( e, "t" );
+    ObjectNode out = F.objectNode();
+    out.set( "attributes", n.get( "attributes" ) );
+    out.set( "styles", n.get( "styles" ) );
+    return out;
+  }
+
   private ObjectNode report( AbstractReportDefinition report, String id ) {
     ObjectNode n = element( report, id );
     n.put( "query", report.getQuery() );

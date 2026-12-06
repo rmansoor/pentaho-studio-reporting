@@ -51,7 +51,11 @@ public final class DocumentApplier {
   /** Each element the document names, with the id the document gives it (the designer's ids, new: ones included). */
   private final Map<Element, String> clientIds = new java.util.IdentityHashMap<>();
 
-  private DocumentApplier() {
+  /** The report being changed (its resource manager makes embedded images' keys, its bundle has their entries). */
+  private final MasterReport report;
+
+  private DocumentApplier( MasterReport report ) {
+    this.report = report;
   }
 
   /** @return the number of changes applied (0: nothing to save). */
@@ -67,7 +71,7 @@ public final class DocumentApplier {
     if ( edited.path( "version" ).asInt() != DocumentReader.VERSION ) {
       throw new Refused( "This document was made by a different version of the designer; reopen the report" );
     }
-    DocumentApplier a = new DocumentApplier();
+    DocumentApplier a = new DocumentApplier( report );
     a.index( report, "r" );
     Map<String, JsonNode> storedNodes = new HashMap<>();
     indexJson( stored.get( "report" ), storedNodes );
@@ -233,11 +237,17 @@ public final class DocumentApplier {
         if ( same( bv, av ) ) {
           continue;
         }
+        AttributeMetaData am = md == null ? null : md.getAttributeDescription( ns, name );
+        // RD-1.3: an image (or any other resource) is a web address, a file in the report, or an embedded upload
+        if ( am != null && ImageValues.ROLE.equals( am.getValueRole() ) && ImageValues.editable( bv ) && ImageValues.editable( av ) ) {
+          e.setAttribute( ns, name, av == null ? null : ImageValues.toValue( report, av, id + ": " + name ) );
+          changes++;
+          continue;
+        }
         if ( ( bv != null && !bv.isTextual() ) || ( av != null && !av.isTextual() ) ) {
           throw new Refused( id + ": " + name + " can't be edited in the web designer yet" );
         }
         Class<?> type = String.class;
-        AttributeMetaData am = md == null ? null : md.getAttributeDescription( ns, name );
         if ( am != null && am.getTargetType() != null ) {
           type = am.getTargetType();
         }
