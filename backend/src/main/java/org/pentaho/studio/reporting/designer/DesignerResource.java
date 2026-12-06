@@ -113,6 +113,10 @@ public class DesignerResource {
         return Json.error( 409, "A file with that name is already there" );
       }
       String name = path.substring( slash + 1 );
+      String bad = reserved( name, repo.getReservedChars() );
+      if ( bad != null ) {
+        return Json.error( 400, "A report name can't contain " + bad );
+      }
       String title = name.substring( 0, name.length() - ".prpt".length() );
       RepositoryFile created = repo.createFile( folder.getId(), new RepositoryFile.Builder( name ).title( title ).build(),
         new SimpleRepositoryFileData( new ByteArrayInputStream( BlankReport.create( title ) ), "UTF-8", "application/zip" ),
@@ -120,11 +124,26 @@ public class DesignerResource {
       ObjectNode out = Json.MAPPER.createObjectNode();
       out.put( "path", created.getPath() );
       return Json.ok( out );
+    } catch ( org.pentaho.platform.api.repository2.unified.UnifiedRepositoryAccessDeniedException e ) {
+      return Json.error( 403, "You don't have permission to create a report in that folder" );
     } catch ( Exception e ) {
       String id = UUID.randomUUID().toString().substring( 0, 8 );
       LOG.error( "Creating " + path + " in the designer failed [" + id + "]", e );
       return Json.error( 500, "The report couldn't be created (error " + id + ")" );
     }
+  }
+
+  /** The repository's reserved characters in a file name, quoted for the author, or null when there are none. */
+  static String reserved( String name, java.util.List<Character> reservedChars ) {
+    StringBuilder found = new StringBuilder();
+    for ( char c : name.toCharArray() ) {
+      if ( ( reservedChars != null && reservedChars.contains( c ) ) || c < 0x20 ) {
+        if ( found.indexOf( String.valueOf( c ) ) < 0 ) {
+          found.append( c < 0x20 ? "?" : String.valueOf( c ) );
+        }
+      }
+    }
+    return found.length() == 0 ? null : "\"" + found + "\"";
   }
 
   static String currentUser() {

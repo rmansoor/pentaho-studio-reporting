@@ -25,4 +25,12 @@ class BlankReportTest {
     doc.at( "/report/children" ).forEach( c -> types.add( c.get( "type" ).asText() ) );
     assertTrue( types.containsAll( java.util.Set.of( "page-header", "report-header", "relational-group", "report-footer", "page-footer" ) ), types.toString() );
   }
+
+  @Test
+  void reservedCharactersInANewNameAreFoundUpFront() {
+    java.util.List<Character> reserved = java.util.List.of( '/', '\\', ':', '[', ']', '*', '\'', '"', '|', '\t', '\r', '\n' );
+    assertNull( DesignerResource.reserved( "Sales by region.prpt", reserved ) );
+    assertEquals( "\":*\"", DesignerResource.reserved( "a:b*c:.prpt", reserved ) );
+    assertNotNull( DesignerResource.reserved( "tab\there.prpt", reserved ) );
+  }
 }
