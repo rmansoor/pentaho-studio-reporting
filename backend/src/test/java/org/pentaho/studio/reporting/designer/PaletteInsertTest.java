@@ -28,6 +28,17 @@ class PaletteInsertTest {
   static void boot() throws Exception {
     ClassicEngineBoot.getInstance().start();
     blank = BlankReport.create( "Palette" );
+    // no network in tests: example.com is a public address, intranet.example.com a private one, the rest as the JVM resolves
+    ImageValues.resolver = h -> {
+      try {
+        if ( "example.com".equals( h ) ) return new java.net.InetAddress[] { java.net.InetAddress.getByAddress( h, new byte[] { 93, (byte) 184, (byte) 215, 14 } ) };
+        if ( "intranet.example.com".equals( h ) ) return new java.net.InetAddress[] { java.net.InetAddress.getByAddress( h, new byte[] { 93, (byte) 184, (byte) 215, 15 } ), java.net.InetAddress.getByAddress( h, new byte[] { 10, 1, 2, 3 } ) };
+        if ( "nowhere.invalid".equals( h ) ) throw new java.net.UnknownHostException( h );
+        return java.net.InetAddress.getAllByName( h );
+      } catch ( java.net.UnknownHostException ex ) {
+        throw new IllegalArgumentException( ex );
+      }
+    };
     for ( JsonNode n : DesignerMetadata.get( Locale.US ).get( "elements" ) ) {
       if ( n.path( "insertable" ).asBoolean() ) {
         palette.put( n.get( "name" ).asText(), n );
@@ -150,11 +161,65 @@ class PaletteInsertTest {
     bad.put( "a file the report doesn't have", n -> core( n ).putObject( "value" ).put( "$resource", "resources/missing.png" ) );
     bad.put( "too large", n -> core( n ).putObject( "value" ).putObject( "$embed" ).put( "mimeType", "image/png" )
       .put( "data", "A".repeat( ( ImageValues.MAX_BYTES / 3 + 2 ) * 4 ) ) );
+    // review of #41: links that would make the server call itself or its private network when the report runs
+    for ( String u : new String[] { "http://localhost/a.png", "http://127.0.0.1/a.png", "http://169.254.169.254/latest/meta-data/",
+      "http://[::1]/a.png", "http://10.0.0.5/a.png", "http://192.168.1.1/a.png", "http://172.16.0.1/a.png", "http://0.0.0.0/a.png",
+      "http://[fd00::1]/a.png", "http://[::ffff:127.0.0.1]/a.png", "http://100.64.0.1/a.png", "https://user:pw@example.com/a.png",
+      "https://intranet.example.com/a.png", "https://nowhere.invalid/a.png" } ) {
+      bad.put( u, n -> core( n ).put( "value", u ) );
+    }
+    bad.put( "an image with more pixels than the cap", n -> core( n ).putObject( "value" ).putObject( "$embed" ).put( "mimeType", "image/png" )
+      .put( "data", Base64.getEncoder().encodeToString( hugePng() ) ) );
     for ( Map.Entry<String, java.util.function.Consumer<ObjectNode>> b : bad.entrySet() ) {
       ObjectNode edited = DocumentSaveTest.doc( blank );
       ObjectNode n = insert( (ArrayNode) details( edited ).withArray( "children" ), "content", 0 );
       b.getValue().accept( n );
-      assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( blank, edited ), b.getKey() );
+      DocumentApplier.Refused r = assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( blank, edited ), b.getKey() );
+      if ( b.getKey().startsWith( "http" ) ) {
+        assertTrue( r.getMessage().matches( ".*(private network|couldn't be found|user name).*" ), b.getKey() + ": " + r.getMessage() );
+      }
+      if ( b.getKey().contains( "pixels" ) ) {
+        assertTrue( r.getMessage().contains( "megapixels" ), r.getMessage() );
+      }
+    }
+  }
+
+  /** A few kilobytes that decode to 50 megapixels. */
+  static byte[] hugePng() {
+    try {
+      java.awt.image.BufferedImage img = new java.awt.image.BufferedImage( 10_000, 5_000, java.awt.image.BufferedImage.TYPE_BYTE_BINARY );
+      java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+      javax.imageio.ImageIO.write( img, "png", out );
+      assertTrue( out.size() < ImageValues.MAX_BYTES, "small file" );
+      return out.toByteArray();
+    } catch ( java.io.IOException ex ) {
+      throw new IllegalStateException( ex );
+    }
+  }
+
+  @Test
+  void anAdministratorCanLimitImagesToListedHosts() {
+    java.net.URI intranet = java.net.URI.create( "https://images.corp.local/logo.png" );
+    try {
+      System.setProperty( ImageValues.ALLOWED_HOSTS, "*.corp.local, cdn.example.com" );
+      ImageValues.publicHost( intranet, "t" );
+      ImageValues.publicHost( java.net.URI.create( "https://cdn.example.com/a.png" ), "t" );
+      assertThrows( DocumentApplier.Refused.class, () -> ImageValues.publicHost( java.net.URI.create( "https://example.com/a.png" ), "t" ), "not listed" );
+      assertThrows( DocumentApplier.Refused.class, () -> ImageValues.publicHost( java.net.URI.create( "https://u:p@cdn.example.com/a.png" ), "t" ), "user-info still refused" );
+    } finally {
+      System.clearProperty( ImageValues.ALLOWED_HOSTS );
+    }
+    assertThrows( DocumentApplier.Refused.class, () -> ImageValues.publicHost( intranet, "t" ), "unlisted and unresolvable without the setting" );
+  }
+
+  @Test
+  void addressesAreClassified() throws Exception {
+    for ( String a : new String[] { "93.184.215.14", "8.8.8.8", "2606:4700:4700::1111" } ) {
+      assertTrue( ImageValues.isPublic( java.net.InetAddress.getByName( a ) ), a );
+    }
+    for ( String a : new String[] { "127.0.0.1", "10.1.1.1", "172.31.255.255", "192.168.0.1", "169.254.169.254", "0.0.0.0", "100.100.1.1",
+      "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fc00::1", "fd12:3456::1", "::ffff:10.0.0.1", "64:ff9b::a00:1", "2002:a00:1::" } ) {
+      assertFalse( ImageValues.isPublic( java.net.InetAddress.getByName( a ) ), a );
     }
   }
 }
