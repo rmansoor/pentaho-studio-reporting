@@ -1,0 +1,75 @@
+package org.pentaho.studio.reporting.designer.layout;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.pentaho.platform.api.engine.IPentahoSession;
+import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
+import org.pentaho.platform.api.repository2.unified.RepositoryFile;
+import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
+import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
+import org.pentaho.platform.engine.core.system.PentahoSystem;
+import org.pentaho.reporting.engine.classic.core.MasterReport;
+import org.pentaho.studio.reporting.designer.DocumentIO;
+import org.pentaho.studio.util.Json;
+
+import java.io.InputStream;
+import java.util.UUID;
+
+/**
+ * RD-1.1 (CWBA-230): GET /plugin/studio-reporting/api/designer/layout?path=… — where Report Designer's design view
+ * would draw the report's bands and elements ({@link DesignLayout}). The file is read as the signed-in user; the
+ * parsed report is kept for the editing session ({@link ReportCache}).
+ */
+@Path( "/studio-reporting/api/designer/layout" )
+public class DesignerLayoutResource {
+  private static final Log LOG = LogFactory.getLog( DesignerLayoutResource.class );
+
+  @GET
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response layout( @QueryParam( "path" ) String path ) {
+    if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
+      return Json.error( 400, "path must be a repository path to a .prpt file" );
+    }
+    try {
+      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      RepositoryFile f = repo.getFile( path );
+      if ( f == null || f.isFolder() ) {
+        return Json.error( 404, "No such report: " + path );
+      }
+      if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
+        return Json.error( 413, "The report is too large to open in the web designer" );
+      }
+      String version = f.getVersionId() != null ? String.valueOf( f.getVersionId() )
+        : String.valueOf( f.getLastModifiedDate() == null ? 0 : f.getLastModifiedDate().getTime() );
+      MasterReport report = ReportCache.get( ReportCache.key( user(), path, version ), () -> {
+        try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
+          return DocumentIO.parse( in.readNBytes( DocumentIO.MAX_BYTES + 1 ) );
+        }
+      } );
+      ObjectNode out;
+      synchronized ( report ) {
+        out = DesignLayout.layout( report );
+      }
+      out.put( "fileVersion", version );
+      return Json.ok( out );
+    } catch ( IllegalArgumentException e ) {
+      return Json.error( 413, e.getMessage() );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Laying out " + path + " for the designer failed [" + id + "]", e );
+      return Json.error( 500, "The report's layout couldn't be computed (error " + id + ")" );
+    }
+  }
+
+  private static String user() {
+    IPentahoSession s = PentahoSessionHolder.getSession();
+    return s == null || s.getName() == null ? "" : s.getName();
+  }
+}
