@@ -174,23 +174,35 @@ public final class DocumentApplier {
     }
   }
 
-  /** An expression from its JSON (class and properties as strings); script expressions are refused. */
+  /**
+   * An expression from its JSON (class and properties as strings). A save is author input, so the class is never
+   * loaded by name (review of #34): only expression types the engine's ExpressionRegistry lists are built, through the
+   * registry, and not the restricted ones (scripts, PDI) or hidden ones. Nothing else is loaded or initialised.
+   */
   static Expression expression( JsonNode n, String where ) {
     String cls = n.path( "class" ).asText();
     if ( DesignerMetadata.restriction( cls ) != null ) {
       throw new Refused( where + ": " + DesignerMetadata.restriction( cls ) );
     }
+    org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry registry =
+      org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry.getInstance();
+    if ( cls.isBlank() || !registry.isExpressionRegistered( cls ) ) {
+      throw new Refused( where + ": " + ( cls.isBlank() ? "an expression needs a type" : cls + " isn't an expression type the engine offers" ) );
+    }
     Object o;
     try {
-      Class<?> c = Class.forName( cls, true, DocumentApplier.class.getClassLoader() );
-      if ( !Expression.class.isAssignableFrom( c ) ) {
-        throw new Refused( where + ": " + cls + " isn't an expression" );
+      org.pentaho.reporting.engine.classic.core.metadata.ExpressionMetaData md = registry.getExpressionMetaData( cls );
+      if ( md.isHidden() ) {
+        throw new Refused( where + ": " + cls + " isn't offered in the designer" );
       }
-      o = c.getDeclaredConstructor().newInstance();
+      o = md.create();
     } catch ( Refused r ) {
       throw r;
     } catch ( Exception ex ) {
       throw new Refused( where + ": the expression type " + cls + " isn't available" );
+    }
+    if ( !( o instanceof Expression ) ) {
+      throw new Refused( where + ": " + cls + " isn't an expression" );
     }
     Expression x = (Expression) o;
     if ( n.hasNonNull( "name" ) ) {
