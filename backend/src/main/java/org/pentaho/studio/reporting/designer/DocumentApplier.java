@@ -110,7 +110,7 @@ public final class DocumentApplier {
       for ( String name : union( b, a ) ) {
         JsonNode bv = b.get( name );
         JsonNode av = a.get( name );
-        if ( Objects.equals( bv, av ) ) {
+        if ( same( bv, av ) ) {
           continue;
         }
         if ( ( bv != null && !bv.isTextual() ) || ( av != null && !av.isTextual() ) ) {
@@ -131,7 +131,7 @@ public final class DocumentApplier {
     for ( String name : union( before, after ) ) {
       JsonNode bv = before.get( name );
       JsonNode av = after.get( name );
-      if ( Objects.equals( bv, av ) ) {
+      if ( same( bv, av ) ) {
         continue;
       }
       StyleKey key = StyleKey.getStyleKey( name );
@@ -151,7 +151,7 @@ public final class DocumentApplier {
       JsonNode b = before.path( ns );
       JsonNode a = after.path( ns );
       for ( String name : union( b, a ) ) {
-        if ( Objects.equals( b.get( name ), a.get( name ) ) ) {
+        if ( same( b.get( name ), a.get( name ) ) ) {
           continue;
         }
         e.setAttributeExpression( ns, name, a.get( name ) == null ? null : expression( a.get( name ), id + ": " + name ) );
@@ -162,7 +162,7 @@ public final class DocumentApplier {
 
   private void styleExpressions( Element e, String id, JsonNode before, JsonNode after ) {
     for ( String name : union( before, after ) ) {
-      if ( Objects.equals( before.get( name ), after.get( name ) ) ) {
+      if ( same( before.get( name ), after.get( name ) ) ) {
         continue;
       }
       StyleKey key = StyleKey.getStyleKey( name );
@@ -241,6 +241,22 @@ public final class DocumentApplier {
     a.fieldNames().forEachRemaining( s::add );
     b.fieldNames().forEachRemaining( s::add );
     return s;
+  }
+
+  /**
+   * Whether two document values are the same. Numbers compare by value: a browser's JSON writes 612.0 as 612, and a
+   * value that only lost its ".0" on the way is not an edit (found by the live check on :8090).
+   */
+  static boolean same( JsonNode a, JsonNode b ) {
+    if ( a == null || b == null ) {
+      return a == b;
+    }
+    return a.equals( ( x, y ) -> {
+      if ( x.isNumber() && y.isNumber() ) {
+        return Double.compare( x.asDouble(), y.asDouble() );
+      }
+      return x.equals( y ) ? 0 : 1;
+    }, b );
   }
 
   private static String text( JsonNode n, String field ) {
