@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, FilePlus2, FileText, FolderOpen, Lock, Redo2, Save, Trash2, Undo2, X } from 'lucide-react';
+import { FilePlus2, FileText, FolderOpen, Lock, Redo2, Save, Trash2, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Spinner, cx, toast } from '@studio/common/components/ui';
-import { BAND_LABEL, designerApi, designerUrl, downloadUrl, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
+import { designerApi, designerUrl, downloadUrl, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
 import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
 import { BandCanvas, type CanvasApi } from './BandCanvas';
+import { StructurePanel, label } from './StructurePanel';
 import { ArrangeMenu } from './ArrangeMenu';
 import { EditMenu, useClipboard } from './EditMenu';
 import { copyable } from './clipboard';
@@ -195,8 +196,9 @@ function Editor({ initial }: { initial: DesignerDocument }) {
               if (band) insert(t, band);
               else toast(`Select a band (or an element in one) to add a ${typeLabel(t).toLowerCase()} to it, or drag it onto a band`, 'error');
             }} />}
-          <div className="mt-3 border-t border-line px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Structure</div>
-          <TreeNode el={d.report} depth={0} selected={selected} onSelect={setSelected} />
+          <div className="mt-3 border-t border-line pt-2">
+            <StructurePanel doc={d} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : ['r'])} edit={edit} actions={clip} />
+          </div>
         </aside>
         <main className="min-w-0 flex-1 overflow-auto bg-canvas p-6">
           <BandCanvas doc={d} edited={h.dirty} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : ['r'])} edit={edit}
@@ -258,28 +260,6 @@ function find(e: DesignerElement, id: string): DesignerElement | null {
     if (f) return f;
   }
   return null;
-}
-
-function label(e: DesignerElement): string {
-  const base = BAND_LABEL[e.type] ?? e.type;
-  if (e.type === 'relational-group') return `Group: ${(e.fields ?? []).join(', ') || e.name || '(no fields)'}`;
-  return e.name && !e.name.startsWith('anonymous') ? `${base}  ${e.name}` : base;
-}
-
-function TreeNode({ el, depth, selected, onSelect }: { el: DesignerElement; depth: number; selected: string; onSelect: (id: string) => void }) {
-  const kids = [...(el.children ?? []), ...(el.subreports ?? [])];
-  const [open, setOpen] = useState(depth < 2);
-  return (
-    <div>
-      <div className={cx('flex items-center gap-1 py-0.5 pr-2 text-[13px]', selected === el.id ? 'bg-accent-soft text-accent-strong' : 'hover:bg-sunken')} style={{ paddingLeft: 8 + depth * 14 }}>
-        {kids.length > 0 ? (
-          <button aria-label={open ? 'Collapse' : 'Expand'} className="text-ink-faint" onClick={() => setOpen(!open)}>{open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
-        ) : <span className="w-[13px]" />}
-        <button className="min-w-0 flex-1 truncate text-left" onClick={() => onSelect(el.id)}>{label(el)}</button>
-      </div>
-      {open && kids.map((k) => <TreeNode key={k.id} el={k} depth={depth + 1} selected={selected} onSelect={onSelect} />)}
-    </div>
-  );
 }
 
 function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocument; el: DesignerElement; parent: DesignerElement | null; lock: DesignerElement | null; edit: (op: Op) => void; onDeleted: () => void }) {

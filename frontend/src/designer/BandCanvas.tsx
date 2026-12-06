@@ -10,6 +10,7 @@ import type { CanvasSettings } from './canvasSettings';
 import { RULER, Ruler } from './Ruler';
 import { DESIGNER_NS, X_GUIDES, Y_GUIDES, formatGuides, guidesOf, movingEdges, overlaps, snapEdges, snapLines, union, type Guide } from './snap';
 import { PALETTE_MIME, previewSrc } from './paletteModel';
+import { isHiddenInDesigner } from './structure';
 
 /**
  * What the editor's Arrange menu asks of the canvas (RD-1.6): new boxes for the selection, made from where the canvas
@@ -423,7 +424,9 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
   const start = useRef<{ y: number; h: number } | null>(null);
   const hidden = el.styles.visible === 'false';
   const shownPt = drag ?? heightPt;
-  const elements = descendants(el).filter((d) => ctx.placed.has(d.id));
+  // what is hidden in the designer (RD-1.8: Report Designer's hideInLayoutGUI) isn't drawn, nor what is inside it
+  const elements = descendants(el).filter((d) => ctx.placed.has(d.id) && !hiddenWithin(el, d.id));
+  const hiddenBand = isHiddenInDesigner(el);
   const selected = selection.includes(el.id);
   const yGuides = useMemo(() => guidesOf(el, Y_GUIDES), [el]);
 
@@ -455,14 +458,16 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
           {label}{group && <span className="block font-normal">{group}</span>}{hidden && <span className="block font-normal italic">hidden</span>}
         </button>
       </div>
-      {ctx.settings.rulers && !collapsed && (
+      {ctx.settings.rulers && !collapsed && !hiddenBand && (
         // outside the band's clipped drawing area, against its left edge
         <div className="absolute top-0 z-10" style={{ left: -RULER - 1, height: Math.max(shownPt * scale, MIN_BAND_PX) }}>
           <Ruler orientation="v" label={`${label} ruler`} lengthPt={Math.max(shownPt, MIN_BAND_PX / scale)} scale={scale} unit={ctx.settings.unit}
             guides={yGuides} onChange={(gs) => ctx.setYGuides(el, gs)} />
         </div>
       )}
-      {collapsed ? (
+      {hiddenBand ? (
+        <div className="flex h-5 items-center bg-sunken px-2 text-[10px] italic text-ink-faint">Hidden in the designer (still printed): show it from the structure tree</div>
+      ) : collapsed ? (
         <div className="h-4 bg-sunken" />
       ) : (
         <div className={cx('relative', ctx.moving ? 'overflow-visible' : 'overflow-hidden', selected && 'bg-accent-soft/40', over && 'bg-accent-soft/60 outline-2 outline-dashed outline-accent')}
@@ -478,7 +483,7 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
             style={{ left: rubber.x * scale, top: rubber.y * scale, width: rubber.width * scale, height: rubber.height * scale }} />}
         </div>
       )}
-      {!collapsed && (
+      {!collapsed && !hiddenBand && (
         <div role="separator" aria-orientation="horizontal" aria-label={`Resize ${label}`} aria-valuenow={Math.round(shownPt)}
           className="absolute inset-x-0 -bottom-1 z-20 h-2 cursor-ns-resize hover:bg-accent/30" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} />
       )}
@@ -533,6 +538,20 @@ function dropTarget(band: DesignerElement, scale: number, onDrop: DropHandler | 
       onDrop(e.dataTransfer.getData(PALETTE_MIME), band, { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale });
     },
   };
+}
+
+/** Whether an element, or a band it is in (below `root`), is hidden in the designer. */
+function hiddenWithin(root: DesignerElement, id: string): boolean {
+  const walk = (e: DesignerElement, hidden: boolean): boolean | undefined => {
+    for (const c of e.children ?? []) {
+      const h = hidden || isHiddenInDesigner(c);
+      if (c.id === id) return h;
+      const r = walk(c, h);
+      if (r !== undefined) return r;
+    }
+    return undefined;
+  };
+  return walk(root, false) ?? false;
 }
 
 /** A band's elements at every depth (nested bands' boxes are also relative to the root band). */

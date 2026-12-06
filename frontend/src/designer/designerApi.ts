@@ -21,6 +21,8 @@ export interface DesignerElement {
   children?: DesignerElement[];
   subreports?: DesignerElement[];
   query?: string;
+  /** A report's functions and expressions (shown in the Data tab, RD-1.8; edited with RD-4). */
+  expressions?: { class: string; name?: string; properties?: Record<string, unknown> }[];
   dataSources?: { class: string; label: string; queries: string[]; editable: boolean; readOnly?: string; restricted?: boolean }[];
 }
 
