@@ -17,6 +17,8 @@
       <menubar id="newmenu">
         <menuitem id="studio-new-report" label="Studio Report" type="MENU_ITEM" how="LAST_CHILD"
                   command="mantleXulHandler.openUrl('Studio Report','Studio Report','api/repos/studio-reporting/reporting.new?type=report')"/>
+        <menuitem id="studio-new-designer-report" label="Report (web designer)" type="MENU_ITEM" how="LAST_CHILD"
+                  command="mantleXulHandler.openUrl('Report Designer','Report Designer','api/repos/studio-reporting/reporting.new?type=designer')"/>
       </menubar>
     </overlay>
     <overlay id="launch" priority="3">

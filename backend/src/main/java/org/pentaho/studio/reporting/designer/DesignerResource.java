@@ -1,7 +1,10 @@
 package org.pentaho.studio.reporting.designer;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
@@ -16,6 +19,7 @@ import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.util.messages.LocaleHelper;
 import org.pentaho.studio.util.Json;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.Map;
 import java.util.UUID;
@@ -75,6 +79,51 @@ public class DesignerResource {
       return Json.error( 500, "The report couldn't be opened in the web designer (error " + id + ")" );
     } finally {
       slots.release();
+    }
+  }
+
+  /**
+   * RD-0.4 (CWBA-226): a new, empty report at {path} (a .prpt in an existing folder), created as the signed-in user
+   * so the repository's permissions apply. 409 if a file is already there.
+   */
+  @POST
+  @Path( "/document/new" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response create( String body ) {
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Json.error( 400, "The request isn't valid JSON" );
+    }
+    String path = Json.text( req, "path", null );
+    int slash = path == null ? -1 : path.lastIndexOf( '/' );
+    if ( path == null || slash < 0 || !path.toLowerCase().endsWith( ".prpt" ) || path.length() - slash <= 6 || path.contains( ".." ) ) {
+      return Json.error( 400, "path must be a repository path to a new .prpt file" );
+    }
+    try {
+      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      String folderPath = slash == 0 ? "/" : path.substring( 0, slash );
+      RepositoryFile folder = repo.getFile( folderPath );
+      if ( folder == null || !folder.isFolder() ) {
+        return Json.error( 404, "No such folder: " + folderPath );
+      }
+      if ( repo.getFile( path ) != null ) {
+        return Json.error( 409, "A file with that name is already there" );
+      }
+      String name = path.substring( slash + 1 );
+      String title = name.substring( 0, name.length() - ".prpt".length() );
+      RepositoryFile created = repo.createFile( folder.getId(), new RepositoryFile.Builder( name ).title( title ).build(),
+        new SimpleRepositoryFileData( new ByteArrayInputStream( BlankReport.create( title ) ), "UTF-8", "application/zip" ),
+        "Created in the web Report Designer" );
+      ObjectNode out = Json.MAPPER.createObjectNode();
+      out.put( "path", created.getPath() );
+      return Json.ok( out );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Creating " + path + " in the designer failed [" + id + "]", e );
+      return Json.error( 500, "The report couldn't be created (error " + id + ")" );
     }
   }
 
