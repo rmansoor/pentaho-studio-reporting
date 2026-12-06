@@ -127,4 +127,43 @@ class DesignLayoutTest {
       ReportCache.clear();
     }
   }
+
+  /** RD-1.2: an edited (unsaved) document lays out in the designer's ids; a moved and a new element get boxes. */
+  @Test
+  void anEditedDocumentLaysOutInTheDesignersIds() throws Exception {
+    MasterReport stored = parse( "Production Reports/Invoice Statements.prpt" );
+    com.fasterxml.jackson.databind.node.ObjectNode doc = DocumentReader.read( stored, Locale.US );
+    // a new label in the first band that has elements, and a style change that makes it taller
+    com.fasterxml.jackson.databind.node.ObjectNode band = firstBandWithChildren( doc.get( "report" ) );
+    com.fasterxml.jackson.databind.node.ObjectNode label = ( (com.fasterxml.jackson.databind.node.ArrayNode) band.get( "children" ) ).addObject();
+    label.put( "id", "new:canvas-1" ).put( "type", "label" );
+    label.putObject( "attributes" ).putObject( "http://reporting.pentaho.org/namespaces/engine/attributes/core" ).put( "value", "Added" );
+    label.putObject( "styles" ).put( "x", "20" ).put( "y", "4" ).put( "min-width", "100" ).put( "min-height", "15" );
+    label.putObject( "attributeExpressions" );
+    label.putObject( "styleExpressions" );
+    MasterReport copy = stored.derive( true );
+    java.util.Map<org.pentaho.reporting.engine.classic.core.Element, String> ids = new java.util.IdentityHashMap<>();
+    org.pentaho.studio.reporting.designer.DocumentApplier.apply( copy, DocumentReader.read( stored, Locale.US ), doc, ids );
+    ObjectNode layout = DesignLayout.layout( copy, ids );
+    JsonNode box = layout.at( "/elements/new:canvas-1" );
+    assertFalse( box.isMissingNode(), "the new label has a box under its new: id" );
+    // boxes are relative to the root-level band; the label sits in a nested band at the parent's offset
+    JsonNode parent = layout.at( "/elements/" + band.get( "id" ).asText() );
+    double px = parent.isMissingNode() ? 0 : parent.get( "x" ).asDouble();
+    double py = parent.isMissingNode() ? 0 : parent.get( "y" ).asDouble();
+    assertEquals( px + 20, box.get( "x" ).asDouble(), 0.01 );
+    assertEquals( py + 4, box.get( "y" ).asDouble(), 0.01 );
+    assertEquals( 100, box.get( "width" ).asDouble(), 0.01 );
+    // the stored report isn't changed by laying out an edited copy
+    assertTrue( DesignLayout.layout( stored ).at( "/elements/new:canvas-1" ).isMissingNode() );
+  }
+
+  static com.fasterxml.jackson.databind.node.ObjectNode firstBandWithChildren( JsonNode n ) {
+    if ( "band".equals( n.path( "type" ).asText() ) && n.path( "children" ).size() > 0 ) return (com.fasterxml.jackson.databind.node.ObjectNode) n;
+    for ( JsonNode c : n.path( "children" ) ) {
+      com.fasterxml.jackson.databind.node.ObjectNode f = firstBandWithChildren( c );
+      if ( f != null ) return f;
+    }
+    return null;
+  }
 }

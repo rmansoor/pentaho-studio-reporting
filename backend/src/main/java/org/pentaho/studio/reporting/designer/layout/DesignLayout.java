@@ -28,6 +28,8 @@ public final class DesignLayout {
   private static final JsonNodeFactory F = JsonNodeFactory.instance;
 
   private final Map<InstanceID, String> ids = new HashMap<>();
+  /** The designer's ids for elements of an edited document (new and moved ones); tree positions otherwise. */
+  private Map<Element, String> clientIds = java.util.Map.of();
   private final Map<InstanceID, Element> elements = new HashMap<>();
   private final Map<String, double[]> boxes = new HashMap<>();
 
@@ -46,8 +48,16 @@ public final class DesignLayout {
 
   /** {"bands": {id: {y, height, fromStyle?}}, "elements": {id: {band, x, y, width, height}}, "ms"}. */
   public static ObjectNode layout( MasterReport report ) throws Exception {
+    return layout( report, null );
+  }
+
+  /** As {@link #layout(MasterReport)}, answering in the given ids where an element has one (an edited document). */
+  public static ObjectNode layout( MasterReport report, Map<Element, String> clientIds ) throws Exception {
     long t = System.nanoTime();
     DesignLayout l = new DesignLayout();
+    if ( clientIds != null ) {
+      l.clientIds = clientIds;
+    }
     l.index( report, "r" );
     LogicalPageBox page = page( report );
     l.walk( page );
@@ -102,19 +112,20 @@ public final class DesignLayout {
   }
 
   /** The same ids as the designer document: r, then .i per child, .sJ per banded sub-report. */
-  private void index( Element e, String id ) {
+  private void index( Element e, String position ) {
+    String id = clientIds.getOrDefault( e, position );
     ids.put( e.getObjectID(), id );
     elements.put( e.getObjectID(), e );
     if ( e instanceof Section ) {
       Section s = (Section) e;
       for ( int i = 0; i < s.getElementCount(); i++ ) {
-        index( s.getElement( i ), id + "." + i );
+        index( s.getElement( i ), position + "." + i );
       }
     }
     if ( e instanceof RootLevelBand ) {
       RootLevelBand rl = (RootLevelBand) e;
       for ( int i = 0; i < rl.getSubReportCount(); i++ ) {
-        index( rl.getSubReport( i ), id + ".s" + i );
+        index( rl.getSubReport( i ), position + ".s" + i );
       }
     }
   }

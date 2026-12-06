@@ -1,7 +1,10 @@
 package org.pentaho.studio.reporting.designer.layout;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
@@ -35,6 +38,34 @@ public class DesignerLayoutResource {
   @GET
   @Produces( MediaType.APPLICATION_JSON )
   public Response layout( @QueryParam( "path" ) String path ) {
+    return layout( path, null );
+  }
+
+  /**
+   * RD-1.2 (CWBA-231): the layout of the designer's current, unsaved document. Body: {path, document}. The edits are
+   * applied to a copy of the cached report (as a save would apply them, with the same refusals) and the copy is laid
+   * out; boxes come back in the document's ids, new elements included.
+   */
+  @POST
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response layoutOf( String body ) {
+    if ( body == null || body.length() > 20 * 1024 * 1024 ) {
+      return Json.error( 413, "The document is too large" );
+    }
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Json.error( 400, "The request isn't valid JSON" );
+    }
+    if ( !req.has( "document" ) ) {
+      return Json.error( 400, "document is required" );
+    }
+    return layout( Json.text( req, "path", null ), req.get( "document" ) );
+  }
+
+  private Response layout( String path, JsonNode edited ) {
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
     }
@@ -69,11 +100,27 @@ public class DesignerLayoutResource {
         }
       }
       ObjectNode out;
-      synchronized ( report ) {
-        out = DesignLayout.layout( report );
+      if ( edited == null ) {
+        synchronized ( report ) {
+          out = DesignLayout.layout( report );
+        }
+      } else {
+        // the cached report stays as stored: edits go to a copy (instance ids kept, so the layout can match boxes)
+        org.pentaho.reporting.engine.classic.core.MasterReport copy;
+        JsonNode stored;
+        synchronized ( report ) {
+          copy = report.derive( true );
+          // the document was read from the stored report, so that is what its edits are measured against
+          stored = org.pentaho.studio.reporting.designer.DocumentReader.read( report, java.util.Locale.US );
+        }
+        java.util.Map<org.pentaho.reporting.engine.classic.core.Element, String> ids = new java.util.IdentityHashMap<>();
+        org.pentaho.studio.reporting.designer.DocumentApplier.apply( copy, stored, edited, ids );
+        out = DesignLayout.layout( copy, ids );
       }
       out.put( "fileVersion", version );
       return Json.ok( out );
+    } catch ( org.pentaho.studio.reporting.designer.DocumentApplier.Refused r ) {
+      return Json.error( 400, r.getMessage() );
     } catch ( IllegalArgumentException e ) {
       return Json.error( 413, e.getMessage() );
     } catch ( Exception e ) {

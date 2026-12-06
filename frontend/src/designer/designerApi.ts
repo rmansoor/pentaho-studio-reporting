@@ -78,6 +78,35 @@ export function readOnlyParts(root: DesignerElement): DesignerElement[] {
   return out;
 }
 
+/** Where Report Designer's design view draws the report (RD-1.1): points, elements relative to their root band. */
+export interface DesignLayout {
+  bands: Record<string, { y?: number; height: number; fromStyle?: boolean }>;
+  elements: Record<string, { band?: string; x: number; y: number; width: number; height: number }>;
+  ms: number;
+}
+
+async function sendJson<T>(method: 'POST' | 'PUT', url: string, body: unknown): Promise<T> {
+  const res = await send(method, url, { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', Accept: 'application/json' } });
+  const text = await res.text();
+  if (!res.ok) {
+    let msg = text;
+    try {
+      msg = JSON.parse(text).error ?? text;
+    } catch {
+      /* plain text */
+    }
+    throw new ApiError(res.status, msg.startsWith('<') ? `${res.status} ${res.statusText}` : msg);
+  }
+  return JSON.parse(text) as T;
+}
+
+export const layoutApi = {
+  /** The stored report's layout. */
+  stored: (path: string) => getJson<DesignLayout>(`${DESIGNER_API}/layout?path=${encodeURIComponent(path)}`),
+  /** The layout of the current, unsaved document (RD-1.2). */
+  edited: (doc: DesignerDocument) => sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, { path: doc.path, document: doc }),
+};
+
 /** The designer's address with these reports open (the plugin's launcher, type=designer). */
 export function designerUrl(paths: string[], active?: string): string {
   const qs = new URLSearchParams({ type: 'designer' });

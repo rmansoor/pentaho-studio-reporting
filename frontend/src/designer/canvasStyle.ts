@@ -1,0 +1,104 @@
+import type { CSSProperties } from 'react';
+import type { DesignerElement, DocValue } from './designerApi';
+
+/**
+ * How the band canvas draws an element (RD-1.2): its own styles over the ones it inherits from its bands and the
+ * report (font, size, weight, colour), as Report Designer's design view does, and what it shows in design mode
+ * (a label's text, a field's name, a message's pattern), never data.
+ */
+
+export const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
+/** The engine's inheritable text styles the canvas follows. */
+export const INHERITED = ['font', 'font-size', 'font-bold', 'font-italic', 'font-underline', 'font-strikethrough', 'paint', 'alignment', 'vertical-alignment'];
+
+export type StyleMap = Record<string, string>;
+
+const str = (v: DocValue | undefined) => (typeof v === 'string' ? v : undefined);
+
+/** Styles an element passes to its children: what it inherited, with its own inheritable styles on top. */
+export function inherit(parent: StyleMap, el: DesignerElement): StyleMap {
+  const out = { ...parent };
+  for (const k of INHERITED) {
+    const v = str(el.styles[k]);
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+/** The engine's colour strings are #rrggbb or a name; anything else is left to the browser. */
+const color = (v: string | undefined) => v;
+
+/** CSS for an element at a zoom, from its own styles and what it inherits. */
+export function cssFor(el: DesignerElement, inherited: StyleMap, scale: number): CSSProperties {
+  const own = (k: string) => str(el.styles[k]);
+  const s = (k: string) => own(k) ?? inherited[k];
+  const size = Number(s('font-size') ?? 10);
+  const css: CSSProperties = {
+    fontFamily: fontFamily(s('font') ?? 'SansSerif'),
+    fontSize: `${(Number.isFinite(size) ? size : 10) * scale}px`,
+    fontWeight: s('font-bold') === 'true' ? 700 : 400,
+    fontStyle: s('font-italic') === 'true' ? 'italic' : 'normal',
+    textDecoration: [s('font-underline') === 'true' && 'underline', s('font-strikethrough') === 'true' && 'line-through'].filter(Boolean).join(' ') || undefined,
+    color: color(s('paint')) ?? '#000000',
+    textAlign: (({ left: 'left', center: 'center', right: 'right', justify: 'justify' }) as Record<string, CSSProperties['textAlign']>)[s('alignment') ?? 'left'] ?? 'left',
+    lineHeight: 1.15,
+  };
+  const bg = own('background-color');
+  if (bg) css.backgroundColor = bg;
+  for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+    const w = Number(own(`border-${side}-width`) ?? 0);
+    if (w > 0 && own(`border-${side}-style`) !== 'none') {
+      const cap = side[0].toUpperCase() + side.slice(1);
+      (css as Record<string, unknown>)[`border${cap}`] = `${Math.max(1, w * scale)}px ${borderStyle(own(`border-${side}-style`))} ${own(`border-${side}-color`) ?? '#000000'}`;
+    }
+    const p = Number(own(`padding-${side}`) ?? 0);
+    if (p > 0) (css as Record<string, unknown>)[`padding${side[0].toUpperCase() + side.slice(1)}`] = `${p * scale}px`;
+  }
+  if (own('visible') === 'false') css.opacity = 0.35;
+  return css;
+}
+
+function borderStyle(v: string | undefined): string {
+  return ({ dashed: 'dashed', dotted: 'dotted', double: 'double' } as Record<string, string>)[v ?? ''] ?? 'solid';
+}
+
+/** Java logical fonts as their usual browser stacks. */
+export function fontFamily(f: string): string {
+  const map: Record<string, string> = { SansSerif: 'Arial, Helvetica, sans-serif', Serif: '"Times New Roman", Times, serif', Monospaced: '"Courier New", Courier, monospace', Dialog: 'Arial, sans-serif' };
+  return map[f] ?? `"${f}", Arial, sans-serif`;
+}
+
+/** What an element shows in design mode. */
+export function designText(el: DesignerElement): string {
+  const core = el.attributes[CORE] ?? {};
+  const field = str(core.field);
+  switch (el.type) {
+    case 'label':
+    case 'resource-label':
+      return str(core.value) ?? str(core['resource-identifier']) ?? '';
+    case 'text-field':
+    case 'number-field':
+    case 'date-field':
+    case 'resource-field':
+    case 'content-field':
+      return field ?? '(no field)';
+    case 'message':
+    case 'resource-message':
+      return str(core.value) ?? '';
+    case 'content':
+      return 'image';
+    default:
+      return field ?? str(core.value) ?? '';
+  }
+}
+
+/** Shapes drawn without text. */
+export const SHAPES = new Set(['rectangle', 'ellipse', 'horizontal-line', 'vertical-line', 'band']);
+
+/** The page's printable width in points (from its page definition), or Letter with 1-inch margins. */
+export function pageWidth(report: DesignerElement): number {
+  const pd = report.attributes[CORE]?.['page-definition'];
+  const pages = typeof pd === 'object' && pd && '$page' in pd ? (pd.$page as { pages?: { imageableWidth?: number }[] }).pages : undefined;
+  const w = pages?.[0]?.imageableWidth;
+  return typeof w === 'number' && w > 0 ? w : 468;
+}
