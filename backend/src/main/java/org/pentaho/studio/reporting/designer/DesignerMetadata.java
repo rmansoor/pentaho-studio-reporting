@@ -85,6 +85,14 @@ public final class DesignerMetadata {
         an.put( "computed", a.isComputed() );
         an.put( "transient", a.isTransient() );
         an.put( "designTime", a.isDesignTimeValue() );
+        // RD-2.1: the choices of a type with a fixed set of values, and attributes the web doesn't change
+        choices( an, a.getTargetType() );
+        suggestions( an, safe( a::getEditor, null ) );
+        String why = WebEditable.attributeReason( a.getNameSpace(), a.getName() );
+        if ( why != null ) {
+          an.put( "restricted", true );
+          an.put( "restrictedReason", why );
+        }
         attrs.add( an );
       }
       ArrayNode st = n.putArray( "styles" );
@@ -171,6 +179,68 @@ public final class DesignerMetadata {
     e.getStyle().setStyleProperty( org.pentaho.reporting.engine.classic.core.style.ElementStyleKeys.MIN_HEIGHT, DEFAULT_HEIGHT );
   }
 
+  /**
+   * Keys whose type has more values than they keep: ElementAlignment is both horizontal and vertical alignment. The
+   * wave border style isn't written either.
+   */
+  private static final Map<String, java.util.Set<String>> KEPT = Map.of(
+    "alignment", java.util.Set.of( "left", "center", "right", "justify" ),
+    "valignment", java.util.Set.of( "top", "middle", "bottom" ) );
+  /** Decimal style keys a .prpt keeps as whole points (the bundle writer rounds them). */
+  private static final java.util.Set<String> WHOLE_POINTS = java.util.Set.of( "min-letter-spacing", "optimum-letter-spacing", "max-letter-spacing", "word-spacing" );
+  /** Style keys a .prpt doesn't keep (the bundle writer leaves them out). */
+  private static final java.util.Set<String> NOT_SAVED = java.util.Set.of( "vertical-text-alignment" );
+
+  /**
+   * The values of one of the engine's types with a fixed set of them (ElementAlignment, BorderStyle, TextWrap...): its
+   * enum constants, or its public static constants of its own type, as the bundle writer writes them. Only the
+   * engine's own types are looked at.
+   */
+  static void choices( ObjectNode n, Class<?> type ) {
+    if ( type == null || !type.getName().startsWith( "org.pentaho.reporting.engine.classic.core." ) ) {
+      return;
+    }
+    java.util.List<String> values = new java.util.ArrayList<>();
+    try {
+      for ( java.lang.reflect.Field f : type.getFields() ) {
+        int m = f.getModifiers();
+        if ( java.lang.reflect.Modifier.isStatic( m ) && java.lang.reflect.Modifier.isFinal( m ) && f.getType() == type ) {
+          String v = org.pentaho.reporting.engine.classic.core.util.beans.ConverterRegistry.toAttributeValue( f.get( null ) );
+          if ( v != null && !values.contains( v ) ) {
+            values.add( v );
+          }
+        }
+      }
+    } catch ( Exception ignored ) {
+      return; // no converter for the type: it is shown read-only
+    }
+    if ( !values.isEmpty() ) {
+      ArrayNode a = n.putArray( "values" );
+      values.forEach( a::add );
+    }
+  }
+
+  /**
+   * The values the engine's own property editor offers (its tags: rich text types, font families...), as suggestions;
+   * a type with a fixed set of values has its "values" already.
+   */
+  static void suggestions( ObjectNode n, java.beans.PropertyEditor editor ) {
+    // only for text: other editors' tags are display names that their editor turns into values (classes...)
+    if ( editor == null || n.has( "values" ) || !"java.lang.String".equals( n.path( "type" ).asText() )
+      || !editor.getClass().getName().startsWith( "org.pentaho.reporting." ) ) {
+      return;
+    }
+    String[] tags = safe( editor::getTags, null );
+    if ( tags != null && tags.length > 0 && tags.length <= 500 ) {
+      ArrayNode a = n.putArray( "suggestions" );
+      for ( String t : tags ) {
+        if ( t != null ) {
+          a.add( t );
+        }
+      }
+    }
+  }
+
   private static void restrict( ObjectNode n, String className ) {
     String why = restriction( className );
     n.put( "restricted", why != null );
@@ -182,6 +252,25 @@ public final class DesignerMetadata {
   private static ObjectNode style( StyleMetaData s, Locale locale ) {
     ObjectNode n = common( s, locale );
     n.put( "type", s.getTargetType() == null ? null : s.getTargetType().getName() );
+    choices( n, s.getTargetType() );
+    suggestions( n, safe( s::getEditor, null ) );
+    // the choices a report file keeps for this key (found by saving each one: PropertyRoundTripTest)
+    java.util.Set<String> only = KEPT.get( s.getName() );
+    if ( n.has( "values" ) && ( only != null || n.get( "values" ).toString().contains( "\"wave\"" ) ) ) {
+      ArrayNode kept = F.arrayNode();
+      n.get( "values" ).forEach( v -> {
+        if ( ( only == null || only.contains( v.asText() ) ) && !"wave".equals( v.asText() ) ) {
+          kept.add( v );
+        }
+      } );
+      n.set( "values", kept );
+    }
+    if ( WHOLE_POINTS.contains( s.getName() ) ) {
+      n.put( "wholeNumbers", true );
+    }
+    if ( NOT_SAVED.contains( s.getName() ) ) {
+      n.put( "notSaved", "Report files don't keep this style" );
+    }
     n.put( "inheritable", s.getStyleKey() != null && s.getStyleKey().isInheritable() );
     return n;
   }

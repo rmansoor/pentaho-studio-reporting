@@ -174,6 +174,7 @@ public final class DocumentApplier {
       changes++;
     }
     attributes( e, id, before.path( "attributes" ), after.path( "attributes" ), morphed );
+    richText( id, before.path( "attributes" ), after.path( "attributes" ) );
     styles( e, id, before.path( "styles" ), after.path( "styles" ) );
     attributeExpressions( e, id, before.path( "attributeExpressions" ), after.path( "attributeExpressions" ) );
     styleExpressions( e, id, before.path( "styleExpressions" ), after.path( "styleExpressions" ) );
@@ -277,6 +278,11 @@ public final class DocumentApplier {
         JsonNode bv = b.get( name );
         JsonNode av = a.get( name );
         AttributeMetaData am = md == null ? null : md.getAttributeDescription( ns, name );
+        // RD-2.1: raw HTML and script attributes stay as they are (a report from Report Designer keeps its own)
+        String restricted = WebEditable.attributeReason( ns, name );
+        if ( restricted != null && !same( bv, av ) ) {
+          throw new Refused( id + ": " + name + " can't be changed on the web. " + restricted );
+        }
         boolean resource = am != null && ImageValues.ROLE.equals( am.getValueRole() );
         if ( same( bv, av ) && !( recheck && av != null && ( av.isTextual() || resource ) ) ) {
           continue;
@@ -306,6 +312,30 @@ public final class DocumentApplier {
     }
   }
 
+  private static final String CORE_NS = "http://reporting.pentaho.org/namespaces/engine/attributes/core";
+
+  /**
+   * HTML rich text (rich-text-type text/html): its links reach the HTML output, so they are checked like link targets
+   * whenever the text or the rich text type changes (review of #49).
+   */
+  private static void richText( String id, JsonNode before, JsonNode after ) {
+    JsonNode a = after.path( CORE_NS );
+    if ( !"text/html".equalsIgnoreCase( a.path( "rich-text-type" ).asText( "" ).trim() ) ) {
+      return;
+    }
+    JsonNode b = before.path( CORE_NS );
+    boolean typeChanged = !same( b.get( "rich-text-type" ), a.get( "rich-text-type" ) );
+    for ( String name : new String[] { "value", "null-value" } ) {
+      JsonNode v = a.get( name );
+      if ( v != null && v.isTextual() && ( typeChanged || !same( b.get( name ), v ) ) ) {
+        String why = LinkTargets.richTextReason( v.asText() );
+        if ( why != null ) {
+          throw new Refused( id + ": " + why );
+        }
+      }
+    }
+  }
+
   private void styles( Element e, String id, JsonNode before, JsonNode after ) {
     for ( String name : union( before, after ) ) {
       JsonNode bv = before.get( name );
@@ -319,6 +349,13 @@ public final class DocumentApplier {
       }
       if ( ( bv != null && !bv.isTextual() ) || ( av != null && !av.isTextual() ) ) {
         throw new Refused( id + ": the style " + name + " can't be edited in the web designer yet" );
+      }
+      // review of #49: the engine writes a link into the HTML output as it is
+      if ( av != null && LinkTargets.KEYS.contains( name ) ) {
+        String why = LinkTargets.reason( av.asText() );
+        if ( why != null ) {
+          throw new Refused( id + ": " + why );
+        }
       }
       e.getStyle().setStyleProperty( key, av == null ? null : convert( av.asText(), key.getValueType(), id + ": " + name ) );
       changes++;
@@ -407,6 +444,10 @@ public final class DocumentApplier {
   private static Object convert( String value, Class<?> type, String where ) {
     if ( type == String.class || type == Object.class ) {
       return value;
+    }
+    // RD-2.1: the engine's converter reads anything but "true" as false; a value that is neither is a mistake
+    if ( type == Boolean.class && !"true".equalsIgnoreCase( value.trim() ) && !"false".equalsIgnoreCase( value.trim() ) ) {
+      throw new Refused( where + ": '" + value + "' isn't true or false" );
     }
     try {
       return ConverterRegistry.toPropertyValue( value, type );

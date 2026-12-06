@@ -7,6 +7,7 @@ import { designerApi, designerUrl, downloadUrl, metadataApi, openFromUrl, readOn
 import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
 import { BandCanvas, type CanvasApi } from './BandCanvas';
 import { StructurePanel, label } from './StructurePanel';
+import { PropertySheet } from './PropertySheet';
 import { ArrangeMenu } from './ArrangeMenu';
 import { EditMenu, useClipboard } from './EditMenu';
 import { copyable } from './clipboard';
@@ -217,6 +218,11 @@ function Editor({ initial }: { initial: DesignerDocument }) {
         <aside aria-label="Details" className="w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm">
           {selection.length > 1 && <div className="mb-3 rounded-md bg-sunken px-2 py-1.5 text-xs text-ink-soft">{selection.length} elements selected; the last one selected is shown.</div>}
           <Details doc={d} el={sel} parent={parent} lock={lockedBy(d.report, sel.id)} edit={edit} onDeleted={() => setSelected(parent?.id ?? 'r')} />
+          <div className="mt-4 border-t border-line pt-3">
+            <PropertySheet md={md.data} report={d.report} edit={edit}
+              selected={selection.map((id) => find(d.report, id)).filter((e): e is DesignerElement => !!e)}
+              locked={selection.map((id) => lockedBy(d.report, id)).find(Boolean) ? 'Part of the selection is read-only on the web: its properties are shown for reference.' : undefined} />
+          </div>
         </aside>
       </div>
       <ImageDialog open={!!pendingImage} onCancel={() => setPendingImage(null)}
@@ -277,8 +283,6 @@ function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocu
   useEffect(() => setName(el.name ?? ''), [el.id, el.name]);
   // a read-only part may still be deleted whole; what is inside one can't change
   const deletable = !!parent && CONTAINERS.has(parent.type) && (!lock || lock.id === el.id);
-  const styles = Object.entries(el.styles);
-  const attrs = Object.entries(el.attributes).flatMap(([ns, a]) => Object.entries(a).map(([k, v]) => [`${ns.split('/').pop()}:${k}`, v] as const));
   const exprs = Object.keys(el.styleExpressions).length + Object.values(el.attributeExpressions).reduce((n, a) => n + Object.keys(a).length, 0);
   return (
     <div className="flex flex-col gap-4">
@@ -301,8 +305,6 @@ function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocu
       {deletable && (
         <Button size="sm" variant="ghost" onClick={() => { edit({ kind: 'delete', id: el.id }); onDeleted(); }}><Trash2 size={14} /> Delete element</Button>
       )}
-      <Props title="Style" rows={styles} />
-      <Props title="Attributes" rows={attrs} />
       {el.id === 'r' && (
         <div>
           <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Data</div>
@@ -316,20 +318,3 @@ function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocu
   );
 }
 
-function Props({ title, rows }: { title: string; rows: readonly (readonly [string, unknown])[] }) {
-  if (!rows.length) return null;
-  return (
-    <div>
-      <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{title}</div>
-      <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs">
-        {rows.slice(0, 40).map(([k, v]) => (
-          <div key={k} className="contents">
-            <dt className="truncate text-ink-soft" title={k}>{k}</dt>
-            <dd className="truncate" title={typeof v === 'string' ? v : JSON.stringify(v)}>{typeof v === 'string' ? v : <span className="italic text-ink-faint">structured</span>}</dd>
-          </div>
-        ))}
-      </dl>
-      {rows.length > 40 && <div className="mt-1 text-xs text-ink-faint">and {rows.length - 40} more</div>}
-    </div>
-  );
-}
