@@ -1,0 +1,55 @@
+package org.pentaho.studio.reporting.designer;
+
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * What the web designer can edit today (RD-0.6, CWBA-228). Everything else in a report is shown read-only, kept
+ * exactly as it is when saved, and offered for editing in Report Designer; each entry names the story that brings
+ * its editor, so the list shrinks as the designer grows.
+ */
+public final class WebEditable {
+  /** Element types the designer edits: the bands and sections, and the palette's basic elements (RD-1.3). */
+  static final Set<String> ELEMENTS = Set.of(
+    "master-report", "sub-report", "relational-group", "group-data-body", "sub-group-body",
+    "page-header", "page-footer", "report-header", "report-footer", "group-header", "group-footer",
+    "details-header", "details-footer", "itemband", "no-data-band", "watermark", "band",
+    "label", "text-field", "number-field", "date-field", "message", "content", "content-field",
+    "rectangle", "ellipse", "horizontal-line", "vertical-line" );
+
+  /** Read-only element types and when they become editable. */
+  static final Map<String, String> LATER = Map.ofEntries(
+    Map.entry( "legacy-chart", "charts (RD-8)" ),
+    Map.entry( "community-chart", "charts (RD-8)" ),
+    Map.entry( "bar-sparkline", "sparklines (RD-8.3)" ),
+    Map.entry( "line-sparkline", "sparklines (RD-8.3)" ),
+    Map.entry( "pie-sparkline", "sparklines (RD-8.3)" ),
+    Map.entry( "simple-barcodes", "barcodes (RD-8.3)" ),
+    Map.entry( "survey-scale", "survey scales (RD-8.3)" ),
+    Map.entry( "toc", "table of contents (RD-11)" ),
+    Map.entry( "index", "index (RD-11)" ),
+    Map.entry( "resource-label", "localisation (RD-10.3)" ),
+    Map.entry( "resource-field", "localisation (RD-10.3)" ),
+    Map.entry( "resource-message", "localisation (RD-10.3)" ) );
+
+  private WebEditable() {
+  }
+
+  /** Why an element type is read-only on the web, or null when the designer edits it. */
+  public static String elementReason( String type ) {
+    if ( ELEMENTS.contains( type ) ) {
+      return null;
+    }
+    if ( type.startsWith( "crosstab" ) ) {
+      return "Crosstabs are edited on the web from the crosstab designer (RD-9)";
+    }
+    String later = LATER.get( type );
+    return later != null ? "Editing " + later + " comes in a later release" : "This element type isn't edited on the web yet";
+  }
+
+  /** Why a data source is read-only on the web; every type is until its editor (RD-3); restricted types say so. */
+  public static String dataSourceReason( String className ) {
+    String restricted = DesignerMetadata.restriction( className );
+    return restricted != null ? restricted : "Data source editors come in a later release (RD-3)";
+  }
+}

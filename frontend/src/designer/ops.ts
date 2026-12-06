@@ -51,6 +51,48 @@ function locate(root: DesignerElement, id: string, parent: DesignerElement | nul
   return null;
 }
 
+/** Whether an element is read-only (RD-0.6): it, or an element it is inside, has no web editor yet. */
+export function lockedBy(root: DesignerElement, id: string): DesignerElement | null {
+  const walk = (e: DesignerElement, lock: DesignerElement | null): DesignerElement | null | undefined => {
+    const l = lock ?? (e.readOnly ? e : null);
+    if (e.id === id) return l;
+    for (const c of [...(e.children ?? []), ...(e.subreports ?? [])]) {
+      const r = walk(c, l);
+      if (r !== undefined) return r;
+    }
+    return undefined;
+  };
+  return walk(root, null) ?? null;
+}
+
+/** Refuses edits inside a read-only part; the part itself may still be moved or deleted whole. */
+function guard(root: DesignerElement, op: Op) {
+  const editOf = (id: string) => {
+    const l = lockedBy(root, id);
+    if (l) throw new OpError(`${l.type} can't be edited on the web yet: ${l.readOnly}. Edit it in Report Designer.`);
+  };
+  switch (op.kind) {
+    case 'attribute':
+    case 'style':
+    case 'attributeExpression':
+    case 'styleExpression':
+    case 'rename':
+      return editOf(op.id);
+    case 'insert':
+      if (op.element.readOnly) throw new OpError(`A ${op.element.type} can't be added on the web yet`);
+      return editOf(op.parent);
+    case 'delete':
+    case 'move': {
+      const l = lockedBy(root, op.id);
+      if (l && l.id !== op.id) throw new OpError(`${l.type} can't be edited on the web yet. Edit it in Report Designer.`);
+      if (op.kind === 'move') editOf(op.parent);
+      return;
+    }
+    case 'batch':
+      return;
+  }
+}
+
 function isInside(root: DesignerElement, ancestorId: string, id: string): boolean {
   const a = locate(root, ancestorId);
   return !!a && !!locate(a.el, id);
@@ -68,6 +110,7 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
     }
     return { doc: d, inverse: { kind: 'batch', ops: inverses } };
   }
+  guard(doc.report, op);
   const next: DesignerDocument = structuredClone(doc);
   const root = next.report;
   switch (op.kind) {

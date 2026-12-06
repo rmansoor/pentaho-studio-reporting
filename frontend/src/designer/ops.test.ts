@@ -109,4 +109,18 @@ describe('designer edit operations and undo (RD-0.5)', () => {
     h.undo();
     expect(h.dirty).toBe(true);
   });
+
+  it('refuses edits inside read-only parts but moves or deletes them whole (RD-0.6)', () => {
+    const d = doc();
+    const toc = el('r.1.2', 'toc', [el('r.1.2.0', 'label')]);
+    toc.readOnly = 'Editing table of contents (RD-11) comes in a later release';
+    d.report.children![1].children!.push(toc);
+    expect(() => apply(d, { kind: 'style', id: 'r.1.2', name: 'x', value: '1' })).toThrow(OpError);
+    expect(() => apply(d, { kind: 'rename', id: 'r.1.2.0', name: 'inside' })).toThrow(OpError);
+    expect(() => apply(d, { kind: 'delete', id: 'r.1.2.0' })).toThrow(OpError);
+    expect(() => apply(d, { kind: 'insert', parent: 'r.1', index: 0, element: { ...newElement('toc'), readOnly: 'x' } })).toThrow(OpError);
+    const moved = apply(d, { kind: 'move', id: 'r.1.2', parent: 'r.0', index: 0 }).doc;
+    expect(moved.report.children![0].children![0].id).toBe('r.1.2');
+    expect(apply(d, { kind: 'delete', id: 'r.1.2' }).doc.report.children![1].children!.length).toBe(2);
+  });
 });

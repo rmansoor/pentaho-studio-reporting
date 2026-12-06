@@ -1,4 +1,5 @@
 import { ApiError, CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
+import { pathId } from '@studio/common/lib/repo';
 
 /** The web Report Designer's API (RD-0, CWBA-209): /pentaho/plugin/studio-reporting/api/designer. */
 export const DESIGNER_API = `${CONTEXT}/plugin/studio-reporting/api/designer`;
@@ -15,10 +16,12 @@ export interface DesignerElement {
   attributeExpressions: Record<string, Record<string, unknown>>;
   styleExpressions: Record<string, unknown>;
   fields?: string[];
+  /** RD-0.6: why the web designer can't edit this (and everything inside it) yet; kept as it is when saved. */
+  readOnly?: string;
   children?: DesignerElement[];
   subreports?: DesignerElement[];
   query?: string;
-  dataSources?: { class: string; label: string; queries: string[]; editable: boolean }[];
+  dataSources?: { class: string; label: string; queries: string[]; editable: boolean; readOnly?: string; restricted?: boolean }[];
 }
 
 export interface DesignerDocument {
@@ -54,6 +57,26 @@ export const designerApi = {
     return JSON.parse(text) as { saved: boolean; fileVersion: string | null; lastModified: number };
   },
 };
+
+/** The report file itself, to edit in Report Designer 11.1 or later (the repository's download, as the user). */
+export function downloadUrl(path: string): string {
+  return `${CONTEXT}/api/repo/files/${pathId(path)}/download?withManifest=false`;
+}
+
+/** Read-only parts of a report (outermost only: what is inside one is read-only with it), with their reasons. */
+export function readOnlyParts(root: DesignerElement): DesignerElement[] {
+  const out: DesignerElement[] = [];
+  const walk = (e: DesignerElement) => {
+    if (e.readOnly) {
+      out.push(e);
+      return;
+    }
+    (e.children ?? []).forEach(walk);
+    (e.subreports ?? []).forEach(walk);
+  };
+  walk(root);
+  return out;
+}
 
 /** The designer's address with these reports open (the plugin's launcher, type=designer). */
 export function designerUrl(paths: string[], active?: string): string {

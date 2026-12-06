@@ -90,6 +90,17 @@ public final class DocumentApplier {
     }
   }
 
+  /** A read-only subtree's ids, so a copy of one elsewhere in the document is still caught as a duplicate. */
+  private void markSeen( JsonNode n ) {
+    n.path( "children" ).forEach( c -> {
+      if ( !seen.add( c.path( "id" ).asText() ) ) {
+        throw new Refused( "Element " + c.path( "id" ).asText() + " appears twice in the document" );
+      }
+      markSeen( c );
+    } );
+    n.path( "subreports" ).forEach( this::markSeen );
+  }
+
   private static void indexJson( JsonNode n, Map<String, JsonNode> out ) {
     out.put( n.path( "id" ).asText(), n );
     n.path( "children" ).forEach( c -> indexJson( c, out ) );
@@ -110,6 +121,10 @@ public final class DocumentApplier {
     Element e;
     JsonNode before;
     if ( id.startsWith( NEW ) ) {
+      String readOnly = WebEditable.elementReason( after.path( "type" ).asText() );
+      if ( readOnly != null && !after.path( "type" ).asText().isBlank() ) {
+        throw new Refused( "Element " + id + ": a " + after.path( "type" ).asText() + " can't be added on the web yet. " + readOnly );
+      }
       e = create( after.path( "type" ).asText(), id );
       before = EMPTY;
       changes++;
@@ -121,6 +136,14 @@ public final class DocumentApplier {
       }
       if ( !Objects.equals( before.path( "type" ).asText(), after.path( "type" ).asText() ) ) {
         throw new Refused( "Element " + id + " changed type; that isn't supported yet" );
+      }
+      // RD-0.6: what the designer can't edit yet stays exactly as it was (it may still be moved or deleted whole)
+      if ( WebEditable.elementReason( before.path( "type" ).asText() ) != null ) {
+        if ( !before.equals( after ) ) {
+          throw new Refused( "Element " + id + " (" + before.path( "type" ).asText() + ") can't be edited on the web yet; edit it in Report Designer" );
+        }
+        markSeen( after );
+        return e;
       }
     }
     if ( !Objects.equals( text( before, "name" ), text( after, "name" ) ) ) {

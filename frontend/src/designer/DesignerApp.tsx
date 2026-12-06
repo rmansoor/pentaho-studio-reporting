@@ -3,8 +3,8 @@ import { ChevronDown, ChevronRight, FilePlus2, FileText, FolderOpen, Lock, Redo2
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Spinner, cx, toast } from '@studio/common/components/ui';
-import { BAND_LABEL, bands, designerApi, designerUrl, openFromUrl, points, type DesignerDocument, type DesignerElement } from './designerApi';
-import { CONTAINERS, History, OpError, type Op } from './ops';
+import { BAND_LABEL, bands, designerApi, designerUrl, downloadUrl, openFromUrl, points, readOnlyParts, type DesignerDocument, type DesignerElement } from './designerApi';
+import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
 
 /**
  * The web Report Designer's shell (RD-0.4, CWBA-226): open .prpt reports in tabs, create a new one, and see each
@@ -134,8 +134,11 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   }, [d, h]);
   const sel = find(d.report, selected) ?? d.report;
   const parent = parentOf(d.report, sel.id);
+  const locked = readOnlyParts(d.report);
+  const lockedSources = (d.report.dataSources ?? []).filter((s) => s.restricted);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {(locked.length > 0 || lockedSources.length > 0) && <ReadOnlyBanner path={d.path} parts={locked} restrictedSources={lockedSources.map((s) => s.label)} onSelect={setSelected} />}
       <div className="flex items-center gap-1 border-b border-line bg-surface px-3 py-1">
         <Button size="sm" variant="ghost" disabled={!h.dirty || saving} onClick={() => void save()}><Save size={15} /> {saving ? 'Saving…' : 'Save'}</Button>
         <Button size="sm" variant="ghost" disabled={!h.canUndo} onClick={undo} aria-label="Undo"><Undo2 size={15} /></Button>
@@ -152,9 +155,34 @@ function Editor({ initial }: { initial: DesignerDocument }) {
           <BandOutline doc={d} selected={selected} onSelect={setSelected} />
         </main>
         <aside aria-label="Details" className="w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm">
-          <Details doc={d} el={sel} parent={parent} edit={edit} onDeleted={() => setSelected(parent?.id ?? 'r')} />
+          <Details doc={d} el={sel} parent={parent} lock={lockedBy(d.report, sel.id)} edit={edit} onDeleted={() => setSelected(parent?.id ?? 'r')} />
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** RD-0.6: what in this report can't be edited on the web yet; it stays as it is, and Report Designer can edit it. */
+function ReadOnlyBanner({ path, parts, restrictedSources, onSelect }: { path: string; parts: DesignerElement[]; restrictedSources: string[]; onSelect: (id: string) => void }) {
+  const [hidden, setHidden] = useState(false);
+  if (hidden) return null;
+  const names = [...new Set(parts.map((p) => label(p)))];
+  return (
+    <div role="status" className="flex items-start gap-3 border-b border-[#f0dfaa] bg-[#fdf3d8] px-4 py-2 text-[13px] text-[#7a5300]">
+      <Lock size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <b>{parts.length + restrictedSources.length} part{parts.length + restrictedSources.length === 1 ? '' : 's'} of this report can't be edited on the web yet</b>
+        {': '}
+        {names.slice(0, 4).map((n, i) => (
+          <span key={n}>{i > 0 && ', '}<button className="underline decoration-dotted" onClick={() => onSelect(parts.find((p) => label(p) === n)!.id)}>{n}</button></span>
+        ))}
+        {names.length > 4 && `, and ${names.length - 4} more`}
+        {restrictedSources.length > 0 && `${names.length ? '; ' : ''}data source ${restrictedSources.join(', ')} (restricted)`}
+        . They're shown read-only and saved exactly as they are; everything else can be edited.
+      </div>
+      <a className="shrink-0 rounded-md border border-[#c9a54a] bg-white px-3 py-1 text-xs font-semibold text-[#7a5300] hover:bg-[#fffaf0]" href={downloadUrl(path)}
+        title="Download the report to edit it in Report Designer 11.1 or later">Edit in Report Designer</a>
+      <button aria-label="Dismiss" className="shrink-0 text-[#7a5300]" onClick={() => setHidden(true)}><X size={16} /></button>
     </div>
   );
 }
@@ -237,10 +265,11 @@ const fieldOf = (e: DesignerElement) => {
   return typeof f === 'string' ? (f.length > 32 ? `${f.slice(0, 30)}…` : f) : null;
 };
 
-function Details({ doc, el, parent, edit, onDeleted }: { doc: DesignerDocument; el: DesignerElement; parent: DesignerElement | null; edit: (op: Op) => void; onDeleted: () => void }) {
+function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocument; el: DesignerElement; parent: DesignerElement | null; lock: DesignerElement | null; edit: (op: Op) => void; onDeleted: () => void }) {
   const [name, setName] = useState(el.name ?? '');
   useEffect(() => setName(el.name ?? ''), [el.id, el.name]);
-  const deletable = !!parent && CONTAINERS.has(parent.type);
+  // a read-only part may still be deleted whole; what is inside one can't change
+  const deletable = !!parent && CONTAINERS.has(parent.type) && (!lock || lock.id === el.id);
   const styles = Object.entries(el.styles);
   const attrs = Object.entries(el.attributes).flatMap(([ns, a]) => Object.entries(a).map(([k, v]) => [`${ns.split('/').pop()}:${k}`, v] as const));
   const exprs = Object.keys(el.styleExpressions).length + Object.values(el.attributeExpressions).reduce((n, a) => n + Object.keys(a).length, 0);
@@ -251,8 +280,14 @@ function Details({ doc, el, parent, edit, onDeleted }: { doc: DesignerDocument; 
         <div className="font-semibold">{label(el)}</div>
         {exprs > 0 && <div className="text-xs text-ink-soft">{exprs} expression{exprs > 1 ? 's' : ''}</div>}
       </div>
+      {lock && (
+        <div className="flex gap-2 rounded-lg bg-[#fdf3d8] p-2.5 text-xs text-[#7a5300]">
+          <Lock size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{lock.id === el.id ? lock.readOnly : `Inside a read-only ${lock.type}: ${lock.readOnly}`}. Its properties are shown for reference and saved unchanged.</span>
+        </div>
+      )}
       <label className="flex flex-col gap-1 text-xs text-ink-soft">Name
-        <input className="h-8 rounded-md border border-line px-2 text-sm text-ink" value={name} onChange={(e) => setName(e.target.value)}
+        <input className="h-8 rounded-md border border-line px-2 text-sm text-ink disabled:bg-sunken" disabled={!!lock} value={name} onChange={(e) => setName(e.target.value)}
           onBlur={() => { if (name !== (el.name ?? '')) edit({ kind: 'rename', id: el.id, name: name || undefined }); }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       </label>
