@@ -21,9 +21,7 @@ import org.pentaho.studio.util.Json;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
-import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 
 /**
@@ -34,8 +32,7 @@ import java.util.concurrent.Semaphore;
 public class DesignerResource {
   private static final Log LOG = LogFactory.getLog( DesignerResource.class );
   /** Parsing a report costs memory and CPU: at most this many opens per user at a time (review of #31). */
-  static final int MAX_PARALLEL_PER_USER = 2;
-  private static final Map<String, Semaphore> OPENING = new ConcurrentHashMap<>();
+  static final int MAX_PARALLEL_PER_USER = OpenLimit.MAX_PARALLEL_PER_USER;
 
   /** RD-0.1 (CWBA-223): a .prpt as the designer's JSON document (see {@link DocumentReader}). */
   @GET
@@ -46,9 +43,9 @@ public class DesignerResource {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
     }
     String user = currentUser();
-    Semaphore slots = OPENING.computeIfAbsent( user, u -> new Semaphore( MAX_PARALLEL_PER_USER ) );
-    if ( !slots.tryAcquire() ) {
-      return Json.error( 429, "You are already opening " + MAX_PARALLEL_PER_USER + " reports; try again in a moment" );
+    Semaphore slots = OpenLimit.acquire( user );
+    if ( slots == null ) {
+      return Json.error( 429, OpenLimit.busyMessage() );
     }
     try {
       IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
@@ -78,7 +75,7 @@ public class DesignerResource {
       LOG.error( "Opening " + path + " in the designer failed [" + id + "]", e );
       return Json.error( 500, "The report couldn't be opened in the web designer (error " + id + ")" );
     } finally {
-      slots.release();
+      OpenLimit.release( slots );
     }
   }
 
