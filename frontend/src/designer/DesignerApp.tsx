@@ -14,6 +14,7 @@ import { useCanvasSettings } from './canvasSettings';
 import { ViewSettings } from './ViewSettings';
 import { ImageDialog, Palette, typeLabel } from './Palette';
 import { insertOp, insertTarget, needsImage, paletteElement, paletteOf } from './paletteModel';
+import { fieldDropOps } from './fieldsModel';
 
 /**
  * The web Report Designer's shell (RD-0.4, CWBA-226): open .prpt reports in tabs, create a new one, and see each
@@ -202,7 +203,16 @@ function Editor({ initial }: { initial: DesignerDocument }) {
         </aside>
         <main className="min-w-0 flex-1 overflow-auto bg-canvas p-6">
           <BandCanvas doc={d} edited={h.dirty} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : ['r'])} edit={edit}
-            onDrop={(name, band, at) => { const t = types.find((x) => x.name === name); if (t) insert(t, band, at); }} />
+            onDrop={(what, band, at) => {
+              if ('palette' in what) {
+                const t = types.find((x) => x.name === what.palette);
+                if (t) insert(t, band, at);
+              } else {
+                // RD-1.9: a field from the Data tab: the matching field element (and a header label on the details band)
+                const r = fieldDropOps(what.field, d, band, at, types);
+                if (r && edit({ kind: 'batch', ops: r.ops })) setSelected(r.id);
+              }
+            }} />
         </main>
         <aside aria-label="Details" className="w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm">
           {selection.length > 1 && <div className="mb-3 rounded-md bg-sunken px-2 py-1.5 text-xs text-ink-soft">{selection.length} elements selected; the last one selected is shown.</div>}

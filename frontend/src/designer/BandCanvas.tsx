@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { ErrorBox, cx } from '@studio/common/components/ui';
-import { bands, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement } from './designerApi';
+import { bands, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
 import { SHAPES, cssFor, designText, inherit, pageWidth, type StyleMap } from './canvasStyle';
 import { lockedBy, type Op } from './ops';
 import { HANDLES, batch, movable, placeOps, placements, rect, resized, rubberBand, type Box as Geom, type Handle, type Placed, type Target } from './arrange';
@@ -10,6 +10,7 @@ import type { CanvasSettings } from './canvasSettings';
 import { RULER, Ruler } from './Ruler';
 import { DESIGNER_NS, X_GUIDES, Y_GUIDES, formatGuides, guidesOf, movingEdges, overlaps, snapEdges, snapLines, union, type Guide } from './snap';
 import { PALETTE_MIME, previewSrc } from './paletteModel';
+import { FIELD_MIME } from './fieldsModel';
 import { isHiddenInDesigner } from './structure';
 
 /**
@@ -20,8 +21,9 @@ export interface CanvasApi {
   arrange: (make: (placed: Map<string, Placed>, ids: string[], primary: string) => Map<string, Geom>, sized: boolean) => void;
 }
 
-/** A palette entry dropped on a band, at a point in that band (points). */
-export type DropHandler = (type: string, band: DesignerElement, at: { x: number; y: number }) => void;
+/** A palette entry (RD-1.3) or a field (RD-1.9) dropped on a band, at a point in that band (points). */
+export type Dropped = { palette: string } | { field: ReportField };
+export type DropHandler = (what: Dropped, band: DesignerElement, at: { x: number; y: number }) => void;
 
 /**
  * The band canvas (RD-1.2, CWBA-231): the report's bands top to bottom, each with its title, height and a resize
@@ -519,7 +521,7 @@ function Handles({ box, ctx }: { box: Geom; ctx: Ctx }) {
  */
 function dropTarget(band: DesignerElement, scale: number, onDrop: DropHandler | undefined, setOver: (o: boolean) => void) {
   if (!onDrop || band.readOnly) return {};
-  const accepts = (e: ReactDragEvent) => e.dataTransfer.types.includes(PALETTE_MIME);
+  const accepts = (e: ReactDragEvent) => e.dataTransfer.types.includes(PALETTE_MIME) || e.dataTransfer.types.includes(FIELD_MIME);
   return {
     onDragOver: (e: ReactDragEvent<HTMLElement>) => {
       if (!accepts(e)) return;
@@ -535,7 +537,15 @@ function dropTarget(band: DesignerElement, scale: number, onDrop: DropHandler | 
       e.stopPropagation();
       setOver(false);
       const r = e.currentTarget.getBoundingClientRect();
-      onDrop(e.dataTransfer.getData(PALETTE_MIME), band, { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale });
+      const at = { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale };
+      if (e.dataTransfer.types.includes(FIELD_MIME)) {
+        try {
+          const f = JSON.parse(e.dataTransfer.getData(FIELD_MIME)) as ReportField;
+          if (typeof f?.name === 'string' && typeof f.type === 'string') onDrop({ field: { name: f.name, type: f.type, source: String(f.source ?? ''), ...(typeof f.label === 'string' ? { label: f.label } : {}) } }, band, at);
+        } catch {
+          /* not a field */
+        }
+      } else onDrop({ palette: e.dataTransfer.getData(PALETTE_MIME) }, band, at);
     },
   };
 }

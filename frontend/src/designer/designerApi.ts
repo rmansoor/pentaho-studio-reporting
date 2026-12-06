@@ -135,6 +135,29 @@ export interface DesignerMetadata {
   elements: ElementTypeInfo[];
 }
 
+/** A field of the report (RD-1.9): a query column, a function or expression, or a parameter. */
+export interface ReportField {
+  name: string;
+  /** The Java value type (java.lang.Integer, java.util.Date...). */
+  type: string;
+  source: 'table' | 'expression' | 'parameter' | string;
+  label?: string;
+}
+
+export interface ReportFields {
+  fields: ReportField[];
+  /** Data sources whose columns aren't listed, and why. */
+  notes: string[];
+  /** Why the query's columns couldn't be read (generic; the server log has the details). */
+  error?: string;
+  fileVersion?: string;
+}
+
+/** The stored report's fields, read as the signed-in user (RD-1.9). */
+export const fieldsApi = {
+  get: (path: string, signal?: AbortSignal) => sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}`, undefined, signal),
+};
+
 export const metadataApi = {
   get: (signal?: AbortSignal) => sendJson<DesignerMetadata>('GET', `${DESIGNER_API}/metadata`, undefined, signal),
 };

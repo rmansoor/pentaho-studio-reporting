@@ -1,7 +1,9 @@
-import { ChevronDown, ChevronRight, Database, EyeOff, FunctionSquare, ListTree, SlidersHorizontal } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, FunctionSquare, Hash, ListTree, SlidersHorizontal, Type as TextIcon } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { PointMenu, cx, toast, type MenuItem } from '@studio/common/components/ui';
-import { BAND_LABEL, type DesignerDocument, type DesignerElement } from './designerApi';
+import { BAND_LABEL, fieldsApi, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
+import { FIELD_MIME, elementTypeFor } from './fieldsModel';
 import { layerOps } from './arrange';
 import { CONTAINERS, lockedBy, type Op } from './ops';
 import { hideOp, isHiddenInDesigner, parentOf, pathTo, treeDrop, whereOnRow, type Where } from './structure';
@@ -165,6 +167,48 @@ function ReportTree({ doc, selection, onSelect, edit, actions }: {
   );
 }
 
+const ICON = { 'number-field': <Hash size={12} />, 'date-field': <Calendar size={12} />, 'text-field': <TextIcon size={12} /> };
+
+/**
+ * The field selector (RD-1.9, CWBA-238): the stored report's query columns, functions and parameters, as the server
+ * reads them (as the signed-in user). Drag one onto a band to place a matching field there.
+ */
+function Fields({ doc }: { doc: DesignerDocument }) {
+  const q = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal), staleTime: Infinity, retry: false });
+  const groups: [string, ReportField[]][] = [
+    ['Query columns', (q.data?.fields ?? []).filter((f) => f.source === 'table')],
+    ['Functions', (q.data?.fields ?? []).filter((f) => f.source === 'expression')],
+    ['Parameters', (q.data?.fields ?? []).filter((f) => f.source === 'parameter')],
+  ];
+  return (
+    <section aria-label="Fields">
+      <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><ListTree size={12} /> Fields</h3>
+      {q.isLoading && <p className="text-xs text-ink-faint">Reading the report's fields…</p>}
+      {q.error && <p role="alert" className="text-xs text-danger">{(q.error as Error).message}</p>}
+      {q.data?.error && <p role="alert" className="mb-1 text-xs text-danger">{q.data.error}</p>}
+      {q.data?.notes.map((n) => <p key={n} className="mb-1 text-xs text-[#7a5300]">{n}</p>)}
+      {q.data && groups.map(([title, list]) => list.length > 0 && (
+        <div key={title} className="mb-1.5">
+          <div className="text-[11px] text-ink-faint">{title}</div>
+          <ul>
+            {list.map((f) => (
+              <li key={f.name} draggable title={`${f.name} · ${short(f.type)}. Drag it onto a band to place a ${elementTypeFor(f.type).replace('-', ' ')}.`}
+                onDragStart={(e) => { e.dataTransfer.setData(FIELD_MIME, JSON.stringify(f)); e.dataTransfer.effectAllowed = 'copy'; }}
+                className="flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 hover:bg-sunken">
+                <span aria-hidden="true" className="text-ink-faint">{ICON[elementTypeFor(f.type)]}</span>
+                <span className="min-w-0 flex-1 truncate">{f.label ? `${f.label}` : f.name}</span>
+                {f.label && <span className="truncate text-[11px] text-ink-faint">{f.name}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+const short = (cls: string) => cls.slice(cls.lastIndexOf('.') + 1);
+
 /** The report's data: its data sources with their queries (the one it uses marked), parameters and functions. */
 function DataTab({ doc }: { doc: DesignerDocument }) {
   const r = doc.report;
@@ -172,6 +216,7 @@ function DataTab({ doc }: { doc: DesignerDocument }) {
   const short = (cls: string) => cls.slice(cls.lastIndexOf('.') + 1);
   return (
     <div className="flex flex-col gap-3 px-3 pb-3 text-[13px]">
+      <Fields doc={doc} />
       <section aria-label="Data sources">
         <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><Database size={12} /> Data sources</h3>
         {(r.dataSources ?? []).length === 0 && <p className="text-xs text-ink-faint">None</p>}
