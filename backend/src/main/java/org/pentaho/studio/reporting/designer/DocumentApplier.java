@@ -215,7 +215,7 @@ public final class DocumentApplier {
       for ( String name : union( b, a ) ) {
         JsonNode bv = b.get( name );
         JsonNode av = a.get( name );
-        if ( Objects.equals( bv, av ) ) {
+        if ( same( bv, av ) ) {
           continue;
         }
         if ( ( bv != null && !bv.isTextual() ) || ( av != null && !av.isTextual() ) ) {
@@ -236,7 +236,7 @@ public final class DocumentApplier {
     for ( String name : union( before, after ) ) {
       JsonNode bv = before.get( name );
       JsonNode av = after.get( name );
-      if ( Objects.equals( bv, av ) ) {
+      if ( same( bv, av ) ) {
         continue;
       }
       StyleKey key = StyleKey.getStyleKey( name );
@@ -256,7 +256,7 @@ public final class DocumentApplier {
       JsonNode b = before.path( ns );
       JsonNode a = after.path( ns );
       for ( String name : union( b, a ) ) {
-        if ( Objects.equals( b.get( name ), a.get( name ) ) ) {
+        if ( same( b.get( name ), a.get( name ) ) ) {
           continue;
         }
         e.setAttributeExpression( ns, name, a.get( name ) == null ? null : expression( a.get( name ), id + ": " + name ) );
@@ -267,7 +267,7 @@ public final class DocumentApplier {
 
   private void styleExpressions( Element e, String id, JsonNode before, JsonNode after ) {
     for ( String name : union( before, after ) ) {
-      if ( Objects.equals( before.get( name ), after.get( name ) ) ) {
+      if ( same( before.get( name ), after.get( name ) ) ) {
         continue;
       }
       StyleKey key = StyleKey.getStyleKey( name );
@@ -279,23 +279,35 @@ public final class DocumentApplier {
     }
   }
 
-  /** An expression from its JSON (class and properties as strings); script expressions are refused. */
+  /**
+   * An expression from its JSON (class and properties as strings). A save is author input, so the class is never
+   * loaded by name (review of #34): only expression types the engine's ExpressionRegistry lists are built, through the
+   * registry, and not the restricted ones (scripts, PDI) or hidden ones. Nothing else is loaded or initialised.
+   */
   static Expression expression( JsonNode n, String where ) {
     String cls = n.path( "class" ).asText();
     if ( DesignerMetadata.restriction( cls ) != null ) {
       throw new Refused( where + ": " + DesignerMetadata.restriction( cls ) );
     }
+    org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry registry =
+      org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry.getInstance();
+    if ( cls.isBlank() || !registry.isExpressionRegistered( cls ) ) {
+      throw new Refused( where + ": " + ( cls.isBlank() ? "an expression needs a type" : cls + " isn't an expression type the engine offers" ) );
+    }
     Object o;
     try {
-      Class<?> c = Class.forName( cls, true, DocumentApplier.class.getClassLoader() );
-      if ( !Expression.class.isAssignableFrom( c ) ) {
-        throw new Refused( where + ": " + cls + " isn't an expression" );
+      org.pentaho.reporting.engine.classic.core.metadata.ExpressionMetaData md = registry.getExpressionMetaData( cls );
+      if ( md.isHidden() ) {
+        throw new Refused( where + ": " + cls + " isn't offered in the designer" );
       }
-      o = c.getDeclaredConstructor().newInstance();
+      o = md.create();
     } catch ( Refused r ) {
       throw r;
     } catch ( Exception ex ) {
       throw new Refused( where + ": the expression type " + cls + " isn't available" );
+    }
+    if ( !( o instanceof Expression ) ) {
+      throw new Refused( where + ": " + cls + " isn't an expression" );
     }
     Expression x = (Expression) o;
     if ( n.hasNonNull( "name" ) ) {
@@ -334,6 +346,22 @@ public final class DocumentApplier {
     a.fieldNames().forEachRemaining( s::add );
     b.fieldNames().forEachRemaining( s::add );
     return s;
+  }
+
+  /**
+   * Whether two document values are the same. Numbers compare by value: a browser's JSON writes 612.0 as 612, and a
+   * value that only lost its ".0" on the way is not an edit (found by the live check on :8090).
+   */
+  static boolean same( JsonNode a, JsonNode b ) {
+    if ( a == null || b == null ) {
+      return a == b;
+    }
+    return a.equals( ( x, y ) -> {
+      if ( x.isNumber() && y.isNumber() ) {
+        return Double.compare( x.asDouble(), y.asDouble() );
+      }
+      return x.equals( y ) ? 0 : 1;
+    }, b );
   }
 
   private static String text( JsonNode n, String field ) {

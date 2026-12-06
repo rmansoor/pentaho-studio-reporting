@@ -42,6 +42,8 @@
   <!-- Web Report Designer metadata (RD-0.3, CWBA-225) -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerMetadataResource"/>
   <bean class="org.pentaho.studio.reporting.SystemResource"/>
+  <!-- Web Report Designer layout (RD-1.1, CWBA-230) -->
+  <bean class="org.pentaho.studio.reporting.designer.layout.DesignerLayoutResource"/>
   <!-- Web Report Designer (RD-0, CWBA-209): .prpt documents as JSON -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerResource"/>
 
