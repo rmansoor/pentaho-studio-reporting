@@ -1,0 +1,93 @@
+import { CONTEXT, getJson, postJson } from '@studio/common/lib/api';
+
+/** The web Report Designer's API (RD-0, CWBA-209): /pentaho/plugin/studio-reporting/api/designer. */
+export const DESIGNER_API = `${CONTEXT}/plugin/studio-reporting/api/designer`;
+
+/** A value as the server sends it: a string, or a structured or opaque value the designer shows read-only. */
+export type DocValue = string | { [k: string]: unknown };
+
+export interface DesignerElement {
+  id: string;
+  type: string;
+  name?: string;
+  attributes: Record<string, Record<string, DocValue>>;
+  styles: Record<string, DocValue>;
+  attributeExpressions: Record<string, Record<string, unknown>>;
+  styleExpressions: Record<string, unknown>;
+  fields?: string[];
+  children?: DesignerElement[];
+  subreports?: DesignerElement[];
+  query?: string;
+  dataSources?: { class: string; label: string; queries: string[]; editable: boolean }[];
+}
+
+export interface DesignerDocument {
+  version: number;
+  report: DesignerElement;
+  parameters: { name: string; class: string; valueType: string | null; mandatory: boolean }[];
+  bundle: { path: string; mimeType: string }[];
+  opaqueValues: number;
+  path: string;
+  fileVersion: string | null;
+  lastModified: number;
+}
+
+export const designerApi = {
+  document: (path: string) => getJson<DesignerDocument>(`${DESIGNER_API}/document?path=${encodeURIComponent(path)}`),
+  create: (path: string) => postJson<{ path: string }>(`${DESIGNER_API}/document/new`, { path }),
+};
+
+/** The designer's address with these reports open (the plugin's launcher, type=designer). */
+export function designerUrl(paths: string[], active?: string): string {
+  const qs = new URLSearchParams({ type: 'designer' });
+  for (const p of paths) qs.append('path', p);
+  if (active && paths.length > 1) qs.set('active', active);
+  return `${CONTEXT}/api/repos/studio-reporting/reporting.new?${qs.toString()}`;
+}
+
+/** The reports a designer address opens, in order (only .prpt files), and the one in front. */
+export function openFromUrl(search: string): { paths: string[]; active: string | null } {
+  const qs = new URLSearchParams(search);
+  const paths = [...new Set(qs.getAll('path').filter((p) => p.startsWith('/') && p.toLowerCase().endsWith('.prpt')))];
+  const active = qs.get('active');
+  return { paths, active: active && paths.includes(active) ? active : paths[0] ?? null };
+}
+
+/** Whether this address is the designer's. */
+export const isDesignerUrl = (search: string) => new URLSearchParams(search).get('type') === 'designer';
+
+/** Band types in the order Report Designer shows them, with their labels. */
+export const BAND_LABEL: Record<string, string> = {
+  'page-header': 'Page Header',
+  'report-header': 'Report Header',
+  'group-header': 'Group Header',
+  'details-header': 'Details Header',
+  itemband: 'Details',
+  'details-footer': 'Details Footer',
+  'no-data-band': 'No Data',
+  'group-footer': 'Group Footer',
+  'report-footer': 'Report Footer',
+  'page-footer': 'Page Footer',
+  watermark: 'Watermark',
+};
+
+/** The root-level bands of a report in layout order (groups opened up), each with its group's fields. */
+export function bands(report: DesignerElement): { el: DesignerElement; label: string; group?: string }[] {
+  const out: { el: DesignerElement; label: string; group?: string }[] = [];
+  const walk = (e: DesignerElement, group?: string) => {
+    for (const c of e.children ?? []) {
+      if (c.type === 'relational-group' || c.type === 'crosstab-group') walk(c, (c.fields ?? []).join(', ') || c.name || 'group');
+      else if (c.type === 'group-data-body' || c.type === 'sub-group-body') walk(c, group);
+      else if (BAND_LABEL[c.type]) out.push({ el: c, label: BAND_LABEL[c.type], group: c.type.startsWith('group-') ? group : undefined });
+    }
+  };
+  walk(report);
+  return out;
+}
+
+/** A number style (points) or null; negative values are percentages in the engine, shown as such elsewhere. */
+export function points(v: DocValue | undefined): number | null {
+  if (typeof v !== 'string') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
