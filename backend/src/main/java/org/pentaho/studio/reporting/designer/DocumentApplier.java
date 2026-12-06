@@ -196,8 +196,12 @@ public final class DocumentApplier {
     if ( !( e instanceof Band ) || e instanceof SubReport ) {
       throw new Refused( "Element " + id + " (" + e.getElementTypeName() + ") has a fixed structure; only bands' contents can change" );
     }
-    for ( Element k : kids ) {
-      if ( k instanceof SubReport ) {
+    // a sub-report (an inline one, or a table of contents or index) may stay in its band while the band's other
+    // contents change; one new to the band (added, or moved from another band) isn't supported yet
+    java.util.List<String> had = ids( before );
+    int i = 0;
+    for ( JsonNode c : after ) {
+      if ( kids.get( i++ ) instanceof SubReport && !had.contains( c.path( "id" ).asText() ) ) {
         throw new Refused( "Element " + id + ": adding or moving sub-reports isn't supported yet" );
       }
     }
