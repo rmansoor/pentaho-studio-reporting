@@ -1,0 +1,203 @@
+package org.pentaho.studio.reporting.designer;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
+import org.pentaho.reporting.engine.classic.core.DataRow;
+import org.pentaho.reporting.engine.classic.core.MasterReport;
+import org.pentaho.reporting.engine.classic.core.ReportDataFactoryException;
+import org.pentaho.reporting.engine.classic.core.TableDataFactory;
+import org.pentaho.reporting.engine.classic.core.function.FormulaExpression;
+import org.pentaho.reporting.engine.classic.core.parameters.DefaultParameterDefinition;
+import org.pentaho.reporting.engine.classic.core.parameters.PlainParameter;
+import org.pentaho.studio.reporting.designer.layout.ReportCache;
+
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableModel;
+import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/** RD-1.9 (CWBA-238): the report's fields, and the rules for running its query from the designer (review of #48). */
+class DesignerFieldsTest {
+  static final AtomicBoolean RAN = new AtomicBoolean();
+  static final AtomicBoolean CANCELLED = new AtomicBoolean();
+  static final AtomicBoolean INTERRUPTED = new AtomicBoolean();
+
+  @BeforeAll
+  static void boot() {
+    ClassicEngineBoot.getInstance().start();
+  }
+
+  @AfterEach
+  void reset() {
+    DesignerFields.queryable = DesignerFields.QUERYABLE::contains;
+    RAN.set( false );
+    CANCELLED.set( false );
+    INTERRUPTED.set( false );
+  }
+
+  static TableModel table() {
+    DefaultTableModel t = new DefaultTableModel( new Object[] { "NAME", "AMOUNT", "DAY" }, 0 ) {
+      @Override
+      public Class<?> getColumnClass( int c ) {
+        return new Class<?>[] { String.class, Integer.class, java.util.Date.class }[ c ];
+      }
+    };
+    t.addRow( new Object[] { "a", 1, new java.util.Date() } );
+    return t;
+  }
+
+  static MasterReport report( TableDataFactory df ) {
+    MasterReport r = new MasterReport();
+    df.addTable( "q", table() );
+    r.setDataFactory( df );
+    r.setQuery( "q" );
+    FormulaExpression total = new FormulaExpression();
+    total.setName( "Total" );
+    total.setFormula( "=[AMOUNT] * 2" );
+    r.addExpression( total );
+    DefaultParameterDefinition params = new DefaultParameterDefinition();
+    params.addParameterDefinition( new PlainParameter( "Region", String.class ) );
+    r.setParameterDefinition( params );
+    return r;
+  }
+
+  static Map<String, JsonNode> byName( ObjectNode out ) {
+    Map<String, JsonNode> m = new HashMap<>();
+    out.get( "fields" ).forEach( f -> m.put( f.get( "name" ).asText(), f ) );
+    return m;
+  }
+
+  @Test
+  void columnsFunctionsAndParametersWithTheirTypes() throws Exception {
+    ObjectNode out = DesignerFields.fields( report( new TableDataFactory() ) );
+    Map<String, JsonNode> f = byName( out );
+    assertEquals( "java.lang.String", f.get( "NAME" ).get( "type" ).asText() );
+    assertEquals( "java.lang.Integer", f.get( "AMOUNT" ).get( "type" ).asText() );
+    assertEquals( "java.util.Date", f.get( "DAY" ).get( "type" ).asText() );
+    assertEquals( "table", f.get( "NAME" ).get( "source" ).asText() );
+    assertEquals( "expression", f.get( "Total" ).get( "source" ).asText() );
+    assertEquals( "parameter", f.get( "Region" ).get( "source" ).asText() );
+    assertTrue( f.keySet().stream().noneMatch( n -> n.startsWith( "env::" ) || n.startsWith( "::column::" ) ), "no environment or column aliases: " + f.keySet() );
+    assertFalse( out.has( "error" ) );
+  }
+
+  /** A data source the designer must not run: a scripting type (the name is what marks it restricted). */
+  public static class ScriptableTestDataFactory extends TableDataFactory {
+    @Override
+    public TableModel queryData( String query, DataRow parameters ) throws ReportDataFactoryException {
+      RAN.set( true );
+      return super.queryData( query, parameters );
+    }
+  }
+
+  /** A type not on the allow-list (also: a subclass of an allowed type isn't allowed). */
+  public static class CustomTestDataFactory extends ScriptableTestDataFactory {
+  }
+
+  @Test
+  void restrictedAndUnknownSourcesAreNeverRun() throws Exception {
+    for ( TableDataFactory df : new TableDataFactory[] { new ScriptableTestDataFactory(), new CustomTestDataFactory() } ) {
+      ObjectNode out = DesignerFields.fields( report( df ) );
+      assertFalse( RAN.get(), df.getClass().getSimpleName() + " was run" );
+      assertFalse( byName( out ).containsKey( "NAME" ), "its columns aren't listed" );
+      assertTrue( byName( out ).containsKey( "Total" ) && byName( out ).containsKey( "Region" ), "functions and parameters still are" );
+      String note = out.get( "notes" ).get( 0 ).asText();
+      assertTrue( note.contains( df.getClass().getSimpleName() ), note );
+      assertTrue( df instanceof CustomTestDataFactory ? note.contains( "doesn't run this type" ) : note.contains( "scripts" ), note );
+    }
+  }
+
+  /** A data source that hangs until it is cancelled or interrupted. */
+  public static class SlowTestDataFactory extends TableDataFactory {
+    @Override
+    public org.pentaho.reporting.engine.classic.core.metadata.DataFactoryMetaData getMetaData() {
+      return org.pentaho.reporting.engine.classic.core.metadata.DataFactoryRegistry.getInstance().getMetaData( TableDataFactory.class.getName() );
+    }
+
+    @Override
+    public TableModel queryData( String query, DataRow parameters ) throws ReportDataFactoryException {
+      RAN.set( true );
+      try {
+        Thread.sleep( 60_000 );
+      } catch ( InterruptedException e ) {
+        INTERRUPTED.set( true );
+      }
+      return super.queryData( query, parameters );
+    }
+
+    @Override
+    public void cancelRunningQuery() {
+      CANCELLED.set( true );
+    }
+
+    @Override
+    public SlowTestDataFactory derive() {
+      return (SlowTestDataFactory) super.derive();
+    }
+  }
+
+  @Test
+  void aSlowQueryIsStoppedAtTheTimeLimit() throws Exception {
+    DesignerFields.queryable = c -> c.equals( SlowTestDataFactory.class.getName() );
+    long t = System.nanoTime();
+    ObjectNode out = DesignerFields.fields( report( new SlowTestDataFactory() ), 700 );
+    long ms = ( System.nanoTime() - t ) / 1_000_000;
+    assertTrue( ms < 5_000, "answered in " + ms + " ms" );
+    assertTrue( out.get( "error" ).asText().contains( "took longer than" ), out.toString() );
+    assertTrue( RAN.get() && CANCELLED.get(), "the query was cancelled" );
+    for ( int i = 0; i < 50 && !INTERRUPTED.get(); i++ ) {
+      Thread.sleep( 20 );
+    }
+    assertTrue( INTERRUPTED.get(), "and its thread interrupted" );
+    assertTrue( DesignerFields.TIMEOUT_SECONDS <= 30, "a hard limit even when the report sets none" );
+  }
+
+  /** A data source whose failure message holds connection details. */
+  public static class FailingTestDataFactory extends TableDataFactory {
+    @Override
+    public org.pentaho.reporting.engine.classic.core.metadata.DataFactoryMetaData getMetaData() {
+      return org.pentaho.reporting.engine.classic.core.metadata.DataFactoryRegistry.getInstance().getMetaData( TableDataFactory.class.getName() );
+    }
+
+    @Override
+    public TableModel queryData( String query, DataRow parameters ) throws ReportDataFactoryException {
+      throw new ReportDataFactoryException( "Cannot connect to jdbc:postgresql://db.internal.example:5432/finance as svc_reports: SELECT * FROM salaries" );
+    }
+  }
+
+  @Test
+  void failuresAreGeneric() throws Exception {
+    DesignerFields.queryable = c -> c.equals( FailingTestDataFactory.class.getName() );
+    ObjectNode out = DesignerFields.fields( report( new FailingTestDataFactory() ) );
+    String error = out.get( "error" ).asText();
+    assertTrue( error.matches( ".*\\(error [0-9a-f]{8}\\)" ), error );
+    for ( String secret : new String[] { "jdbc", "db.internal", "svc_reports", "SELECT", "salaries", "5432" } ) {
+      assertFalse( error.contains( secret ), secret + " leaked: " + error );
+    }
+  }
+
+  @Test
+  void answersAreKeptPerUserFileAndVersion() {
+    assertNotEquals( ReportCache.key( "alice", "/a.prpt", "1" ), ReportCache.key( "bob", "/a.prpt", "1" ) );
+    assertNotEquals( ReportCache.key( "alice", "/a.prpt", "1" ), ReportCache.key( "alice", "/a.prpt", "2" ) );
+  }
+
+  @Test
+  void theOnlyInputIsThePathOfTheStoredFile() {
+    Method[] endpoints = java.util.Arrays.stream( DesignerFieldsResource.class.getDeclaredMethods() )
+      .filter( m -> m.isAnnotationPresent( jakarta.ws.rs.GET.class ) || m.isAnnotationPresent( jakarta.ws.rs.POST.class )
+        || m.isAnnotationPresent( jakarta.ws.rs.PUT.class ) ).toArray( Method[]::new );
+    assertEquals( 1, endpoints.length, "one endpoint" );
+    assertTrue( endpoints[ 0 ].isAnnotationPresent( jakarta.ws.rs.GET.class ) );
+    assertEquals( 1, endpoints[ 0 ].getParameterCount(), "taking only the path" );
+    assertEquals( "path", endpoints[ 0 ].getParameters()[ 0 ].getAnnotation( jakarta.ws.rs.QueryParam.class ).value() );
+  }
+}

@@ -1,0 +1,107 @@
+package org.pentaho.studio.reporting.designer;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.pentaho.platform.api.engine.IPentahoSession;
+import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
+import org.pentaho.platform.api.repository2.unified.RepositoryFile;
+import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
+import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
+import org.pentaho.platform.engine.core.system.PentahoSystem;
+import org.pentaho.reporting.engine.classic.core.MasterReport;
+import org.pentaho.studio.reporting.designer.layout.ReportCache;
+import org.pentaho.studio.util.Json;
+
+import java.io.InputStream;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * RD-1.9 (CWBA-238): GET /plugin/studio-reporting/api/designer/fields?path=… — the stored report's fields (its query's
+ * columns, functions and parameters, {@link DesignerFields}). The path is the only input: the file is read as the
+ * signed-in user and its own data sources are used, never any sent by the browser. Answers are kept per user, file
+ * and version, as a query can return other columns for another user (data security, roles, connections).
+ */
+@Path( "/studio-reporting/api/designer/fields" )
+public class DesignerFieldsResource {
+  private static final Log LOG = LogFactory.getLog( DesignerFieldsResource.class );
+  private static final int CACHED = 64;
+  /** Field lists by ReportCache key (user, path, version), most recently used last. */
+  private static final Map<String, ObjectNode> ANSWERS = new LinkedHashMap<>( 16, 0.75f, true ) {
+    @Override
+    protected boolean removeEldestEntry( Map.Entry<String, ObjectNode> e ) {
+      return size() > CACHED;
+    }
+  };
+
+  @GET
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response fields( @QueryParam( "path" ) String path ) {
+    if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
+      return Json.error( 400, "path must be a repository path to a .prpt file" );
+    }
+    try {
+      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      RepositoryFile f = repo.getFile( path );
+      if ( f == null || f.isFolder() ) {
+        return Json.error( 404, "No such report: " + path );
+      }
+      if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
+        return Json.error( 413, "The report is too large to open in the web designer" );
+      }
+      String version = f.getVersionId() != null ? String.valueOf( f.getVersionId() )
+        : String.valueOf( f.getLastModifiedDate() == null ? 0 : f.getLastModifiedDate().getTime() );
+      String key = ReportCache.key( user(), path, version );
+      ObjectNode known;
+      synchronized ( ANSWERS ) {
+        known = ANSWERS.get( key );
+      }
+      if ( known != null ) {
+        return Json.ok( known );
+      }
+      // running the query counts against the user's limit, as opening and saving do: past it, nothing starts
+      java.util.concurrent.Semaphore slot = OpenLimit.acquire( user() );
+      if ( slot == null ) {
+        return Json.error( 429, OpenLimit.busyMessage() );
+      }
+      try {
+        MasterReport report = ReportCache.get( key, () -> {
+          try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
+            byte[] bytes = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
+            return new ReportCache.Parsed( DocumentIO.parse( bytes ), bytes.length );
+          }
+        } );
+        ObjectNode out = DesignerFields.fields( report );
+        out.put( "fileVersion", version );
+        if ( !out.has( "error" ) ) {
+          synchronized ( ANSWERS ) {
+            ANSWERS.put( key, out );
+          }
+        }
+        return Json.ok( out );
+      } finally {
+        OpenLimit.release( slot );
+      }
+    } catch ( IllegalArgumentException e ) {
+      return Json.error( 413, e.getMessage() );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Listing the fields of a report for the designer failed [" + id + "]" );
+      LOG.debug( "Listing the fields of " + path + " failed [" + id + "]", e );
+      return Json.error( 500, "The report's fields couldn't be listed (error " + id + ")" );
+    }
+  }
+
+  private static String user() {
+    IPentahoSession s = PentahoSessionHolder.getSession();
+    return s == null || s.getName() == null ? "" : s.getName();
+  }
+}

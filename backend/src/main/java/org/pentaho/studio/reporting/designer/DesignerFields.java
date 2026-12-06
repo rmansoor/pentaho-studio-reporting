@@ -1,0 +1,249 @@
+package org.pentaho.studio.reporting.designer;
+
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.pentaho.reporting.engine.classic.core.CompoundDataFactory;
+import org.pentaho.reporting.engine.classic.core.DataFactory;
+import org.pentaho.reporting.engine.classic.core.DataFactoryDesignTimeSupport;
+import org.pentaho.reporting.engine.classic.core.MasterReport;
+import org.pentaho.reporting.engine.classic.core.designtime.datafactory.DesignTimeDataFactoryContext;
+import org.pentaho.reporting.engine.classic.core.designtime.DesignTimeDataSchemaModel;
+import org.pentaho.reporting.engine.classic.core.StaticDataRow;
+import org.pentaho.reporting.engine.classic.core.states.QueryDataRowWrapper;
+import org.pentaho.reporting.engine.classic.core.util.CloseableTableModel;
+import org.pentaho.reporting.engine.classic.core.wizard.DataAttributes;
+import org.pentaho.reporting.engine.classic.core.wizard.DataSchema;
+import org.pentaho.reporting.engine.classic.core.wizard.DataSchemaCompiler;
+import org.pentaho.reporting.engine.classic.core.wizard.DefaultDataAttributeContext;
+import org.pentaho.reporting.engine.classic.core.MetaAttributeNames;
+
+import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableModel;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * The report's fields (RD-1.9, CWBA-238), as Report Designer's field list shows them: the query's columns with their
+ * types, the report's functions and expressions, and its parameters, compiled by the engine's DataSchemaCompiler.
+ * <p>
+ * This is the first place the designer runs a report's query, so (review of #48):
+ * <ul>
+ * <li>only the stored report's own data sources are used (the caller passes the parsed stored file);</li>
+ * <li>only data source types on {@link #QUERYABLE} are set up and asked, never scripts, PDI, XPath (files and URLs)
+ * or any other type: those are left out with a note, so their columns are missing;</li>
+ * <li>the query is asked for its structure with at most one row, and stops after {@link #TIMEOUT_SECONDS} (or the
+ * report's own timeout when shorter): the data source's query timeout is set, and past the limit the query is
+ * cancelled and its thread interrupted;</li>
+ * <li>a failure answers with a generic message and an id; the details (SQL, connection) go to the log at DEBUG.</li>
+ * </ul>
+ */
+public final class DesignerFields {
+  private static final Log LOG = LogFactory.getLog( DesignerFields.class );
+  private static final JsonNodeFactory F = JsonNodeFactory.instance;
+  /** The longest a field list waits for a data source. */
+  public static final int TIMEOUT_SECONDS = 30;
+
+  /** Data source types the designer may ask for their query's columns: the engine's own, matched exactly. */
+  static final Set<String> QUERYABLE = Set.of(
+    "org.pentaho.reporting.engine.classic.core.TableDataFactory",
+    "org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory",
+    "org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory",
+    "org.pentaho.reporting.engine.classic.extensions.datasources.mondrian.BandedMDXDataFactory",
+    "org.pentaho.reporting.engine.classic.extensions.datasources.mondrian.DenormalizedMDXDataFactory",
+    "org.pentaho.reporting.engine.classic.extensions.datasources.mondrian.LegacyBandedMDXDataFactory",
+    "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.BandedMDXDataFactory",
+    "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.DenormalizedMDXDataFactory",
+    "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.LegacyBandedMDXDataFactory" );
+
+  /** Whether a data source type may be asked (tests add their own slow or failing types). */
+  static java.util.function.Predicate<String> queryable = QUERYABLE::contains;
+
+  private static final ExecutorService QUERIES = Executors.newCachedThreadPool( r -> {
+    Thread t = new Thread( r, "studio-reporting-fields" );
+    t.setDaemon( true );
+    return t;
+  } );
+
+  private DesignerFields() {
+  }
+
+  /** The fields of a stored report (the caller holds no lock on it: a copy is used). */
+  public static ObjectNode fields( MasterReport stored ) throws org.pentaho.reporting.engine.classic.core.ReportDataFactoryException {
+    return fields( stored, TIMEOUT_SECONDS * 1000L );
+  }
+
+  static ObjectNode fields( MasterReport stored, long timeoutMs ) throws org.pentaho.reporting.engine.classic.core.ReportDataFactoryException {
+    MasterReport copy;
+    synchronized ( stored ) {
+      copy = (MasterReport) stored.derive( true );
+    }
+    ObjectNode out = F.objectNode();
+    ArrayNode notes = out.putArray( "notes" );
+    CompoundDataFactory usable = new CompoundDataFactory();
+    for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
+      String cls = df.getClass().getName();
+      if ( queryable.test( cls ) ) {
+        usable.add( df );
+      } else {
+        String why = DesignerMetadata.restriction( cls );
+        notes.add( "The columns of a " + cls.substring( cls.lastIndexOf( '.' ) + 1 ) + " data source aren't listed: "
+          + ( why != null ? why.substring( 0, 1 ).toLowerCase() + why.substring( 1 ) : "the web designer doesn't run this type of data source" ) );
+      }
+    }
+    copy.setDataFactory( usable );
+    int reportTimeout = copy.getQueryTimeout();
+    int seconds = (int) Math.max( 1, Math.min( timeoutMs / 1000, reportTimeout > 0 ? reportTimeout : Integer.MAX_VALUE ) );
+
+    TableModel columns = new DefaultTableModel();
+    String query = copy.getQuery();
+    if ( query != null && usable.size() > 0 ) {
+      try {
+        if ( !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
+          throw new NoQuery();
+        }
+        columns = structure( copy, usable, query, seconds, timeoutMs );
+      } catch ( NoQuery e ) {
+        notes.add( "No listed data source has the report's query " + query );
+      } catch ( TimeoutException e ) {
+        out.put( "error", "The report's query took longer than " + seconds + ( seconds == 1 ? " second" : " seconds" ) + "; its columns aren't listed" );
+      } catch ( Exception e ) {
+        String id = UUID.randomUUID().toString().substring( 0, 8 );
+        if ( LOG.isDebugEnabled() ) {
+          LOG.debug( "Reading the fields of the report's query failed [" + id + "]", e );
+        }
+        out.put( "error", "The report's query couldn't be run to list its columns (error " + id + ")" );
+      }
+    }
+
+    Schema model = new Schema( copy );
+    DataSchema schema = new DataSchemaCompiler( model.getDataSchemaDefinition(), model.getDataAttributeContext(), copy.getResourceManager() )
+      .compile( columns, copy.getExpressions().getExpressions(), model.parameterRow(), model.parameterEntries(), copy.getReportEnvironment() );
+    ArrayNode fields = out.putArray( "fields" );
+    DefaultDataAttributeContext ctx = new DefaultDataAttributeContext();
+    for ( String name : schema.getNames() ) {
+      DataAttributes a = schema.getAttributes( name );
+      String source = text( a.getMetaAttribute( MetaAttributeNames.Core.NAMESPACE, MetaAttributeNames.Core.SOURCE, String.class, ctx ) );
+      if ( MetaAttributeNames.Core.SOURCE_VALUE_ENVIRONMENT.equals( source ) || Boolean.TRUE.equals(
+        a.getMetaAttribute( MetaAttributeNames.Core.NAMESPACE, MetaAttributeNames.Core.INDEXED_COLUMN, Boolean.class, ctx ) ) ) {
+        continue; // the environment (server settings) and the ::column::n aliases aren't fields to place
+      }
+      Object type = a.getMetaAttribute( MetaAttributeNames.Core.NAMESPACE, MetaAttributeNames.Core.TYPE, Class.class, ctx );
+      Object label = a.getMetaAttribute( MetaAttributeNames.Formatting.NAMESPACE, MetaAttributeNames.Formatting.LABEL, String.class, ctx );
+      ObjectNode f = fields.addObject();
+      f.put( "name", name );
+      f.put( "type", type instanceof Class ? ( (Class<?>) type ).getName() : "java.lang.Object" );
+      f.put( "source", source == null ? MetaAttributeNames.Core.SOURCE_VALUE_TABLE : source );
+      if ( label instanceof String && !( (String) label ).isBlank() && !label.equals( name ) ) {
+        f.put( "label", (String) label );
+      }
+    }
+    return out;
+  }
+
+  /** The query's columns (at most one row), asked on a thread the time limit can stop. */
+  private static TableModel structure( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs ) throws Exception {
+    AtomicReference<DataFactory> running = new AtomicReference<>();
+    Future<TableModel> f = QUERIES.submit( () -> {
+      DataFactory d = df.derive();
+      running.set( d );
+      d.initialize( new DesignTimeDataFactoryContext( copy ) );
+      try {
+        // the Integer constructor is (timeout, limit); the int one is (limit, timeout)
+        QueryDataRowWrapper params = new QueryDataRowWrapper( new StaticDataRow(), Integer.valueOf( seconds ), Integer.valueOf( 1 ) );
+        TableModel t = d instanceof DataFactoryDesignTimeSupport
+          ? ( (DataFactoryDesignTimeSupport) d ).queryDesignTimeStructure( query, params )
+          : d.queryData( query, params );
+        // only the column names and types are kept
+        DefaultTableModel shape = new TypedColumns( t );
+        if ( t instanceof CloseableTableModel ) {
+          ( (CloseableTableModel) t ).close();
+        }
+        return shape;
+      } finally {
+        d.close();
+      }
+    } );
+    try {
+      return f.get( Math.min( timeoutMs, seconds * 1000L ), TimeUnit.MILLISECONDS );
+    } catch ( TimeoutException e ) {
+      // the engine's compound data source doesn't pass a cancel on to its data sources: cancel each one
+      DataFactory d = running.get();
+      for ( DataFactory each : flatten( d ) ) {
+        try {
+          each.cancelRunningQuery();
+        } catch ( RuntimeException ignored ) {
+          // best effort; the interrupt follows
+        }
+      }
+      f.cancel( true );
+      throw e;
+    } catch ( java.util.concurrent.ExecutionException e ) {
+      throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
+    }
+  }
+
+  private static final class NoQuery extends Exception {
+  }
+
+  /** A table with the query's column names and types and no rows. */
+  private static final class TypedColumns extends DefaultTableModel {
+    private final Class<?>[] types;
+
+    TypedColumns( TableModel t ) {
+      super( 0, t.getColumnCount() );
+      String[] names = new String[ t.getColumnCount() ];
+      types = new Class<?>[ t.getColumnCount() ];
+      for ( int i = 0; i < names.length; i++ ) {
+        names[ i ] = t.getColumnName( i );
+        types[ i ] = t.getColumnClass( i );
+      }
+      setColumnIdentifiers( names );
+    }
+
+    @Override
+    public Class<?> getColumnClass( int c ) {
+      return types[ c ];
+    }
+  }
+
+  private static java.util.List<DataFactory> flatten( DataFactory df ) {
+    java.util.List<DataFactory> out = new java.util.ArrayList<>();
+    if ( df instanceof CompoundDataFactory ) {
+      CompoundDataFactory c = (CompoundDataFactory) df;
+      for ( int i = 0; i < c.size(); i++ ) {
+        out.addAll( flatten( c.getReference( i ) ) );
+      }
+    } else if ( df != null ) {
+      out.add( df );
+    }
+    return out;
+  }
+
+  private static String text( Object o ) {
+    return o == null ? null : String.valueOf( o );
+  }
+
+  /** The engine's schema definitions and parameter values (its design-time model's helpers; it isn't asked to query). */
+  private static final class Schema extends DesignTimeDataSchemaModel {
+    private Schema( MasterReport r ) {
+      super( r );
+    }
+
+    org.pentaho.reporting.engine.classic.core.ParameterDataRow parameterRow() {
+      return computeParameterData();
+    }
+
+    org.pentaho.reporting.engine.classic.core.parameters.ParameterDefinitionEntry[] parameterEntries() {
+      return computeParameterDefinitionEntries();
+    }
+  }
+}
