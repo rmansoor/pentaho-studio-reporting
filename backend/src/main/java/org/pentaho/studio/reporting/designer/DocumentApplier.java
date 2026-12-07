@@ -178,6 +178,9 @@ public final class DocumentApplier {
     styles( e, id, before.path( "styles" ), after.path( "styles" ) );
     attributeExpressions( e, id, before.path( "attributeExpressions" ), after.path( "attributeExpressions" ) );
     styleExpressions( e, id, before.path( "styleExpressions" ), after.path( "styleExpressions" ) );
+    if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition && after.has( "expressions" ) ) {
+      reportFunctions( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before.path( "expressions" ), after.path( "expressions" ) );
+    }
     children( storedNodes, e, id, before.path( "children" ), after.path( "children" ) );
     if ( !ids( before.path( "subreports" ) ).equals( ids( after.path( "subreports" ) ) ) ) {
       throw new Refused( "Element " + id + ": adding, removing or moving sub-reports isn't supported yet" );
@@ -394,6 +397,41 @@ public final class DocumentApplier {
         e.setAttributeExpression( ns, name, a.get( name ) == null ? null : expression( a.get( name ), id + ": " + name ) );
         changes++;
       }
+    }
+  }
+
+  /**
+   * The report's functions (RD-2.5): the web designer adds functions at the end of the list (conditional formatting's
+   * per-group min and max); changing or removing existing ones comes with the function editor (RD-4). New ones are
+   * built through the expression registry, with the same refusals as any expression, and need a name of their own.
+   */
+  private void reportFunctions( org.pentaho.reporting.engine.classic.core.AbstractReportDefinition report, String id, JsonNode before, JsonNode after ) {
+    if ( !after.isArray() ) {
+      return;
+    }
+    int had = before.isArray() ? before.size() : 0;
+    if ( after.size() < had ) {
+      throw new Refused( id + ": removing report functions comes with the function editor (RD-4); edit them in Report Designer" );
+    }
+    for ( int i = 0; i < had; i++ ) {
+      if ( !same( before.get( i ), after.get( i ) ) ) {
+        throw new Refused( id + ": changing report functions comes with the function editor (RD-4); edit them in Report Designer" );
+      }
+    }
+    java.util.Set<String> names = new java.util.HashSet<>();
+    for ( Expression x : report.getExpressions().getExpressions() ) {
+      if ( x.getName() != null ) {
+        names.add( x.getName() );
+      }
+    }
+    for ( int i = had; i < after.size(); i++ ) {
+      JsonNode n = after.get( i );
+      String name = n.path( "name" ).asText( "" );
+      if ( name.isBlank() || !names.add( name ) ) {
+        throw new Refused( id + ": a new report function needs a name of its own" + ( name.isBlank() ? "" : " (" + name + " exists)" ) );
+      }
+      report.addExpression( expression( n, id + ": function " + name ) );
+      changes++;
     }
   }
 

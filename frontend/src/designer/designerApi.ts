@@ -214,6 +214,24 @@ export const formatApi = {
     sendJson<FormatPreview>('POST', `${DESIGNER_API}/format/preview`, req, signal),
 };
 
+/** RD-2.5: Quick report's conditional formatting rules, compiled for a designer element. */
+export type ConditionalRule =
+  | { kind: 'value'; op: 'GT' | 'GTE' | 'LT' | 'LTE' | 'EQ' | 'NEQ' | 'BETWEEN'; values: number[]; style: RuleStyle }
+  | { kind: 'rank'; rank: { dir: 'top' | 'bottom'; n: number; percent: boolean }; style: RuleStyle }
+  | { kind: 'scale'; scale: { low: string; high: string } }
+  | { kind: 'icons'; icons: 'arrows' };
+export interface RuleStyle { color?: string; background?: string; bold?: boolean; italic?: boolean }
+export interface CompiledRules {
+  styleExpressions: Record<string, { class: string; properties: { formula: string } }>;
+  attributeExpressions: Record<string, Record<string, { class: string; properties: { formula: string } }>>;
+  functions: { class: string; name: string; properties: Record<string, unknown> }[];
+  note?: string;
+}
+export const conditionalApi = {
+  compile: (req: { path: string; field: string; rules: ConditionalRule[]; group: string | null; groupFields: string[]; format: string }) =>
+    sendJson<CompiledRules>('POST', `${DESIGNER_API}/format/conditional`, req),
+};
+
 export const metadataApi = {
   get: (signal?: AbortSignal) => sendJson<DesignerMetadata>('GET', `${DESIGNER_API}/metadata`, undefined, signal),
 };
