@@ -1,10 +1,12 @@
 import { ChevronDown, ChevronRight, Lock, RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { cx, toast } from '@studio/common/components/ui';
+import { Button, cx, toast } from '@studio/common/components/ui';
 import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
 import type { Op } from './ops';
 import { hexOf, inherited, parse, rows, setOps, shared, showLength, type Row } from './properties';
 import { FormulaEditor } from './FormulaEditor';
+import { FormatEditor } from './FormatEditor';
+import { formatKindOf, patternAttribute, type FormatKind } from './formats';
 import { expressionOf, formulasOf, formulaOp, setFormulaOps, type FormulaRef } from './formulas';
 
 /**
@@ -28,6 +30,12 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   const [editing, setEditing] = useState<FormulaRef | null>(null);
   /** RD-2.3: the property whose formula is being written (from its ƒ button). */
   const [writing, setWriting] = useState<{ row: Row; formula: string; existing: boolean } | null>(null);
+  /** RD-2.4: the format editor for the selection's pattern (all selected elements share the kind). */
+  const kinds = [...new Set(selected.map((e) => formatKindOf(e.type)))];
+  const formatKind: FormatKind | null = kinds.length === 1 ? kinds[0] : null;
+  const [formatting, setFormatting] = useState(false);
+  const CORE_NS = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
+  const firstCore = selected[0]?.attributes[CORE_NS] ?? {};
   const formulas = selected.length === 1 ? formulasOf(selected[0]) : [];
   const [expert, setExpert] = useState(false);
   const [filter, setFilter] = useState('');
@@ -82,6 +90,25 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
       <FormulaEditor open={!!editing} title={editing ? `Formula: ${editing.label}` : ''} formula={editing?.formula ?? ''} path={path} fileVersion={fileVersion}
         onCancel={() => setEditing(null)}
         onSave={(text) => { if (editing && text !== editing.formula) edit(formulaOp(selected[0], editing, text)); setEditing(null); }} />
+      {formatKind && !locked && (
+        <Button size="sm" variant="ghost" className="self-start" onClick={() => setFormatting(true)}>
+          {formatKind === 'message' ? 'Edit message…' : formatKind === 'number' ? 'Number format…' : 'Date format…'}
+        </Button>
+      )}
+      {formatKind && (
+        <FormatEditor open={formatting} kind={formatKind}
+          pattern={typeof firstCore[patternAttribute(formatKind)] === 'string' ? (firstCore[patternAttribute(formatKind)] as string) : ''}
+          nullText={typeof firstCore['null-value'] === 'string' ? (firstCore['null-value'] as string) : ''}
+          onCancel={() => setFormatting(false)}
+          onSave={(pattern, nullText) => {
+            const ops = selected.flatMap((e) => [
+              { kind: 'attribute' as const, id: e.id, ns: CORE_NS, name: patternAttribute(formatKind), value: pattern || undefined },
+              { kind: 'attribute' as const, id: e.id, ns: CORE_NS, name: 'null-value', value: nullText || undefined },
+            ]);
+            edit({ kind: 'batch', ops });
+            setFormatting(false);
+          }} />
+      )}
       {tab !== 'expressions' && <>
       <div className="flex items-center gap-2">
         <input aria-label="Find a property" placeholder="Find a property" value={filter} onChange={(e) => setFilter(e.target.value)}

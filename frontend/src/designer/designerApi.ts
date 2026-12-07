@@ -199,6 +199,21 @@ export const formulaApi = {
   evaluate: (formula: string, path: string, signal?: AbortSignal) => sendJson<FormulaResult>('POST', `${FORMULA_API}/evaluate`, { formula, path }, signal),
 };
 
+/** RD-2.4: a pattern applied to a sample the way the engine applies it when the report runs. */
+export interface FormatPreview {
+  ok: boolean;
+  text?: string;
+  /** The sample was empty, so the null text shows. */
+  null?: boolean;
+  /** The engine can't use the pattern (the report shows the null text). */
+  patternError?: string;
+  error?: string;
+}
+export const formatApi = {
+  preview: (req: { kind: 'number' | 'date' | 'message'; pattern: string; sample?: string; values?: Record<string, string>; nullText?: string }, signal?: AbortSignal) =>
+    sendJson<FormatPreview>('POST', `${DESIGNER_API}/format/preview`, req, signal),
+};
+
 export const metadataApi = {
   get: (signal?: AbortSignal) => sendJson<DesignerMetadata>('GET', `${DESIGNER_API}/metadata`, undefined, signal),
 };
