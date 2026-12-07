@@ -68,6 +68,57 @@ public final class LinkTargets {
     return null;
   }
 
+  /** Fixed starts that decide a link's kind whatever follows: a safe scheme, a server path, a query or an anchor. */
+  private static final Pattern SAFE_START = Pattern.compile( "(?i)^(https?://|mailto:|/|#|\\?|\\./|\\.\\./)" );
+
+  /**
+   * Why a formula computing a link target is refused, or null (RD-2.3; review of #49). Its value is only known when the
+   * report runs, so the formula must begin with fixed text that already decides the link's kind: ="https://x/?id=" &amp;
+   * [ID], =CONCATENATE("/pentaho/..."; [P]). Nothing appended after "https://" or "/" can turn it into javascript:.
+   * Anything else (a field, IF, OPENINMANTLETAB's javascript: link...) is refused on the web.
+   */
+  public static String formulaReason( String formula ) {
+    String why = "a link computed by a formula must start with fixed text such as \"https://\", \"mailto:\", \"/\" or \"#\" "
+      + "(=\"https://example.com/?id=\" & [ID]); this formula can't be checked";
+    if ( formula == null ) {
+      return why;
+    }
+    String body = formula.startsWith( "=" ) ? formula.substring( 1 ) : formula.regionMatches( true, 0, "openformula:", 0, 12 ) ? formula.substring( 12 ) : formula;
+    try {
+      String first = firstLiteral( new org.pentaho.reporting.libraries.formula.parser.FormulaParser().parse( body ) );
+      if ( first == null ) {
+        return why;
+      }
+      String plain = strip( decode( first ) );
+      return SAFE_START.matcher( plain ).find() && reason( plain ) == null ? null : why;
+    } catch ( Exception e ) {
+      return why;
+    }
+  }
+
+  /** The fixed text a formula's result starts with: a text literal, or the first part of an &amp; or CONCATENATE chain. */
+  private static String firstLiteral( org.pentaho.reporting.libraries.formula.lvalues.LValue v ) {
+    if ( v instanceof org.pentaho.reporting.libraries.formula.lvalues.StaticValue ) {
+      Object o = ( (org.pentaho.reporting.libraries.formula.lvalues.StaticValue) v ).getValue();
+      return o instanceof String ? (String) o : null;
+    }
+    if ( v instanceof org.pentaho.reporting.libraries.formula.lvalues.Term ) {
+      org.pentaho.reporting.libraries.formula.lvalues.Term t = (org.pentaho.reporting.libraries.formula.lvalues.Term) v;
+      for ( org.pentaho.reporting.libraries.formula.operators.InfixOperator op : t.getOperators() ) {
+        if ( !( op instanceof org.pentaho.reporting.libraries.formula.operators.ConcatOperator ) ) {
+          return null;
+        }
+      }
+      return firstLiteral( t.getHeadValue() );
+    }
+    if ( v instanceof org.pentaho.reporting.libraries.formula.lvalues.FormulaFunction
+      && "CONCATENATE".equalsIgnoreCase( ( (org.pentaho.reporting.libraries.formula.lvalues.FormulaFunction) v ).getFunctionName() ) ) {
+      org.pentaho.reporting.libraries.formula.lvalues.LValue[] kids = v.getChildValues();
+      return kids != null && kids.length > 0 ? firstLiteral( kids[ 0 ] ) : null;
+    }
+    return null;
+  }
+
   /** HTML character references a browser would decode in an href (numeric, and the named ones that build schemes). */
   static String decode( String s ) {
     String out = s;

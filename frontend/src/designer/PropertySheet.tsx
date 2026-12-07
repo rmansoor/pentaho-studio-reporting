@@ -5,7 +5,7 @@ import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi'
 import type { Op } from './ops';
 import { hexOf, inherited, parse, rows, setOps, shared, showLength, type Row } from './properties';
 import { FormulaEditor } from './FormulaEditor';
-import { formulasOf, formulaOp, type FormulaRef } from './formulas';
+import { expressionOf, formulasOf, formulaOp, setFormulaOps, type FormulaRef } from './formulas';
 
 /**
  * The property sheet (RD-2.1, CWBA-239): Style and Attributes tabs built from the engine's metadata for the selected
@@ -26,6 +26,8 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
 }) {
   const [tab, setTab] = useState<'style' | 'attributes' | 'expressions'>('style');
   const [editing, setEditing] = useState<FormulaRef | null>(null);
+  /** RD-2.3: the property whose formula is being written (from its ƒ button). */
+  const [writing, setWriting] = useState<{ row: Row; formula: string; existing: boolean } | null>(null);
   const formulas = selected.length === 1 ? formulasOf(selected[0]) : [];
   const [expert, setExpert] = useState(false);
   const [filter, setFilter] = useState('');
@@ -72,6 +74,11 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
           </ul>
         </section>
       )}
+      <FormulaEditor open={!!writing} title={writing ? `Formula for ${writing.row.info.label}${selected.length > 1 ? ` (${selected.length} elements)` : ''}` : ''}
+        formula={writing?.formula ?? ''} path={path} fileVersion={fileVersion}
+        onCancel={() => setWriting(null)}
+        onRemove={writing?.existing ? () => { const ops = setFormulaOps(selected, writing.row.kind, writing.row.name, writing.row.namespace, undefined); edit(ops.length === 1 ? ops[0] : { kind: 'batch', ops }); setWriting(null); } : undefined}
+        onSave={(text) => { if (writing) { const ops = setFormulaOps(selected, writing.row.kind, writing.row.name, writing.row.namespace, text); edit(ops.length === 1 ? ops[0] : { kind: 'batch', ops }); } setWriting(null); }} />
       <FormulaEditor open={!!editing} title={editing ? `Formula: ${editing.label}` : ''} formula={editing?.formula ?? ''} path={path} fileVersion={fileVersion}
         onCancel={() => setEditing(null)}
         onSave={(text) => { if (editing && text !== editing.formula) edit(formulaOp(selected[0], editing, text)); setEditing(null); }} />
@@ -91,7 +98,8 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
           </button>
           {/* a row belongs to the selection it shows: a new selection gets new rows, so text typed for the
               old one (and committed when its box loses focus) is never applied to the new one */}
-          {!closed.has(g) && rs.map((r) => <PropertyRow key={`${r.key}@${selKey}`} row={r} report={report} selected={selected} disabled={!!locked} onSet={(v) => set(r, v)} />)}
+          {!closed.has(g) && rs.map((r) => <PropertyRow key={`${r.key}@${selKey}`} row={r} report={report} selected={selected} disabled={!!locked} onSet={(v) => set(r, v)}
+            onFormula={(formula, existing) => setWriting({ row: r, formula, existing })} />)}
         </section>
       ))}
       {!list.length && <p className="text-xs text-ink-faint">No properties{filter ? ' match' : ''}.</p>}
@@ -100,9 +108,15 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   );
 }
 
-function PropertyRow({ row, report, selected, disabled, onSet }: {
+function PropertyRow({ row, report, selected, disabled, onSet, onFormula }: {
   row: Row; report: DesignerElement; selected: DesignerElement[]; disabled: boolean; onSet: (v: string | undefined) => void;
+  /** RD-2.3: open the formula editor for this property. */
+  onFormula: (formula: string, existing: boolean) => void;
 }) {
+  // the property's expression on every selected element (shown when they agree)
+  const exprs = selected.map((e) => expressionOf(e, row.kind, row.name, row.namespace));
+  const expr = exprs.every((x) => JSON.stringify(x) === JSON.stringify(exprs[0])) ? exprs[0] : null;
+  const anyExpr = exprs.some(Boolean);
   const { value, mixed } = shared(selected, row);
   const inh = row.kind === 'style' && row.info.inheritable && value === undefined && !mixed && selected.length === 1 ? inherited(report, selected[0].id, row.name) : null;
   const text = (v: DocValue | undefined) => (typeof v === 'string' ? (row.editor === 'length' ? showLength(v) : v) : '');
@@ -157,8 +171,10 @@ function PropertyRow({ row, report, selected, disabled, onSet }: {
       </>
     );
   }
+  const canFormula = !disabled && !row.readOnly && (!expr || expr.formula !== undefined) && !(anyExpr && !expr);
   return (
-    <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_16px] items-center gap-1.5 py-0.5" data-property={row.name}>
+    <div className="py-0.5" data-property={row.name}>
+    <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_16px_16px] items-center gap-1.5">
       <label htmlFor={id} className={cx('truncate text-xs', value !== undefined ? 'font-medium text-ink' : 'text-ink-soft')} title={`${row.info.label} (${row.name})${row.info.description ? `: ${row.info.description}` : ''}${row.readOnly ? `. ${row.readOnly}` : ''}`}>
         {row.info.label}
       </label>
@@ -166,6 +182,16 @@ function PropertyRow({ row, report, selected, disabled, onSet }: {
       {value !== undefined && !ro ? (
         <button aria-label={`Clear ${row.info.label}`} title="Clear: inherit or use the default" className="text-ink-faint hover:text-ink" onClick={() => onSet(undefined)}><RotateCcw size={12} /></button>
       ) : <span />}
+      <button aria-label={`Formula for ${row.info.label}`} aria-pressed={!!expr} disabled={!canFormula}
+        title={expr?.formula ? `Computed by a formula: ${expr.formula}` : expr ? `Computed by ${expr.className?.split('.').pop()} (edit it in Report Designer)` : anyExpr ? 'The selected elements have different formulas' : 'Compute this property with a formula when the report runs'}
+        className={cx('font-serif text-[13px] italic leading-none disabled:opacity-30', anyExpr ? 'font-bold text-accent' : 'text-ink-faint hover:text-ink')}
+        onClick={() => onFormula(expr?.formula ?? '=', !!expr)}>ƒ</button>
+    </div>
+    {anyExpr && (
+      <code className="ml-1 block truncate text-[10px] text-accent" title={expr?.formula ?? undefined}>
+        {expr?.formula ?? (expr ? `${expr.className?.split('.').pop()}` : 'different formulas')}
+      </code>
+    )}
     </div>
   );
 }
