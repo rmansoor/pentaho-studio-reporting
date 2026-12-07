@@ -39,3 +39,23 @@ export function formulaOp(el: DesignerElement, ref: FormulaRef, formula: string)
     ? { kind: 'styleExpression', id: el.id, name: ref.name, value }
     : { kind: 'attributeExpression', id: el.id, ns: ref.namespace!, name: ref.name, value };
 }
+
+export const FORMULA_EXPRESSION = 'org.pentaho.reporting.engine.classic.core.function.FormulaExpression';
+
+/** A property's expression (RD-2.3): its formula when it has one, or the expression's type when it is another kind. */
+export function expressionOf(el: DesignerElement, kind: 'style' | 'attribute', name: string, ns?: string): { formula?: string; className?: string } | null {
+  const x = (kind === 'style' ? el.styleExpressions?.[name] : el.attributeExpressions?.[ns!]?.[name]) as Expr | undefined;
+  if (!x) return null;
+  const f = x.properties?.formula;
+  return typeof f === 'string' ? { formula: f, className: x.class } : { className: x.class };
+}
+
+/** Sets (or, with undefined, removes) a formula on a property of each element; other expression settings are kept. */
+export function setFormulaOps(els: DesignerElement[], kind: 'style' | 'attribute', name: string, ns: string | undefined, formula: string | undefined): Op[] {
+  return els.map((el): Op => {
+    const old = (kind === 'style' ? el.styleExpressions?.[name] : el.attributeExpressions?.[ns!]?.[name]) as Expr | undefined;
+    const value = formula === undefined ? undefined
+      : old && old.class === FORMULA_EXPRESSION ? { ...old, properties: { ...(old.properties ?? {}), formula } } : { class: FORMULA_EXPRESSION, properties: { formula } };
+    return kind === 'style' ? { kind: 'styleExpression', id: el.id, name, value } : { kind: 'attributeExpression', id: el.id, ns: ns!, name, value };
+  });
+}

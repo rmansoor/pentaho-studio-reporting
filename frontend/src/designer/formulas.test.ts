@@ -35,3 +35,26 @@ describe("an element's formulas", () => {
     expect(h.dirty).toBe(false);
   });
 });
+
+describe('a formula on any property (RD-2.3)', () => {
+  it('is found on a property, set on several elements in one undo step, and removed', async () => {
+    const { expressionOf, setFormulaOps, FORMULA_EXPRESSION } = await import('./formulas');
+    const a = el();
+    const b: DesignerElement = { ...el(), id: 'y', styleExpressions: {}, attributeExpressions: {} };
+    expect(expressionOf(a, 'style', 'text-color')).toEqual({ formula: '=IF([A] < 0; "#ff0000"; "#000000")', className: FX });
+    expect(expressionOf(a, 'style', 'visible')).toEqual({ className: 'other.Expr' });
+    expect(expressionOf(b, 'style', 'paint')).toBeNull();
+    const doc: DesignerDocument = { version: 1, path: '/x', fileVersion: '1', lastModified: 1, bundle: [], opaqueValues: 0, parameters: [], report: { id: 'r', type: 'master-report', attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, children: [{ id: 'r.0', type: 'report-header', attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, children: [a, b] }] } };
+    const h = new History(doc);
+    h.do({ kind: 'batch', ops: setFormulaOps([a, b], 'style', 'text-color', undefined, '=[A] > 0') });
+    const [a2, b2] = h.doc.report.children![0].children!;
+    expect(a2.styleExpressions['text-color']).toEqual({ class: FX, properties: { formula: '=[A] > 0', dependencyLevel: '0' } }); // other settings kept
+    expect(b2.styleExpressions['text-color']).toEqual({ class: FORMULA_EXPRESSION, properties: { formula: '=[A] > 0' } });
+    h.do({ kind: 'batch', ops: setFormulaOps([a2, b2], 'style', 'text-color', undefined, undefined) });
+    expect(h.doc.report.children![0].children!.map((e) => e.styleExpressions['text-color'])).toEqual([undefined, undefined]);
+    h.do({ kind: 'batch', ops: setFormulaOps([h.doc.report.children![0].children![1]], 'attribute', 'value', CORE, '="Total " & [A]') });
+    expect(h.doc.report.children![0].children![1].attributeExpressions[CORE].value).toEqual({ class: FORMULA_EXPRESSION, properties: { formula: '="Total " & [A]' } });
+    h.undo(); h.undo(); h.undo();
+    expect(h.dirty).toBe(false);
+  });
+});

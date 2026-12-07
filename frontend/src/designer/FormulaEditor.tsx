@@ -10,7 +10,7 @@ import { fieldsApi, formulaApi, type FormulaCheck, type FormulaResult } from './
  * the first row of the report's data. Functions that run queries are refused; ones that reach outside the report are
  * flagged.
  */
-export function FormulaEditor({ open, title, formula, path, fileVersion, onCancel, onSave }: {
+export function FormulaEditor({ open, title, formula, path, fileVersion, onCancel, onSave, onRemove }: {
   open: boolean;
   title: string;
   formula: string;
@@ -19,6 +19,8 @@ export function FormulaEditor({ open, title, formula, path, fileVersion, onCance
   fileVersion: string | null;
   onCancel: () => void;
   onSave: (formula: string) => void;
+  /** RD-2.3: removes the property's formula (it then takes its value again). */
+  onRemove?: () => void;
 }) {
   const [text, setText] = useState(formula);
   useEffect(() => { if (open) { setText(formula); setResult(null); } }, [open, formula]);
@@ -67,6 +69,7 @@ export function FormulaEditor({ open, title, formula, path, fileVersion, onCance
     <Modal open={open} onOpenChange={(o) => { if (!o) onCancel(); }} title={title} width={920}
       description={'Formulas use Pentaho\'s formula language, such as =[FIELD] > 0 or =IF([A] > [B]; "#ff0000"; "#000000")'}
       footer={<>
+        {onRemove && <Button variant="ghost" className="mr-auto text-danger" onClick={onRemove}>Remove formula</Button>}
         <Button variant="ghost" onClick={onCancel}>Cancel</Button>
         <Button disabled={!c?.ok} onClick={() => onSave(text)}>Save formula</Button>
       </>}>

@@ -174,7 +174,7 @@ public final class DocumentApplier {
       changes++;
     }
     attributes( e, id, before.path( "attributes" ), after.path( "attributes" ), morphed );
-    richText( id, before.path( "attributes" ), after.path( "attributes" ) );
+    richText( id, after.path( "type" ).asText(), before.path( "attributes" ), after.path( "attributes" ), after.path( "attributeExpressions" ) );
     styles( e, id, before.path( "styles" ), after.path( "styles" ) );
     attributeExpressions( e, id, before.path( "attributeExpressions" ), after.path( "attributeExpressions" ) );
     styleExpressions( e, id, before.path( "styleExpressions" ), after.path( "styleExpressions" ) );
@@ -318,13 +318,23 @@ public final class DocumentApplier {
    * HTML rich text (rich-text-type text/html): its links reach the HTML output, so they are checked like link targets
    * whenever the text or the rich text type changes (review of #49).
    */
-  private static void richText( String id, JsonNode before, JsonNode after ) {
+  private static void richText( String id, String type, JsonNode before, JsonNode after, JsonNode expressions ) {
     JsonNode a = after.path( CORE_NS );
     if ( !"text/html".equalsIgnoreCase( a.path( "rich-text-type" ).asText( "" ).trim() ) ) {
       return;
     }
     JsonNode b = before.path( CORE_NS );
     boolean typeChanged = !same( b.get( "rich-text-type" ), a.get( "rich-text-type" ) );
+    // RD-2.3: HTML whose text comes from data or a formula reaches the output unchecked (its links included), so the
+    // web designer sets HTML rich text only on labels, whose fixed text is checked here
+    if ( typeChanged && !"label".equals( type ) ) {
+      throw new Refused( id + ": HTML rich text can only be set on a label from the web; a " + type
+        + "'s text comes from the report's data, and links in it can't be checked" );
+    }
+    JsonNode ex = expressions.path( CORE_NS );
+    if ( typeChanged && ( ex.has( "value" ) || ex.has( "null-value" ) ) ) {
+      throw new Refused( id + ": HTML rich text can't be set on an element whose text is computed by a formula" );
+    }
     for ( String name : new String[] { "value", "null-value" } ) {
       JsonNode v = a.get( name );
       if ( v != null && v.isTextual() && ( typeChanged || !same( b.get( name ), v ) ) ) {
@@ -370,9 +380,30 @@ public final class DocumentApplier {
         if ( same( b.get( name ), a.get( name ) ) ) {
           continue;
         }
+        if ( a.get( name ) != null ) {
+          attributeExpressionAllowed( e, id, ns, name );
+        }
         e.setAttributeExpression( ns, name, a.get( name ) == null ? null : expression( a.get( name ), id + ": " + name ) );
         changes++;
       }
+    }
+  }
+
+  /**
+   * Attributes a formula may not compute from the web (RD-2.3): html outside its allow-list (raw markup), the rich text
+   * type (it could switch text to HTML when the report runs), and the text of an HTML element (links from data).
+   */
+  private static void attributeExpressionAllowed( Element e, String id, String ns, String name ) {
+    String restricted = WebEditable.attributeReason( ns, name );
+    if ( restricted != null ) {
+      throw new Refused( id + ": a formula can't compute " + name + ". " + restricted );
+    }
+    if ( CORE_NS.equals( ns ) && "rich-text-type".equals( name ) ) {
+      throw new Refused( id + ": a formula can't switch the rich text type; it could turn text from data into HTML" );
+    }
+    Object richType = e.getAttribute( CORE_NS, "rich-text-type" );
+    if ( CORE_NS.equals( ns ) && ( "value".equals( name ) || "null-value".equals( name ) ) && "text/html".equals( richType ) ) {
+      throw new Refused( id + ": a formula can't compute the text of an HTML element; links in it couldn't be checked" );
     }
   }
 
@@ -384,6 +415,13 @@ public final class DocumentApplier {
       StyleKey key = StyleKey.getStyleKey( name );
       if ( key == null ) {
         throw new Refused( id + ": " + name + " isn't a style the engine knows" );
+      }
+      // RD-2.3: a link computed when the report runs must start with fixed text that decides its kind
+      if ( after.get( name ) != null && LinkTargets.KEYS.contains( name ) ) {
+        String why = LinkTargets.formulaReason( after.get( name ).path( "properties" ).path( "formula" ).asText( null ) );
+        if ( why != null ) {
+          throw new Refused( id + ": " + why );
+        }
       }
       e.setStyleExpression( key, after.get( name ) == null ? null : expression( after.get( name ), id + ": " + name ) );
       changes++;
