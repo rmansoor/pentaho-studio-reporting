@@ -36,6 +36,16 @@ public final class QueryGuard {
     "\\b(insert|update|delete|merge|upsert|create|alter|drop|truncate|grant|revoke|call|exec|execute|copy|into|lock)\\b",
     Pattern.CASE_INSENSITIVE );
 
+  /**
+   * Database functions that read or write server files, or run commands, even inside a SELECT (review of #57): H2
+   * FILE_READ / FILE_WRITE / CSVREAD / CSVWRITE / LINK_SCHEMA, HSQLDB and MySQL LOAD_FILE, PostgreSQL
+   * PG_READ_FILE / PG_READ_BINARY_FILE / PG_LS_DIR / LO_IMPORT / LO_EXPORT, Oracle DBMS_JAVA / UTL_FILE, SQL Server
+   * XP_CMDSHELL / OPENROWSET. Matched as identifiers followed by "(" (quoted, bracketed or schema-qualified too).
+   */
+  static final Pattern FILE_FUNCTIONS = Pattern.compile(
+    "(?<![A-Za-z0-9_$])(file_read|file_write|csvread|csvwrite|link_schema|load_file|pg_read_file|pg_read_binary_file|pg_ls_dir|lo_import"
+      + "|lo_export|dbms_java|utl_file|xp_cmdshell|openrowset)\\s*(\\.|\\()", Pattern.CASE_INSENSITIVE );
+
   private QueryGuard() {
   }
 
@@ -73,6 +83,11 @@ public final class QueryGuard {
     String lower = body.toLowerCase( Locale.ROOT );
     if ( !( lower.startsWith( "select" ) || lower.startsWith( "with" ) && lower.contains( "select" ) ) ) {
       throw new Json.BadRequest( "Report queries must be a SELECT (or WITH ... SELECT)" );
+    }
+    // quotes, backticks and brackets around identifiers don't hide a function: "FILE_READ"(, [xp_cmdshell](
+    Matcher f = FILE_FUNCTIONS.matcher( withoutLiterals( s ).replaceAll( "[\"`\\[\\]]", "" ) );
+    if ( f.find() ) {
+      throw new Json.BadRequest( "Report queries can't use " + f.group( 1 ).toUpperCase( Locale.ROOT ) + ": it reads or writes files or runs commands on the server" );
     }
     Matcher w = WRITES.matcher( body );
     if ( w.find() ) {
@@ -121,6 +136,26 @@ public final class QueryGuard {
   }
 
   /** The query with string literals blanked, so their content is not mistaken for SQL. */
+  /** The query without its '...' string literals (double-quoted identifiers stay: they can name functions). */
+  static String withoutLiterals( String q ) {
+    StringBuilder out = new StringBuilder();
+    boolean in = false;
+    for ( int i = 0; i < q.length(); i++ ) {
+      char c = q.charAt( i );
+      if ( c == '\'' ) {
+        if ( in && i + 1 < q.length() && q.charAt( i + 1 ) == '\'' ) {
+          i++;
+          continue;
+        }
+        in = !in;
+        out.append( c );
+      } else if ( !in ) {
+        out.append( c );
+      }
+    }
+    return out.toString();
+  }
+
   static String withoutStrings( String q ) {
     StringBuilder out = new StringBuilder();
     boolean in = false;

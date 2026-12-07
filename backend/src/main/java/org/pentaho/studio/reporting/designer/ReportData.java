@@ -5,6 +5,7 @@ import org.pentaho.reporting.engine.classic.core.AbstractReportDefinition;
 import org.pentaho.reporting.engine.classic.core.CompoundDataFactory;
 import org.pentaho.reporting.engine.classic.core.DataFactory;
 import org.pentaho.reporting.engine.classic.core.TableDataFactory;
+import org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory;
 
 import javax.swing.table.DefaultTableModel;
 import java.lang.reflect.Method;
@@ -58,6 +59,25 @@ final class ReportData {
     if ( !Objects.equals( bs, as ) ) {
       changes += sources( report, id, bs, as );
     }
+    // RD-3.2: the report's row limit and query timeout (0: none), bounded
+    for ( String[] k : new String[][] { { "queryLimit", "1000000" }, { "queryTimeout", "3600" } } ) {
+      JsonNode b = before.get( k[ 0 ] );
+      JsonNode a = after.get( k[ 0 ] );
+      if ( a == null || Objects.equals( b, a ) ) {
+        continue;
+      }
+      int max = Integer.parseInt( k[ 1 ] );
+      // -1 and 0: none (the engine's default is -1)
+      if ( !a.canConvertToInt() || a.asInt() < -1 || a.asInt() > max || ( a.isNumber() && !a.isIntegralNumber() ) ) {
+        throw new DocumentApplier.Refused( id + ": " + ( k[ 0 ].equals( "queryLimit" ) ? "the row limit" : "the query timeout" ) + " is a whole number from 0 to " + max );
+      }
+      if ( k[ 0 ].equals( "queryLimit" ) ) {
+        report.setQueryLimit( a.asInt() );
+      } else {
+        report.setQueryTimeout( a.asInt() );
+      }
+      changes++;
+    }
     String bq = before.path( "query" ).isTextual() ? before.get( "query" ).asText() : null;
     String aq = after.path( "query" ).isTextual() && !after.get( "query" ).asText().isEmpty() ? after.get( "query" ).asText() : null;
     if ( !Objects.equals( bq, aq ) ) {
@@ -92,8 +112,21 @@ final class ReportData {
     int changes = 0;
     int next = 0;
     Set<String> seen = new LinkedHashSet<>();
+    List<DataFactory> added = new ArrayList<>();
     for ( JsonNode a : after ) {
       String sid = a.path( "id" ).asText( "" );
+      // RD-3.2: a new SQL data source from the SQL editor, after the stored ones
+      if ( sid.startsWith( DocumentApplier.NEW ) && SQLReportDataFactory.class.getName().equals( a.path( "class" ).asText() ) ) {
+        if ( added.size() >= 20 ) {
+          throw new DocumentApplier.Refused( id + ": at most 20 data sources can be added at once" );
+        }
+        added.add( SqlSources.create( report, id, a ) );
+        changes++;
+        continue;
+      }
+      if ( !added.isEmpty() ) {
+        throw new DocumentApplier.Refused( id + ": new data sources come after the report's own" );
+      }
       int i = sid.startsWith( "d" ) ? index( sid.substring( 1 ) ) : -1;
       if ( i < 0 || i >= stored.size() || !seen.add( sid ) ) {
         throw new DocumentApplier.Refused( id + ": data sources can't be added in the data sources panel; each type's editor adds its own" );
@@ -110,14 +143,20 @@ final class ReportData {
         throw new DocumentApplier.Refused( id + ": a data source can't change its type" );
       }
       changes += queries( id, d, before.get( i ), a );
+      if ( d instanceof SQLReportDataFactory ) {
+        changes += SqlSources.apply( report, id, (SQLReportDataFactory) d, before.get( i ).path( "sql" ), a.path( "sql" ) );
+      }
       kept.add( d );
     }
     for ( int gone = next; gone < stored.size(); gone++ ) {
       changes += deleted( id, stored.get( gone ) );
     }
-    if ( kept.size() != stored.size() ) {
+    if ( kept.size() != stored.size() || !added.isEmpty() ) {
       CompoundDataFactory c = new CompoundDataFactory();
       for ( DataFactory d : kept ) {
+        c.add( d );
+      }
+      for ( DataFactory d : added ) {
         c.add( d );
       }
       report.setDataFactory( c );

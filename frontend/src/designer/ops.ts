@@ -15,7 +15,7 @@ export type Op =
   | { kind: 'addFunction'; expression: { class: string; name: string; properties?: Record<string, unknown> } }
   | { kind: 'removeFunction'; name: string }
   /** RD-3.1: a report's data sources (their queries) and active query, as one change. */
-  | { kind: 'data'; id: string; dataSources: import('./designerApi').DataSource[]; query: string | null }
+  | { kind: 'data'; id: string; dataSources: import('./designerApi').DataSource[]; query: string | null; queryLimit?: number; queryTimeout?: number }
   /** RD-2.6: one of the report's properties (title, author, …, encodings); undefined clears it. */
   | { kind: 'property'; name: import('./reportSettings').PropertyKey; value: string | undefined }
   /** RD-1.6: morph, an element becoming another basic type in place (its values are separate operations). */
@@ -168,10 +168,17 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
     }
     case 'data': {
       const { el } = need(root, op.id);
-      const old: Op = { kind: 'data', id: op.id, dataSources: structuredClone(el.dataSources ?? []), query: el.query ?? null };
+      const old: Op = { kind: 'data', id: op.id, dataSources: structuredClone(el.dataSources ?? []), query: el.query ?? null, queryLimit: el.queryLimit, queryTimeout: el.queryTimeout };
       el.dataSources = structuredClone(op.dataSources);
       if (op.query === null) delete el.query;
       else el.query = op.query;
+      // RD-3.2: the report's row limit and query timeout
+      // (a key that is present sets the value, or clears it when undefined: how an undo puts it back)
+      for (const k of ['queryLimit', 'queryTimeout'] as const) {
+        if (!(k in op)) continue;
+        if (op[k] === undefined) delete el[k];
+        else el[k] = op[k];
+      }
       return { doc: next, inverse: old };
     }
     case 'property': {

@@ -49,7 +49,7 @@ public class DesignerFieldsResource {
   @GET
   @Produces( MediaType.APPLICATION_JSON )
   public Response fields( @QueryParam( "path" ) String path, @QueryParam( "query" ) String query ) {
-    return run( path, query, false );
+    return run( path, query, false, null, null );
   }
 
   /**
@@ -63,10 +63,36 @@ public class DesignerFieldsResource {
     if ( query == null || query.isEmpty() ) {
       return Json.error( 400, "query must name one of the report's queries" );
     }
-    return run( path, query, true );
+    return run( path, query, true, null, null );
   }
 
-  private Response run( String path, String query, boolean preview ) {
+  /**
+   * RD-3.2: POST …/designer/fields/test {path, source, query, text} — a query being written in the SQL editor, run on
+   * its stored data source's connection (never one from the browser) like the preview. Needs the Write Report Queries
+   * permission and an approved connection; the query guard applies to authors who aren't administrators.
+   */
+  @jakarta.ws.rs.POST
+  @Path( "test" )
+  @jakarta.ws.rs.Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response test( String body ) {
+    com.fasterxml.jackson.databind.JsonNode req;
+    try {
+      req = Json.parse( body == null ? "" : body );
+    } catch ( RuntimeException e ) {
+      return Json.error( 400, "The request must be JSON" );
+    }
+    String query = req.path( "query" ).asText( "" );
+    if ( query.isEmpty() ) {
+      return Json.error( 400, "query must name the query being written" );
+    }
+    if ( !req.path( "text" ).isTextual() || !req.path( "source" ).isTextual() ) {
+      return Json.error( 400, "source and text are required" );
+    }
+    return run( req.path( "path" ).asText( null ), query, true, req.get( "source" ).asText(), req.get( "text" ).asText() );
+  }
+
+  private Response run( String path, String query, boolean preview, String testSource, String testText ) {
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
     }
@@ -109,8 +135,11 @@ public class DesignerFieldsResource {
         } );
         ObjectNode out;
         try {
-          out = preview ? DesignerFields.preview( report, query, DesignerFields.PREVIEW_ROWS )
+          out = testText != null ? DesignerFields.test( report, testSource, query, testText )
+            : preview ? DesignerFields.preview( report, query, DesignerFields.PREVIEW_ROWS )
             : DesignerFields.fields( report, DesignerFields.TIMEOUT_SECONDS * 1000L, query );
+        } catch ( SecurityException denied ) {
+          return Json.error( 403, denied.getMessage() );
         } catch ( IllegalArgumentException unknown ) {
           return Json.error( 404, "The report has no query of that name" );
         }
