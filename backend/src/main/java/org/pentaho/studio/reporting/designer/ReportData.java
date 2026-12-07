@@ -119,11 +119,13 @@ final class ReportData {
       // RD-3.2: a new SQL data source from the SQL editor, after the stored ones
       String cls = a.path( "class" ).asText();
       boolean sqlNew = SQLReportDataFactory.class.getName().equals( cls );
-      if ( sid.startsWith( DocumentApplier.NEW ) && ( sqlNew || MqlSources.PMD.equals( cls ) || MdxSources.creates( cls ) ) ) {
+      boolean tableNew = TableDataFactory.class.getName().equals( cls );
+      if ( sid.startsWith( DocumentApplier.NEW ) && ( sqlNew || tableNew || MqlSources.PMD.equals( cls ) || MdxSources.creates( cls ) ) ) {
         if ( added.size() >= 20 ) {
           throw new DocumentApplier.Refused( id + ": at most 20 data sources can be added at once" );
         }
-        added.add( sqlNew ? SqlSources.create( report, id, a ) : MqlSources.PMD.equals( cls ) ? MqlSources.create( id, a ) : MdxSources.create( report, id, a ) );
+        added.add( sqlNew ? SqlSources.create( report, id, a ) : tableNew ? TableSources.create( id, a )
+          : MqlSources.PMD.equals( cls ) ? MqlSources.create( id, a ) : MdxSources.create( report, id, a ) );
         changes++;
         continue;
       }
@@ -154,6 +156,9 @@ final class ReportData {
       if ( d instanceof org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory ) {
         changes += MqlSources.apply( report, id, (org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory) d,
           before.get( i ).path( "mql" ), a.path( "mql" ) );
+      }
+      if ( TableSources.handles( d ) ) {
+        changes += TableSources.apply( id, (TableDataFactory) d, before.get( i ).path( "table" ), a.path( "table" ) );
       }
       if ( MdxSources.handles( d ) ) {
         int[] n = { 0 };

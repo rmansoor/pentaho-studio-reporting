@@ -1,4 +1,4 @@
-import type { DataSource, DesignerElement, MdxSource, MqlQuery, SqlConnection, SqlSource } from './designerApi';
+import type { DataSource, DesignerElement, MdxSource, MqlQuery, SqlConnection, SqlSource, StaticTable } from './designerApi';
 import { newId } from './ops';
 import type { Op } from './ops';
 
@@ -49,6 +49,7 @@ export function addQuery(report: DesignerElement, sourceId: string): { op: Op; n
     s.mql.builder[name] = null;
   }
   if (s.mdx) s.mdx.texts[name] = '';
+  if (s.table) s.table.tables[name] = { columns: [{ name: 'Column 1', type: 'java.lang.String' }], rows: [] };
   return { op: op(report, list, report.query ?? (all.length === 0 ? name : null)), name };
 }
 
@@ -75,6 +76,10 @@ export function renameQuery(report: DesignerElement, sourceId: string, from: str
         delete s.sql[k][from];
       }
     }
+  }
+  if (s.table && from in s.table.tables) {
+    s.table.tables[to] = s.table.tables[from];
+    delete s.table.tables[from];
   }
   if (s.mdx) {
     for (const k of ['texts', 'scripts'] as const) {
@@ -105,6 +110,7 @@ export function deleteQuery(report: DesignerElement, sourceId: string, name: str
     delete s.sql.texts[name];
     delete s.sql.scripts[name];
   }
+  if (s.table) delete s.table.tables[name];
   if (s.mdx) {
     delete s.mdx.texts[name];
     delete s.mdx.scripts[name];
@@ -263,4 +269,58 @@ export function approvedCatalog(name: string | null | undefined, approved: strin
 export function mdxParameter(name: string, valueType: string | null): string {
   const numeric = /Integer|Long|Double|Float|BigDecimal|Number|Short/.test(valueType ?? '');
   return `Parameter("${name}", ${numeric ? 'NUMERIC' : 'STRING'}, ${numeric ? '0' : '""'})`;
+}
+
+/** RD-3.5: the column types the table editor offers (the server's TableSources.TYPES), with labels. */
+export const TABLE_TYPES: [string, string][] = [
+  ['java.lang.String', 'Text'], ['java.lang.Integer', 'Whole number'], ['java.lang.Long', 'Long whole number'], ['java.lang.Short', 'Short whole number'],
+  ['java.lang.Double', 'Decimal'], ['java.lang.Float', 'Float'], ['java.math.BigDecimal', 'Exact decimal'], ['java.lang.Number', 'Number'],
+  ['java.lang.Boolean', 'True/false'], ['java.util.Date', 'Date'], ['java.sql.Date', 'Date (SQL)'], ['java.sql.Timestamp', 'Timestamp'], ['java.lang.Object', 'Any (text)'],
+];
+export const TABLE_LIMITS = { columns: 100, rows: 10_000, cell: 4_000, cells: 200_000 };
+export const TABLE_CLASS = 'org.pentaho.reporting.engine.classic.core.TableDataFactory';
+
+/** Why a value can't be one of a column type (the server converts again), or null. */
+export function valueReason(type: string, v: string | null): string | null {
+  if (v === null || v.trim() === '' || type === 'java.lang.String' || type === 'java.lang.Object') return v && v.length > TABLE_LIMITS.cell ? `At most ${TABLE_LIMITS.cell} characters` : null;
+  const t = v.trim();
+  if (['java.lang.Integer', 'java.lang.Long', 'java.lang.Short'].includes(type)) return /^-?\d+$/.test(t) ? null : 'A whole number';
+  if (['java.lang.Double', 'java.lang.Float', 'java.math.BigDecimal', 'java.lang.Number'].includes(type)) return /^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t) ? null : 'A number';
+  if (type === 'java.lang.Boolean') return /^(true|false)$/i.test(t) ? null : 'true or false';
+  if (['java.util.Date', 'java.sql.Date', 'java.sql.Timestamp'].includes(type)) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(T\d{2}:\d{2}:\d{2}(\.\d{3})?)?$/.exec(t);
+    if (!m) return 'A date, yyyy-MM-dd';
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? null : 'Not a date';
+  }
+  return 'A type the editor doesn\'t offer';
+}
+
+/** Why a table can't be applied, or null (the first problem, with where it is). */
+export function tableReason(t: StaticTable): string | null {
+  if (t.columns.length > TABLE_LIMITS.columns || t.rows.length > TABLE_LIMITS.rows || t.columns.length * t.rows.length > TABLE_LIMITS.cells) {
+    return `A table has at most ${TABLE_LIMITS.columns} columns, ${TABLE_LIMITS.rows} rows and ${TABLE_LIMITS.cells} values`;
+  }
+  const names = t.columns.map((c) => c.name);
+  // eslint-disable-next-line no-control-regex
+  const badName = t.columns.findIndex((c, i) => !c.name.trim() || c.name.length > 200 || /[\u0000-\u001f\u007f]/.test(c.name) || names.indexOf(c.name) !== i);
+  if (badName >= 0) return `Column ${badName + 1} needs its own name`;
+  const badType = t.columns.find((c) => !TABLE_TYPES.some(([v]) => v === c.type));
+  if (badType) return `${badType.name}: choose a type`;
+  for (let r = 0; r < t.rows.length; r++) {
+    for (let c = 0; c < t.columns.length; c++) {
+      const why = valueReason(t.columns[c].type, t.rows[r][c] ?? null);
+      if (why) return `Row ${r + 1}, ${t.columns[c].name}: ${why}`;
+    }
+  }
+  return null;
+}
+
+/** A new table data source with one table. */
+export function newTableSource(taken: string[]): DataSource {
+  let n = 1;
+  while (taken.includes(`Query ${n}`)) n++;
+  const q = `Query ${n}`;
+  return { id: newId(), class: TABLE_CLASS, label: 'Table', queries: [q], editable: true, readOnly: null,
+    table: { tables: { [q]: { columns: [{ name: 'Column 1', type: 'java.lang.String' }], rows: [[null]] } } } };
 }
