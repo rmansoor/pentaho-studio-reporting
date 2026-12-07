@@ -239,6 +239,14 @@ public final class DocumentApplier {
         }
       }
       e.setElementType( target.create() );
+      // review of #52: a formula kept on what becomes a Resource attribute (a label's text turning into an image's
+      // source) would be fetched unchecked
+      for ( AttributeMetaData a : target.getAttributeDescriptions() ) {
+        if ( "Resource".equals( a.getValueRole() ) && e.getAttributeExpression( a.getNameSpace(), a.getName() ) != null ) {
+          throw new Refused( "Element " + id + ": its " + a.getName() + " formula would become an image source computed when the report runs; "
+            + "remove the formula before changing it to a " + to );
+        }
+      }
     } catch ( Refused r ) {
       throw r;
     } catch ( Exception ex ) {
@@ -394,6 +402,12 @@ public final class DocumentApplier {
    * type (it could switch text to HTML when the report runs), and the text of an HTML element (links from data).
    */
   private static void attributeExpressionAllowed( Element e, String id, String ns, String name ) {
+    // review of #52: a Resource attribute (an image's source...) is fetched by the server when the report runs; a value
+    // computed then can't go through ImageValues, so formulas on them wait for a fetch-time check (RD-7.1)
+    if ( resourceRole( e.getMetaData(), ns, name ) ) {
+      throw new Refused( id + ": a formula can't compute " + name + ": the server fetches it when the report runs, and an address "
+        + "computed then can't be checked; set a fixed image (web address or upload) instead" );
+    }
     String restricted = WebEditable.attributeReason( ns, name );
     if ( restricted != null ) {
       throw new Refused( id + ": a formula can't compute " + name + ". " + restricted );
@@ -405,6 +419,11 @@ public final class DocumentApplier {
     if ( CORE_NS.equals( ns ) && ( "value".equals( name ) || "null-value".equals( name ) ) && "text/html".equals( richType ) ) {
       throw new Refused( id + ": a formula can't compute the text of an HTML element; links in it couldn't be checked" );
     }
+  }
+
+  private static boolean resourceRole( ElementMetaData md, String ns, String name ) {
+    AttributeMetaData am = md == null ? null : md.getAttributeDescription( ns, name );
+    return am != null && "Resource".equals( am.getValueRole() );
   }
 
   private void styleExpressions( Element e, String id, JsonNode before, JsonNode after ) {

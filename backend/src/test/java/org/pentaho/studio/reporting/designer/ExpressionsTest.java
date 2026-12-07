@@ -154,4 +154,53 @@ class ExpressionsTest {
     assertTrue( html.toLowerCase().contains( "#ff0000" ) || html.toLowerCase().contains( "color: red" ), "the loss is red" );
     assertEquals( 1, html.split( "POSITIVE", -1 ).length - 1, "POSITIVE is shown for the gain only" );
   }
+
+  /** Review of #52: an image's source is fetched when the report runs, so it can't be computed by a formula. */
+  @Test
+  void imageSourcesCantBeComputedByFormulas() throws Exception {
+    for ( String f : new String[] { "=\"http://169.254.169.254/latest/meta-data/\"", "=\"file:///etc/passwd\"", "=\"http://\" & [HOST] & \"/logo.png\"",
+      "=\"https://example.com/logo.png\"" } ) {
+      for ( String attr : new String[] { "value", "null-value" } ) {
+        byte[] blank = BlankReport.create( "Img" );
+        ObjectNode doc = DocumentSaveTest.doc( blank );
+        ObjectNode el = PaletteInsertTest.insert( (ArrayNode) PaletteInsertTest.details( doc ).withArray( "children" ), "content", 0 );
+        formula( ( (ObjectNode) el.get( "attributeExpressions" ) ).with( CORE ), attr, f );
+        DocumentApplier.Refused r = assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( blank, doc ), attr + " = " + f );
+        assertTrue( r.getMessage().contains( "fetches it when the report runs" ), r.getMessage() );
+      }
+    }
+    // a fixed public image still works (through ImageValues)
+    java.util.function.Function<String, java.net.InetAddress[]> real = ImageValues.resolver;
+    ImageValues.resolver = h -> {
+      try {
+        return new java.net.InetAddress[] { java.net.InetAddress.getByAddress( h, new byte[] { 93, (byte) 184, (byte) 215, 14 } ) };
+      } catch ( java.net.UnknownHostException e ) {
+        throw new IllegalArgumentException( e );
+      }
+    };
+    try {
+      byte[] blank = BlankReport.create( "Img" );
+      ObjectNode doc = DocumentSaveTest.doc( blank );
+      ObjectNode el = PaletteInsertTest.insert( (ArrayNode) PaletteInsertTest.details( doc ).withArray( "children" ), "content", 0 );
+      PaletteInsertTest.core( el ).put( "value", "https://example.com/logo.png" );
+      assertNotNull( DocumentSave.save( blank, doc ) );
+    } finally {
+      ImageValues.resolver = real;
+    }
+  }
+
+  @Test
+  void aMorphCantCarryAFormulaOntoAnImageSource() throws Exception {
+    // a label whose text is a formula, saved; then morphed into an image (the formula would become its source)
+    byte[] blank = BlankReport.create( "Morph" );
+    ObjectNode doc = DocumentSaveTest.doc( blank );
+    ObjectNode el = PaletteInsertTest.insert( (ArrayNode) PaletteInsertTest.details( doc ).withArray( "children" ), "label", 0 );
+    formula( ( (ObjectNode) el.get( "attributeExpressions" ) ).with( CORE ), "value", "=\"http://169.254.169.254/\" & [P]" );
+    byte[] stored = DocumentSave.save( blank, doc );
+    ObjectNode later = DocumentSaveTest.doc( stored );
+    ObjectNode got = (ObjectNode) PaletteInsertTest.details( later ).get( "children" ).get( 0 );
+    got.put( "type", "content" );
+    DocumentApplier.Refused r = assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( stored, later ) );
+    assertTrue( r.getMessage().contains( "image source" ), r.getMessage() );
+  }
 }
