@@ -113,15 +113,17 @@ final class ReportData {
     int next = 0;
     Set<String> seen = new LinkedHashSet<>();
     List<DataFactory> added = new ArrayList<>();
+    boolean rebuilt = false;
     for ( JsonNode a : after ) {
       String sid = a.path( "id" ).asText( "" );
       // RD-3.2: a new SQL data source from the SQL editor, after the stored ones
-      boolean sqlNew = SQLReportDataFactory.class.getName().equals( a.path( "class" ).asText() );
-      if ( sid.startsWith( DocumentApplier.NEW ) && ( sqlNew || MqlSources.PMD.equals( a.path( "class" ).asText() ) ) ) {
+      String cls = a.path( "class" ).asText();
+      boolean sqlNew = SQLReportDataFactory.class.getName().equals( cls );
+      if ( sid.startsWith( DocumentApplier.NEW ) && ( sqlNew || MqlSources.PMD.equals( cls ) || MdxSources.creates( cls ) ) ) {
         if ( added.size() >= 20 ) {
           throw new DocumentApplier.Refused( id + ": at most 20 data sources can be added at once" );
         }
-        added.add( sqlNew ? SqlSources.create( report, id, a ) : MqlSources.create( id, a ) );
+        added.add( sqlNew ? SqlSources.create( report, id, a ) : MqlSources.PMD.equals( cls ) ? MqlSources.create( id, a ) : MdxSources.create( report, id, a ) );
         changes++;
         continue;
       }
@@ -140,7 +142,9 @@ final class ReportData {
       }
       next = i + 1;
       DataFactory d = stored.get( i );
-      if ( !Objects.equals( a.path( "class" ).asText(), d.getClass().getName() ) ) {
+      // RD-3.4: an MDX source may change its mode (another Mondrian kind), which MdxSources makes
+      boolean modeChange = MdxSources.handles( d ) && MdxSources.creates( a.path( "class" ).asText() ) && MdxSources.creates( d.getClass().getName() );
+      if ( !Objects.equals( a.path( "class" ).asText(), d.getClass().getName() ) && !modeChange ) {
         throw new DocumentApplier.Refused( id + ": a data source can't change its type" );
       }
       changes += queries( id, d, before.get( i ), a );
@@ -151,12 +155,21 @@ final class ReportData {
         changes += MqlSources.apply( report, id, (org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory) d,
           before.get( i ).path( "mql" ), a.path( "mql" ) );
       }
+      if ( MdxSources.handles( d ) ) {
+        int[] n = { 0 };
+        DataFactory replaced = MdxSources.apply( report, id, d, before.get( i ).path( "mdx" ), a.path( "mdx" ), n );
+        changes += n[ 0 ];
+        if ( replaced != d ) {
+          d = replaced;
+          rebuilt = true;
+        }
+      }
       kept.add( d );
     }
     for ( int gone = next; gone < stored.size(); gone++ ) {
       changes += deleted( id, stored.get( gone ) );
     }
-    if ( kept.size() != stored.size() || !added.isEmpty() ) {
+    if ( kept.size() != stored.size() || !added.isEmpty() || rebuilt ) {
       CompoundDataFactory c = new CompoundDataFactory();
       for ( DataFactory d : kept ) {
         c.add( d );

@@ -100,4 +100,20 @@ class JdbcPolicyTest {
     assertEquals( JdbcPolicy.Mode.ALLOW_LIST, SourceRegistry.policy( Json.MAPPER.missingNode() ).mode(), "the default for new installs" );
     assertFalse( SourceRegistry.normalize( Json.parse( "{\"sql\":[]}" ) ).has( "jdbc" ) );
   }
+
+  /** RD-3.4: olap4j connections (ported from the engine's JdbcPolicyTest). */
+  @Test
+  void olap4jConnections() {
+    Map<String, String> none = Map.of();
+    assertNull( p.olapReason( "mondrian.olap4j.MondrianOlap4jDriver", "jdbc:mondrian:Jdbc=jdbc:hsqldb:hsql://localhost/sampledata;Catalog=mondrian:/SteelWheels", none, false ) );
+    assertNull( p.olapReason( null, "jdbc:xmla:Server=https://olap.example.com/xmla", none, false ) );
+    assertNotNull( p.olapReason( null, "jdbc:mondrian:Jdbc='jdbc:h2:mem:x;INIT=RUNSCRIPT FROM ''http://evil''';Catalog=x", none, false ) );
+    assertNotNull( p.olapReason( null, "jdbc:mondrian:Jdbc=jdbc:postgresql://db/x;DynamicSchemaProcessor=com.evil.P", none, false ) );
+    assertNotNull( p.olapReason( null, "jdbc:mondrian:Jdbc=jdbc:postgresql://db/x;JdbcDrivers=com.evil.Driver", none, false ) );
+    assertNotNull( p.olapReason( null, "jdbc:mondrian:Jdbc=jdbc:postgresql://db/x;Catalog=file:/etc/passwd", none, false ) );
+    assertNotNull( p.olapReason( null, "jdbc:mondrian:Jdbc=jdbc:postgresql://db/x;Catalog=/etc/passwd", none, false ) );
+    assertNotNull( p.olapReason( "com.evil.Driver", "jdbc:mondrian:Jdbc=jdbc:postgresql://db/x", none, false ) );
+    assertNotNull( p.olapReason( null, "jdbc:xmla:Server=file:///etc/passwd", none, false ) );
+    assertNotNull( p.olapReason( null, "jdbc:other:x", none, false ) );
+  }
 }

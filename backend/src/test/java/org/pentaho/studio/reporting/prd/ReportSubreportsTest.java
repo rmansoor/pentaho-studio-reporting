@@ -40,6 +40,9 @@ class ReportSubreportsTest {
   @BeforeAll
   static void boot() {
     ClassicEngineBoot.getInstance().start();
+    // CWBA-298: the engine refuses embedded in-memory databases unless trusted; these tests run on one
+    ClassicEngineBoot.getInstance().getEditableConfig()
+      .setConfigProperty( "org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.JdbcPolicy.TrustEmbeddedDatabases", "true" );
   }
 
   static final String CHILD = "{\"kind\":\"report\",\"title\":\"Order lines\",\"groups\":[],"

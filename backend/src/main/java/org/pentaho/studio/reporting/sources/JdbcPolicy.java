@@ -10,8 +10,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Which embedded JDBC connections reports may open on the server (CWBA-298). Engine-independent (java.* only), so
- * the engine's connection providers can use the same rules and tests.
+ * Which embedded JDBC connections reports may open on the server (CWBA-298). Engine-independent (java.* only): the
+ * same class and rules as the engine's (pentaho-reporting helix/11.1, classic-core's datafactory.sql.JdbcPolicy), which
+ * checks every connection a report opens on the server; the web designer checks them on save and on its own runs.
  *
  * <p>Some JDBC driver URL options do more than connect: H2 {@code INIT=RUNSCRIPT}, PostgreSQL {@code socketFactory}
  * and {@code sslfactory} (class loading), MySQL {@code allowLoadLocalInfile} and {@code autoDeserialize}. A report
@@ -171,6 +172,89 @@ public final class JdbcPolicy {
       }
     }
     return null;
+  }
+
+  /** Driver classes known for olap4j URLs (jdbc:mondrian:, jdbc:xmla:). */
+  public static final Map<String, Set<String>> OLAP_DRIVERS = Map.of(
+    "mondrian", Set.of( "mondrian.olap4j.MondrianOlap4jDriver" ),
+    "xmla", Set.of( "org.olap4j.driver.xmla.XmlaOlap4jDriver" ) );
+
+  /**
+   * Why an olap4j connection may not be opened, or null (the olap4j data sources' embedded connections). Mondrian:
+   * its inner JDBC connection (Jdbc=, JdbcDrivers=) follows {@link #reason}; options naming classes (for example
+   * DynamicSchemaProcessor, DataSourceChangeListener) are refused, and the catalog may not be a server file. XMLA:
+   * an http(s) server.
+   */
+  public String olapReason( String driver, String url, Map<String, String> properties, boolean administrator ) {
+    if ( mode == Mode.JNDI_ONLY ) {
+      return "This server only allows the server's JNDI connections in reports; ask an administrator";
+    }
+    if ( url == null || !url.trim().regionMatches( true, 0, "jdbc:", 0, 5 ) ) {
+      return "An olap4j URL starts with jdbc:";
+    }
+    String u = url.trim();
+    if ( u.chars().anyMatch( c -> c < 0x20 || c == 0x7f ) ) {
+      return "The olap4j URL has control characters";
+    }
+    int colon = u.indexOf( ':', 5 );
+    String scheme = ( colon < 0 ? u.substring( 5 ) : u.substring( 5, colon ) ).toLowerCase( Locale.ROOT );
+    if ( !OLAP_DRIVERS.containsKey( scheme ) ) {
+      return "jdbc:" + scheme + " olap4j connections aren't allowed; allowed: jdbc:mondrian, jdbc:xmla";
+    }
+    if ( driver != null && !driver.isBlank() && !OLAP_DRIVERS.get( scheme ).contains( driver.trim() ) ) {
+      return "The driver class " + driver.trim() + " isn't a known driver for jdbc:" + scheme;
+    }
+    // jdbc:mondrian:Jdbc=…;Catalog=…;…  (values may be quoted: Jdbc='jdbc:…;x=y')
+    Map<String, String> options = new LinkedHashMap<>();
+    String rest = colon < 0 ? "" : u.substring( colon + 1 );
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile( "([^=;]+)=('(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|[^;]*)" ).matcher( rest );
+    while ( m.find() ) {
+      String v = m.group( 2 );
+      if ( v.length() >= 2 && ( v.startsWith( "'" ) || v.startsWith( "\"" ) ) ) {
+        v = v.substring( 1, v.length() - 1 ).replace( v.substring( 0, 1 ) + v.substring( 0, 1 ), v.substring( 0, 1 ) );
+      }
+      options.put( decode( m.group( 1 ).trim() ), v );
+    }
+    if ( properties != null ) {
+      properties.forEach( options::put );
+    }
+    for ( Map.Entry<String, String> e : options.entrySet() ) {
+      String k = e.getKey().toLowerCase( Locale.ROOT );
+      String v = e.getValue() == null ? "" : e.getValue().trim();
+      if ( k.equals( "user" ) || k.equals( "password" ) || k.equals( "jdbcuser" ) || k.equals( "jdbcpassword" ) || k.startsWith( "::" ) ) {
+        continue;
+      }
+      if ( SQL_CONNECT.equalsIgnoreCase( e.getKey() ) && !v.isEmpty() ) {
+        return "Running SQL when a connection opens (SQL_CONNECT) isn't allowed";
+      }
+      if ( CODE_OPTION.matcher( k ).matches() || k.endsWith( "processor" ) || k.endsWith( "listener" ) || k.equals( "jdbcdrivers" ) && !knownDrivers( v ) ) {
+        return "The connection option " + e.getKey() + " isn't allowed for jdbc:" + scheme + " (it loads code on the server)";
+      }
+      if ( k.equals( "catalog" ) && ( v.regionMatches( true, 0, "file:", 0, 5 ) || v.startsWith( "/" ) || v.startsWith( "\\" ) || v.contains( ".." ) || v.matches( "^[A-Za-z]:.*" ) ) ) {
+        return "The catalog can't be a file on the server; use a published Mondrian schema";
+      }
+      if ( k.equals( "jdbc" ) ) {
+        String inner = reason( null, v, Map.of(), administrator );
+        if ( inner != null ) {
+          return "The Mondrian connection's database: " + inner;
+        }
+      }
+      if ( "xmla".equals( scheme ) && k.equals( "server" ) && !( v.regionMatches( true, 0, "http://", 0, 7 ) || v.regionMatches( true, 0, "https://", 0, 8 ) ) ) {
+        return "An XMLA server is an http or https address";
+      }
+    }
+    return null;
+  }
+
+  private static boolean knownDrivers( String list ) {
+    Set<String> known = new java.util.HashSet<>();
+    DRIVERS.values().forEach( known::addAll );
+    for ( String d : list.split( "," ) ) {
+      if ( !d.isBlank() && !known.contains( d.trim() ) ) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /** The options written on a URL: ?a=b&c=d, ;a=b;c=d (H2, SQL Server, HSQLDB, DB2), each name URL-decoded. */

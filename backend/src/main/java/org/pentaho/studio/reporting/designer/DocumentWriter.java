@@ -140,7 +140,7 @@ public final class DocumentWriter {
   }
 
   /** The platform class keeps the name private and has no getter. */
-  private static String dataSourceName( PentahoMondrianDataSourceProvider p ) {
+  static String dataSourceName( PentahoMondrianDataSourceProvider p ) {
     try {
       Field f = PentahoMondrianDataSourceProvider.class.getDeclaredField( "dataSourceName" );
       f.setAccessible( true );
