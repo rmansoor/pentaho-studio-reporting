@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { FilePlus2, FileText, FolderOpen, Lock, Redo2, Save, Trash2, Undo2, X } from 'lucide-react';
+import { FilePlus2, FileText, FolderOpen, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Spinner, cx, toast } from '@studio/common/components/ui';
@@ -13,6 +13,7 @@ import { EditMenu, useClipboard } from './EditMenu';
 import { copyable } from './clipboard';
 import { useCanvasSettings } from './canvasSettings';
 import { ViewSettings } from './ViewSettings';
+import { ReportPropertiesDialog } from './ReportPropertiesDialog';
 import { ImageDialog, Palette, typeLabel } from './Palette';
 import { insertOp, insertTarget, needsImage, paletteElement, paletteOf } from './paletteModel';
 import { fieldDropOps } from './fieldsModel';
@@ -103,6 +104,8 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   const setSelected = useCallback((id: string) => setSelection([id]), []);
   const [zoom, setZoom] = useState(1);
   const [saving, setSaving] = useState(false);
+  /** RD-2.6: the Report properties dialog. */
+  const [reportProps, setReportProps] = useState(false);
   const h = history.current;
   const [settings, setSettings] = useCanvasSettings();
   const canvas = useRef<CanvasApi | null>(null);
@@ -185,9 +188,11 @@ function Editor({ initial }: { initial: DesignerDocument }) {
         </label>
         <EditMenu actions={clip} has={copyable(d.report, selection).length > 0} />
         <ViewSettings settings={settings} onChange={setSettings} />
+        <Button size="sm" variant="ghost" onClick={() => setReportProps(true)} disabled={!!d.report.readOnly}><Settings2 size={15} /> Report properties…</Button>
+        <ReportPropertiesDialog open={reportProps} doc={d} edit={edit} onClose={() => setReportProps(false)} />
         <ArrangeMenu api={canvas} report={d.report} md={md.data} edit={edit}
           selected={selection.map((id) => find(d.report, id)).filter((e): e is DesignerElement => !!e && !lockedBy(d.report, e.id) && CONTAINERS.has(parentOf(d.report, e.id)?.type ?? ''))} />
-        <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge. The property sheet comes next.</span>
+        <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge.</span>
       </div>
       <div className="flex min-h-0 flex-1">
         <aside aria-label="Structure" className="w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2">

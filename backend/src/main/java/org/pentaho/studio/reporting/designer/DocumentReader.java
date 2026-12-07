@@ -70,6 +70,7 @@ public final class DocumentReader {
     doc.set( "report", r.report( report, "r" ) );
     doc.set( "parameters", r.parameters( report.getParameterDefinition() ) );
     doc.set( "bundle", bundle( report.getBundle() ) );
+    doc.set( "properties", ReportSettings.read( report ) );
     doc.put( "opaqueValues", r.opaque );
     return doc;
   }

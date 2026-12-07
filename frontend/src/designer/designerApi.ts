@@ -32,6 +32,8 @@ export interface DesignerDocument {
   parameters: { name: string; class: string; valueType: string | null; mandatory: boolean }[];
   bundle: { path: string; mimeType: string }[];
   opaqueValues: number;
+  /** RD-2.6: the report's properties and encodings (ReportSettings on the server). */
+  properties?: import('./reportSettings').ReportProperties;
   path: string;
   fileVersion: string | null;
   lastModified: number;
