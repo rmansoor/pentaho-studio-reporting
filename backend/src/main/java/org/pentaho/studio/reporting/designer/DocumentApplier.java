@@ -406,11 +406,13 @@ public final class DocumentApplier {
       throw new Refused( where + ": " + ( cls.isBlank() ? "an expression needs a type" : cls + " isn't an expression type the engine offers" ) );
     }
     Object o;
+    final org.pentaho.reporting.engine.classic.core.metadata.ExpressionMetaData meta;
     try {
       org.pentaho.reporting.engine.classic.core.metadata.ExpressionMetaData md = registry.getExpressionMetaData( cls );
       if ( md.isHidden() ) {
         throw new Refused( where + ": " + cls + " isn't offered in the designer" );
       }
+      meta = md;
       o = md.create();
     } catch ( Refused r ) {
       throw r;
@@ -430,6 +432,14 @@ public final class DocumentApplier {
         Map.Entry<String, JsonNode> p = it.next();
         if ( !p.getValue().isTextual() ) {
           throw new Refused( where + ": the property " + p.getKey() + " can't be edited in the web designer yet" );
+        }
+        // RD-2.2: formulas go through the formula editor's rules (functions that run queries are refused)
+        org.pentaho.reporting.engine.classic.core.metadata.ExpressionPropertyMetaData pm = meta.getPropertyDescription( p.getKey() );
+        if ( pm != null && "Formula".equalsIgnoreCase( pm.getPropertyRole() ) ) {
+          String why = DesignerFormulas.refusal( p.getValue().asText() );
+          if ( why != null ) {
+            throw new Refused( where + ": " + why );
+          }
         }
         b.setPropertyAsString( p.getKey(), p.getValue().asText() );
       }

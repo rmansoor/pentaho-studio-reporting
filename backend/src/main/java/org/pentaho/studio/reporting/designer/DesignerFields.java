@@ -149,8 +149,53 @@ public final class DesignerFields {
     return out;
   }
 
+  /**
+   * The first row of the stored report's query (RD-2.2: what the formula editor evaluates against), under the same
+   * rules as the field list: allow-listed data sources only, one row, the time limit. Empty when none can be read.
+   */
+  public static java.util.Map<String, Object> firstRow( MasterReport stored ) {
+    MasterReport copy;
+    synchronized ( stored ) {
+      copy = (MasterReport) stored.derive( true );
+    }
+    CompoundDataFactory usable = new CompoundDataFactory();
+    for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
+      if ( queryable.test( df.getClass().getName() ) ) {
+        usable.add( df );
+      }
+    }
+    copy.setDataFactory( usable );
+    java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
+    String query = copy.getQuery();
+    int reportTimeout = copy.getQueryTimeout();
+    int seconds = Math.max( 1, Math.min( TIMEOUT_SECONDS, reportTimeout > 0 ? reportTimeout : Integer.MAX_VALUE ) );
+    if ( query == null || usable.size() == 0 ) {
+      return row;
+    }
+    try {
+      if ( !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
+        return row;
+      }
+      TableModel t = run( copy, usable, query, seconds, TIMEOUT_SECONDS * 1000L, true );
+      if ( t.getRowCount() > 0 ) {
+        for ( int c = 0; c < t.getColumnCount(); c++ ) {
+          row.put( t.getColumnName( c ), t.getValueAt( 0, c ) );
+        }
+      }
+    } catch ( Exception e ) {
+      if ( LOG.isDebugEnabled() ) {
+        LOG.debug( "Reading the first row of the report's query failed", e );
+      }
+    }
+    return row;
+  }
+
   /** The query's columns (at most one row), asked on a thread the time limit can stop. */
   private static TableModel structure( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs ) throws Exception {
+    return run( copy, df, query, seconds, timeoutMs, false );
+  }
+
+  private static TableModel run( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs, boolean data ) throws Exception {
     AtomicReference<DataFactory> running = new AtomicReference<>();
     Future<TableModel> f = QUERIES.submit( () -> {
       DataFactory d = df.derive();
@@ -159,11 +204,18 @@ public final class DesignerFields {
       try {
         // the Integer constructor is (timeout, limit); the int one is (limit, timeout)
         QueryDataRowWrapper params = new QueryDataRowWrapper( new StaticDataRow(), Integer.valueOf( seconds ), Integer.valueOf( 1 ) );
-        TableModel t = d instanceof DataFactoryDesignTimeSupport
+        TableModel t = !data && d instanceof DataFactoryDesignTimeSupport
           ? ( (DataFactoryDesignTimeSupport) d ).queryDesignTimeStructure( query, params )
           : d.queryData( query, params );
-        // only the column names and types are kept
+        // the column names and types (and, for data, the first row)
         DefaultTableModel shape = new TypedColumns( t );
+        if ( data && t.getRowCount() > 0 ) {
+          Object[] first = new Object[ t.getColumnCount() ];
+          for ( int c = 0; c < first.length; c++ ) {
+            first[ c ] = t.getValueAt( 0, c );
+          }
+          shape.addRow( first );
+        }
         if ( t instanceof CloseableTableModel ) {
           ( (CloseableTableModel) t ).close();
         }
