@@ -4,6 +4,8 @@ import { cx, toast } from '@studio/common/components/ui';
 import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
 import type { Op } from './ops';
 import { hexOf, inherited, parse, rows, setOps, shared, showLength, type Row } from './properties';
+import { FormulaEditor } from './FormulaEditor';
+import { formulasOf, formulaOp, type FormulaRef } from './formulas';
 
 /**
  * The property sheet (RD-2.1, CWBA-239): Style and Attributes tabs built from the engine's metadata for the selected
@@ -11,15 +13,20 @@ import { hexOf, inherited, parse, rows, setOps, shared, showLength, type Row } f
  * lengths in points or percent, true/false, numbers, text. Inherited values are shown where an element sets none;
  * an edit applies to every selected element, as one undo step.
  */
-export function PropertySheet({ md, report, selected, edit, locked }: {
+export function PropertySheet({ md, report, selected, edit, locked, path, fileVersion }: {
   md: DesignerMetadata | undefined;
   report: DesignerElement;
+  /** The report (the formula editor's fields and data, RD-2.2). */
+  path: string;
+  fileVersion: string | null;
   selected: DesignerElement[];
   edit: (op: Op) => boolean | void;
   /** Why the selection can't be changed (a read-only part), if it can't. */
   locked?: string;
 }) {
-  const [tab, setTab] = useState<'style' | 'attributes'>('style');
+  const [tab, setTab] = useState<'style' | 'attributes' | 'expressions'>('style');
+  const [editing, setEditing] = useState<FormulaRef | null>(null);
+  const formulas = selected.length === 1 ? formulasOf(selected[0]) : [];
   const [expert, setExpert] = useState(false);
   const [filter, setFilter] = useState('');
   const all = useMemo(() => (md ? rows(md, selected, expert) : { styles: [], attributes: [] }), [md, selected, expert]);
@@ -41,13 +48,34 @@ export function PropertySheet({ md, report, selected, edit, locked }: {
   return (
     <div className="flex flex-col gap-2">
       <div role="tablist" aria-label="Properties" className="flex gap-1">
-        {(['style', 'attributes'] as const).map((t) => (
+        {(['style', 'attributes', 'expressions'] as const).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
             className={cx('border-b-2 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide', tab === t ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
-            {t === 'style' ? `Style (${all.styles.length})` : `Attributes (${all.attributes.length})`}
+            {t === 'style' ? `Style (${all.styles.length})` : t === 'attributes' ? `Attributes (${all.attributes.length})` : `Formulas (${formulas.length})`}
           </button>
         ))}
       </div>
+      {tab === 'expressions' && (
+        <section aria-label="Formulas">
+          {selected.length > 1 && <p className="text-xs text-ink-faint">Select one element to see its formulas.</p>}
+          {selected.length === 1 && !formulas.length && <p className="text-xs text-ink-faint">No formulas on this element. Adding one to any property comes next (RD-2.3).</p>}
+          <ul className="flex flex-col gap-1">
+            {formulas.map((f) => (
+              <li key={f.key} className="rounded-md border border-line p-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-medium">{f.label}</span>
+                  <button className="text-accent hover:underline disabled:text-ink-faint" disabled={!!locked} onClick={() => setEditing(f)}>Edit formula</button>
+                </div>
+                <code className="block truncate text-[11px] text-ink-soft" title={f.formula}>{f.formula}</code>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <FormulaEditor open={!!editing} title={editing ? `Formula: ${editing.label}` : ''} formula={editing?.formula ?? ''} path={path} fileVersion={fileVersion}
+        onCancel={() => setEditing(null)}
+        onSave={(text) => { if (editing && text !== editing.formula) edit(formulaOp(selected[0], editing, text)); setEditing(null); }} />
+      {tab !== 'expressions' && <>
       <div className="flex items-center gap-2">
         <input aria-label="Find a property" placeholder="Find a property" value={filter} onChange={(e) => setFilter(e.target.value)}
           className="h-7 min-w-0 flex-1 rounded-md border border-line px-2 text-xs" />
@@ -67,6 +95,7 @@ export function PropertySheet({ md, report, selected, edit, locked }: {
         </section>
       ))}
       {!list.length && <p className="text-xs text-ink-faint">No properties{filter ? ' match' : ''}.</p>}
+      </>}
     </div>
   );
 }

@@ -219,7 +219,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
           {selection.length > 1 && <div className="mb-3 rounded-md bg-sunken px-2 py-1.5 text-xs text-ink-soft">{selection.length} elements selected; the last one selected is shown.</div>}
           <Details doc={d} el={sel} parent={parent} lock={lockedBy(d.report, sel.id)} edit={edit} onDeleted={() => setSelected(parent?.id ?? 'r')} />
           <div className="mt-4 border-t border-line pt-3">
-            <PropertySheet md={md.data} report={d.report} edit={edit}
+            <PropertySheet md={md.data} report={d.report} edit={edit} path={d.path} fileVersion={d.fileVersion}
               selected={selection.map((id) => find(d.report, id)).filter((e): e is DesignerElement => !!e)}
               locked={selection.map((id) => lockedBy(d.report, id)).find(Boolean) ? 'Part of the selection is read-only on the web: its properties are shown for reference.' : undefined} />
           </div>
