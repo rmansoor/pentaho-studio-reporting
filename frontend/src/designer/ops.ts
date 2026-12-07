@@ -11,6 +11,9 @@ export type Op =
   | { kind: 'attributeExpression'; id: string; ns: string; name: string; value: unknown }
   | { kind: 'styleExpression'; id: string; name: string; value: unknown }
   | { kind: 'rename'; id: string; name: string | undefined }
+  /** RD-2.5: a function added at the end of the report's functions (the server builds it through its allow-list). */
+  | { kind: 'addFunction'; expression: { class: string; name: string; properties?: Record<string, unknown> } }
+  | { kind: 'removeFunction'; name: string }
   /** RD-1.6: morph, an element becoming another basic type in place (its values are separate operations). */
   | { kind: 'retype'; id: string; type: string }
   | { kind: 'insert'; parent: string; index: number; element: DesignerElement }
@@ -95,6 +98,8 @@ function guard(root: DesignerElement, op: Op) {
       return;
     }
     case 'batch':
+    case 'addFunction':
+    case 'removeFunction':
       return;
   }
 }
@@ -154,6 +159,20 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       if (op.name === undefined) delete el.name;
       else el.name = op.name;
       return { doc: next, inverse: { ...op, name: old } };
+    }
+    case 'addFunction': {
+      const list = ((root as unknown as { expressions?: { name?: string }[] }).expressions ??= []);
+      if (list.some((x) => x.name === op.expression.name)) throw new OpError(`The report already has a function named ${op.expression.name}`);
+      list.push(structuredClone(op.expression));
+      return { doc: next, inverse: { kind: 'removeFunction', name: op.expression.name } };
+    }
+    case 'removeFunction': {
+      const list = (root as unknown as { expressions?: { class: string; name?: string; properties?: Record<string, unknown> }[] }).expressions ?? [];
+      const i = list.findIndex((x) => x.name === op.name);
+      if (i < 0) throw new OpError(`No report function ${op.name}`);
+      // only the newest functions can go (the server keeps the stored ones; RD-4 edits them)
+      const [gone] = list.splice(i, 1);
+      return { doc: next, inverse: { kind: 'addFunction', expression: gone as { class: string; name: string } } };
     }
     case 'retype': {
       const { el } = need(root, op.id);

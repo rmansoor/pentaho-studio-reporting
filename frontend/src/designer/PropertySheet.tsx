@@ -6,6 +6,7 @@ import type { Op } from './ops';
 import { hexOf, inherited, parse, rows, setOps, shared, showLength, type Row } from './properties';
 import { FormulaEditor } from './FormulaEditor';
 import { FormatEditor } from './FormatEditor';
+import { ConditionalDialog } from './ConditionalDialog';
 import { formatKindOf, patternAttribute, type FormatKind } from './formats';
 import { expressionOf, formulasOf, formulaOp, setFormulaOps, type FormulaRef } from './formulas';
 
@@ -34,6 +35,7 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   const kinds = [...new Set(selected.map((e) => formatKindOf(e.type)))];
   const formatKind: FormatKind | null = kinds.length === 1 ? kinds[0] : null;
   const [formatting, setFormatting] = useState(false);
+  const [conditional, setConditional] = useState(false);
   const CORE_NS = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
   const firstCore = selected[0]?.attributes[CORE_NS] ?? {};
   const formulas = selected.length === 1 ? formulasOf(selected[0]) : [];
@@ -94,6 +96,12 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
         <Button size="sm" variant="ghost" className="self-start" onClick={() => setFormatting(true)}>
           {formatKind === 'message' ? 'Edit message…' : formatKind === 'number' ? 'Number format…' : 'Date format…'}
         </Button>
+      )}
+      {selected.length === 1 && selected[0].type === 'number-field' && !locked && (
+        <Button size="sm" variant="ghost" className="self-start" onClick={() => setConditional(true)}>Conditional formatting…</Button>
+      )}
+      {selected.length === 1 && selected[0].type === 'number-field' && (
+        <ConditionalDialog open={conditional} el={selected[0]} report={report} path={path} edit={edit} onClose={() => setConditional(false)} />
       )}
       {formatKind && (
         <FormatEditor open={formatting} kind={formatKind}

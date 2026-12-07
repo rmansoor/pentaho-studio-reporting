@@ -190,12 +190,81 @@ public final class DesignerFields {
     return row;
   }
 
+  /** The most rows conditional formatting's top/bottom rules read (RD-2.5). */
+  public static final int MAX_ROWS = 50_000;
+
+  /**
+   * Some columns of the stored report's rows (RD-2.5: top/bottom thresholds per group), under the field list's
+   * rules (allow-listed data sources, the time limit), at most {@link #MAX_ROWS}; null when there are more, or none
+   * can be read.
+   */
+  public static java.util.List<Object[]> rows( MasterReport stored, String[] columns ) {
+    MasterReport copy;
+    synchronized ( stored ) {
+      copy = (MasterReport) stored.derive( true );
+    }
+    CompoundDataFactory usable = new CompoundDataFactory();
+    for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
+      if ( queryable.test( df.getClass().getName() ) ) {
+        usable.add( df );
+      }
+    }
+    copy.setDataFactory( usable );
+    String query = copy.getQuery();
+    int reportTimeout = copy.getQueryTimeout();
+    int seconds = Math.max( 1, Math.min( TIMEOUT_SECONDS, reportTimeout > 0 ? reportTimeout : Integer.MAX_VALUE ) );
+    if ( query == null || usable.size() == 0 ) {
+      return null;
+    }
+    try {
+      if ( !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
+        return null;
+      }
+      TableModel t = run( copy, usable, query, seconds, TIMEOUT_SECONDS * 1000L, MAX_ROWS + 1 );
+      if ( t.getRowCount() > MAX_ROWS ) {
+        return null;
+      }
+      int[] idx = new int[ columns.length ];
+      for ( int i = 0; i < columns.length; i++ ) {
+        idx[ i ] = -1;
+        for ( int c = 0; c < t.getColumnCount(); c++ ) {
+          if ( columns[ i ].equals( t.getColumnName( c ) ) ) {
+            idx[ i ] = c;
+          }
+        }
+        if ( idx[ i ] < 0 ) {
+          return null;
+        }
+      }
+      java.util.List<Object[]> out = new java.util.ArrayList<>();
+      for ( int r = 0; r < t.getRowCount(); r++ ) {
+        Object[] row = new Object[ idx.length ];
+        for ( int i = 0; i < idx.length; i++ ) {
+          row[ i ] = t.getValueAt( r, idx[ i ] );
+        }
+        out.add( row );
+      }
+      return out;
+    } catch ( Exception e ) {
+      if ( LOG.isDebugEnabled() ) {
+        LOG.debug( "Reading the report's rows failed", e );
+      }
+      return null;
+    }
+  }
+
   /** The query's columns (at most one row), asked on a thread the time limit can stop. */
   private static TableModel structure( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs ) throws Exception {
-    return run( copy, df, query, seconds, timeoutMs, false );
+    return run( copy, df, query, seconds, timeoutMs, 0 );
   }
 
   private static TableModel run( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs, boolean data ) throws Exception {
+    return run( copy, df, query, seconds, timeoutMs, data ? 1 : 0 );
+  }
+
+  /** rows 0: the columns only (design-time structure); n: the first n rows of data. */
+  private static TableModel run( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs, int rows ) throws Exception {
+    final boolean data = rows > 0;
     AtomicReference<DataFactory> running = new AtomicReference<>();
     Future<TableModel> f = QUERIES.submit( () -> {
       DataFactory d = df.derive();
@@ -203,18 +272,18 @@ public final class DesignerFields {
       d.initialize( new DesignTimeDataFactoryContext( copy ) );
       try {
         // the Integer constructor is (timeout, limit); the int one is (limit, timeout)
-        QueryDataRowWrapper params = new QueryDataRowWrapper( new StaticDataRow(), Integer.valueOf( seconds ), Integer.valueOf( 1 ) );
+        QueryDataRowWrapper params = new QueryDataRowWrapper( new StaticDataRow(), Integer.valueOf( seconds ), Integer.valueOf( Math.max( 1, rows ) ) );
         TableModel t = !data && d instanceof DataFactoryDesignTimeSupport
           ? ( (DataFactoryDesignTimeSupport) d ).queryDesignTimeStructure( query, params )
           : d.queryData( query, params );
         // the column names and types (and, for data, the first row)
         DefaultTableModel shape = new TypedColumns( t );
-        if ( data && t.getRowCount() > 0 ) {
-          Object[] first = new Object[ t.getColumnCount() ];
-          for ( int c = 0; c < first.length; c++ ) {
-            first[ c ] = t.getValueAt( 0, c );
+        for ( int r = 0; data && r < Math.min( rows, t.getRowCount() ); r++ ) {
+          Object[] row = new Object[ t.getColumnCount() ];
+          for ( int c = 0; c < row.length; c++ ) {
+            row[ c ] = t.getValueAt( r, c );
           }
-          shape.addRow( first );
+          shape.addRow( row );
         }
         if ( t instanceof CloseableTableModel ) {
           ( (CloseableTableModel) t ).close();

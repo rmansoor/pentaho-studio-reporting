@@ -39,7 +39,7 @@ import java.util.regex.Pattern;
  * its own output always uses that run's data; a saved .prpt keeps the cut-offs of the day it was saved (Report
  * Designer and Pentaho schedules don't recompute them), which the save dialog says ({@link PrptExporter#note}).</p>
  */
-final class ConditionalFormats {
+public final class ConditionalFormats {
   static final List<String> KINDS = List.of( "value", "rank", "scale", "icons" );
   static final List<String> OPS = List.of( "GT", "GTE", "LT", "LTE", "EQ", "NEQ", "BETWEEN" );
   static final int MAX_RULES = 10;
@@ -78,11 +78,60 @@ final class ConditionalFormats {
     if ( !rules.isArray() || rules.size() == 0 ) {
       return;
     }
+    Scope scope = scope( file );
+    Target t = new Target( Json.required( column, "column" ), scope, () -> grouped( file, column, scope, ctx ), basePattern( column ), CalcColumns.isCalc( column ) );
+    Compiled c = compile( rules, t );
+    for ( Map.Entry<StyleKey, String> e : c.styles.entrySet() ) {
+      cell.setStyleExpression( e.getKey(), formula( e.getValue() ) );
+    }
+    if ( c.formatString != null ) {
+      cell.setAttributeExpression( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FORMAT_STRING, formula( c.formatString ) );
+    }
+    for ( String[] fn : c.functions ) {
+      if ( !has( report, fn[ 0 ] ) ) {
+        report.addExpression( totalFunction( fn ) );
+      }
+    }
+  }
+
+  /** What rules are compiled for: a field, the group scope, the field's values by group (for top/bottom), its number format. */
+  public static final class Target {
+    final String column;
+    final Scope scope;
+    final java.util.function.Supplier<Map<List<Object>, List<Double>>> grouped;
+    final String basePattern;
+    /** The min and max come from the data (baked), not from report functions. */
+    final boolean bakedRange;
+
+    public Target( String column, Scope scope, java.util.function.Supplier<Map<List<Object>, List<Double>>> grouped, String basePattern, boolean bakedRange ) {
+      this.column = column;
+      this.scope = scope;
+      this.grouped = grouped;
+      this.basePattern = basePattern;
+      this.bakedRange = bakedRange;
+    }
+  }
+
+  /**
+   * Compiled rules: style formulas by key, a format-string formula (icons), and the report functions they need
+   * ({name, "min"|"max", field, group}).
+   */
+  public static final class Compiled {
+    public final Map<StyleKey, String> styles = new LinkedHashMap<>();
+    public String formatString;
+    public final List<String[]> functions = new ArrayList<>();
+  }
+
+  /** Rules compiled to formulas (CWBA-95; shared by Quick report and the web Report Designer, RD-2.5). */
+  public static Compiled compile( JsonNode rules, Target t ) {
+    if ( !rules.isArray() ) {
+      throw new Json.BadRequest( "rules must be a list" );
+    }
     if ( rules.size() > MAX_RULES ) {
       throw new Json.BadRequest( "A column can have at most " + MAX_RULES + " formatting rules" );
     }
-    String field = ref( Json.required( column, "column" ) );
-    Scope scope = scope( file );
+    String field = ref( t.column );
+    Compiled out = new Compiled();
     Map<StyleKey, List<String[]>> branches = new LinkedHashMap<>(); // key -> [condition, value]
     String scaleBackground = null;
     String iconFormat = null;
@@ -97,17 +146,17 @@ final class ConditionalFormats {
           addStyle( branches, valueCondition( field, r ), r.path( "style" ) );
           break;
         case "rank":
-          addStyle( branches, rankCondition( field, r, file, column, scope, ctx ), r.path( "style" ) );
+          addStyle( branches, rankCondition( field, r, t ), r.path( "style" ) );
           break;
         case "scale":
           if ( scaleBackground == null ) {
-            scaleBackground = scale( report, field, column, scope, r.path( "scale" ), file, ctx );
+            scaleBackground = scale( field, t, r.path( "scale" ), out );
           }
           break;
         default:
           if ( iconFormat == null ) {
-            String ratio = ratio( report, field, column, scope, file, ctx );
-            String base = basePattern( column );
+            String ratio = ratio( field, t, out );
+            String base = t.basePattern;
             iconFormat = "=IF(NOT(ISNUMBER(" + field + "));\"" + base + "\";IF(ISEXPORTTYPE(\"pageable/pdf\");"
               + icons( ratio, base, ICON_ARROWS_PDF ) + ";" + icons( ratio, base, ICON_ARROWS ) + "))";
             iconColor = "IF(" + ratio + ">=2/3;\"" + ICON_COLORS[ 0 ] + "\";IF(" + ratio + "<=1/3;\"" + ICON_COLORS[ 2 ]
@@ -120,14 +169,48 @@ final class ConditionalFormats {
     }
     for ( Map.Entry<StyleKey, List<String[]>> e : branches.entrySet() ) {
       String fallback = e.getKey() == ElementStyleKeys.BACKGROUND_COLOR && scaleBackground != null ? scaleBackground : null;
-      cell.setStyleExpression( e.getKey(), formula( chain( e.getValue(), fallback ) ) );
+      out.styles.put( e.getKey(), chain( e.getValue(), fallback ) );
     }
     if ( scaleBackground != null && !branches.containsKey( ElementStyleKeys.BACKGROUND_COLOR ) ) {
-      cell.setStyleExpression( ElementStyleKeys.BACKGROUND_COLOR, formula( "=" + scaleBackground ) );
+      out.styles.put( ElementStyleKeys.BACKGROUND_COLOR, "=" + scaleBackground );
     }
-    if ( iconFormat != null ) {
-      cell.setAttributeExpression( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FORMAT_STRING, formula( iconFormat ) );
+    out.formatString = iconFormat;
+    return out;
+  }
+
+  /** A per-group total min or max function ({name, "min"|"max", field, group}). */
+  static Expression totalFunction( String[] fn ) {
+    if ( "min".equals( fn[ 1 ] ) ) {
+      TotalItemMinFunction f = new TotalItemMinFunction();
+      f.setName( fn[ 0 ] );
+      f.setField( fn[ 2 ] );
+      f.setGroup( fn[ 3 ] );
+      return f;
     }
+    TotalItemMaxFunction f = new TotalItemMaxFunction();
+    f.setName( fn[ 0 ] );
+    f.setField( fn[ 2 ] );
+    f.setGroup( fn[ 3 ] );
+    return f;
+  }
+
+  /** A Quick report column's numeric values by group key, from the compiler's data pass. */
+  static Map<List<Object>, List<Double>> grouped( JsonNode file, JsonNode column, Scope scope, ReportBands.Context ctx ) {
+    int valueIdx = queryIndex( file, Json.required( column, "column" ), CalcColumns.isCalc( column ) ? "NONE" : Json.text( column, "aggregation", "NONE" ) );
+    List<Integer> keyIdx = new ArrayList<>();
+    for ( int g = 0; g < scope.level; g++ ) {
+      keyIdx.add( queryIndex( file, scope.columns.get( g ), "NONE" ) );
+    }
+    Map<List<Object>, List<Double>> byGroup = new LinkedHashMap<>();
+    for ( List<Object> row : ctx.rows.get() ) {
+      Object v = row.get( valueIdx );
+      if ( v instanceof Number ) {
+        List<Object> key = new ArrayList<>();
+        keyIdx.forEach( k -> key.add( row.get( k ) ) );
+        byGroup.computeIfAbsent( key, k -> new ArrayList<>() ).add( ( (Number) v ).doubleValue() );
+      }
+    }
+    return byGroup;
   }
 
   // ------------------------------------------------------------------------------------------ rule pieces
@@ -176,7 +259,7 @@ final class ConditionalFormats {
   }
 
   /** Top/bottom N or N%: the row's value against its group's threshold, computed from the report's rows. */
-  static String rankCondition( String field, JsonNode r, JsonNode file, JsonNode column, Scope scope, ReportBands.Context ctx ) {
+  static String rankCondition( String field, JsonNode r, Target t ) {
     JsonNode rank = r.path( "rank" );
     boolean top = !"bottom".equals( Json.text( rank, "dir", "top" ) );
     boolean percent = rank.path( "percent" ).asBoolean( false );
@@ -184,26 +267,14 @@ final class ConditionalFormats {
     if ( !( n > 0 ) || ( percent && n > 100 ) ) {
       throw new Json.BadRequest( "Top/bottom needs a positive count (or a percentage up to 100)" );
     }
-    int valueIdx = queryIndex( file, Json.required( column, "column" ), Json.text( column, "aggregation", "NONE" ) );
-    List<Integer> keyIdx = new ArrayList<>();
-    for ( int g = 0; g < scope.level; g++ ) {
-      keyIdx.add( queryIndex( file, scope.columns.get( g ), "NONE" ) );
-    }
-    Map<List<Object>, List<Double>> byGroup = new LinkedHashMap<>();
-    for ( List<Object> row : ctx.rows.get() ) {
-      Object v = row.get( valueIdx );
-      if ( v instanceof Number ) {
-        List<Object> key = new ArrayList<>();
-        keyIdx.forEach( k -> key.add( row.get( k ) ) );
-        byGroup.computeIfAbsent( key, k -> new ArrayList<>() ).add( ( (Number) v ).doubleValue() );
-      }
-    }
+    Map<List<Object>, List<Double>> byGroup = t.grouped.get();
     if ( byGroup.size() > MAX_GROUPS ) {
       throw new Json.BadRequest( "Top/bottom rules support up to " + MAX_GROUPS + " groups" );
     }
     if ( byGroup.isEmpty() ) {
       return "FALSE()";
     }
+    Scope scope = t.scope;
     List<String[]> thresholds = new ArrayList<>();
     for ( Map.Entry<List<Object>, List<Double>> e : byGroup.entrySet() ) {
       thresholds.add( new String[] { groupCondition( scope, e.getKey() ), literal( threshold( e.getValue(), top, n, percent ) ) } );
@@ -270,11 +341,10 @@ final class ConditionalFormats {
   }
 
   /** Background from low to high colour in five steps of the value's position between its group's min and max. */
-  static String scale( MasterReport report, String field, JsonNode column, Scope scope, JsonNode s, JsonNode file,
-                       ReportBands.Context ctx ) {
+  static String scale( String field, Target t, JsonNode s, Compiled out ) {
     String low = hex( Json.text( s, "low", "#fde0dc" ) );
     String high = hex( Json.text( s, "high", "#c8e6c9" ) );
-    String r = ratio( report, field, column, scope, file, ctx );
+    String r = ratio( field, t, out );
     StringBuilder f = new StringBuilder();
     int steps = 5;
     for ( int i = 0; i < steps - 1; i++ ) {
@@ -287,24 +357,15 @@ final class ConditionalFormats {
   }
 
   /** ([value] - group min) / (group max - group min), from per-group total min/max functions (0.5 when flat). */
-  static String ratio( MasterReport report, String field, JsonNode column, Scope scope, JsonNode file, ReportBands.Context ctx ) {
-    String col = Json.required( column, "column" );
-    if ( CalcColumns.isCalc( column ) ) {
-      return bakedRatio( field, column, scope, file, ctx );
+  static String ratio( String field, Target t, Compiled out ) {
+    if ( t.bakedRange ) {
+      return bakedRatio( field, t );
     }
-    String min = "studio_cf_min_" + safe( col );
-    String max = "studio_cf_max_" + safe( col );
-    if ( !has( report, min ) ) {
-      TotalItemMinFunction fmin = new TotalItemMinFunction();
-      fmin.setName( min );
-      fmin.setField( col );
-      fmin.setGroup( scope.group );
-      report.addExpression( fmin );
-      TotalItemMaxFunction fmax = new TotalItemMaxFunction();
-      fmax.setName( max );
-      fmax.setField( col );
-      fmax.setGroup( scope.group );
-      report.addExpression( fmax );
+    String min = "studio_cf_min_" + safe( t.column );
+    String max = "studio_cf_max_" + safe( t.column );
+    if ( out.functions.stream().noneMatch( f -> f[ 0 ].equals( min ) ) ) {
+      out.functions.add( new String[] { min, "min", t.column, t.scope.group } );
+      out.functions.add( new String[] { max, "max", t.column, t.scope.group } );
     }
     return "IF([" + max + "]=[" + min + "];0.5;(" + field + "-[" + min + "])/([" + max + "]-[" + min + "]))";
   }
@@ -313,21 +374,16 @@ final class ConditionalFormats {
    * Ratio for a calculated column: the engine's total min/max functions see shares (% of total/group) before their
    * totals are known, so each group's min and max come from the data pass, as for top/bottom thresholds.
    */
-  static String bakedRatio( String field, JsonNode column, Scope scope, JsonNode file, ReportBands.Context ctx ) {
-    int valueIdx = queryIndex( file, Json.required( column, "column" ), "NONE" );
-    List<Integer> keyIdx = new ArrayList<>();
-    for ( int g = 0; g < scope.level; g++ ) {
-      keyIdx.add( queryIndex( file, scope.columns.get( g ), "NONE" ) );
-    }
+  static String bakedRatio( String field, Target t ) {
     Map<List<Object>, double[]> byGroup = new LinkedHashMap<>();
-    for ( List<Object> row : ctx.rows.get() ) {
-      Object v = row.get( valueIdx );
-      if ( v instanceof Number ) {
-        List<Object> key = new ArrayList<>();
-        keyIdx.forEach( k -> key.add( row.get( k ) ) );
-        double d = ( (Number) v ).doubleValue();
-        byGroup.merge( key, new double[] { d, d }, ( a, b ) -> new double[] { Math.min( a[ 0 ], b[ 0 ] ), Math.max( a[ 1 ], b[ 1 ] ) } );
+    for ( Map.Entry<List<Object>, List<Double>> e : t.grouped.get().entrySet() ) {
+      double lo = Double.POSITIVE_INFINITY;
+      double hi = Double.NEGATIVE_INFINITY;
+      for ( double d : e.getValue() ) {
+        lo = Math.min( lo, d );
+        hi = Math.max( hi, d );
       }
+      byGroup.put( e.getKey(), new double[] { lo, hi } );
     }
     if ( byGroup.size() > MAX_GROUPS ) {
       throw new Json.BadRequest( "Colour scales and arrows on calculated columns support up to " + MAX_GROUPS + " groups" );
@@ -335,6 +391,7 @@ final class ConditionalFormats {
     if ( byGroup.isEmpty() ) {
       return "0.5";
     }
+    Scope scope = t.scope;
     List<String[]> mins = new ArrayList<>();
     List<String[]> maxs = new ArrayList<>();
     for ( Map.Entry<List<Object>, double[]> e : byGroup.entrySet() ) {
@@ -386,13 +443,13 @@ final class ConditionalFormats {
   // ------------------------------------------------------------------------------------------- plumbing
 
   /** Which group the per-group rules use: the innermost one that shows summaries (level = groups above + 1). */
-  static final class Scope {
+  public static final class Scope {
     final String group;
     final int level;
     final List<String> columns;
     final List<String> dataTypes;
 
-    Scope( String group, int level, List<String> columns, List<String> dataTypes ) {
+    public Scope( String group, int level, List<String> columns, List<String> dataTypes ) {
       this.group = group;
       this.level = level;
       this.columns = columns;
