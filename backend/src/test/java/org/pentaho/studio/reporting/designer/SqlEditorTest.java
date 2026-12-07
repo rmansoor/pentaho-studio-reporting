@@ -135,7 +135,8 @@ class SqlEditorTest {
     assertTrue( refusal( salesSummary, doc ).contains( "Write Report Queries" ) );
     ConnectionRules.mayWriteQueries = () -> true;
     for ( String bad : new String[] { "DELETE FROM CUSTOMER_W_TER", "SELECT 1; DROP TABLE CUSTOMER_W_TER", "SELECT * FROM T WHERE A = ${NOT_A_PARAM}",
-      "SELECT 1 -- hidden", "WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x" } ) {
+      "SELECT 1 -- hidden", "WITH x AS (DELETE FROM t RETURNING *) SELECT * FROM x", "SELECT FILE_READ('/etc/passwd') FROM CUSTOMER_W_TER",
+      "SELECT * FROM CSVREAD('/etc/passwd')" } ) {
       ObjectNode d = DocumentSaveTest.doc( salesSummary );
       ( (ObjectNode) sql( d, 0 ).get( "texts" ) ).put( "Query 1", bad );
       assertNotNull( refusal( salesSummary, d ), bad );
@@ -187,6 +188,17 @@ class SqlEditorTest {
       c.put( "url", u ).putNull( "driver" );
       assertNotNull( refusal( prpt, doc ), u );
     }
+    // embedded H2 / HSQLDB in memory: administrators only (review of #57)
+    for ( String u : new String[] { "jdbc:h2:mem:x", "jdbc:hsqldb:mem:x" } ) {
+      ObjectNode d = DocumentSaveTest.doc( prpt );
+      ( (ObjectNode) sql( d, 0 ).get( "connection" ) ).put( "url", u ).putNull( "driver" );
+      assertTrue( refusal( prpt, d ).contains( "administrators" ), u );
+    }
+    ConnectionRules.admin = () -> true;
+    ObjectNode d = DocumentSaveTest.doc( prpt );
+    ( (ObjectNode) sql( d, 0 ).get( "connection" ) ).put( "url", "jdbc:h2:mem:x" ).putNull( "driver" );
+    assertNotNull( DocumentSave.save( prpt, d ) );
+    ConnectionRules.admin = () -> false;
     // a driver class that isn't known for the URL
     ObjectNode doc = DocumentSaveTest.doc( prpt );
     ( (ObjectNode) sql( doc, 0 ).get( "connection" ) ).put( "driver", "com.example.Evil" ).put( "url", "jdbc:postgresql://db/other" );

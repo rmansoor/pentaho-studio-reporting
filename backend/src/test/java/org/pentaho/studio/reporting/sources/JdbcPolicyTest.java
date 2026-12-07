@@ -65,7 +65,22 @@ class JdbcPolicyTest {
     assertNull( why( null, "jdbc:sqlserver://db:1433;databaseName=sales;encrypt=true" ) );
     assertNull( why( "org.hsqldb.jdbcDriver", "jdbc:hsqldb:hsql://localhost:9001/sampledata" ), "the sample data server" );
     assertNull( why( "org.h2.Driver", "jdbc:h2:tcp://db/sales" ) );
-    assertNull( why( "org.h2.Driver", "jdbc:h2:mem:test" ) );
+    assertNull( p.reason( "org.h2.Driver", "jdbc:h2:mem:test", Map.of(), true ), "in memory, for administrators" );
+  }
+
+  /** Review of #57: an embedded H2 or HSQLDB user is the database's admin and can read server files with FILE_READ. */
+  @Test
+  void embeddedH2AndHsqldbAreForAdministrators() {
+    for ( String u : new String[] { "jdbc:h2:mem:x", "jdbc:h2:mem:", "jdbc:hsqldb:mem:x", "jdbc:h2:res:/x", "jdbc:hsqldb:res:/x", "jdbc:h2:file:/tmp/x", "jdbc:h2:./x" } ) {
+      assertNotNull( p.reason( null, u, Map.of(), false ), u );
+    }
+    assertNull( p.reason( null, "jdbc:h2:mem:x", Map.of(), true ) );
+    assertNull( p.reason( null, "jdbc:hsqldb:mem:x", Map.of(), true ) );
+    assertNotNull( p.reason( null, "jdbc:h2:file:/tmp/x", Map.of(), true ), "files never" );
+    assertNotNull( p.reason( null, "jdbc:hsqldb:res:/x", Map.of(), true ) );
+    // servers stay open to authors (the server's own accounts apply)
+    assertNull( p.reason( null, "jdbc:h2:tcp://db/sales", Map.of(), false ) );
+    assertNull( p.reason( null, "jdbc:hsqldb:hsql://db:9001/sampledata", Map.of(), false ) );
   }
 
   @Test

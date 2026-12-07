@@ -267,7 +267,7 @@ final class SqlSources {
       for ( String k : d.getPropertyNames() ) {
         props.put( k, d.getProperty( k ) );
       }
-      String why = ConnectionRules.policy.get().reason( driver, url, props );
+      String why = ConnectionRules.policy.get().reason( driver, url, props, Boolean.TRUE.equals( ConnectionRules.admin.get() ) );
       if ( why != null ) {
         throw new DocumentApplier.Refused( where + ": " + why );
       }

@@ -429,6 +429,14 @@ public final class DesignerFields {
     AtomicReference<DataFactory> running = new AtomicReference<>();
     Future<TableModel> f = QUERIES.submit( () -> {
       DataFactory d = df.derive();
+      // review of #57: SQL runs on read-only connections, rolled back when closed
+      for ( DataFactory each : flatten( d ) ) {
+        if ( each instanceof org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SimpleSQLReportDataFactory ) {
+          org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SimpleSQLReportDataFactory sql =
+            (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SimpleSQLReportDataFactory) each;
+          sql.setConnectionProvider( ReadOnlyConnections.wrap( sql.getConnectionProvider() ) );
+        }
+      }
       running.set( d );
       d.initialize( new DesignTimeDataFactoryContext( copy ) );
       try {

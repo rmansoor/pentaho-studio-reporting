@@ -101,6 +101,16 @@ public final class JdbcPolicy {
    * @param properties the connection's properties (user and password included; their values aren't looked at)
    */
   public String reason( String driver, String url, Map<String, String> properties ) {
+    return reason( driver, url, properties, false );
+  }
+
+  /**
+   * @param administrator whether the connection is an administrator's (review of #57: embedded H2 and HSQLDB
+   *                      databases, even in memory, make their user the database's administrator, who can read server
+   *                      files with FILE_READ, CSVREAD, LOAD_FILE…; only administrators may use them embedded, others
+   *                      reach those engines through an administrator's approved JNDI connection)
+   */
+  public String reason( String driver, String url, Map<String, String> properties, boolean administrator ) {
     if ( mode == Mode.JNDI_ONLY ) {
       return "This server only allows the server's JNDI connections in reports; ask an administrator";
     }
@@ -147,11 +157,17 @@ public final class JdbcPolicy {
       if ( !( rest.startsWith( "mem:" ) || rest.startsWith( "tcp:" ) || rest.startsWith( "ssl:" ) ) ) {
         return "jdbc:h2 connections must be to an H2 server (tcp: or ssl:) or in memory (mem:)";
       }
+      if ( !administrator && !( rest.startsWith( "tcp:" ) || rest.startsWith( "ssl:" ) ) ) {
+        return "Embedded H2 databases (mem:) are for administrators: their user can read server files; use an approved JNDI connection";
+      }
     }
     if ( "hsqldb".equals( scheme ) ) {
       String rest = colon < 0 ? "" : u.substring( colon + 1 ).toLowerCase( Locale.ROOT );
       if ( !( rest.startsWith( "hsql:" ) || rest.startsWith( "hsqls:" ) || rest.startsWith( "http:" ) || rest.startsWith( "https:" ) || rest.startsWith( "mem:" ) ) ) {
         return "jdbc:hsqldb connections must be to an HSQLDB server (hsql:, hsqls:, http:, https:) or in memory (mem:)";
+      }
+      if ( !administrator && rest.startsWith( "mem:" ) ) {
+        return "Embedded HSQLDB databases (mem:) are for administrators: their user can read server files; use an approved JNDI connection";
       }
     }
     return null;

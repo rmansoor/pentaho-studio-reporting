@@ -59,7 +59,7 @@ final class ConnectionRules {
       return null;
     }
     @SuppressWarnings( "unchecked" )
-    String why = policy.get().reason( (String) c[ 0 ], (String) c[ 1 ], (Map<String, String>) c[ 2 ] );
+    String why = policy.get().reason( (String) c[ 0 ], (String) c[ 1 ], (Map<String, String>) c[ 2 ], Boolean.TRUE.equals( admin.get() ) );
     if ( why != null && LOG.isDebugEnabled() ) {
       LOG.debug( "A report connection was refused: " + why );
     }
