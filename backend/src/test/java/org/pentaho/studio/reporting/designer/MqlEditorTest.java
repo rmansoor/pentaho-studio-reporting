@@ -1,0 +1,231 @@
+package org.pentaho.studio.reporting.designer;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
+import org.pentaho.reporting.engine.classic.core.CompoundDataFactory;
+import org.pentaho.reporting.engine.classic.core.MasterReport;
+import org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.util.function.Function;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * RD-3.3 (CWBA-247): the Metadata (MQL) editor. Order Status's queries open in the query builder and edit; builder
+ * edits become MQL on the server (Quick report's builder, stubbed here: the platform's metadata isn't in unit tests);
+ * raw MQL is checked; scripts stay as they are; writing queries needs the Write Report Queries permission.
+ */
+class MqlEditorTest {
+  /** Order Status's Metadata queries, from the corpus file (its PMD parser module needs the platform). */
+  static java.util.Map<String, String> queries = new java.util.LinkedHashMap<>();
+  static final Function<JsonNode, String> STUB = q -> "<mql><domain_id>" + q.path( "domain" ).asText() + "</domain_id><model_id>"
+    + q.path( "model" ).asText() + "</model_id><!-- built " + q.path( "columns" ).size() + " columns --></mql>";
+
+  @BeforeAll
+  static void boot() throws Exception {
+    ClassicEngineBoot.getInstance().start();
+    byte[] prpt = Files.readAllBytes( new File( DocumentReaderTest.CORPUS, "Operational Reports/Order Status.prpt" ).toPath() );
+    try ( java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream( new java.io.ByteArrayInputStream( prpt ) ) ) {
+      for ( java.util.zip.ZipEntry e; ( e = z.getNextEntry() ) != null; ) {
+        if ( e.getName().equals( "datasources/pmd-ds.xml" ) ) {
+          org.w3c.dom.Element root = MqlSources.xml( new String( z.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8 ) );
+          org.w3c.dom.NodeList qs = root.getElementsByTagName( "data:query" );
+          for ( int i = 0; i < qs.getLength(); i++ ) {
+            org.w3c.dom.Element q = (org.w3c.dom.Element) qs.item( i );
+            queries.put( q.getAttribute( "name" ), q.getTextContent().trim() );
+          }
+        }
+      }
+    }
+    assertEquals( java.util.List.of( "StatusList", "Query 1" ), new java.util.ArrayList<>( queries.keySet() ) );
+  }
+
+  @BeforeEach
+  void author() {
+    ConnectionRules.mayWriteQueries = () -> true;
+    ConnectionRules.admin = () -> false;
+    MqlSources.build = STUB;
+    MqlSources.validate = mql -> null;
+  }
+
+  @AfterEach
+  void reset() {
+    author();
+  }
+
+  /** A report on Order Status's Metadata source (domain steel-wheels, its two queries). */
+  static MasterReport report() {
+    MasterReport r = new MasterReport();
+    PmdDataFactory df = new PmdDataFactory();
+    df.setDomainId( "steel-wheels" );
+    df.setXmiFile( "../metadata.xmi" );
+    queries.forEach( ( n, q ) -> df.setQuery( n, q, null, null ) );
+    CompoundDataFactory c = new CompoundDataFactory();
+    c.add( df );
+    r.setDataFactory( c );
+    r.setQuery( "Query 1" );
+    return r;
+  }
+
+  static ObjectNode doc( MasterReport r ) {
+    return DocumentReader.read( r, java.util.Locale.US );
+  }
+
+  /** Applies an edited document to the report, as a save does. */
+  static MasterReport saved( MasterReport r, ObjectNode edited ) {
+    DocumentApplier.apply( r, doc( r ), edited );
+    return r;
+  }
+
+  static PmdDataFactory pmdOf( MasterReport r ) {
+    return (PmdDataFactory) ReportData.sources( r.getDataFactory() ).get( 0 );
+  }
+
+  static String refusal( MasterReport r, ObjectNode doc ) {
+    return assertThrows( DocumentApplier.Refused.class, () -> DocumentApplier.apply( r, doc( r ), doc ) ).getMessage();
+  }
+
+  static ObjectNode mql( ObjectNode doc ) {
+    return (ObjectNode) doc.at( "/report/dataSources/0/mql" );
+  }
+
+  @Test
+  void orderStatusOpensInTheBuilder() throws Exception {
+    ObjectNode doc = doc( report() );
+    JsonNode src = doc.at( "/report/dataSources/0" );
+    assertEquals( MqlSources.PMD, src.get( "class" ).asText() );
+    assertTrue( src.get( "editable" ).asBoolean() );
+    JsonNode m = src.get( "mql" );
+    assertEquals( "steel-wheels", m.get( "domain" ).asText() );
+    JsonNode q = m.at( "/builder/Query 1" );
+    assertEquals( "BV_ORDERS", q.get( "model" ).asText() );
+    assertTrue( q.get( "distinct" ).asBoolean() );
+    assertEquals( 6, q.get( "columns" ).size() );
+    assertEquals( "{\"category\":\"CAT_ORDERS\",\"column\":\"BC_ORDERDETAILS_TOTAL\",\"aggregation\":\"SUM\"}", q.get( "columns" ).get( 3 ).toString() );
+    JsonNode f = q.get( "filters" ).get( 0 );
+    assertEquals( "BC_ORDERS_STATUS", f.get( "column" ).asText() );
+    assertEquals( "EQUAL", f.get( "op" ).asText() );
+    assertEquals( "oStatus", f.get( "param" ).asText() );
+    assertEquals( "[\"Shipped\"]", f.get( "values" ).toString() );
+    assertEquals( 1, m.at( "/builder/StatusList/columns" ).size() );
+    assertTrue( m.at( "/texts/Query 1" ).asText().contains( "[param:oStatus]" ) );
+  }
+
+  @Test
+  void builderEditsBecomeMqlOnTheServer() throws Exception {
+    ObjectNode doc = doc( report() );
+    ObjectNode q = (ObjectNode) mql( doc ).at( "/builder/Query 1" );
+    ( (ArrayNode) q.get( "columns" ) ).remove( 5 ); // drop the comments
+    ( (ArrayNode) q.withArray( "sorts" ) ).addObject().put( "column", "BC_ORDERS_ORDERNUMBER" ).put( "dir", "DESC" );
+    MasterReport saved = saved( report(), doc );
+    assertEquals( "<mql><domain_id>steel-wheels</domain_id><model_id>BV_ORDERS</model_id><!-- built 5 columns --></mql>", pmdOf( saved ).getQuery( "Query 1" ) );
+    assertEquals( pmdOf( report() ).getQuery( "StatusList" ), pmdOf( saved ).getQuery( "StatusList" ), "the other query is kept" );
+    // another domain, no permission, or a builder failure: refused
+    doc = doc( report() );
+    ( (ObjectNode) mql( doc ).at( "/builder/Query 1" ) ).put( "domain", "finance" );
+    assertTrue( refusal( report(), doc ).contains( "domain" ) );
+    ConnectionRules.mayWriteQueries = () -> false;
+    doc = doc( report() );
+    ( (ObjectNode) mql( doc ).at( "/builder/Query 1" ) ).put( "distinct", false );
+    assertTrue( refusal( report(), doc ).contains( "Write Report Queries" ) );
+    ConnectionRules.mayWriteQueries = () -> true;
+    MqlSources.build = q2 -> {
+      throw new org.pentaho.studio.util.Json.BadRequest( "Unknown column NOPE" );
+    };
+    assertTrue( refusal( report(), doc ).contains( "Unknown column NOPE" ) );
+  }
+
+  @Test
+  void rawMqlIsChecked() throws Exception {
+    String ok = "<mql><domain_id>steel-wheels</domain_id><model_id>BV_ORDERS</model_id><selections><selection><view>CAT_ORDERS</view>"
+      + "<column>BC_ORDERS_STATUS</column></selection></selections></mql>";
+    ObjectNode doc = doc( report() );
+    ( (ObjectNode) mql( doc ).get( "texts" ) ).put( "StatusList", ok );
+    assertEquals( ok, pmdOf( saved( report(), doc ) ).getQuery( "StatusList" ) );
+    String[] bad = {
+      "<!DOCTYPE mql [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><mql><domain_id>&x;</domain_id></mql>",
+      "<mql><domain_id>finance</domain_id></mql>", "<query><domain_id>steel-wheels</domain_id></query>", "not xml",
+      "<mql><domain_id>steel-wheels</domain_id>" + "x".repeat( MqlSources.MAX_TEXT ) + "</mql>" };
+    for ( String b : bad ) {
+      ObjectNode d = doc( report() );
+      ( (ObjectNode) mql( d ).get( "texts" ) ).put( "StatusList", b );
+      assertNotNull( refusal( report(), d ), b.substring( 0, Math.min( 40, b.length() ) ) );
+    }
+    MqlSources.validate = m -> "no such column";
+    ObjectNode d = doc( report() );
+    ( (ObjectNode) mql( d ).get( "texts" ) ).put( "StatusList", ok );
+    assertTrue( refusal( report(), d ).contains( "no such column" ) );
+  }
+
+  @Test
+  void conditionsTheBuilderCantShowAreRawOnly() {
+    String head = "<mql><domain_id>d</domain_id><model_id>m</model_id><parameters><parameter name=\"p\" defaultValue=\"&quot;A&quot;|&quot;B &quot;&quot;x&quot;&quot;&quot;\"/></parameters>"
+      + "<selections><selection><view>C</view><column>X</column><aggregation>NONE</aggregation></selection></selections><constraints>";
+    String tail = "</constraints><orders><order><direction>DESC</direction><selection><view>C</view><column>X</column><aggregation>SUM</aggregation></selection></order></orders></mql>";
+    java.util.function.Function<String, JsonNode> one = c -> MqlSources.parse( head + "<constraint><operator>AND</operator><condition>" + c.replace( "&", "&amp;" ).replace( "<", "&lt;" ).replace( ">", "&gt;" ) + "</condition></constraint>" + tail );
+    // the forms Quick report's builder writes
+    assertEquals( "[\"A\",\"B \\\"x\\\"\"]", one.apply( "IN([C.X];[param:p])" ).at( "/filters/0/values" ).toString() );
+    assertEquals( "NOT_IN", one.apply( "NOT(IN([C.X];\"a\";\"b\"))" ).at( "/filters/0/op" ).asText() );
+    assertEquals( "[\"a\",\"b\"]", one.apply( "IN([C.X];\"a\";\"b\")" ).at( "/filters/0/values" ).toString() );
+    assertEquals( "GTE", one.apply( "[C.X.SUM] >= 250" ).at( "/filters/0/op" ).asText() );
+    assertEquals( "SUM", one.apply( "[C.X.SUM] >= 250" ).at( "/filters/0/aggregation" ).asText() );
+    assertEquals( "2026-01-31", one.apply( "[C.X] < DATEVALUE(\"2026-01-31\")" ).at( "/filters/0/values/0" ).asText() );
+    assertEquals( "IS_NULL", one.apply( "ISNA([C.X])" ).at( "/filters/0/op" ).asText() );
+    assertEquals( "NOT_NULL", one.apply( "NOT(ISNA([C.X]))" ).at( "/filters/0/op" ).asText() );
+    assertEquals( "DESC", one.apply( "ISNA([C.X])" ).at( "/sorts/0/dir" ).asText() );
+    // anything else is edited as raw MQL
+    for ( String c : new String[] { "LIKE([C.X];\"%a%\")", "AND([C.X] > 1;[C.X] < 5)", "[C.X] = [C.Y]", "CONTAINS([C.X];\"a\")", "NOT(IN([C.X];\"a\")" } ) {
+      assertNull( one.apply( c ), c );
+    }
+    assertNull( MqlSources.parse( head + "<constraint><operator>AND NOT</operator><condition>ISNA([C.X])</condition></constraint>" + tail ) );
+    assertNull( MqlSources.parse( "<!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]><mql><domain_id>&e;</domain_id></mql>" ) );
+  }
+
+  @Test
+  void scriptsAndTheDomainStayAsTheyAre() throws Exception {
+    ObjectNode doc = doc( report() );
+    mql( doc ).put( "globalScript", "groovy" );
+    assertTrue( refusal( report(), doc ).contains( "scripts" ) );
+    doc = doc( report() );
+    ( (ObjectNode) mql( doc ).get( "scripts" ) ).put( "Query 1", "javascript" );
+    assertTrue( refusal( report(), doc ).contains( "scripts" ) );
+    doc = doc( report() );
+    mql( doc ).put( "domain", "finance" );
+    assertTrue( refusal( report(), doc ).contains( "domain" ) );
+  }
+
+  @Test
+  void newMetadataSourcesUseTheBuilder() throws Exception {
+    ObjectNode doc = doc( report() );
+    ObjectNode n = ( (ArrayNode) doc.at( "/report/dataSources" ) ).addObject();
+    n.put( "id", "new:1" ).put( "class", MqlSources.PMD ).putArray( "queries" ).add( "Customers" );
+    ObjectNode m = n.putObject( "mql" ).put( "domain", "steel-wheels" );
+    m.putObject( "builder" ).putObject( "Customers" ).put( "domain", "steel-wheels" ).put( "model", "BV_CUSTOMERS" ).putArray( "columns" ).addObject().put( "column", "BC_CUSTOMER_W_TER_CUSTOMERNAME" );
+    m.putObject( "scripts" );
+    MasterReport saved = saved( report(), doc );
+    PmdDataFactory added = (PmdDataFactory) ReportData.sources( saved.getDataFactory() ).get( 1 );
+    assertEquals( "steel-wheels", added.getDomainId() );
+    assertTrue( added.getQuery( "Customers" ).contains( "BV_CUSTOMERS" ) );
+    ConnectionRules.mayWriteQueries = () -> false;
+    assertTrue( refusal( report(), doc ).contains( "Write Report Queries" ) );
+  }
+
+  @Test
+  void theTestRunBuildsOrChecksTheQuery() throws Exception {
+    MasterReport r = report();
+    ObjectNode b = (ObjectNode) MqlSources.parse( pmdOf( report() ).getQuery( "Query 1" ) );
+    ObjectNode out = DesignerFields.test( r, "d0", "Query 1", "", b );
+    assertTrue( out.get( "mql" ).asText().contains( "built 6 columns" ), out.toString() );
+    assertTrue( DesignerFields.test( r, "d0", "Query 1", "<mql><domain_id>finance</domain_id></mql>", null ).get( "error" ).asText().contains( "domain" ) );
+    ConnectionRules.mayWriteQueries = () -> false;
+    assertThrows( SecurityException.class, () -> DesignerFields.test( r, "d0", "Query 1", "", b ) );
+  }
+}

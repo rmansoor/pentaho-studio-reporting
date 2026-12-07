@@ -167,6 +167,26 @@ export interface DataSource {
   renamed?: Record<string, string>;
   /** RD-3.2: an SQL data source's connection (never its password), query texts and scripts (read-only). */
   sql?: SqlSource;
+  /** RD-3.3: a Metadata data source's domain, MQL, query builder forms and scripts (read-only). */
+  mql?: MqlSource;
+}
+
+/** RD-3.3: Quick report's query, the builder's form of an MQL query (the server builds the MQL). */
+export interface MqlQuery {
+  domain: string;
+  model: string;
+  distinct?: boolean;
+  columns: { column: string; category?: string; aggregation?: string }[];
+  filters: { column: string; category?: string; op: string; values: string[]; combine?: 'AND' | 'OR'; aggregation?: string; param?: string }[];
+  sorts: { column: string; category?: string; aggregation?: string; dir: 'ASC' | 'DESC' }[];
+}
+export interface MqlSource {
+  domain: string;
+  texts: Record<string, string>;
+  /** Each query's builder form; null when the builder can't show it (edited as MQL). */
+  builder: Record<string, MqlQuery | null>;
+  scripts: Record<string, string>;
+  globalScript: string | null;
 }
 
 /**
@@ -218,8 +238,8 @@ export const fieldsApi = {
   get: (path: string, signal?: AbortSignal, query?: string | null) =>
     sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}${query ? `&query=${encodeURIComponent(query)}` : ''}`, undefined, signal),
   /** RD-3.2: a query being written, run on its saved SQL source's connection. */
-  test: (req: { path: string; source: string; query: string; text: string }, signal?: AbortSignal) =>
-    sendJson<QueryPreview>('POST', `${DESIGNER_API}/fields/test`, req, signal),
+  test: (req: { path: string; source: string; query: string; text: string; builder?: MqlQuery }, signal?: AbortSignal) =>
+    sendJson<QueryPreview & { mql?: string }>('POST', `${DESIGNER_API}/fields/test`, req, signal),
   preview: (path: string, query: string, signal?: AbortSignal) =>
     sendJson<QueryPreview>('GET', `${DESIGNER_API}/fields/preview?path=${encodeURIComponent(path)}&query=${encodeURIComponent(query)}`, undefined, signal),
 };

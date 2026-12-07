@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import { apply } from './ops';
-import { addQuery, connectionReason, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
+import { PMD_CLASS, addQuery, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
 
 const sql: DataSource = { id: 'd0', class: 'SQLReportDataFactory', label: 'JDBC', queries: ['Query 1', 'TerritoryList'], editable: true, readOnly: null };
 const script: DataSource = { id: 'd1', class: 'ScriptableDataFactory', label: 'Scripting', queries: ['s'], editable: false, readOnly: 'Runs a script' };
@@ -112,5 +112,41 @@ describe('SQL editor model', () => {
     expect(connectionReason({ kind: 'jdbc', url: 'jdbc:postgresql://db/x?password=********', urlHidden: true })).toBeNull();
     expect(connectionReason({ kind: 'jdbc', url: 'jdbc:postgresql://db/x', driver: 'org.postgresql.Driver' })).toBeNull();
     expect(schemeOf('jdbc:sqlserver://db;x=1')).toBe('sqlserver');
+  });
+});
+
+describe('Metadata editor model', () => {
+  const q1 = { domain: 'steel-wheels', model: 'BV_ORDERS', distinct: true, columns: [{ column: 'BC_ORDERS_STATUS', category: 'CAT_ORDERS', aggregation: 'NONE' }], filters: [{ column: 'BC_ORDERS_STATUS', op: 'EQUAL', values: ['Shipped'], param: 'oStatus' }], sorts: [] };
+  const pmd = (): DataSource => ({ id: 'd0', class: PMD_CLASS, label: 'Metadata', queries: ['Query 1', 'StatusList'], editable: true, readOnly: null,
+    mql: { domain: 'steel-wheels', texts: { 'Query 1': '<mql/>', StatusList: '<mql/>' }, builder: { 'Query 1': q1, StatusList: null }, scripts: {}, globalScript: null } });
+  const rep = (): DesignerElement => ({ ...report(), query: 'Query 1', dataSources: [pmd()] });
+
+  it('moves a renamed query’s MQL and builder form with it', () => {
+    const r = rep();
+    const d = run(r, renameQuery(r, 'd0', 'Query 1', 'Orders')).doc;
+    expect(d.report.dataSources![0].mql!.builder.Orders).toEqual(q1);
+    expect(d.report.dataSources![0].mql!.texts.Orders).toBe('<mql/>');
+    expect('Query 1' in d.report.dataSources![0].mql!.builder).toBe(false);
+    const d2 = apply(d, deleteQuery(d.report, 'd0', 'Orders')).doc;
+    expect(Object.keys(d2.report.dataSources![0].mql!.builder)).toEqual(['StatusList']);
+  });
+
+  it('adds a new Metadata source with an empty builder query', () => {
+    const s = newMqlSource('steel-wheels', 'BV_ORDERS', ['Query 1']);
+    expect(s.class).toBe(PMD_CLASS);
+    expect(s.queries).toEqual(['Query 2']);
+    expect(s.mql!.builder['Query 2']).toEqual(emptyMqlQuery('steel-wheels', 'BV_ORDERS'));
+  });
+
+  it('checks builder queries and raw MQL as the editor can', () => {
+    expect(mqlReason(q1, '')).toBeNull();
+    expect(mqlReason({ ...q1, columns: [] }, '')).toContain('column');
+    expect(mqlReason({ ...q1, model: '' }, '')).toContain('model');
+    expect(mqlReason({ ...q1, filters: [{ column: 'X', op: 'EQUAL', values: [] }] }, '')).toContain('value');
+    expect(mqlReason({ ...q1, filters: [{ column: 'X', op: 'EQUAL', values: ['a'], param: 'bad name' }] }, '')).toContain('parameter');
+    expect(mqlReason(null, '<mql><domain_id>x</domain_id></mql>')).toBeNull();
+    expect(mqlReason(null, '<?xml version="1.0"?>\n<mql/>')).toBeNull();
+    expect(mqlReason(null, 'SELECT 1')).toContain('<mql>');
+    expect(filterText(q1.filters[0], (c) => c.toLowerCase())).toBe('bc_orders_status = ${oStatus} (default Shipped)');
   });
 });

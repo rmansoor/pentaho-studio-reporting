@@ -294,6 +294,11 @@ public final class DesignerFields {
    * query, and the query guard for authors who aren't administrators ({error} otherwise).
    */
   public static ObjectNode test( MasterReport stored, String sourceId, String query, String text ) {
+    return test( stored, sourceId, query, text, null );
+  }
+
+  /** builder: RD-3.3, a Metadata query in the builder's form (the server builds its MQL); otherwise text is the query. */
+  public static ObjectNode test( MasterReport stored, String sourceId, String query, String text, com.fasterxml.jackson.databind.JsonNode builder ) {
     if ( !Boolean.TRUE.equals( ConnectionRules.mayWriteQueries.get() ) ) {
       throw new SecurityException( "Running queries you write needs the Write Report Queries permission" );
     }
@@ -306,8 +311,38 @@ public final class DesignerFields {
     out.putArray( "notes" );
     java.util.List<DataFactory> sources = ReportData.sources( copy.getDataFactory() );
     int i = sourceId != null && sourceId.matches( "d[0-9]{1,4}" ) ? Integer.parseInt( sourceId.substring( 1 ) ) : -1;
+    if ( i >= 0 && i < sources.size() && sources.get( i ) instanceof org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory ) {
+      org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory pmd =
+        (org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory) sources.get( i );
+      String why = ConnectionRules.scriptReason( pmd, query );
+      String mql;
+      try {
+        if ( why != null ) {
+          return out.put( "error", why );
+        }
+        mql = builder != null && builder.isObject() ? MqlSources.built( "The query", pmd, builder ) : MqlSources.raw( "The query", pmd, text );
+      } catch ( DocumentApplier.Refused r ) {
+        return out.put( "error", r.getMessage() );
+      }
+      pmd.setQuery( query, mql, pmd.getScriptingLanguage( query ), pmd.getScript( query ) );
+      for ( DataFactory other : sources ) {
+        if ( other != pmd && java.util.List.of( other.getQueryNames() ).contains( query ) ) {
+          return out.put( "error", "Another data source has a query named " + query + "; rename one of them" );
+        }
+      }
+      ObjectNode result;
+      try {
+        result = preview( copy, query, PREVIEW_ROWS );
+      } catch ( RuntimeException e ) {
+        String id = UUID.randomUUID().toString().substring( 0, 8 );
+        LOG.debug( "Testing a Metadata query failed [" + id + "]", e );
+        result = F.objectNode().put( "query", query ).put( "error", "The query couldn't be run (error " + id + ")" );
+        result.putArray( "notes" );
+      }
+      return result.put( "mql", mql );
+    }
     if ( i < 0 || i >= sources.size() || !( sources.get( i ) instanceof org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory ) ) {
-      return out.put( "error", "Save the report first: the query runs on a saved SQL data source's connection" );
+      return out.put( "error", "Save the report first: the query runs on a saved SQL or Metadata data source" );
     }
     org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory df =
       (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) sources.get( i );

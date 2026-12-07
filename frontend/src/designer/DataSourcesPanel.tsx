@@ -6,6 +6,7 @@ import { fieldsApi, type DataSource, type DesignerDocument } from './designerApi
 import type { Op } from './ops';
 import { addQuery, deleteQuery, deleteSource, isStored, nameReason, renameQuery, setActive } from './dataSources';
 import { SqlEditor } from './SqlEditor';
+import { MqlEditor } from './MqlEditor';
 
 /**
  * The data sources panel (RD-3.1, CWBA-245): the report's data sources and their queries; set the query the report
@@ -24,6 +25,8 @@ export function DataSourcesPanel({ doc, stored, edit }: {
   const [preview, setPreview] = useState<string | null>(null);
   /** RD-3.2: the SQL editor's source ('new' for a new one). */
   const [editing, setEditing] = useState<string | null>(null);
+  /** RD-3.3: the Metadata editor's source ('new' for a new one). */
+  const [editingMql, setEditingMql] = useState<string | null>(null);
   const run = (make: () => Op) => {
     try {
       edit(make());
@@ -41,14 +44,19 @@ export function DataSourcesPanel({ doc, stored, edit }: {
   return (
     <section aria-label="Data sources">
       <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><Database size={12} /> Data sources
-        <button aria-label="Add an SQL data source" title="Add an SQL data source" className="ml-auto rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditing('new')}><Plus size={13} /></button>
+        <button aria-label="Add an SQL data source" title="Add an SQL data source" className="ml-auto rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditing('new')}>+ SQL</button>
+        <button aria-label="Add a Metadata data source" title="Add a Metadata data source" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingMql('new')}>+ Metadata</button>
       </h3>
-      {sources.length === 0 && <p className="text-xs text-ink-faint">None. Add an SQL data source with +; Metadata, Mondrian and table sources come with their editors.</p>}
+      {sources.length === 0 && <p className="text-xs text-ink-faint">None. Add an SQL or Metadata data source; Mondrian and table sources come with their editors.</p>}
       {sources.map((s) => (
         <div key={s.id} className="mb-2" data-source={s.id}>
           <div className="group flex items-center gap-1">
             <span className="min-w-0 flex-1 truncate font-medium" title={s.class}>{s.label}</span>
             {s.restricted && <span className="text-xs text-[#7a5300]">restricted</span>}
+            {s.mql && (
+              <button aria-label={`Edit the Metadata queries of ${s.label}`} title="Edit the queries" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
+                onClick={() => setEditingMql(s.id)}><FileCode2 size={13} /></button>
+            )}
             {s.sql && (
               <button aria-label={`Edit SQL of ${s.label}`} title="Edit the connection and queries" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
                 onClick={() => setEditing(s.id)}><FileCode2 size={13} /></button>
@@ -99,6 +107,7 @@ export function DataSourcesPanel({ doc, stored, edit }: {
           </ul>
         </div>
       ))}
+      <MqlEditor doc={doc} sourceId={editingMql} edit={edit} onClose={() => setEditingMql(null)} />
       <SqlEditor doc={doc} sourceId={editing} stored={stored} edit={edit} onClose={() => setEditing(null)} />
       <PreviewDialog path={doc.path} fileVersion={doc.fileVersion} query={preview} onClose={() => setPreview(null)} />
     </section>

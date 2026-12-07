@@ -307,6 +307,14 @@ public class MetadataResource {
    * dropped, as on a scheduled run.
    */
   public Query buildQuery( JsonNode req, Map<String, Prompt> prompts ) {
+    return buildQuery( req, prompts, true );
+  }
+
+  /**
+   * @param tieBreak whether to sort the remaining columns too (see {@link #tieBreak}); the web Report Designer's
+   *                 Metadata editor (RD-3.3) keeps a query's own order, as Report Designer does
+   */
+  public Query buildQuery( JsonNode req, Map<String, Prompt> prompts, boolean tieBreak ) {
     Resolved rm = resolve( Json.required( req, "domain" ), Json.required( req, "model" ) );
     Query q = new Query( rm.domain, rm.model );
     q.setDisableDistinct( !req.path( "distinct" ).asBoolean( false ) );
@@ -367,7 +375,9 @@ public class MetadataResource {
       q.getOrders().add( new Order( sel, "DESC".equalsIgnoreCase( Json.text( s, "dir", "ASC" ) )
         ? Order.Type.DESC : Order.Type.ASC ) );
     }
-    tieBreak( q );
+    if ( tieBreak ) {
+      tieBreak( q );
+    }
     return q;
   }
 
