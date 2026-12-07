@@ -42,11 +42,36 @@ public class DesignerFieldsResource {
     }
   };
 
+  /**
+   * @param query RD-3.1: optional, another query of the stored report (the active query chosen before saving); it must
+   *              be one of the stored report's own query names
+   */
   @GET
   @Produces( MediaType.APPLICATION_JSON )
-  public Response fields( @QueryParam( "path" ) String path ) {
+  public Response fields( @QueryParam( "path" ) String path, @QueryParam( "query" ) String query ) {
+    return run( path, query, false );
+  }
+
+  /**
+   * RD-3.1: GET …/designer/fields/preview?path=…&amp;query=… — the first rows of one of the stored report's queries,
+   * run as the signed-in user with the report's parameter defaults ({@link DesignerFields#preview}); never cached.
+   */
+  @GET
+  @Path( "preview" )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response preview( @QueryParam( "path" ) String path, @QueryParam( "query" ) String query ) {
+    if ( query == null || query.isEmpty() ) {
+      return Json.error( 400, "query must name one of the report's queries" );
+    }
+    return run( path, query, true );
+  }
+
+  private Response run( String path, String query, boolean preview ) {
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
+    }
+    if ( query != null && ( query.isEmpty() || query.length() > ReportData.MAX_NAME ) ) {
+      return Json.error( 400, "query must name one of the report's queries" );
     }
     try {
       IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
@@ -60,9 +85,12 @@ public class DesignerFieldsResource {
       String version = f.getVersionId() != null ? String.valueOf( f.getVersionId() )
         : String.valueOf( f.getLastModifiedDate() == null ? 0 : f.getLastModifiedDate().getTime() );
       String key = ReportCache.key( user(), path, version );
-      ObjectNode known;
-      synchronized ( ANSWERS ) {
-        known = ANSWERS.get( key );
+      String answer = key + "\u0000" + ( query == null ? "" : query );
+      ObjectNode known = null;
+      if ( !preview ) {
+        synchronized ( ANSWERS ) {
+          known = ANSWERS.get( answer );
+        }
       }
       if ( known != null ) {
         return Json.ok( known );
@@ -79,11 +107,17 @@ public class DesignerFieldsResource {
             return new ReportCache.Parsed( DocumentIO.parse( bytes ), bytes.length );
           }
         } );
-        ObjectNode out = DesignerFields.fields( report );
+        ObjectNode out;
+        try {
+          out = preview ? DesignerFields.preview( report, query, DesignerFields.PREVIEW_ROWS )
+            : DesignerFields.fields( report, DesignerFields.TIMEOUT_SECONDS * 1000L, query );
+        } catch ( IllegalArgumentException unknown ) {
+          return Json.error( 404, "The report has no query of that name" );
+        }
         out.put( "fileVersion", version );
-        if ( !out.has( "error" ) ) {
+        if ( !preview && !out.has( "error" ) ) {
           synchronized ( ANSWERS ) {
-            ANSWERS.put( key, out );
+            ANSWERS.put( answer, out );
           }
         }
         return Json.ok( out );

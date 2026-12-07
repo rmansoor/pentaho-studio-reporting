@@ -14,6 +14,8 @@ export type Op =
   /** RD-2.5: a function added at the end of the report's functions (the server builds it through its allow-list). */
   | { kind: 'addFunction'; expression: { class: string; name: string; properties?: Record<string, unknown> } }
   | { kind: 'removeFunction'; name: string }
+  /** RD-3.1: a report's data sources (their queries) and active query, as one change. */
+  | { kind: 'data'; id: string; dataSources: import('./designerApi').DataSource[]; query: string | null }
   /** RD-2.6: one of the report's properties (title, author, …, encodings); undefined clears it. */
   | { kind: 'property'; name: import('./reportSettings').PropertyKey; value: string | undefined }
   /** RD-1.6: morph, an element becoming another basic type in place (its values are separate operations). */
@@ -88,6 +90,7 @@ function guard(root: DesignerElement, op: Op) {
     case 'styleExpression':
     case 'rename':
     case 'retype':
+    case 'data':
       return editOf(op.id);
     case 'insert':
       if (op.element.readOnly) throw new OpError(`A ${op.element.type} can't be added on the web yet`);
@@ -162,6 +165,14 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       if (op.name === undefined) delete el.name;
       else el.name = op.name;
       return { doc: next, inverse: { ...op, name: old } };
+    }
+    case 'data': {
+      const { el } = need(root, op.id);
+      const old: Op = { kind: 'data', id: op.id, dataSources: structuredClone(el.dataSources ?? []), query: el.query ?? null };
+      el.dataSources = structuredClone(op.dataSources);
+      if (op.query === null) delete el.query;
+      else el.query = op.query;
+      return { doc: next, inverse: old };
     }
     case 'property': {
       const props = (next.properties ??= {});

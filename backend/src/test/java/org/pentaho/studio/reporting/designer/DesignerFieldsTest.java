@@ -191,13 +191,17 @@ class DesignerFieldsTest {
   }
 
   @Test
-  void theOnlyInputIsThePathOfTheStoredFile() {
+  void theOnlyInputsAreThePathOfTheStoredFileAndOneOfItsQueries() {
     Method[] endpoints = java.util.Arrays.stream( DesignerFieldsResource.class.getDeclaredMethods() )
       .filter( m -> m.isAnnotationPresent( jakarta.ws.rs.GET.class ) || m.isAnnotationPresent( jakarta.ws.rs.POST.class )
         || m.isAnnotationPresent( jakarta.ws.rs.PUT.class ) ).toArray( Method[]::new );
-    assertEquals( 1, endpoints.length, "one endpoint" );
-    assertTrue( endpoints[ 0 ].isAnnotationPresent( jakarta.ws.rs.GET.class ) );
-    assertEquals( 1, endpoints[ 0 ].getParameterCount(), "taking only the path" );
-    assertEquals( "path", endpoints[ 0 ].getParameters()[ 0 ].getAnnotation( jakarta.ws.rs.QueryParam.class ).value() );
+    assertEquals( 2, endpoints.length, "the field list and the preview (RD-3.1)" );
+    for ( Method m : endpoints ) {
+      assertTrue( m.isAnnotationPresent( jakarta.ws.rs.GET.class ) );
+      assertEquals( 2, m.getParameterCount(), "taking only the path and a query name" );
+      assertEquals( "path", m.getParameters()[ 0 ].getAnnotation( jakarta.ws.rs.QueryParam.class ).value() );
+      assertEquals( "query", m.getParameters()[ 1 ].getAnnotation( jakarta.ws.rs.QueryParam.class ).value() );
+    }
   }
+
 }

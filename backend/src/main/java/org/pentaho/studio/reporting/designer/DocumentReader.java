@@ -239,13 +239,9 @@ public final class DocumentReader {
     if ( df == null ) {
       return a;
     }
-    if ( df instanceof CompoundDataFactory ) {
-      CompoundDataFactory c = (CompoundDataFactory) df;
-      for ( int i = 0; i < c.size(); i++ ) {
-        a.add( dataSource( c.get( i ) ) );
-      }
-    } else {
-      a.add( dataSource( df ) );
+    int i = 0;
+    for ( DataFactory d : ReportData.sources( df ) ) {
+      a.add( dataSource( d ).put( "id", "d" + i++ ) );
     }
     return a;
   }
@@ -262,9 +258,11 @@ public final class DocumentReader {
     for ( String name : df.getQueryNames() ) {
       q.add( name );
     }
-    // no web editor yet (RD-3): kept as it is when the document is written back
-    n.put( "editable", false );
-    n.put( "readOnly", WebEditable.dataSourceReason( df.getClass().getName() ) );
+    // RD-3.1: the queries of the types the web designer runs can be added, renamed and deleted (their text is
+    // edited by RD-3.2 to RD-3.5); other types are kept as they are
+    boolean editable = ReportData.editable( df.getClass().getName() );
+    n.put( "editable", editable );
+    n.put( "readOnly", editable ? null : WebEditable.dataSourceReason( df.getClass().getName() ) );
     n.put( "restricted", DesignerMetadata.restriction( df.getClass().getName() ) != null );
     return n;
   }

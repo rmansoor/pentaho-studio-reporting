@@ -2,7 +2,9 @@ import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, FunctionSquare, 
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { PointMenu, cx, toast, type MenuItem } from '@studio/common/components/ui';
-import { BAND_LABEL, fieldsApi, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
+import { BAND_LABEL, fieldsApi, type DataSource, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
+import { DataSourcesPanel } from './DataSourcesPanel';
+import { isStored } from './dataSources';
 import { FIELD_MIME, elementTypeFor } from './fieldsModel';
 import { layerOps } from './arrange';
 import { CONTAINERS, lockedBy, type Op } from './ops';
@@ -11,8 +13,8 @@ import { hideOp, isHiddenInDesigner, parentOf, pathTo, treeDrop, whereOnRow, typ
 /**
  * The structure panel (RD-1.8, CWBA-237): a Report tab with every element of the report (bands, groups, elements,
  * sub-reports), its selection the canvas's selection; drag to reorder (the order is the drawing order) or to move
- * into another band; a context menu; hiding bands and elements in the designer. A Data tab lists the data sources and
- * their queries, the parameters and the functions (their editors come with RD-3 and RD-4).
+ * into another band; a context menu; hiding bands and elements in the designer. A Data tab lists the fields, the data
+ * sources and their queries (RD-3.1: the data sources panel), the parameters and the functions.
  */
 const DRAG = 'application/x-pentaho-tree';
 
@@ -30,8 +32,10 @@ export function label(e: DesignerElement): string {
   return e.name && !e.name.startsWith('anonymous') ? `${base}  ${e.name}` : base;
 }
 
-export function StructurePanel({ doc, selection, onSelect, edit, actions }: {
+export function StructurePanel({ doc, stored, selection, onSelect, edit, actions }: {
   doc: DesignerDocument;
+  /** RD-3.1: the master report's data sources as last saved. */
+  stored?: DataSource[];
   selection: string[];
   onSelect: (ids: string[]) => void;
   edit: (op: Op) => boolean | void;
@@ -48,7 +52,7 @@ export function StructurePanel({ doc, selection, onSelect, edit, actions }: {
           </button>
         ))}
       </div>
-      {tab === 'report' ? <ReportTree doc={doc} selection={selection} onSelect={onSelect} edit={edit} actions={actions} /> : <DataTab doc={doc} />}
+      {tab === 'report' ? <ReportTree doc={doc} selection={selection} onSelect={onSelect} edit={edit} actions={actions} /> : <DataTab doc={doc} stored={stored} edit={edit} />}
     </div>
   );
 }
@@ -173,8 +177,12 @@ const ICON = { 'number-field': <Hash size={12} />, 'date-field': <Calendar size=
  * The field selector (RD-1.9, CWBA-238): the stored report's query columns, functions and parameters, as the server
  * reads them (as the signed-in user). Drag one onto a band to place a matching field there.
  */
-function Fields({ doc }: { doc: DesignerDocument }) {
-  const q = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal), staleTime: Infinity, retry: false });
+function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] }) {
+  // RD-3.1: the fields of the query the report uses; a new or renamed one is read once saved
+  const active = doc.report.query ?? null;
+  const source = (doc.report.dataSources ?? []).find((s) => active !== null && s.queries.includes(active));
+  const readable = active === null || !source || isStored(source, active, stored);
+  const q = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active), staleTime: Infinity, retry: false, enabled: readable });
   const groups: [string, ReportField[]][] = [
     ['Query columns', (q.data?.fields ?? []).filter((f) => f.source === 'table')],
     ['Functions', (q.data?.fields ?? []).filter((f) => f.source === 'expression')],
@@ -183,7 +191,8 @@ function Fields({ doc }: { doc: DesignerDocument }) {
   return (
     <section aria-label="Fields">
       <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><ListTree size={12} /> Fields</h3>
-      {q.isLoading && <p className="text-xs text-ink-faint">Reading the report's fields…</p>}
+      {!readable && <p className="text-xs text-ink-faint">Save the report to see the fields of {active}.</p>}
+      {readable && q.isLoading && <p className="text-xs text-ink-faint">Reading the report's fields…</p>}
       {q.error && <p role="alert" className="text-xs text-danger">{(q.error as Error).message}</p>}
       {q.data?.error && <p role="alert" className="mb-1 text-xs text-danger">{q.data.error}</p>}
       {q.data?.notes.map((n) => <p key={n} className="mb-1 text-xs text-[#7a5300]">{n}</p>)}
@@ -210,25 +219,14 @@ function Fields({ doc }: { doc: DesignerDocument }) {
 const short = (cls: string) => cls.slice(cls.lastIndexOf('.') + 1);
 
 /** The report's data: its data sources with their queries (the one it uses marked), parameters and functions. */
-function DataTab({ doc }: { doc: DesignerDocument }) {
+function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSource[]; edit: (op: Op) => boolean | void }) {
   const r = doc.report;
   const fns = useMemo(() => r.expressions ?? [], [r.expressions]);
   const short = (cls: string) => cls.slice(cls.lastIndexOf('.') + 1);
   return (
     <div className="flex flex-col gap-3 px-3 pb-3 text-[13px]">
-      <Fields doc={doc} />
-      <section aria-label="Data sources">
-        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><Database size={12} /> Data sources</h3>
-        {(r.dataSources ?? []).length === 0 && <p className="text-xs text-ink-faint">None</p>}
-        {(r.dataSources ?? []).map((s, i) => (
-          <div key={i} className="mb-1">
-            <div className="font-medium">{s.label}{s.restricted && <span className="ml-1 text-xs text-[#7a5300]">restricted</span>}</div>
-            {s.queries.map((q) => (
-              <div key={q} className={cx('pl-3 text-xs', q === r.query ? 'font-semibold text-accent-strong' : 'text-ink-soft')}>{q}{q === r.query && ' · used by the report'}</div>
-            ))}
-          </div>
-        ))}
-      </section>
+      <Fields doc={doc} stored={stored} />
+      <DataSourcesPanel doc={doc} stored={stored} edit={edit} />
       <section aria-label="Parameters">
         <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> Parameters</h3>
         {doc.parameters.length === 0 && <p className="text-xs text-ink-faint">None</p>}
@@ -243,7 +241,7 @@ function DataTab({ doc }: { doc: DesignerDocument }) {
           <div key={i} className="flex justify-between gap-2"><span className="truncate">{f.name ?? '(unnamed)'}</span><span className="shrink-0 text-xs text-ink-faint">{short(f.class)}</span></div>
         ))}
       </section>
-      <p className="text-xs text-ink-faint">Editing data sources, parameters and functions comes in a later release.</p>
+      <p className="text-xs text-ink-faint">Query editors come next (RD-3.2 to RD-3.5); parameters and functions are edited in later releases.</p>
     </div>
   );
 }

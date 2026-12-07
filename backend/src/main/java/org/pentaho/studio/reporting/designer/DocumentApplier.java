@@ -182,6 +182,10 @@ public final class DocumentApplier {
     styles( e, id, before.path( "styles" ), after.path( "styles" ) );
     attributeExpressions( e, id, before.path( "attributeExpressions" ), after.path( "attributeExpressions" ) );
     styleExpressions( e, id, before.path( "styleExpressions" ), after.path( "styleExpressions" ) );
+    // RD-3.1: data sources and the active query
+    if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition ) {
+      changes += ReportData.apply( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before, after );
+    }
     if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition && after.has( "expressions" ) ) {
       reportFunctions( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before.path( "expressions" ), after.path( "expressions" ) );
     }
