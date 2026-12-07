@@ -66,13 +66,26 @@ public final class DesignerFormulas {
     "CONTENTLINK", "Builds a link to report content" );
   /** Functions not evaluated in the editor: the formula decides how much memory they take. */
   static final Set<String> NOT_EVALUATED = Set.of( "REPT" );
+  /**
+   * Functions whose result can be much longer than their arguments (review of #50): one inside another grows
+   * exponentially (three SUBSTITUTEs on a 1,000-character value reach ~10^12 characters), so such formulas aren't
+   * evaluated in the editor.
+   */
+  static final Set<String> GROWING = Set.of( "SUBSTITUTE", "REPLACE", "CONCATENATE", "TEXTJOIN", "REPT" );
+  /** The deepest nesting evaluated in the editor. */
+  static final int MAX_DEPTH = 32;
+  /** The values an evaluation may be given: how many, and how long each. */
+  static final int MAX_VALUES = 200;
+  static final int MAX_VALUE_LENGTH = 10_000;
 
   private static final Map<Locale, ObjectNode> CATALOG = new ConcurrentHashMap<>();
-  private static final ExecutorService EVAL = Executors.newCachedThreadPool( r -> {
-    Thread t = new Thread( r, "studio-reporting-formula" );
-    t.setDaemon( true );
-    return t;
-  } );
+  /** One small pool for the whole server (review of #50): when it is full, an evaluation answers busy. */
+  static final java.util.concurrent.ThreadPoolExecutor EVAL = new java.util.concurrent.ThreadPoolExecutor( 1, 4, 30, TimeUnit.SECONDS,
+    new java.util.concurrent.SynchronousQueue<>(), r -> {
+      Thread t = new Thread( r, "studio-reporting-formula" );
+      t.setDaemon( true );
+      return t;
+    }, new java.util.concurrent.ThreadPoolExecutor.AbortPolicy() );
 
   private DesignerFormulas() {
   }
@@ -203,8 +216,23 @@ public final class DesignerFormulas {
         return F.objectNode().put( "ok", false ).put( "error", f.asText() + " isn't evaluated in the editor (it can use any amount of memory); it runs in the report" );
       }
     }
+    String values_ = valuesProblem( values );
+    if ( values_ != null ) {
+      return F.objectNode().put( "ok", false ).put( "error", values_ );
+    }
     String body = text.startsWith( "=" ) ? text.substring( 1 ) : text.regionMatches( true, 0, "openformula:", 0, 12 ) ? text.substring( 12 ) : text;
-    Future<ObjectNode> run = EVAL.submit( () -> {
+    String shape;
+    try {
+      shape = shapeProblem( new FormulaParser().parse( body ) );
+    } catch ( ParseException e ) {
+      shape = "The formula can't be read";
+    }
+    if ( shape != null ) {
+      return F.objectNode().put( "ok", false ).put( "error", shape );
+    }
+    Future<ObjectNode> run;
+    try {
+      run = EVAL.submit( () -> {
       Formula f = new Formula( body );
       f.initialize( new Values( values ) );
       TypeValuePair r = f.evaluateTyped();
@@ -221,7 +249,10 @@ public final class DesignerFormulas {
       }
       o.put( "ok", true ).put( "value", s ).put( "type", v == null ? "empty" : v.getClass().getSimpleName() );
       return o;
-    } );
+      } );
+    } catch ( java.util.concurrent.RejectedExecutionException full ) {
+      return F.objectNode().put( "ok", false ).put( "busy", true ).put( "error", "The server is evaluating other formulas; try again in a moment" );
+    }
     try {
       return run.get( EVAL_MILLIS, TimeUnit.MILLISECONDS );
     } catch ( TimeoutException e ) {
@@ -231,6 +262,65 @@ public final class DesignerFormulas {
       Throwable cause = e.getCause() != null ? e.getCause() : e;
       boolean report = cause instanceof ClassCastException || cause instanceof NullPointerException;
       return F.objectNode().put( "ok", false ).put( "error", report ? "This formula needs a running report to be evaluated" : "The formula couldn't be evaluated" );
+    }
+  }
+
+  /** Why the values given are too many or too long, or null. */
+  static String valuesProblem( JsonNode values ) {
+    if ( values == null ) {
+      return null;
+    }
+    if ( values.size() > MAX_VALUES ) {
+      return "At most " + MAX_VALUES + " values can be given";
+    }
+    java.util.Iterator<JsonNode> it = values.elements();
+    while ( it.hasNext() ) {
+      JsonNode v = it.next();
+      if ( !v.isValueNode() ) {
+        return "Values are text, numbers or true/false";
+      }
+      if ( v.asText().length() > MAX_VALUE_LENGTH ) {
+        return "A value is at most " + MAX_VALUE_LENGTH + " characters";
+      }
+    }
+    return null;
+  }
+
+  /** Why a formula's shape isn't evaluated in the editor (growing functions inside each other, deep nesting), or null. */
+  static String shapeProblem( LValue root ) {
+    int[] depth = { 0 };
+    String[] growing = { null };
+    shape( root, 0, null, depth, growing );
+    if ( depth[ 0 ] > MAX_DEPTH ) {
+      return "The formula is nested more than " + MAX_DEPTH + " levels deep, so it isn't evaluated in the editor; it runs in the report";
+    }
+    if ( growing[ 0 ] != null ) {
+      return growing[ 0 ] + " isn't evaluated in the editor (text functions inside each other can grow without limit); it runs in the report";
+    }
+    return null;
+  }
+
+  private static void shape( LValue v, int level, String outerGrowing, int[] depth, String[] growing ) {
+    if ( v == null || level > MAX_DEPTH + 1 ) {
+      depth[ 0 ] = Math.max( depth[ 0 ], level );
+      return;
+    }
+    depth[ 0 ] = Math.max( depth[ 0 ], level );
+    String here = outerGrowing;
+    if ( v instanceof FormulaFunction ) {
+      String name = ( (FormulaFunction) v ).getFunctionName().toUpperCase( Locale.ROOT );
+      if ( GROWING.contains( name ) ) {
+        if ( outerGrowing != null && growing[ 0 ] == null ) {
+          growing[ 0 ] = name + " inside " + outerGrowing;
+        }
+        here = name;
+      }
+    }
+    LValue[] kids = v.getChildValues();
+    if ( kids != null ) {
+      for ( LValue k : kids ) {
+        shape( k, level + 1, here, depth, growing );
+      }
     }
   }
 

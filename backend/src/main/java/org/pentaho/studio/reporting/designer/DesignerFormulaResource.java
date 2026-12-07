@@ -64,7 +64,16 @@ public class DesignerFormulaResource {
     }
     String formula = Json.text( req, "formula", "" );
     if ( req.has( "values" ) && req.get( "values" ).isObject() ) {
-      return Json.ok( DesignerFormulas.evaluate( formula, req.get( "values" ) ) );
+      // every evaluation takes the user's slot (review of #50), as reading the report's data does
+      java.util.concurrent.Semaphore slot = OpenLimit.acquire( user() );
+      if ( slot == null ) {
+        return Json.error( 429, OpenLimit.busyMessage() );
+      }
+      try {
+        return answer( DesignerFormulas.evaluate( formula, req.get( "values" ) ) );
+      } finally {
+        OpenLimit.release( slot );
+      }
     }
     String path = Json.text( req, "path", null );
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
@@ -109,7 +118,7 @@ public class DesignerFormulaResource {
       }
       ObjectNode out = DesignerFormulas.evaluate( formula, values );
       out.set( "row", values );
-      return Json.ok( out );
+      return answer( out );
     } catch ( IllegalArgumentException e ) {
       return Json.error( 413, e.getMessage() );
     } catch ( Exception e ) {
@@ -117,6 +126,11 @@ public class DesignerFormulaResource {
     } finally {
       OpenLimit.release( slot );
     }
+  }
+
+  /** An evaluation's answer; a full server pool is 429 (try again). */
+  private static Response answer( ObjectNode out ) {
+    return out.path( "busy" ).asBoolean() ? Json.error( 429, out.path( "error" ).asText() ) : Json.ok( out );
   }
 
   private static JsonNode parse( String body ) {

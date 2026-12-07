@@ -152,4 +152,61 @@ class FormulaEditorTest {
     ( (ObjectNode) x.get( "properties" ) ).put( "formula", "=[AMOUNT] > 0" );
     assertNotNull( DocumentSave.save( blank, doc ) );
   }
+
+  /** Review of #50: formulas whose text can grow without limit, deep nesting, oversized values and a full pool. */
+  @Test
+  void growingTextFunctionsInsideEachOtherAreNotEvaluated() {
+    ObjectNode v = F.objectNode().put( "T", "a".repeat( 1000 ) );
+    for ( String f : new String[] {
+      "=SUBSTITUTE(SUBSTITUTE(SUBSTITUTE([T]; \"a\"; [T]); \"a\"; [T]); \"a\"; [T])",
+      "=CONCATENATE(SUBSTITUTE([T]; \"a\"; \"bb\"); \"x\")", "=REPLACE([T]; 1; 1; SUBSTITUTE([T]; \"a\"; [T]))",
+      "=UPPER(SUBSTITUTE(LOWER(SUBSTITUTE([T]; \"a\"; [T])); \"a\"; [T]))" } ) {
+      ObjectNode r = DesignerFormulas.evaluate( f, v );
+      assertFalse( r.get( "ok" ).asBoolean(), f );
+      assertTrue( r.get( "error" ).asText().contains( "grow without limit" ), r.toString() );
+    }
+    // one growing function on its own is evaluated
+    assertTrue( DesignerFormulas.evaluate( "=SUBSTITUTE([T]; \"a\"; \"b\")", v ).get( "ok" ).asBoolean() );
+    String deep = "=" + "ABS(".repeat( 40 ) + "1" + ")".repeat( 40 );
+    ObjectNode d = DesignerFormulas.evaluate( deep, v );
+    assertFalse( d.get( "ok" ).asBoolean() );
+    assertTrue( d.get( "error" ).asText().contains( "nested" ), d.toString() );
+  }
+
+  @Test
+  void oversizedValuesAreRefused() {
+    ObjectNode many = F.objectNode();
+    for ( int i = 0; i <= DesignerFormulas.MAX_VALUES; i++ ) {
+      many.put( "F" + i, i );
+    }
+    assertTrue( DesignerFormulas.evaluate( "=1", many ).get( "error" ).asText().contains( "At most" ) );
+    ObjectNode longValue = F.objectNode().put( "T", "x".repeat( DesignerFormulas.MAX_VALUE_LENGTH + 1 ) );
+    assertTrue( DesignerFormulas.evaluate( "=LEN([T])", longValue ).get( "error" ).asText().contains( "characters" ) );
+    ObjectNode nested = F.objectNode();
+    nested.putObject( "T" ).put( "a", 1 );
+    assertFalse( DesignerFormulas.evaluate( "=1", nested ).get( "ok" ).asBoolean() );
+  }
+
+  @Test
+  void aFullPoolAnswersBusy() throws Exception {
+    java.util.concurrent.CountDownLatch hold = new java.util.concurrent.CountDownLatch( 1 );
+    java.util.List<java.util.concurrent.Future<?>> busy = new ArrayList<>();
+    try {
+      for ( int i = 0; i < DesignerFormulas.EVAL.getMaximumPoolSize(); i++ ) {
+        busy.add( DesignerFormulas.EVAL.submit( () -> {
+          hold.await();
+          return null;
+        } ) );
+      }
+      ObjectNode r = DesignerFormulas.evaluate( "=1+1", F.objectNode() );
+      assertFalse( r.get( "ok" ).asBoolean() );
+      assertTrue( r.path( "busy" ).asBoolean(), r.toString() );
+    } finally {
+      hold.countDown();
+      for ( java.util.concurrent.Future<?> f : busy ) {
+        f.get();
+      }
+    }
+    assertEquals( "2", DesignerFormulas.evaluate( "=1+1", F.objectNode() ).get( "value" ).asText(), "and evaluates again once it has room" );
+  }
 }
