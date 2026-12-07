@@ -14,6 +14,8 @@ export type Op =
   /** RD-2.5: a function added at the end of the report's functions (the server builds it through its allow-list). */
   | { kind: 'addFunction'; expression: { class: string; name: string; properties?: Record<string, unknown> } }
   | { kind: 'removeFunction'; name: string }
+  /** RD-2.6: one of the report's properties (title, author, …, encodings); undefined clears it. */
+  | { kind: 'property'; name: import('./reportSettings').PropertyKey; value: string | undefined }
   /** RD-1.6: morph, an element becoming another basic type in place (its values are separate operations). */
   | { kind: 'retype'; id: string; type: string }
   | { kind: 'insert'; parent: string; index: number; element: DesignerElement }
@@ -100,6 +102,7 @@ function guard(root: DesignerElement, op: Op) {
     case 'batch':
     case 'addFunction':
     case 'removeFunction':
+    case 'property':
       return;
   }
 }
@@ -159,6 +162,13 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       if (op.name === undefined) delete el.name;
       else el.name = op.name;
       return { doc: next, inverse: { ...op, name: old } };
+    }
+    case 'property': {
+      const props = (next.properties ??= {});
+      const old = props[op.name];
+      if (op.value === undefined) delete props[op.name];
+      else props[op.name] = op.value;
+      return { doc: next, inverse: { ...op, value: old } };
     }
     case 'addFunction': {
       const list = ((root as unknown as { expressions?: { name?: string }[] }).expressions ??= []);

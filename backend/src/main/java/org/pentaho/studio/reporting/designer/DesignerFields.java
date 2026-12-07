@@ -220,7 +220,7 @@ public final class DesignerFields {
       if ( !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
         return null;
       }
-      TableModel t = run( copy, usable, query, seconds, TIMEOUT_SECONDS * 1000L, MAX_ROWS + 1 );
+      TableModel t = run( copy, usable, query, seconds, TIMEOUT_SECONDS * 1000L, MAX_ROWS + 1, columns );
       if ( t.getRowCount() > MAX_ROWS ) {
         return null;
       }
@@ -255,15 +255,16 @@ public final class DesignerFields {
 
   /** The query's columns (at most one row), asked on a thread the time limit can stop. */
   private static TableModel structure( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs ) throws Exception {
-    return run( copy, df, query, seconds, timeoutMs, 0 );
+    return run( copy, df, query, seconds, timeoutMs, 0, null );
   }
 
   private static TableModel run( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs, boolean data ) throws Exception {
-    return run( copy, df, query, seconds, timeoutMs, data ? 1 : 0 );
+    return run( copy, df, query, seconds, timeoutMs, data ? 1 : 0, null );
   }
 
   /** rows 0: the columns only (design-time structure); n: the first n rows of data. */
-  private static TableModel run( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs, int rows ) throws Exception {
+  /** keep: the only columns whose values are kept (review of #54: top/bottom needs the group and value columns); null keeps all. */
+  private static TableModel run( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs, int rows, String[] keep ) throws Exception {
     final boolean data = rows > 0;
     AtomicReference<DataFactory> running = new AtomicReference<>();
     Future<TableModel> f = QUERIES.submit( () -> {
@@ -278,10 +279,11 @@ public final class DesignerFields {
           : d.queryData( query, params );
         // the column names and types (and, for data, the first row)
         DefaultTableModel shape = new TypedColumns( t );
+        java.util.Set<String> kept = keep == null ? null : java.util.Set.of( keep );
         for ( int r = 0; data && r < Math.min( rows, t.getRowCount() ); r++ ) {
           Object[] row = new Object[ t.getColumnCount() ];
           for ( int c = 0; c < row.length; c++ ) {
-            row[ c ] = t.getValueAt( r, c );
+            row[ c ] = kept == null || kept.contains( t.getColumnName( c ) ) ? t.getValueAt( r, c ) : null;
           }
           shape.addRow( row );
         }

@@ -79,6 +79,10 @@ public final class DocumentApplier {
     Map<String, JsonNode> storedNodes = new HashMap<>();
     indexJson( stored.get( "report" ), storedNodes );
     a.element( storedNodes, edited.get( "report" ) );
+    // RD-2.6: the report's own settings (properties, encodings)
+    if ( edited.has( "properties" ) ) {
+      a.changes += ReportSettings.apply( report, stored.path( "properties" ), edited.get( "properties" ) );
+    }
     if ( idsOut != null ) {
       idsOut.putAll( a.clientIds );
     }
@@ -289,6 +293,15 @@ public final class DocumentApplier {
         JsonNode bv = b.get( name );
         JsonNode av = a.get( name );
         AttributeMetaData am = md == null ? null : md.getAttributeDescription( ns, name );
+        // RD-2.6: page setup, within bounds
+        if ( CORE_NS.equals( ns ) && "page-definition".equals( name ) && !same( bv, av ) ) {
+          if ( !( e instanceof MasterReport ) || av == null || !av.has( "$page" ) ) {
+            throw new Refused( id + ": the page setup is set on the report as one page format" );
+          }
+          ( (MasterReport) e ).setPageDefinition( ReportSettings.page( av, id + ": page setup" ) );
+          changes++;
+          continue;
+        }
         // RD-2.1: raw HTML and script attributes stay as they are (a report from Report Designer keeps its own)
         String restricted = WebEditable.attributeReason( ns, name );
         if ( restricted != null && !same( bv, av ) ) {
@@ -405,6 +418,9 @@ public final class DocumentApplier {
    * per-group min and max); changing or removing existing ones comes with the function editor (RD-4). New ones are
    * built through the expression registry, with the same refusals as any expression, and need a name of their own.
    */
+  /** The most report functions one save may add (review of #54). */
+  static final int MAX_NEW_FUNCTIONS = 50;
+
   private void reportFunctions( org.pentaho.reporting.engine.classic.core.AbstractReportDefinition report, String id, JsonNode before, JsonNode after ) {
     if ( !after.isArray() ) {
       return;
@@ -423,6 +439,9 @@ public final class DocumentApplier {
       if ( x.getName() != null ) {
         names.add( x.getName() );
       }
+    }
+    if ( after.size() - had > MAX_NEW_FUNCTIONS ) {
+      throw new Refused( id + ": at most " + MAX_NEW_FUNCTIONS + " report functions can be added at once" );
     }
     for ( int i = had; i < after.size(); i++ ) {
       JsonNode n = after.get( i );
