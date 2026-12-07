@@ -48,6 +48,8 @@
   <bean class="org.pentaho.studio.reporting.designer.DesignerFieldsResource"/>
   <!-- Web Report Designer formula editor (RD-2.2, CWBA-240) -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerFormulaResource"/>
+  <!-- Web Report Designer format editor (RD-2.4, CWBA-242) -->
+  <bean class="org.pentaho.studio.reporting.designer.DesignerFormatResource"/>
   <!-- Web Report Designer (RD-0, CWBA-209): .prpt documents as JSON -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerResource"/>
 
