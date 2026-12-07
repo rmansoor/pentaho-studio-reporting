@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import { apply } from './ops';
-import { MDX_CLASS, PMD_CLASS, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
+import { MDX_CLASS, PMD_CLASS, TABLE_CLASS, newTableSource, tableReason, valueReason, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
 
 const sql: DataSource = { id: 'd0', class: 'SQLReportDataFactory', label: 'JDBC', queries: ['Query 1', 'TerritoryList'], editable: true, readOnly: null };
 const script: DataSource = { id: 'd1', class: 'ScriptableDataFactory', label: 'Scripting', queries: ['s'], editable: false, readOnly: 'Runs a script' };
@@ -176,5 +176,43 @@ describe('MDX editor model', () => {
     expect(d.report.dataSources![0].mdx!.texts).toEqual({ Top: 'with set x select 1' });
     const n = newMdxSource('SteelWheels', ['Query 1']);
     expect([n.class, n.queries, n.mdx!.catalog]).toEqual([MDX_CLASS.banded, ['Query 2'], 'SteelWheels']);
+  });
+});
+
+describe('table editor model', () => {
+  const pie = { columns: [{ name: 'Product', type: 'java.lang.String' }, { name: 'Sales', type: 'java.lang.Number' }], rows: [['Stuffed Toys', '284713'], ['Electric Cars', '123312']] };
+
+  it('checks values against their column types', () => {
+    expect(valueReason('java.lang.Integer', '12')).toBeNull();
+    expect(valueReason('java.lang.Integer', '12.5')).not.toBeNull();
+    expect(valueReason('java.lang.Number', '1.5e3')).toBeNull();
+    expect(valueReason('java.lang.Number', 'lots')).not.toBeNull();
+    expect(valueReason('java.lang.Boolean', 'TRUE')).toBeNull();
+    expect(valueReason('java.util.Date', '2026-01-15')).toBeNull();
+    expect(valueReason('java.util.Date', '2026-02-30')).not.toBeNull();
+    expect(valueReason('java.util.Date', '15/01/2026')).not.toBeNull();
+    expect(valueReason('java.lang.Integer', null)).toBeNull();
+    expect(valueReason('java.lang.String', 'x'.repeat(4001))).not.toBeNull();
+  });
+
+  it('checks a table as the server does, saying where', () => {
+    expect(tableReason(pie)).toBeNull();
+    expect(tableReason({ ...pie, rows: [...pie.rows, ['Wood Toys', 'n/a']] })).toBe('Row 3, Sales: A number');
+    expect(tableReason({ ...pie, columns: [pie.columns[0], { name: 'Product', type: 'java.lang.Number' }] })).toContain('own name');
+    expect(tableReason({ ...pie, columns: [pie.columns[0], { name: 'X', type: 'java.lang.Runtime' }] })).toContain('type');
+    expect(tableReason({ columns: pie.columns, rows: Array.from({ length: 10_001 }, () => ['a', '1']) })).toContain('at most');
+  });
+
+  it('adds, renames and deletes tables with the panel', () => {
+    const s = newTableSource(['Query 1']);
+    expect(s.class).toBe(TABLE_CLASS);
+    const r: DesignerElement = { ...report(), query: 'Query 2', dataSources: [s] };
+    const { op } = addQuery(r, s.id);
+    const d = run(r, op).doc;
+    expect(Object.keys(d.report.dataSources![0].table!.tables)).toEqual(['Query 2', 'Query 3']);
+    const d2 = apply(d, renameQuery(d.report, s.id, 'Query 3', 'Regions')).doc;
+    expect(Object.keys(d2.report.dataSources![0].table!.tables)).toEqual(['Query 2', 'Regions']);
+    const d3 = apply(d2, deleteQuery(d2.report, s.id, 'Regions')).doc;
+    expect(Object.keys(d3.report.dataSources![0].table!.tables)).toEqual(['Query 2']);
   });
 });

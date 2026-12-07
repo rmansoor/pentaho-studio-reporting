@@ -171,6 +171,14 @@ export interface DataSource {
   mql?: MqlSource;
   /** RD-3.4: an MDX data source's catalog, mode, MDX and scripts (read-only). */
   mdx?: MdxSource;
+  /** RD-3.5: a table data source's tables. */
+  table?: { tables: Record<string, StaticTable> };
+}
+
+/** RD-3.5: a static table: typed columns and rows of text values (null for none); the server converts them. */
+export interface StaticTable {
+  columns: { name: string; type: string }[];
+  rows: (string | null)[][];
 }
 
 /** RD-3.4: a Mondrian or olap4j MDX source; the catalog is an approved Mondrian schema (its connection follows it). */
