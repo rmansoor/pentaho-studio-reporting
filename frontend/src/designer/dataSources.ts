@@ -1,4 +1,4 @@
-import type { DataSource, DesignerElement, MqlQuery, SqlConnection, SqlSource } from './designerApi';
+import type { DataSource, DesignerElement, MdxSource, MqlQuery, SqlConnection, SqlSource } from './designerApi';
 import { newId } from './ops';
 import type { Op } from './ops';
 
@@ -48,6 +48,7 @@ export function addQuery(report: DesignerElement, sourceId: string): { op: Op; n
     s.mql.texts[name] = '';
     s.mql.builder[name] = null;
   }
+  if (s.mdx) s.mdx.texts[name] = '';
   return { op: op(report, list, report.query ?? (all.length === 0 ? name : null)), name };
 }
 
@@ -75,6 +76,14 @@ export function renameQuery(report: DesignerElement, sourceId: string, from: str
       }
     }
   }
+  if (s.mdx) {
+    for (const k of ['texts', 'scripts'] as const) {
+      if (from in s.mdx[k]) {
+        s.mdx[k][to] = s.mdx[k][from];
+        delete s.mdx[k][from];
+      }
+    }
+  }
   if (s.mql) {
     for (const k of ['texts', 'scripts', 'builder'] as const) {
       const m = s.mql[k] as Record<string, unknown>;
@@ -95,6 +104,10 @@ export function deleteQuery(report: DesignerElement, sourceId: string, name: str
   if (s.sql) {
     delete s.sql.texts[name];
     delete s.sql.scripts[name];
+  }
+  if (s.mdx) {
+    delete s.mdx.texts[name];
+    delete s.mdx.scripts[name];
   }
   if (s.mql) {
     delete s.mql.texts[name];
@@ -214,4 +227,40 @@ export function filterText(f: MqlQuery['filters'][number], label: (col: string) 
   const what = f.aggregation && f.aggregation !== 'NONE' ? `${f.aggregation}(${label(f.column)})` : label(f.column);
   const val = f.param ? `\${${f.param}}${f.values.length ? ` (default ${f.values.join(', ')})` : ''}` : f.values.join(', ');
   return `${what} ${ops[f.op] ?? f.op} ${['IS_NULL', 'NOT_NULL'].includes(f.op) ? '' : val}`.trim();
+}
+
+/** RD-3.4: the Mondrian data source class of each mode. */
+export const MDX_CLASS: Record<MdxSource['mode'], string> = {
+  banded: 'org.pentaho.reporting.engine.classic.extensions.datasources.mondrian.BandedMDXDataFactory',
+  denormalized: 'org.pentaho.reporting.engine.classic.extensions.datasources.mondrian.DenormalizedMDXDataFactory',
+  legacy: 'org.pentaho.reporting.engine.classic.extensions.datasources.mondrian.LegacyBandedMDXDataFactory',
+};
+
+/** A source in another mode (another Mondrian kind, the same connection and queries). */
+export function withMode(s: DataSource, mode: MdxSource['mode']): DataSource {
+  if (!s.mdx || s.mdx.family !== 'mondrian') throw new Error('Only Mondrian sources change their mode');
+  return { ...s, class: MDX_CLASS[mode], mdx: { ...s.mdx, mode } };
+}
+
+/** A new Mondrian data source on an approved catalog, with one empty query. */
+export function newMdxSource(catalog: string, taken: string[]): DataSource {
+  let n = 1;
+  while (taken.includes(`Query ${n}`)) n++;
+  const q = `Query ${n}`;
+  return {
+    id: newId(), class: MDX_CLASS.banded, label: 'OLAP (Mondrian)', queries: [q], editable: true, readOnly: null,
+    mdx: { family: 'mondrian', mode: 'banded', catalog, connection: 'jndi', texts: { [q]: '' }, scripts: {}, globalScript: null },
+  };
+}
+
+/** The catalog a name stands for among the approved ones (design-time file names are lower case), or null. */
+export function approvedCatalog(name: string | null | undefined, approved: string[]): string | null {
+  if (!name) return null;
+  return approved.find((a) => a === name) ?? approved.find((a) => a.toLowerCase() === name.toLowerCase()) ?? null;
+}
+
+/** A Mondrian Parameter() for a report parameter, as the MDX guard accepts. */
+export function mdxParameter(name: string, valueType: string | null): string {
+  const numeric = /Integer|Long|Double|Float|BigDecimal|Number|Short/.test(valueType ?? '');
+  return `Parameter("${name}", ${numeric ? 'NUMERIC' : 'STRING'}, ${numeric ? '0' : '""'})`;
 }

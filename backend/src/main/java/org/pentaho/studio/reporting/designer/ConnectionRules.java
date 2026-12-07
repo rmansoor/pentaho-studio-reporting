@@ -59,7 +59,12 @@ final class ConnectionRules {
       return null;
     }
     @SuppressWarnings( "unchecked" )
-    String why = policy.get().reason( (String) c[ 0 ], (String) c[ 1 ], (Map<String, String>) c[ 2 ], Boolean.TRUE.equals( admin.get() ) );
+    Map<String, String> props = (Map<String, String>) c[ 2 ];
+    boolean administrator = Boolean.TRUE.equals( admin.get() );
+    // olap4j connections are jdbc:mondrian / jdbc:xmla URLs (RD-3.4: the engine's olapReason, ported)
+    String why = c.length > 3 && Boolean.TRUE.equals( c[ 3 ] )
+      ? policy.get().olapReason( (String) c[ 0 ], (String) c[ 1 ], props, administrator )
+      : policy.get().reason( (String) c[ 0 ], (String) c[ 1 ], props, administrator );
     if ( why != null && LOG.isDebugEnabled() ) {
       LOG.debug( "A report connection was refused: " + why );
     }
@@ -105,7 +110,8 @@ final class ConnectionRules {
             props.put( k, v == null ? null : String.valueOf( v ) );
           }
         }
-        return new Object[] { (String) call( p, "getDriver", null ), (String) call( p, "getUrl", null ), props };
+        boolean olap4j = p.getClass().getName().contains( ".olap4j." );
+        return new Object[] { (String) call( p, "getDriver", null ), (String) call( p, "getUrl", null ), props, olap4j };
       }
     }
     return null;

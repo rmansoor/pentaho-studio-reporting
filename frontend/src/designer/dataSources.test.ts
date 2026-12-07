@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import { apply } from './ops';
-import { PMD_CLASS, addQuery, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
+import { MDX_CLASS, PMD_CLASS, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
 
 const sql: DataSource = { id: 'd0', class: 'SQLReportDataFactory', label: 'JDBC', queries: ['Query 1', 'TerritoryList'], editable: true, readOnly: null };
 const script: DataSource = { id: 'd1', class: 'ScriptableDataFactory', label: 'Scripting', queries: ['s'], editable: false, readOnly: 'Runs a script' };
@@ -148,5 +148,33 @@ describe('Metadata editor model', () => {
     expect(mqlReason(null, '<?xml version="1.0"?>\n<mql/>')).toBeNull();
     expect(mqlReason(null, 'SELECT 1')).toContain('<mql>');
     expect(filterText(q1.filters[0], (c) => c.toLowerCase())).toBe('bc_orders_status = ${oStatus} (default Shipped)');
+  });
+});
+
+describe('MDX editor model', () => {
+  const mdxSrc = (): DataSource => ({ id: 'd0', class: MDX_CLASS.banded, label: 'OLAP', queries: ['TopNMDX'], editable: true, readOnly: null,
+    mdx: { family: 'mondrian', mode: 'banded', catalog: 'steelwheels', cubeFile: '../steelwheels.mondrian.xml', jndi: 'SampleData', connection: 'jndi', texts: { TopNMDX: 'with set x select 1' }, scripts: {}, globalScript: null } });
+
+  it('switches the mode by the Mondrian class, keeping the rest', () => {
+    const s = withMode(mdxSrc(), 'denormalized');
+    expect(s.class).toBe(MDX_CLASS.denormalized);
+    expect(s.mdx).toMatchObject({ mode: 'denormalized', catalog: 'steelwheels', texts: { TopNMDX: 'with set x select 1' } });
+    expect(() => withMode({ ...mdxSrc(), mdx: { ...mdxSrc().mdx!, family: 'olap4j' } }, 'banded')).toThrow();
+  });
+
+  it('matches a design-time file name to an approved catalog', () => {
+    expect(approvedCatalog('steelwheels', ['SteelWheels', 'SampleData'])).toBe('SteelWheels');
+    expect(approvedCatalog('Finance', ['SteelWheels'])).toBeNull();
+    expect(approvedCatalog(null, ['SteelWheels'])).toBeNull();
+  });
+
+  it('writes Parameter() as the MDX guard accepts, and renames move the MDX', () => {
+    expect(mdxParameter('TopCount', 'java.lang.Number')).toBe('Parameter("TopCount", NUMERIC, 0)');
+    expect(mdxParameter('sLine', 'java.lang.String')).toBe('Parameter("sLine", STRING, "")');
+    const r: DesignerElement = { ...report(), query: 'TopNMDX', dataSources: [mdxSrc()] };
+    const d = run(r, renameQuery(r, 'd0', 'TopNMDX', 'Top')).doc;
+    expect(d.report.dataSources![0].mdx!.texts).toEqual({ Top: 'with set x select 1' });
+    const n = newMdxSource('SteelWheels', ['Query 1']);
+    expect([n.class, n.queries, n.mdx!.catalog]).toEqual([MDX_CLASS.banded, ['Query 2'], 'SteelWheels']);
   });
 });

@@ -169,6 +169,21 @@ export interface DataSource {
   sql?: SqlSource;
   /** RD-3.3: a Metadata data source's domain, MQL, query builder forms and scripts (read-only). */
   mql?: MqlSource;
+  /** RD-3.4: an MDX data source's catalog, mode, MDX and scripts (read-only). */
+  mdx?: MdxSource;
+}
+
+/** RD-3.4: a Mondrian or olap4j MDX source; the catalog is an approved Mondrian schema (its connection follows it). */
+export interface MdxSource {
+  family: 'mondrian' | 'olap4j';
+  mode: 'banded' | 'denormalized' | 'legacy';
+  catalog: string | null;
+  cubeFile?: string | null;
+  jndi?: string | null;
+  connection: 'jndi' | 'jdbc' | 'other';
+  texts: Record<string, string>;
+  scripts: Record<string, string>;
+  globalScript: string | null;
 }
 
 /** RD-3.3: Quick report's query, the builder's form of an MQL query (the server builds the MQL). */

@@ -24,6 +24,9 @@ class SourceQueryTest {
   @BeforeAll
   static void db() throws Exception {
     ClassicEngineBoot.getInstance().start();
+    // CWBA-298: the engine refuses embedded in-memory databases unless trusted; these tests run on one
+    ClassicEngineBoot.getInstance().getEditableConfig()
+      .setConfigProperty( "org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.JdbcPolicy.TrustEmbeddedDatabases", "true" );
     Class.forName( "org.hsqldb.jdbcDriver" );
     try ( java.sql.Connection c = java.sql.DriverManager.getConnection( "jdbc:hsqldb:mem:src", "sa", "" );
           java.sql.Statement st = c.createStatement() ) {

@@ -341,8 +341,38 @@ public final class DesignerFields {
       }
       return result.put( "mql", mql );
     }
+    if ( i >= 0 && i < sources.size() && MdxSources.handles( sources.get( i ) ) ) {
+      DataFactory mdx = sources.get( i );
+      String why = ConnectionRules.scriptReason( mdx, query );
+      if ( why == null ) {
+        why = MdxSources.writable( mdx, text, copy );
+      }
+      if ( why != null ) {
+        return out.put( "error", why.substring( 0, 1 ).toUpperCase() + why.substring( 1 ) );
+      }
+      try {
+        mdx.getClass().getMethod( "setQuery", String.class, String.class, String.class, String.class )
+          .invoke( mdx, query, text, ConnectionRules.call( mdx, "getScriptingLanguage", query ), ConnectionRules.call( mdx, "getScript", query ) );
+      } catch ( ReflectiveOperationException e ) {
+        return out.put( "error", "The query couldn't be set" );
+      }
+      for ( DataFactory other : sources ) {
+        if ( other != mdx && java.util.List.of( other.getQueryNames() ).contains( query ) ) {
+          return out.put( "error", "Another data source has a query named " + query + "; rename one of them" );
+        }
+      }
+      try {
+        return preview( copy, query, PREVIEW_ROWS );
+      } catch ( RuntimeException e ) {
+        String id = UUID.randomUUID().toString().substring( 0, 8 );
+        LOG.debug( "Testing an MDX query failed [" + id + "]", e );
+        ObjectNode r = F.objectNode().put( "query", query ).put( "error", "The query couldn't be run (error " + id + ")" );
+        r.putArray( "notes" );
+        return r;
+      }
+    }
     if ( i < 0 || i >= sources.size() || !( sources.get( i ) instanceof org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory ) ) {
-      return out.put( "error", "Save the report first: the query runs on a saved SQL or Metadata data source" );
+      return out.put( "error", "Save the report first: the query runs on a saved SQL, Metadata or MDX data source" );
     }
     org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory df =
       (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) sources.get( i );
