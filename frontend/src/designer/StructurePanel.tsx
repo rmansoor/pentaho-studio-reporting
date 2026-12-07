@@ -241,7 +241,7 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
           <div key={i} className="flex justify-between gap-2"><span className="truncate">{f.name ?? '(unnamed)'}</span><span className="shrink-0 text-xs text-ink-faint">{short(f.class)}</span></div>
         ))}
       </section>
-      <p className="text-xs text-ink-faint">Query editors come next (RD-3.2 to RD-3.5); parameters and functions are edited in later releases.</p>
+      <p className="text-xs text-ink-faint">Metadata, Mondrian and table query editors come next (RD-3.3 to RD-3.5); parameters and functions are edited in later releases.</p>
     </div>
   );
 }

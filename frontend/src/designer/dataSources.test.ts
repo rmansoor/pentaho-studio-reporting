@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import { apply } from './ops';
-import { addQuery, deleteQuery, deleteSource, isStored, nameReason, renameQuery, setActive } from './dataSources';
+import { addQuery, connectionReason, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
 
 const sql: DataSource = { id: 'd0', class: 'SQLReportDataFactory', label: 'JDBC', queries: ['Query 1', 'TerritoryList'], editable: true, readOnly: null };
 const script: DataSource = { id: 'd1', class: 'ScriptableDataFactory', label: 'Scripting', queries: ['s'], editable: false, readOnly: 'Runs a script' };
@@ -64,5 +64,53 @@ describe('data sources panel', () => {
     expect(nameReason('Sales by region', ['Query 1'])).toBeNull();
     const r = report();
     expect(() => renameQuery(r, 'd0', 'Query 1', 'TerritoryList')).toThrow('already');
+  });
+});
+
+describe('SQL editor model', () => {
+  const sqlSource = (): DataSource => ({ ...structuredClone(sql), sql: { connection: { kind: 'jndi', name: 'SampleData' }, texts: { 'Query 1': 'SELECT 1', TerritoryList: 'SELECT 2' }, scripts: { TerritoryList: 'groovy' }, globalScript: null } });
+  const withSql = (): DesignerElement => ({ ...report(), dataSources: [sqlSource(), structuredClone(script)] });
+
+  it('moves a renamed query’s text and script with it, and drops them on delete', () => {
+    const r = withSql();
+    const d = run(r, renameQuery(r, 'd0', 'TerritoryList', 'Regions')).doc;
+    expect(d.report.dataSources![0].sql).toMatchObject({ texts: { 'Query 1': 'SELECT 1', Regions: 'SELECT 2' }, scripts: { Regions: 'groovy' } });
+    const d2 = apply(d, deleteQuery(d.report, 'd0', 'Regions')).doc;
+    expect(d2.report.dataSources![0].sql!.texts).toEqual({ 'Query 1': 'SELECT 1' });
+    expect(d2.report.dataSources![0].sql!.scripts).toEqual({});
+    const { op } = addQuery(r, 'd0');
+    expect(run(r, op).doc.report.dataSources![0].sql!.texts['Query 3']).toBe('');
+  });
+
+  it('applies the editor as one undoable change, with the row limit and timeout', () => {
+    const r = withSql();
+    const s = structuredClone(r.dataSources![0]);
+    s.sql!.texts['Query 1'] = 'SELECT CUSTOMERNAME FROM CUSTOMER_W_TER WHERE TERRITORY = ${REGION}';
+    const { doc: d, inverse } = run(r, sqlEditOp(r, s, { queryLimit: 500, queryTimeout: 30 }));
+    expect(d.report.dataSources![0].sql!.texts['Query 1']).toContain('${REGION}');
+    expect([d.report.queryLimit, d.report.queryTimeout]).toEqual([500, 30]);
+    const back = apply(d, inverse).doc;
+    expect(back.report.dataSources![0].sql!.texts['Query 1']).toBe('SELECT 1');
+    expect(back.report.queryLimit).toBeUndefined();
+  });
+
+  it('adds a new SQL source after the report’s own', () => {
+    const r = withSql();
+    const s = newSqlSource({ kind: 'jndi', name: 'SampleData' }, ['Query 1', 'TerritoryList', 's']);
+    expect(s.id.startsWith('new:')).toBe(true);
+    expect(s.queries).toEqual(['Query 2']);
+    const d = run(r, sqlEditOp(r, s, {})).doc;
+    expect(d.report.dataSources!.map((x) => x.id)).toEqual(['d0', 'd1', s.id]);
+  });
+
+  it('checks connections as the editor can', () => {
+    expect(connectionReason({ kind: 'jndi', name: '' })).not.toBeNull();
+    expect(connectionReason({ kind: 'jndi', name: 'SampleData' })).toBeNull();
+    expect(connectionReason({ kind: 'jdbc', url: 'postgresql://x' })).not.toBeNull();
+    expect(connectionReason({ kind: 'jdbc', url: 'jdbc:postgresql://db/x', driver: 'org.h2.Driver' })).not.toBeNull();
+    expect(connectionReason({ kind: 'jdbc', url: 'jdbc:postgresql://db/x?password=********' })).not.toBeNull();
+    expect(connectionReason({ kind: 'jdbc', url: 'jdbc:postgresql://db/x?password=********', urlHidden: true })).toBeNull();
+    expect(connectionReason({ kind: 'jdbc', url: 'jdbc:postgresql://db/x', driver: 'org.postgresql.Driver' })).toBeNull();
+    expect(schemeOf('jdbc:sqlserver://db;x=1')).toBe('sqlserver');
   });
 });

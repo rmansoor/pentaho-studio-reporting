@@ -89,14 +89,20 @@ export function SourceDialog({ open, onClose, source, onSave }: { open: boolean;
   );
 }
 
-/** CWBA-104: administrators choose the connections and catalogs reports may query. */
+/** CWBA-298: the schemes an administrator may allow for embedded JDBC connections (the server's known drivers). */
+export const JDBC_SCHEMES = ['db2', 'h2', 'hsqldb', 'mariadb', 'mysql', 'oracle', 'postgresql', 'redshift', 'snowflake', 'sqlserver', 'vertica'];
+interface JdbcSetting { mode: 'ALLOW_LIST' | 'JNDI_ONLY'; schemes: string[] }
+type Approved = SourcesInfo['approved'] & { jdbc?: JdbcSetting };
+
+/** CWBA-104: administrators choose the connections and catalogs reports may query; CWBA-298: embedded JDBC. */
 export function SourcesAdminDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const info = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, enabled: open });
-  const [list, setList] = useState<SourcesInfo['approved']>({ sql: [], olap: [] });
+  const [list, setList] = useState<Approved>({ sql: [], olap: [] });
+  const jdbc: JdbcSetting = list.jdbc ?? { mode: 'ALLOW_LIST', schemes: JDBC_SCHEMES };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (info.data) setList(info.data.approved);
+    if (info.data) setList(info.data.approved as Approved);
   }, [info.data]);
   const toggle = (type: 'sql' | 'olap', name: string) => setList((l) => ({ ...l, [type]: l[type].some((x) => x.name === name) ? l[type].filter((x) => x.name !== name) : [...l[type], { name, label: name }] }));
   return (
@@ -128,6 +134,20 @@ export function SourcesAdminDialog({ open, onClose }: { open: boolean; onClose: 
           {!info.data!.candidates![type].length && <p className="text-xs text-ink-faint">None defined on the server.</p>}
         </div>
       ))}
+      <fieldset className="mb-1" aria-label="Embedded JDBC connections">
+        <legend className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-soft">Embedded JDBC connections in reports</legend>
+        <p className="mb-1 text-xs text-ink-faint">Reports can carry their own JDBC connection. Some driver options run code or read files on the server, so they are always refused (for example H2 INIT, PostgreSQL socketFactory, MySQL allowLoadLocalInfile), as are unknown driver classes and SQL run on connect.</p>
+        <label className="flex items-center gap-2 text-sm"><input type="radio" name="jdbc-mode" checked={jdbc.mode === 'ALLOW_LIST'} onChange={() => setList({ ...list, jdbc: { ...jdbc, mode: 'ALLOW_LIST' } })} /> Allow these databases</label>
+        {jdbc.mode === 'ALLOW_LIST' && (
+          <div className="ml-6 grid grid-cols-3 gap-x-3">
+            {JDBC_SCHEMES.map((sc) => (
+              <label key={sc} className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={jdbc.schemes.includes(sc)}
+                onChange={() => setList({ ...list, jdbc: { ...jdbc, schemes: jdbc.schemes.includes(sc) ? jdbc.schemes.filter((x) => x !== sc) : [...jdbc.schemes, sc] } })} /> {sc}</label>
+            ))}
+          </div>
+        )}
+        <label className="flex items-center gap-2 text-sm"><input type="radio" name="jdbc-mode" checked={jdbc.mode === 'JNDI_ONLY'} onChange={() => setList({ ...list, jdbc: { ...jdbc, mode: 'JNDI_ONLY' } })} /> Only the server&apos;s JNDI connections</label>
+      </fieldset>
     </Modal>
   );
 }

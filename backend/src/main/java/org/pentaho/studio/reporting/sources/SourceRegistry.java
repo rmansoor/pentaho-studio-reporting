@@ -95,9 +95,38 @@ public class SourceRegistry {
     return o;
   }
 
-  /** Only {type: [{name, label}]} survives; names must be plain. */
+  /**
+   * The embedded JDBC policy (CWBA-298), kept with the allow-list as {"jdbc": {"mode": "ALLOW_LIST" | "JNDI_ONLY",
+   * "schemes": [...]}}; the default (nothing saved) is the allow-list of known schemes with the deny-lists on.
+   */
+  public JdbcPolicy jdbcPolicy() {
+    return policy( read().path( "jdbc" ) );
+  }
+
+  static JdbcPolicy policy( JsonNode j ) {
+    if ( !j.isObject() ) {
+      return JdbcPolicy.defaults();
+    }
+    JdbcPolicy.Mode mode = "JNDI_ONLY".equals( Json.text( j, "mode", "" ) ) ? JdbcPolicy.Mode.JNDI_ONLY : JdbcPolicy.Mode.ALLOW_LIST;
+    java.util.Set<String> schemes = new java.util.LinkedHashSet<>();
+    j.path( "schemes" ).forEach( x -> {
+      String sc = x.asText( "" ).trim().toLowerCase( java.util.Locale.ROOT );
+      if ( JdbcPolicy.DRIVERS.containsKey( sc ) ) {
+        schemes.add( sc ); // only schemes whose dangerous options are known can be allowed
+      }
+    } );
+    return new JdbcPolicy( mode, j.has( "schemes" ) ? schemes : JdbcPolicy.DEFAULT_SCHEMES );
+  }
+
+  /** Only {type: [{name, label}]} and the JDBC policy survive; names must be plain. */
   static JsonNode normalize( JsonNode in ) {
     ObjectNode o = Json.MAPPER.createObjectNode();
+    if ( in.path( "jdbc" ).isObject() ) {
+      JdbcPolicy p = policy( in.get( "jdbc" ) );
+      ObjectNode j = o.putObject( "jdbc" ).put( "mode", p.mode().name() );
+      ArrayNode sc = j.putArray( "schemes" );
+      new java.util.TreeSet<>( p.schemes() ).forEach( sc::add );
+    }
     for ( String t : TYPES ) {
       ArrayNode a = o.putArray( t );
       List<String> seen = new ArrayList<>();

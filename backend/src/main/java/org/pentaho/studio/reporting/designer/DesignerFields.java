@@ -106,8 +106,11 @@ public final class DesignerFields {
     CompoundDataFactory usable = new CompoundDataFactory();
     for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
       String cls = df.getClass().getName();
-      if ( queryable.test( cls ) ) {
+      String refused = queryable.test( cls ) ? ConnectionRules.runReason( df ) : null;
+      if ( queryable.test( cls ) && refused == null ) {
         usable.add( df );
+      } else if ( refused != null ) {
+        notes.add( "The columns of a " + cls.substring( cls.lastIndexOf( '.' ) + 1 ) + " data source aren't listed: " + refused );
       } else {
         String why = DesignerMetadata.restriction( cls );
         notes.add( "The columns of a " + cls.substring( cls.lastIndexOf( '.' ) + 1 ) + " data source aren't listed: "
@@ -125,7 +128,14 @@ public final class DesignerFields {
         if ( !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
           throw new NoQuery();
         }
+        String scripted = scripted( usable, query );
+        if ( scripted != null ) {
+          notes.add( scripted );
+          throw new Skipped();
+        }
         columns = structure( copy, usable, query, seconds, timeoutMs );
+      } catch ( Skipped e ) {
+        // noted
       } catch ( NoQuery e ) {
         notes.add( "No listed data source has the report's query " + query );
       } catch ( TimeoutException e ) {
@@ -175,7 +185,7 @@ public final class DesignerFields {
     }
     CompoundDataFactory usable = new CompoundDataFactory();
     for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
-      if ( queryable.test( df.getClass().getName() ) ) {
+      if ( queryable.test( df.getClass().getName() ) && ConnectionRules.runReason( df ) == null ) {
         usable.add( df );
       }
     }
@@ -188,7 +198,7 @@ public final class DesignerFields {
       return row;
     }
     try {
-      if ( !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
+      if ( !usable.isQueryExecutable( query, new StaticDataRow() ) || scripted( usable, query ) != null ) {
         return row;
       }
       TableModel t = run( copy, usable, query, seconds, TIMEOUT_SECONDS * 1000L, 1, null, ParameterDefaults.row( copy, new java.util.ArrayList<>() ) );
@@ -227,13 +237,24 @@ public final class DesignerFields {
     }
     CompoundDataFactory usable = new CompoundDataFactory();
     for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
-      if ( queryable.test( df.getClass().getName() ) ) {
+      if ( queryable.test( df.getClass().getName() ) && ConnectionRules.runReason( df ) == null ) {
         usable.add( df );
       }
     }
     copy.setDataFactory( usable );
     if ( usable.size() == 0 || !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
-      return out.put( "error", "The query's data source can't be previewed on the web; preview it in Report Designer" );
+      String refused = null;
+      for ( DataFactory df : flatten( stored.getDataFactory() ) ) {
+        if ( java.util.List.of( df.getQueryNames() ).contains( query ) && queryable.test( df.getClass().getName() ) ) {
+          refused = ConnectionRules.runReason( df );
+        }
+      }
+      return out.put( "error", refused != null ? "The query's connection isn't opened: " + refused
+        : "The query's data source can't be previewed on the web; preview it in Report Designer" );
+    }
+    String scripted = scripted( usable, query );
+    if ( scripted != null ) {
+      return out.put( "error", scripted );
     }
     int n = Math.max( 1, Math.min( PREVIEW_ROWS, limit ) );
     int reportTimeout = copy.getQueryTimeout();
@@ -266,6 +287,58 @@ public final class DesignerFields {
     return out;
   }
 
+  /**
+   * RD-3.2: a query being written in the SQL editor, run like the preview on its stored SQL data source (by document
+   * id, d0, d1…): the connection is the stored file's, never the browser's. Needs the Write Report Queries permission
+   * (SecurityException), an approved JNDI connection or one the JDBC policy allows, no script on the source or the
+   * query, and the query guard for authors who aren't administrators ({error} otherwise).
+   */
+  public static ObjectNode test( MasterReport stored, String sourceId, String query, String text ) {
+    if ( !Boolean.TRUE.equals( ConnectionRules.mayWriteQueries.get() ) ) {
+      throw new SecurityException( "Running queries you write needs the Write Report Queries permission" );
+    }
+    ReportData.name( query, "The query" );
+    MasterReport copy;
+    synchronized ( stored ) {
+      copy = (MasterReport) stored.derive( true );
+    }
+    ObjectNode out = F.objectNode().put( "query", query );
+    out.putArray( "notes" );
+    java.util.List<DataFactory> sources = ReportData.sources( copy.getDataFactory() );
+    int i = sourceId != null && sourceId.matches( "d[0-9]{1,4}" ) ? Integer.parseInt( sourceId.substring( 1 ) ) : -1;
+    if ( i < 0 || i >= sources.size() || !( sources.get( i ) instanceof org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory ) ) {
+      return out.put( "error", "Save the report first: the query runs on a saved SQL data source's connection" );
+    }
+    org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory df =
+      (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) sources.get( i );
+    if ( text.length() > SqlSources.MAX_TEXT ) {
+      return out.put( "error", "A query is at most " + SqlSources.MAX_TEXT + " characters" );
+    }
+    String why = SqlSources.runnable( df );
+    if ( why == null ) {
+      why = ConnectionRules.scriptReason( df, query );
+    }
+    if ( why == null ) {
+      try {
+        SqlSources.guard( "The query", text, copy );
+      } catch ( DocumentApplier.Refused r ) {
+        why = r.getMessage();
+      }
+    }
+    if ( why != null ) {
+      return out.put( "error", why.substring( 0, 1 ).toUpperCase() + why.substring( 1 ) );
+    }
+    // the query's text in the copy, on the stored source's own connection
+    df.setQuery( query, text, df.getScriptingLanguage( query ), df.getScript( query ) );
+    // other sources may not answer the name first
+    for ( DataFactory other : sources ) {
+      if ( other != df && java.util.List.of( other.getQueryNames() ).contains( query ) ) {
+        return out.put( "error", "Another data source has a query named " + query + "; rename one of them" );
+      }
+    }
+    return preview( copy, query, PREVIEW_ROWS );
+  }
+
   /** A value as the preview shows it: short text; binary values aren't sent. */
   static String cell( Object v ) {
     if ( v == null ) {
@@ -294,7 +367,7 @@ public final class DesignerFields {
     }
     CompoundDataFactory usable = new CompoundDataFactory();
     for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
-      if ( queryable.test( df.getClass().getName() ) ) {
+      if ( queryable.test( df.getClass().getName() ) && ConnectionRules.runReason( df ) == null ) {
         usable.add( df );
       }
     }
@@ -306,7 +379,7 @@ public final class DesignerFields {
       return null;
     }
     try {
-      if ( !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
+      if ( !usable.isQueryExecutable( query, new StaticDataRow() ) || scripted( usable, query ) != null ) {
         return null;
       }
       TableModel t = run( copy, usable, query, seconds, TIMEOUT_SECONDS * 1000L, MAX_ROWS + 1, columns, ParameterDefaults.row( copy, new java.util.ArrayList<>() ) );
@@ -402,6 +475,19 @@ public final class DesignerFields {
   }
 
   private static final class NoQuery extends Exception {
+  }
+
+  private static final class Skipped extends Exception {
+  }
+
+  /** RD-3.2: why a query isn't run (a script runs with it on the server), or null. */
+  static String scripted( CompoundDataFactory usable, String query ) {
+    for ( DataFactory df : flatten( usable ) ) {
+      if ( java.util.List.of( df.getQueryNames() ).contains( query ) ) {
+        return ConnectionRules.scriptReason( df, query );
+      }
+    }
+    return null;
   }
 
   /** A table with the query's column names and types and no rows. */

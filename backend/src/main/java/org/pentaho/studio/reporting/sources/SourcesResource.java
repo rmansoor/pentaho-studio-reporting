@@ -70,7 +70,12 @@ public class SourcesResource {
       if ( !Access.isAdmin() ) {
         return Json.error( 403, "Only administrators choose the data sources reports may use" );
       }
-      JsonNode list = SourceRegistry.normalize( Json.parse( body ) );
+      JsonNode req = Json.parse( body );
+      // CWBA-298: a request without the JDBC policy (the approved-sources dialog) keeps the stored one
+      if ( !req.has( "jdbc" ) && registry.read().has( "jdbc" ) && req.isObject() ) {
+        ( (com.fasterxml.jackson.databind.node.ObjectNode) req ).set( "jdbc", registry.read().get( "jdbc" ) );
+      }
+      JsonNode list = SourceRegistry.normalize( req );
       List<String> conns = connections();
       List<String> cats = catalogs();
       for ( JsonNode s : list.path( "sql" ) ) {

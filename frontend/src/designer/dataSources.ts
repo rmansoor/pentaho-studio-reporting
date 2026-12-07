@@ -1,4 +1,5 @@
-import type { DataSource, DesignerElement } from './designerApi';
+import type { DataSource, DesignerElement, SqlConnection, SqlSource } from './designerApi';
+import { newId } from './ops';
 import type { Op } from './ops';
 
 /**
@@ -42,6 +43,7 @@ export function addQuery(report: DesignerElement, sourceId: string): { op: Op; n
   while (all.includes(`Query ${n}`)) n++;
   const name = `Query ${n}`;
   s.queries.push(name);
+  if (s.sql) s.sql.texts[name] = '';
   return { op: op(report, list, report.query ?? (all.length === 0 ? name : null)), name };
 }
 
@@ -60,6 +62,15 @@ export function renameQuery(report: DesignerElement, sourceId: string, from: str
   if (origin !== to) renamed[to] = origin;
   if (Object.keys(renamed).length) s.renamed = renamed;
   else delete s.renamed;
+  // RD-3.2: the query's text and script go with it
+  if (s.sql) {
+    for (const k of ['texts', 'scripts'] as const) {
+      if (from in s.sql[k]) {
+        s.sql[k][to] = s.sql[k][from];
+        delete s.sql[k][from];
+      }
+    }
+  }
   return op(report, list, report.query === from ? to : report.query ?? null);
 }
 
@@ -68,6 +79,10 @@ export function deleteQuery(report: DesignerElement, sourceId: string, name: str
   const list = sources(report);
   const s = need(list, sourceId);
   s.queries = s.queries.filter((q) => q !== name);
+  if (s.sql) {
+    delete s.sql.texts[name];
+    delete s.sql.scripts[name];
+  }
   if (s.renamed) {
     delete s.renamed[name];
     if (!Object.keys(s.renamed).length) delete s.renamed;
@@ -91,4 +106,56 @@ export function isStored(source: DataSource, query: string, stored: DataSource[]
   // renamed from a query the file still has: not saved yet (after a save, the file has the new name only)
   const origin = source.renamed?.[query];
   return !origin || !s.queries.includes(origin);
+}
+
+export const SQL_CLASS = 'org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory';
+export const MAX_TEXT = 20_000;
+
+/** Driver classes known for each JDBC scheme (the server's JdbcPolicy.DRIVERS). */
+export const DRIVERS: Record<string, string[]> = {
+  postgresql: ['org.postgresql.Driver'], mysql: ['com.mysql.cj.jdbc.Driver', 'com.mysql.jdbc.Driver'], mariadb: ['org.mariadb.jdbc.Driver'],
+  sqlserver: ['com.microsoft.sqlserver.jdbc.SQLServerDriver'], oracle: ['oracle.jdbc.OracleDriver', 'oracle.jdbc.driver.OracleDriver'],
+  db2: ['com.ibm.db2.jcc.DB2Driver'], hsqldb: ['org.hsqldb.jdbcDriver', 'org.hsqldb.jdbc.JDBCDriver'], h2: ['org.h2.Driver'],
+  snowflake: ['net.snowflake.client.jdbc.SnowflakeDriver'], redshift: ['com.amazon.redshift.jdbc.Driver', 'com.amazon.redshift.jdbc42.Driver'], vertica: ['com.vertica.jdbc.Driver'],
+};
+
+/** The JDBC scheme of a URL (jdbc:postgresql://… → postgresql), or null. */
+export function schemeOf(url: string | undefined): string | null {
+  const m = /^jdbc:([a-zA-Z0-9]+):/.exec(url ?? '');
+  return m ? m[1].toLowerCase() : null;
+}
+
+/** What the editor checks before applying (the server checks again, with the policy and the approved list). */
+export function connectionReason(c: SqlConnection): string | null {
+  if (c.kind === 'jndi') return c.name ? null : 'Choose a connection';
+  if (c.kind === 'jdbc') {
+    if (!c.url || !/^jdbc:/i.test(c.url)) return 'A JDBC URL starts with jdbc:';
+    const sc = schemeOf(c.url);
+    if (c.driver && sc && DRIVERS[sc] && !DRIVERS[sc].includes(c.driver)) return `${c.driver} isn't a driver for jdbc:${sc}`;
+    if (c.url.includes('********') && c.urlHidden === undefined) return 'Type the URL\'s hidden part again';
+    return null;
+  }
+  return 'This kind of connection is edited in Report Designer';
+}
+
+/**
+ * The edit that applies the SQL editor: the source's connection and query texts (its scripts stay as they are), the
+ * query names (added, renamed, deleted as in the panel), and the report's row limit and timeout; one undo step.
+ */
+export function sqlEditOp(report: DesignerElement, source: DataSource, limits: { queryLimit?: number; queryTimeout?: number }): Op {
+  const list = sources(report);
+  const i = list.findIndex((x) => x.id === source.id);
+  if (i < 0) list.push(structuredClone(source));
+  else list[i] = structuredClone(source);
+  const query = report.query && list.some((x) => x.queries.includes(report.query!)) ? report.query : list.flatMap((x) => x.queries)[0] ?? null;
+  return { kind: 'data', id: report.id, dataSources: list, query, ...limits };
+}
+
+/** A new SQL data source on a connection, with one empty query. */
+export function newSqlSource(connection: SqlConnection, taken: string[]): DataSource {
+  let n = 1;
+  while (taken.includes(`Query ${n}`)) n++;
+  const q = `Query ${n}`;
+  const sql: SqlSource = { connection, texts: { [q]: '' }, scripts: {}, globalScript: null };
+  return { id: newId(), class: SQL_CLASS, label: connection.kind === 'jndi' ? 'JDBC (JNDI)' : 'JDBC', queries: [q], editable: true, readOnly: null, sql };
 }

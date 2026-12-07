@@ -21,6 +21,9 @@ export interface DesignerElement {
   children?: DesignerElement[];
   subreports?: DesignerElement[];
   query?: string;
+  /** RD-3.2: the report's row limit and query timeout (seconds); -1 or 0 for none. */
+  queryLimit?: number;
+  queryTimeout?: number;
   /** A report's functions and expressions (shown in the Data tab, RD-1.8; edited with RD-4). */
   expressions?: { class: string; name?: string; properties?: Record<string, unknown> }[];
   dataSources?: DataSource[];
@@ -162,6 +165,32 @@ export interface DataSource {
   readOnly?: string | null;
   restricted?: boolean;
   renamed?: Record<string, string>;
+  /** RD-3.2: an SQL data source's connection (never its password), query texts and scripts (read-only). */
+  sql?: SqlSource;
+}
+
+/**
+ * RD-3.2: an SQL source's connection. JNDI: a connection on the server (approved ones can be chosen). JDBC: embedded;
+ * the password never comes from the server ("passwordSaved"); "password" is sent only to replace it, and URL secrets
+ * show as ******** (the URL is kept unless it is changed).
+ */
+export interface SqlConnection {
+  kind: 'jndi' | 'jdbc' | 'other';
+  name?: string;
+  driver?: string | null;
+  url?: string;
+  urlHidden?: boolean;
+  user?: string | null;
+  passwordSaved?: boolean;
+  password?: string;
+  class?: string | null;
+}
+export interface SqlSource {
+  connection: SqlConnection;
+  texts: Record<string, string>;
+  /** Queries with a script (Groovy, JavaScript): shown, never changed on the web; the designer doesn't run them. */
+  scripts: Record<string, string>;
+  globalScript: string | null;
 }
 
 /** RD-3.1: the first rows of one of the stored report's queries, run with its parameter defaults. */
@@ -188,6 +217,9 @@ export const fieldsApi = {
   /** query: RD-3.1, another of the stored report's queries (the active query chosen before saving). */
   get: (path: string, signal?: AbortSignal, query?: string | null) =>
     sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}${query ? `&query=${encodeURIComponent(query)}` : ''}`, undefined, signal),
+  /** RD-3.2: a query being written, run on its saved SQL source's connection. */
+  test: (req: { path: string; source: string; query: string; text: string }, signal?: AbortSignal) =>
+    sendJson<QueryPreview>('POST', `${DESIGNER_API}/fields/test`, req, signal),
   preview: (path: string, query: string, signal?: AbortSignal) =>
     sendJson<QueryPreview>('GET', `${DESIGNER_API}/fields/preview?path=${encodeURIComponent(path)}&query=${encodeURIComponent(query)}`, undefined, signal),
 };

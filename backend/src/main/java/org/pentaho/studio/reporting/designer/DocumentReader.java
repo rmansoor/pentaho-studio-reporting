@@ -87,6 +87,8 @@ public final class DocumentReader {
   private ObjectNode report( AbstractReportDefinition report, String id ) {
     ObjectNode n = element( report, id );
     n.put( "query", report.getQuery() );
+    n.put( "queryLimit", report.getQueryLimit() );
+    n.put( "queryTimeout", report.getQueryTimeout() );
     n.set( "dataSources", dataSources( report.getDataFactory() ) );
     n.set( "expressions", expressions( report.getExpressions() ) );
     if ( report instanceof SubReport ) {
@@ -264,6 +266,10 @@ public final class DocumentReader {
     n.put( "editable", editable );
     n.put( "readOnly", editable ? null : WebEditable.dataSourceReason( df.getClass().getName() ) );
     n.put( "restricted", DesignerMetadata.restriction( df.getClass().getName() ) != null );
+    // RD-3.2: an SQL source's connection (no secrets), query texts and scripts (shown, read-only)
+    if ( SqlSources.handles( df ) ) {
+      n.set( "sql", SqlSources.read( (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) df ) );
+    }
     return n;
   }
 

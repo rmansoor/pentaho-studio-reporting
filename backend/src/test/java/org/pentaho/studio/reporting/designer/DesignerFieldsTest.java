@@ -195,13 +195,19 @@ class DesignerFieldsTest {
     Method[] endpoints = java.util.Arrays.stream( DesignerFieldsResource.class.getDeclaredMethods() )
       .filter( m -> m.isAnnotationPresent( jakarta.ws.rs.GET.class ) || m.isAnnotationPresent( jakarta.ws.rs.POST.class )
         || m.isAnnotationPresent( jakarta.ws.rs.PUT.class ) ).toArray( Method[]::new );
-    assertEquals( 2, endpoints.length, "the field list and the preview (RD-3.1)" );
+    assertEquals( 3, endpoints.length, "the field list, the preview (RD-3.1) and the SQL editor's test run (RD-3.2)" );
     for ( Method m : endpoints ) {
-      assertTrue( m.isAnnotationPresent( jakarta.ws.rs.GET.class ) );
+      if ( m.isAnnotationPresent( jakarta.ws.rs.POST.class ) ) {
+        // the test run: {path, source, query, text}; the connection is always the stored file's
+        assertEquals( "test", m.getAnnotation( jakarta.ws.rs.Path.class ).value() );
+        assertEquals( 1, m.getParameterCount() );
+        continue;
+      }
       assertEquals( 2, m.getParameterCount(), "taking only the path and a query name" );
       assertEquals( "path", m.getParameters()[ 0 ].getAnnotation( jakarta.ws.rs.QueryParam.class ).value() );
       assertEquals( "query", m.getParameters()[ 1 ].getAnnotation( jakarta.ws.rs.QueryParam.class ).value() );
     }
   }
+
 
 }
