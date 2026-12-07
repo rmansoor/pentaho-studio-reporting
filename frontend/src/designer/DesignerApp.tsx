@@ -106,6 +106,8 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   const [saving, setSaving] = useState(false);
   /** RD-2.6: the Report properties dialog. */
   const [reportProps, setReportProps] = useState(false);
+  /** RD-3.1: the data sources as last saved (a preview and a field list read the stored file). */
+  const [storedSources, setStoredSources] = useState(initial.report.dataSources);
   const h = history.current;
   const [settings, setSettings] = useCanvasSettings();
   const canvas = useRef<CanvasApi | null>(null);
@@ -141,6 +143,11 @@ function Editor({ initial }: { initial: DesignerDocument }) {
       const r = await designerApi.save(history.current.doc);
       history.current.saved(r.fileVersion, r.lastModified);
       setD(history.current.doc);
+      // the saved document's queries are now the stored ones (renamed queries keep their new names)
+      if (r.saved) {
+        const fresh = await designerApi.document(history.current.doc.path);
+        setStoredSources(fresh.report.dataSources);
+      }
       toast(r.saved ? 'Saved' : 'Nothing to save');
     } catch (e) {
       toast((e as Error).message, 'error');
@@ -204,7 +211,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
               else toast(`Select a band (or an element in one) to add a ${typeLabel(t).toLowerCase()} to it, or drag it onto a band`, 'error');
             }} />}
           <div className="mt-3 border-t border-line pt-2">
-            <StructurePanel doc={d} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : ['r'])} edit={edit} actions={clip} />
+            <StructurePanel doc={d} stored={storedSources} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : ['r'])} edit={edit} actions={clip} />
           </div>
         </aside>
         <main className="min-w-0 flex-1 overflow-auto bg-canvas p-6">

@@ -86,6 +86,6 @@ public final class WebEditable {
   /** Why a data source is read-only on the web; every type is until its editor (RD-3); restricted types say so. */
   public static String dataSourceReason( String className ) {
     String restricted = DesignerMetadata.restriction( className );
-    return restricted != null ? restricted : "Data source editors come in a later release (RD-3)";
+    return restricted != null ? restricted : "The web designer doesn't run this type of data source; edit it in Report Designer";
   }
 }

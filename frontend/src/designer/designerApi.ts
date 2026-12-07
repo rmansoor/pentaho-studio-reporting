@@ -23,7 +23,7 @@ export interface DesignerElement {
   query?: string;
   /** A report's functions and expressions (shown in the Data tab, RD-1.8; edited with RD-4). */
   expressions?: { class: string; name?: string; properties?: Record<string, unknown> }[];
-  dataSources?: { class: string; label: string; queries: string[]; editable: boolean; readOnly?: string; restricted?: boolean }[];
+  dataSources?: DataSource[];
 }
 
 export interface DesignerDocument {
@@ -148,6 +148,32 @@ export interface ReportField {
   label?: string;
 }
 
+/**
+ * A report's data source as the document lists it (RD-3.1): id d0, d1… in the report's order; editable when the web
+ * designer runs its type (its queries can be added, renamed and deleted); renamed maps a query's new name to its
+ * stored one, so its text follows.
+ */
+export interface DataSource {
+  id: string;
+  class: string;
+  label: string;
+  queries: string[];
+  editable: boolean;
+  readOnly?: string | null;
+  restricted?: boolean;
+  renamed?: Record<string, string>;
+}
+
+/** RD-3.1: the first rows of one of the stored report's queries, run with its parameter defaults. */
+export interface QueryPreview {
+  query: string;
+  columns?: { name: string; type: string }[];
+  rows?: (string | null)[][];
+  more?: boolean;
+  notes: string[];
+  error?: string;
+}
+
 export interface ReportFields {
   fields: ReportField[];
   /** Data sources whose columns aren't listed, and why. */
@@ -159,7 +185,11 @@ export interface ReportFields {
 
 /** The stored report's fields, read as the signed-in user (RD-1.9). */
 export const fieldsApi = {
-  get: (path: string, signal?: AbortSignal) => sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}`, undefined, signal),
+  /** query: RD-3.1, another of the stored report's queries (the active query chosen before saving). */
+  get: (path: string, signal?: AbortSignal, query?: string | null) =>
+    sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}${query ? `&query=${encodeURIComponent(query)}` : ''}`, undefined, signal),
+  preview: (path: string, query: string, signal?: AbortSignal) =>
+    sendJson<QueryPreview>('GET', `${DESIGNER_API}/fields/preview?path=${encodeURIComponent(path)}&query=${encodeURIComponent(query)}`, undefined, signal),
 };
 
 /** LibFormula's functions (RD-2.2). */

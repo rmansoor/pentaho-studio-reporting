@@ -78,16 +78,31 @@ public final class DesignerFields {
 
   /** The fields of a stored report (the caller holds no lock on it: a copy is used). */
   public static ObjectNode fields( MasterReport stored ) throws org.pentaho.reporting.engine.classic.core.ReportDataFactoryException {
-    return fields( stored, TIMEOUT_SECONDS * 1000L );
+    return fields( stored, TIMEOUT_SECONDS * 1000L, null );
   }
 
   static ObjectNode fields( MasterReport stored, long timeoutMs ) throws org.pentaho.reporting.engine.classic.core.ReportDataFactoryException {
+    return fields( stored, timeoutMs, null );
+  }
+
+  /**
+   * @param query RD-3.1: another of the stored report's queries (the active query chosen in the data sources panel
+   *              before saving); null for the report's own
+   */
+  public static ObjectNode fields( MasterReport stored, long timeoutMs, String query ) throws org.pentaho.reporting.engine.classic.core.ReportDataFactoryException {
     MasterReport copy;
     synchronized ( stored ) {
       copy = (MasterReport) stored.derive( true );
     }
     ObjectNode out = F.objectNode();
     ArrayNode notes = out.putArray( "notes" );
+    if ( query != null ) {
+      if ( !ReportData.queryNames( copy ).contains( query ) ) {
+        throw new IllegalArgumentException( "The report has no query named " + query );
+      }
+      copy.setQuery( query );
+      out.put( "query", query );
+    }
     CompoundDataFactory usable = new CompoundDataFactory();
     for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
       String cls = df.getClass().getName();
@@ -104,7 +119,7 @@ public final class DesignerFields {
     int seconds = (int) Math.max( 1, Math.min( timeoutMs / 1000, reportTimeout > 0 ? reportTimeout : Integer.MAX_VALUE ) );
 
     TableModel columns = new DefaultTableModel();
-    String query = copy.getQuery();
+    query = copy.getQuery();
     if ( query != null && usable.size() > 0 ) {
       try {
         if ( !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
@@ -176,7 +191,7 @@ public final class DesignerFields {
       if ( !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
         return row;
       }
-      TableModel t = run( copy, usable, query, seconds, TIMEOUT_SECONDS * 1000L, true );
+      TableModel t = run( copy, usable, query, seconds, TIMEOUT_SECONDS * 1000L, 1, null, ParameterDefaults.row( copy, new java.util.ArrayList<>() ) );
       if ( t.getRowCount() > 0 ) {
         for ( int c = 0; c < t.getColumnCount(); c++ ) {
           row.put( t.getColumnName( c ), t.getValueAt( 0, c ) );
@@ -188,6 +203,80 @@ public final class DesignerFields {
       }
     }
     return row;
+  }
+
+  /** The most rows the data preview shows (RD-3.1), and the most characters of a value. */
+  public static final int PREVIEW_ROWS = 100;
+  static final int PREVIEW_CELL = 200;
+
+  /**
+   * The first rows of one of the stored report's queries (RD-3.1: the data sources panel's preview), run with the
+   * report's parameter defaults under the field list's rules: allow-listed data sources, the time limit, at most
+   * {@link #PREVIEW_ROWS} rows, values as short text, generic errors. {columns: [{name, type}], rows: [[text]],
+   * more, notes} or {error}.
+   */
+  public static ObjectNode preview( MasterReport stored, String query, int limit ) {
+    MasterReport copy;
+    synchronized ( stored ) {
+      copy = (MasterReport) stored.derive( true );
+    }
+    ObjectNode out = F.objectNode().put( "query", query );
+    ArrayNode notes = out.putArray( "notes" );
+    if ( !ReportData.queryNames( copy ).contains( query ) ) {
+      throw new IllegalArgumentException( "The report has no query named " + query );
+    }
+    CompoundDataFactory usable = new CompoundDataFactory();
+    for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
+      if ( queryable.test( df.getClass().getName() ) ) {
+        usable.add( df );
+      }
+    }
+    copy.setDataFactory( usable );
+    if ( usable.size() == 0 || !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
+      return out.put( "error", "The query's data source can't be previewed on the web; preview it in Report Designer" );
+    }
+    int n = Math.max( 1, Math.min( PREVIEW_ROWS, limit ) );
+    int reportTimeout = copy.getQueryTimeout();
+    int seconds = Math.max( 1, Math.min( TIMEOUT_SECONDS, reportTimeout > 0 ? reportTimeout : Integer.MAX_VALUE ) );
+    java.util.List<String> paramNotes = new java.util.ArrayList<>();
+    try {
+      TableModel t = run( copy, usable, query, seconds, TIMEOUT_SECONDS * 1000L, n + 1, null, ParameterDefaults.row( copy, paramNotes ) );
+      ArrayNode cols = out.putArray( "columns" );
+      for ( int c = 0; c < t.getColumnCount(); c++ ) {
+        cols.addObject().put( "name", t.getColumnName( c ) ).put( "type", t.getColumnClass( c ) == null ? "java.lang.Object" : t.getColumnClass( c ).getName() );
+      }
+      ArrayNode rows = out.putArray( "rows" );
+      for ( int r = 0; r < Math.min( n, t.getRowCount() ); r++ ) {
+        ArrayNode row = rows.addArray();
+        for ( int c = 0; c < t.getColumnCount(); c++ ) {
+          row.add( cell( t.getValueAt( r, c ) ) );
+        }
+      }
+      out.put( "more", t.getRowCount() > n );
+    } catch ( TimeoutException e ) {
+      out.put( "error", "The query took longer than " + seconds + ( seconds == 1 ? " second" : " seconds" ) );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      if ( LOG.isDebugEnabled() ) {
+        LOG.debug( "Previewing a query failed [" + id + "]", e );
+      }
+      out.put( "error", "The query couldn't be run (error " + id + ")" );
+    }
+    paramNotes.forEach( notes::add );
+    return out;
+  }
+
+  /** A value as the preview shows it: short text; binary values aren't sent. */
+  static String cell( Object v ) {
+    if ( v == null ) {
+      return null;
+    }
+    if ( v instanceof byte[] || v instanceof java.sql.Blob || v instanceof java.awt.Image || v instanceof java.io.InputStream ) {
+      return "(binary)";
+    }
+    String s = v instanceof java.util.Date ? new java.text.SimpleDateFormat( "yyyy-MM-dd HH:mm:ss" ).format( (java.util.Date) v )
+      : v instanceof java.math.BigDecimal ? ( (java.math.BigDecimal) v ).toPlainString() : String.valueOf( v );
+    return s.length() > PREVIEW_CELL ? s.substring( 0, PREVIEW_CELL ) + "…" : s;
   }
 
   /** The most rows conditional formatting's top/bottom rules read (RD-2.5). */
@@ -220,7 +309,7 @@ public final class DesignerFields {
       if ( !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
         return null;
       }
-      TableModel t = run( copy, usable, query, seconds, TIMEOUT_SECONDS * 1000L, MAX_ROWS + 1, columns );
+      TableModel t = run( copy, usable, query, seconds, TIMEOUT_SECONDS * 1000L, MAX_ROWS + 1, columns, ParameterDefaults.row( copy, new java.util.ArrayList<>() ) );
       if ( t.getRowCount() > MAX_ROWS ) {
         return null;
       }
@@ -255,16 +344,14 @@ public final class DesignerFields {
 
   /** The query's columns (at most one row), asked on a thread the time limit can stop. */
   private static TableModel structure( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs ) throws Exception {
-    return run( copy, df, query, seconds, timeoutMs, 0, null );
-  }
-
-  private static TableModel run( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs, boolean data ) throws Exception {
-    return run( copy, df, query, seconds, timeoutMs, data ? 1 : 0, null );
+    return run( copy, df, query, seconds, timeoutMs, 0, null, ParameterDefaults.row( copy, new java.util.ArrayList<>() ) );
   }
 
   /** rows 0: the columns only (design-time structure); n: the first n rows of data. */
   /** keep: the only columns whose values are kept (review of #54: top/bottom needs the group and value columns); null keeps all. */
-  private static TableModel run( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs, int rows, String[] keep ) throws Exception {
+  /** parameters: the stored report's parameter defaults ({@link ParameterDefaults}). */
+  private static TableModel run( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs, int rows, String[] keep,
+                                 org.pentaho.reporting.engine.classic.core.DataRow parameters ) throws Exception {
     final boolean data = rows > 0;
     AtomicReference<DataFactory> running = new AtomicReference<>();
     Future<TableModel> f = QUERIES.submit( () -> {
@@ -273,7 +360,7 @@ public final class DesignerFields {
       d.initialize( new DesignTimeDataFactoryContext( copy ) );
       try {
         // the Integer constructor is (timeout, limit); the int one is (limit, timeout)
-        QueryDataRowWrapper params = new QueryDataRowWrapper( new StaticDataRow(), Integer.valueOf( seconds ), Integer.valueOf( Math.max( 1, rows ) ) );
+        QueryDataRowWrapper params = new QueryDataRowWrapper( parameters, Integer.valueOf( seconds ), Integer.valueOf( Math.max( 1, rows ) ) );
         TableModel t = !data && d instanceof DataFactoryDesignTimeSupport
           ? ( (DataFactoryDesignTimeSupport) d ).queryDesignTimeStructure( query, params )
           : d.queryData( query, params );
