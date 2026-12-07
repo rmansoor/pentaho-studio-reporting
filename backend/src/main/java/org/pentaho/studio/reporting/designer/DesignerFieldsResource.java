@@ -86,11 +86,20 @@ public class DesignerFieldsResource {
     if ( query.isEmpty() ) {
       return Json.error( 400, "query must name the query being written" );
     }
-    if ( !req.path( "text" ).isTextual() || !req.path( "source" ).isTextual() ) {
-      return Json.error( 400, "source and text are required" );
+    boolean builder = req.path( "builder" ).isObject();
+    if ( !( req.path( "text" ).isTextual() || builder ) || !req.path( "source" ).isTextual() ) {
+      return Json.error( 400, "source and text (or a Metadata query's builder form) are required" );
     }
-    return run( req.path( "path" ).asText( null ), query, true, req.get( "source" ).asText(), req.get( "text" ).asText() );
+    testBuilder.set( builder ? req.get( "builder" ) : null );
+    try {
+      return run( req.path( "path" ).asText( null ), query, true, req.get( "source" ).asText(), req.path( "text" ).asText( "" ) );
+    } finally {
+      testBuilder.remove();
+    }
   }
+
+  /** RD-3.3: the test request's Metadata builder form, for the run on this thread. */
+  private static final ThreadLocal<com.fasterxml.jackson.databind.JsonNode> testBuilder = new ThreadLocal<>();
 
   private Response run( String path, String query, boolean preview, String testSource, String testText ) {
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
@@ -135,7 +144,7 @@ public class DesignerFieldsResource {
         } );
         ObjectNode out;
         try {
-          out = testText != null ? DesignerFields.test( report, testSource, query, testText )
+          out = testText != null ? DesignerFields.test( report, testSource, query, testText, testBuilder.get() )
             : preview ? DesignerFields.preview( report, query, DesignerFields.PREVIEW_ROWS )
             : DesignerFields.fields( report, DesignerFields.TIMEOUT_SECONDS * 1000L, query );
         } catch ( SecurityException denied ) {

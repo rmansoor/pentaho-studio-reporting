@@ -116,11 +116,12 @@ final class ReportData {
     for ( JsonNode a : after ) {
       String sid = a.path( "id" ).asText( "" );
       // RD-3.2: a new SQL data source from the SQL editor, after the stored ones
-      if ( sid.startsWith( DocumentApplier.NEW ) && SQLReportDataFactory.class.getName().equals( a.path( "class" ).asText() ) ) {
+      boolean sqlNew = SQLReportDataFactory.class.getName().equals( a.path( "class" ).asText() );
+      if ( sid.startsWith( DocumentApplier.NEW ) && ( sqlNew || MqlSources.PMD.equals( a.path( "class" ).asText() ) ) ) {
         if ( added.size() >= 20 ) {
           throw new DocumentApplier.Refused( id + ": at most 20 data sources can be added at once" );
         }
-        added.add( SqlSources.create( report, id, a ) );
+        added.add( sqlNew ? SqlSources.create( report, id, a ) : MqlSources.create( id, a ) );
         changes++;
         continue;
       }
@@ -145,6 +146,10 @@ final class ReportData {
       changes += queries( id, d, before.get( i ), a );
       if ( d instanceof SQLReportDataFactory ) {
         changes += SqlSources.apply( report, id, (SQLReportDataFactory) d, before.get( i ).path( "sql" ), a.path( "sql" ) );
+      }
+      if ( d instanceof org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory ) {
+        changes += MqlSources.apply( report, id, (org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory) d,
+          before.get( i ).path( "mql" ), a.path( "mql" ) );
       }
       kept.add( d );
     }

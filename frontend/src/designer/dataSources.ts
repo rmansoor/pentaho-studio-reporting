@@ -1,4 +1,4 @@
-import type { DataSource, DesignerElement, SqlConnection, SqlSource } from './designerApi';
+import type { DataSource, DesignerElement, MqlQuery, SqlConnection, SqlSource } from './designerApi';
 import { newId } from './ops';
 import type { Op } from './ops';
 
@@ -44,6 +44,10 @@ export function addQuery(report: DesignerElement, sourceId: string): { op: Op; n
   const name = `Query ${n}`;
   s.queries.push(name);
   if (s.sql) s.sql.texts[name] = '';
+  if (s.mql) {
+    s.mql.texts[name] = '';
+    s.mql.builder[name] = null;
+  }
   return { op: op(report, list, report.query ?? (all.length === 0 ? name : null)), name };
 }
 
@@ -71,6 +75,15 @@ export function renameQuery(report: DesignerElement, sourceId: string, from: str
       }
     }
   }
+  if (s.mql) {
+    for (const k of ['texts', 'scripts', 'builder'] as const) {
+      const m = s.mql[k] as Record<string, unknown>;
+      if (from in m) {
+        m[to] = m[from];
+        delete m[from];
+      }
+    }
+  }
   return op(report, list, report.query === from ? to : report.query ?? null);
 }
 
@@ -82,6 +95,11 @@ export function deleteQuery(report: DesignerElement, sourceId: string, name: str
   if (s.sql) {
     delete s.sql.texts[name];
     delete s.sql.scripts[name];
+  }
+  if (s.mql) {
+    delete s.mql.texts[name];
+    delete s.mql.scripts[name];
+    delete s.mql.builder[name];
   }
   if (s.renamed) {
     delete s.renamed[name];
@@ -158,4 +176,42 @@ export function newSqlSource(connection: SqlConnection, taken: string[]): DataSo
   const q = `Query ${n}`;
   const sql: SqlSource = { connection, texts: { [q]: '' }, scripts: {}, globalScript: null };
   return { id: newId(), class: SQL_CLASS, label: connection.kind === 'jndi' ? 'JDBC (JNDI)' : 'JDBC', queries: [q], editable: true, readOnly: null, sql };
+}
+
+export const PMD_CLASS = 'org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory';
+
+/** An empty builder query on a model. */
+export const emptyMqlQuery = (domain: string, model: string): MqlQuery => ({ domain, model, distinct: true, columns: [], filters: [], sorts: [] });
+
+/** A new Metadata data source on a domain, with one query on a model (built on the server from the builder form). */
+export function newMqlSource(domain: string, model: string, taken: string[]): DataSource {
+  let n = 1;
+  while (taken.includes(`Query ${n}`)) n++;
+  const q = `Query ${n}`;
+  return {
+    id: newId(), class: PMD_CLASS, label: 'Metadata', queries: [q], editable: true, readOnly: null,
+    mql: { domain, texts: { [q]: '' }, builder: { [q]: emptyMqlQuery(domain, model) }, scripts: {}, globalScript: null },
+  };
+}
+
+/** Why a builder query can't be applied (the server checks again and builds the MQL), or null. */
+export function mqlReason(q: MqlQuery | null, text: string): string | null {
+  if (q) {
+    if (!q.model) return 'Choose a model';
+    if (!q.columns.length) return 'Add at least one column';
+    for (const f of q.filters) {
+      if (f.param && !/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.test(f.param)) return `${f.param}: a parameter name is letters, digits, _ and -`;
+      if (!['IS_NULL', 'NOT_NULL'].includes(f.op) && !f.values.length && !f.param) return `The filter on ${f.column} needs a value`;
+    }
+    return null;
+  }
+  return text.trim() && !/^\s*(<\?xml[^>]*>\s*)?<mql[\s/>]/.test(text) ? 'MQL is an <mql> document' : null;
+}
+
+/** A readable line for a builder filter. */
+export function filterText(f: MqlQuery['filters'][number], label: (col: string) => string): string {
+  const ops: Record<string, string> = { EQUAL: '=', NOT_EQUAL: '\u2260', IN: 'in', NOT_IN: 'not in', GT: '>', GTE: '\u2265', LT: '<', LTE: '\u2264', BETWEEN: 'between', CONTAINS: 'contains', BEGINSWITH: 'begins with', ENDSWITH: 'ends with', IS_NULL: 'is empty', NOT_NULL: 'is not empty' };
+  const what = f.aggregation && f.aggregation !== 'NONE' ? `${f.aggregation}(${label(f.column)})` : label(f.column);
+  const val = f.param ? `\${${f.param}}${f.values.length ? ` (default ${f.values.join(', ')})` : ''}` : f.values.join(', ');
+  return `${what} ${ops[f.op] ?? f.op} ${['IS_NULL', 'NOT_NULL'].includes(f.op) ? '' : val}`.trim();
 }

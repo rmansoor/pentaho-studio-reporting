@@ -267,6 +267,10 @@ public final class DocumentReader {
     n.put( "readOnly", editable ? null : WebEditable.dataSourceReason( df.getClass().getName() ) );
     n.put( "restricted", DesignerMetadata.restriction( df.getClass().getName() ) != null );
     // RD-3.2: an SQL source's connection (no secrets), query texts and scripts (shown, read-only)
+    // RD-3.3: a Metadata source's domain, MQL and its query builder form
+    if ( MqlSources.handles( df ) ) {
+      n.set( "mql", MqlSources.read( (org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory) df ) );
+    }
     if ( SqlSources.handles( df ) ) {
       n.set( "sql", SqlSources.read( (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) df ) );
     }
