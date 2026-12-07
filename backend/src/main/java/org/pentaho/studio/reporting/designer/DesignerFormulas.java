@@ -76,7 +76,9 @@ public final class DesignerFormulas {
   static final int MAX_DEPTH = 32;
   /** The values an evaluation may be given: how many, and how long each. */
   static final int MAX_VALUES = 200;
-  static final int MAX_VALUE_LENGTH = 10_000;
+  static final int MAX_VALUE_LENGTH = 1_000;
+  /** The longest text a growing function may be estimated to build for the editor to evaluate it. */
+  static final long MAX_OUTPUT = 1_000_000;
 
   private static final Map<Locale, ObjectNode> CATALOG = new ConcurrentHashMap<>();
   /** One small pool for the whole server (review of #50): when it is full, an evaluation answers busy. */
@@ -227,6 +229,13 @@ public final class DesignerFormulas {
     } catch ( ParseException e ) {
       shape = "The formula can't be read";
     }
+    if ( shape == null ) {
+      try {
+        shape = sizeProblem( new FormulaParser().parse( body ), values );
+      } catch ( ParseException e ) {
+        shape = "The formula can't be read";
+      }
+    }
     if ( shape != null ) {
       return F.objectNode().put( "ok", false ).put( "error", shape );
     }
@@ -298,6 +307,58 @@ public final class DesignerFormulas {
       return growing[ 0 ] + " isn't evaluated in the editor (text functions inside each other can grow without limit); it runs in the report";
     }
     return null;
+  }
+
+  /**
+   * Why a growing function's result could be too long to evaluate in the editor (review of #50: one SUBSTITUTE on two
+   * long texts builds their product), estimated from its arguments' lengths: literals as written, fields at their
+   * values' lengths; null when it fits in {@link #MAX_OUTPUT} characters.
+   */
+  static String sizeProblem( LValue root, JsonNode values ) {
+    long[] worst = { 0 };
+    String[] where = { null };
+    size( root, values, worst, where );
+    return worst[ 0 ] > MAX_OUTPUT ? where[ 0 ] + " could build more than " + MAX_OUTPUT + " characters, so it isn't evaluated in the editor; it runs in the report" : null;
+  }
+
+  private static long size( LValue v, JsonNode values, long[] worst, String[] where ) {
+    if ( v == null ) {
+      return 0;
+    }
+    if ( v instanceof ContextLookup ) {
+      JsonNode x = values == null ? null : values.get( ( (ContextLookup) v ).getName() );
+      return x == null ? 0 : x.asText().length();
+    }
+    if ( v instanceof org.pentaho.reporting.libraries.formula.lvalues.StaticValue ) {
+      try {
+        Object o = v.evaluate().getValue();
+        return o == null ? 0 : String.valueOf( o ).length();
+      } catch ( Exception e ) {
+        return 0;
+      }
+    }
+    LValue[] kids = v.getChildValues();
+    long[] k = new long[ kids == null ? 0 : kids.length ];
+    long sum = 0;
+    for ( int i = 0; i < k.length; i++ ) {
+      k[ i ] = size( kids[ i ], values, worst, where );
+      sum = Math.min( Long.MAX_VALUE / 4, sum + k[ i ] );
+    }
+    long out = sum;
+    if ( v instanceof FormulaFunction ) {
+      String name = ( (FormulaFunction) v ).getFunctionName().toUpperCase( Locale.ROOT );
+      if ( "SUBSTITUTE".equals( name ) && k.length >= 3 ) {
+        // every character of the text replaced by the new text, at worst
+        out = Math.min( Long.MAX_VALUE / 4, Math.max( k[ 0 ], k[ 0 ] * Math.max( 1, k[ 2 ] ) ) );
+      } else if ( "REPT".equals( name ) ) {
+        out = Long.MAX_VALUE / 4;
+      }
+      if ( GROWING.contains( name ) && out > worst[ 0 ] ) {
+        worst[ 0 ] = out;
+        where[ 0 ] = name;
+      }
+    }
+    return out;
   }
 
   private static void shape( LValue v, int level, String outerGrowing, int[] depth, String[] growing ) {

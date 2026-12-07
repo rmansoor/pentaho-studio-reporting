@@ -209,4 +209,19 @@ class FormulaEditorTest {
     }
     assertEquals( "2", DesignerFormulas.evaluate( "=1+1", F.objectNode() ).get( "value" ).asText(), "and evaluates again once it has room" );
   }
+
+  /** Review of #50: a single growing function on long texts is estimated and skipped above a million characters. */
+  @Test
+  void aSingleSubstituteOnLongTextsIsNotEvaluated() {
+    String lit = "a".repeat( 4_000 );
+    ObjectNode r = DesignerFormulas.evaluate( "=SUBSTITUTE(\"" + lit + "\"; \"a\"; \"" + lit + "\")", F.objectNode() );
+    assertFalse( r.get( "ok" ).asBoolean() );
+    assertTrue( r.get( "error" ).asText().contains( "could build more than" ), r.toString() );
+    // fields at their values' lengths: 1,000 x 1,000 fits
+    ObjectNode v = F.objectNode().put( "A", "a".repeat( 1_000 ) ).put( "B", "b".repeat( 1_000 ) );
+    ObjectNode ok = DesignerFormulas.evaluate( "=LEN(SUBSTITUTE([A]; \"a\"; [B]))", v );
+    assertEquals( "1000000", ok.get( "value" ).asText(), ok.toString() );
+    assertEquals( 1_000, DesignerFormulas.MAX_VALUE_LENGTH );
+    assertTrue( DesignerFormulas.evaluate( "=LEN([A])", F.objectNode().put( "A", "x".repeat( 1_001 ) ) ).get( "error" ).asText().contains( "characters" ) );
+  }
 }
