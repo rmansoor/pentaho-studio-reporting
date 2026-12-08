@@ -71,8 +71,68 @@ public final class QueryGuard {
     return out;
   }
 
+  /**
+   * Quoting the guard and a database could read differently (review of #57, found by the Studio Models review): MySQL
+   * (default sql_mode) and PostgreSQL E'...' strings take \' as a quote inside a string, so a string can end where the
+   * guard doesn't see it end ('a\'' , LOAD_FILE(...) , ''). Report queries written on the web therefore can't use a
+   * backslash anywhere, PostgreSQL's E'...' and U&'...' strings, or dollar quoting ($$...$$, $tag$...$tag$); ${name}
+   * placeholders are kept. Checked outside '...' strings, which with no backslash only escape a quote as ''.
+   */
+  static void quoting( String q, boolean sql ) {
+    if ( q.indexOf( '\\' ) >= 0 ) {
+      throw new Json.BadRequest( "Backslashes aren't allowed in report queries (databases disagree about what they escape)" );
+    }
+    if ( !sql ) {
+      return;
+    }
+    // with no backslash, '' is the only escape: outside '...' strings, a quote may not follow E or U& (PostgreSQL
+    // escape and Unicode strings), and $$ / $tag$ may not appear (dollar quoting)
+    boolean in = false;
+    for ( int i = 0; i < q.length(); i++ ) {
+      char c = q.charAt( i );
+      if ( c == '\'' ) {
+        if ( in && i + 1 < q.length() && q.charAt( i + 1 ) == '\'' ) {
+          i++;
+          continue;
+        }
+        if ( !in && prefixed( q, i ) ) {
+          throw new Json.BadRequest( "E'...' and U&'...' strings aren't allowed in report queries; use '...' with '' for a quote" );
+        }
+        in = !in;
+      } else if ( !in && c == '$' && dollarQuote( q, i ) ) {
+        throw new Json.BadRequest( "Dollar-quoted strings ($$...$$) aren't allowed in report queries; use '...' with '' for a quote" );
+      }
+    }
+  }
+
+  /** Whether the quote at i opens an E'...' or U&'...' string (the prefix not part of a longer name). */
+  private static boolean prefixed( String q, int i ) {
+    int p = i - 1;
+    if ( p >= 0 && ( q.charAt( p ) == 'e' || q.charAt( p ) == 'E' ) ) {
+      return p == 0 || !identifier( q.charAt( p - 1 ) );
+    }
+    if ( p >= 1 && q.charAt( p ) == '&' && ( q.charAt( p - 1 ) == 'u' || q.charAt( p - 1 ) == 'U' ) ) {
+      return p == 1 || !identifier( q.charAt( p - 2 ) );
+    }
+    return false;
+  }
+
+  /** $$ or $tag$ at i (a ${name} placeholder isn't one). */
+  private static boolean dollarQuote( String q, int i ) {
+    int j = i + 1;
+    while ( j < q.length() && ( Character.isLetterOrDigit( q.charAt( j ) ) || q.charAt( j ) == '_' ) ) {
+      j++;
+    }
+    return j < q.length() && q.charAt( j ) == '$' && ( j == i + 1 || !Character.isDigit( q.charAt( i + 1 ) ) );
+  }
+
+  private static boolean identifier( char c ) {
+    return Character.isLetterOrDigit( c ) || c == '_' || c == '$';
+  }
+
   public static void checkSql( String sql, Set<String> params ) {
     String s = common( sql, params );
+    quoting( s, true );
     String body = withoutStrings( s ).trim();
     if ( body.contains( ";" ) ) {
       throw new Json.BadRequest( "One statement only: remove the ';'" );
@@ -104,6 +164,7 @@ public final class QueryGuard {
       throw new Json.BadRequest( "In MDX use Parameter(\"name\", STRING, \"default\") instead of ${name}" );
     }
     String s = common( mdx, params );
+    quoting( s, false );
     Matcher pm = Pattern.compile( "(?i)Parameter\\s*\\(\\s*\"([^\"]*)\"" ).matcher( s );
     while ( pm.find() ) {
       if ( !params.contains( pm.group( 1 ) ) ) {
