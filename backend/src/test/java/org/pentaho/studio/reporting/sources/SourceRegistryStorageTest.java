@@ -36,6 +36,7 @@ class SourceRegistryStorageTest {
     SourceRegistry.file = () -> dir.resolve( "studio-reporting-settings/sources.json" );
     SourceRegistry.legacy = () -> null;
     SourceRegistry.administrator = "admin"::equals;
+    SourceRegistry.ignoredLegacy = null;
   }
 
   @AfterEach
@@ -77,6 +78,10 @@ class SourceRegistryStorageTest {
     assertFalse( Files.exists( dir.resolve( "studio-reporting-settings/sources.json" ) ), "not imported" );
     SourceRegistry.legacy = () -> new String[] { APPROVED, null };
     assertFalse( r.approved( "sql", "SampleData" ), "no author known: ignored" );
+    // administrators are told, until they save the list again
+    assertNotNull( SourceRegistry.ignoredLegacy() );
+    r.write( Json.parse( APPROVED ) );
+    assertNull( SourceRegistry.ignoredLegacy() );
   }
 
   @Test

@@ -119,6 +119,9 @@ export function SourcesAdminDialog({ open, onClose }: { open: boolean; onClose: 
       </>}>
       {info.isLoading && <Spinner label="Loading…" />}
       {info.data && !info.data.admin && <p className="text-sm text-danger">Only administrators can change this list.</p>}
+      {(info.data as { notice?: string } | undefined)?.notice && (
+        <p role="alert" className="mb-3 rounded border border-[#e0b000] bg-[#fff8e1] p-2 text-xs text-[#5c4400]">{(info.data as { notice?: string }).notice}</p>
+      )}
       <div className="mb-3 rounded border border-line bg-surface p-2 text-xs text-ink-soft" role="note">
         <strong className="text-ink">The database account is the security boundary.</strong> Everyone with the Write Report Queries permission
         can read everything a checked connection&apos;s account can see, so use a read-only account limited to that data. Studio&apos;s query checks
