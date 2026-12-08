@@ -41,6 +41,18 @@ public class SourceRegistry {
   /** Whether a user is an administrator (the server's administrator role); replaceable in tests. */
   static java.util.function.Predicate<String> administrator = SourceRegistry::isAdministrator;
 
+  /**
+   * Set when an allow-list in the repository wasn't imported (not known to be an administrator's); shown to
+   * administrators in Report data sources until they save the list again. Logged once, at ERROR (the server logs
+   * org.pentaho at ERROR only).
+   */
+  static volatile String ignoredLegacy;
+
+  /** Why the earlier allow-list wasn't imported, for administrators, or null. */
+  public static String ignoredLegacy() {
+    return ignoredLegacy;
+  }
+
   /** The allow-list (empty when none was saved). */
   public JsonNode read() {
     java.nio.file.Path f = file.get();
@@ -54,8 +66,11 @@ public class SourceRegistry {
         return empty();
       }
       if ( old[ 1 ] == null || !administrator.test( old[ 1 ] ) ) {
-        LOG.warn( "The report data source allow-list in " + PATH + " was last changed by someone who isn't an administrator; it is ignored."
-          + " An administrator saves it again in Report data sources." );
+        if ( ignoredLegacy == null ) {
+          ignoredLegacy = "The approved connections and catalogs saved before this version (in " + PATH + ") weren't carried over: the"
+            + " repository can't show that an administrator wrote them last. Choose them again and save.";
+          LOG.error( ignoredLegacy );
+        }
         return empty();
       }
       JsonNode list = normalize( Json.parse( old[ 0 ] ) );
@@ -71,6 +86,7 @@ public class SourceRegistry {
   public void write( JsonNode list ) {
     try {
       store( normalize( list ) );
+      ignoredLegacy = null;
     } catch ( java.io.IOException e ) {
       throw new IllegalStateException( "Could not save the data source allow-list", e );
     }

@@ -49,6 +49,9 @@ public class SourcesResource {
       out.put( "admin", admin );
       // "author": may write report queries (the Write Report Queries permission, not content creation)
       out.put( "author", Access.canWriteQueries() );
+      if ( admin && SourceRegistry.ignoredLegacy() != null ) {
+        out.put( "notice", SourceRegistry.ignoredLegacy() );
+      }
       if ( admin ) {
         Map<String, Object> candidates = new LinkedHashMap<>();
         candidates.put( "sql", connections() );
