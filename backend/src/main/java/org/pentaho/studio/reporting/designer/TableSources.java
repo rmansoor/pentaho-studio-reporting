@@ -32,6 +32,8 @@ final class TableSources {
   static final int MAX_ROWS = 10_000;
   static final int MAX_CELL = 4_000;
   static final int MAX_CELLS = 200_000;
+  /** The most characters a table holds in all (review of #60): 2 million. */
+  static final long MAX_CHARS = 2_000_000;
   /** The column types the editor offers, by the name the document uses. */
   static final Map<String, Class<?>> TYPES = new LinkedHashMap<>();
 
@@ -145,6 +147,7 @@ final class TableSources {
       types[ c ] = type;
     }
     TypedTableModel m = new TypedTableModel( names, types );
+    long chars = 0;
     for ( int r = 0; r < rows.size(); r++ ) {
       JsonNode row = rows.get( r );
       if ( !row.isArray() || row.size() > names.length ) {
@@ -162,6 +165,10 @@ final class TableSources {
         String s = v.asText();
         if ( s.length() > MAX_CELL ) {
           throw new DocumentApplier.Refused( where + ": row " + ( r + 1 ) + ", " + names[ c ] + ": a value is at most " + MAX_CELL + " characters" );
+        }
+        chars += s.length();
+        if ( chars > MAX_CHARS ) {
+          throw new DocumentApplier.Refused( where + ": a table holds at most " + MAX_CHARS + " characters in all" );
         }
         values[ c ] = convert( where + ": row " + ( r + 1 ) + ", " + names[ c ], s, types[ c ] );
       }

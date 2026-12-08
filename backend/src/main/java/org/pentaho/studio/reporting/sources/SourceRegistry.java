@@ -10,7 +10,6 @@ import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.engine.security.SecurityHelper;
 import org.pentaho.studio.util.Json;
 
-import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -23,50 +22,103 @@ import java.util.List;
  * <pre>{"sql": [{"name": "SampleData", "label": "Sample data"}], "olap": [{"name": "SteelWheels", "label": "Steel Wheels"}]}</pre>
  */
 public class SourceRegistry {
+  private static final org.apache.commons.logging.Log LOG = org.apache.commons.logging.LogFactory.getLog( SourceRegistry.class );
+  /** Where the allow-list used to be kept (the repository); read once, to import it, then never trusted again. */
   public static final String PATH = "/etc/studio-reporting/sources.json";
   public static final List<String> TYPES = List.of( "sql", "olap" );
 
+  /**
+   * The file that holds the allow-list (RD-3.6 review): on the server's file system, in
+   * pentaho-solutions/system/studio-reporting-settings (outside the plugin's folder, so redeploys keep it). Not in the
+   * repository: the repository's create and publish permissions give write access to all of /etc (its "magic" ACEs),
+   * so any author could have replaced an allow-list kept there and approved a connection for themselves. Only the
+   * administrators' API ({@link #write}) writes this file. Replaceable in tests.
+   */
+  static java.util.function.Supplier<java.nio.file.Path> file = () -> java.nio.file.Paths.get(
+    PentahoSystem.getApplicationContext().getSolutionPath( "system/studio-reporting-settings/sources.json" ) );
+  /** The repository copy kept before RD-3.6, as {json, last author}, or null; replaceable in tests. */
+  static java.util.function.Supplier<String[]> legacy = SourceRegistry::legacyCopy;
+  /** Whether a user is an administrator (the server's administrator role); replaceable in tests. */
+  static java.util.function.Predicate<String> administrator = SourceRegistry::isAdministrator;
+
   /** The allow-list (empty when none was saved). */
   public JsonNode read() {
+    java.nio.file.Path f = file.get();
     try {
-      return SecurityHelper.getInstance().runAsSystem( () -> {
-        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
-        RepositoryFile f = repo == null ? null : repo.getFile( PATH );
-        if ( f == null ) {
-          return empty();
-        }
-        try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
-          return normalize( Json.parse( new String( in.readAllBytes(), StandardCharsets.UTF_8 ) ) );
-        }
-      } );
-    } catch ( Exception e ) {
+      if ( java.nio.file.Files.exists( f ) ) {
+        return normalize( Json.parse( java.nio.file.Files.readString( f, StandardCharsets.UTF_8 ) ) );
+      }
+      // the allow-list kept in the repository before RD-3.6: imported once, only if an administrator wrote it last
+      String[] old = legacy.get();
+      if ( old == null ) {
+        return empty();
+      }
+      if ( old[ 1 ] == null || !administrator.test( old[ 1 ] ) ) {
+        LOG.warn( "The report data source allow-list in " + PATH + " was last changed by someone who isn't an administrator; it is ignored."
+          + " An administrator saves it again in Report data sources." );
+        return empty();
+      }
+      JsonNode list = normalize( Json.parse( old[ 0 ] ) );
+      store( list );
+      LOG.info( "The report data source allow-list was moved from " + PATH + " to " + f );
+      return list;
+    } catch ( java.io.IOException | RuntimeException e ) {
       throw new IllegalStateException( "Could not read the data source allow-list", e );
     }
   }
 
   /** Saves the allow-list (the caller has checked the user is an administrator). */
   public void write( JsonNode list ) {
-    JsonNode clean = normalize( list );
-    byte[] bytes = clean.toString().getBytes( StandardCharsets.UTF_8 );
     try {
-      SecurityHelper.getInstance().runAsSystem( () -> {
+      store( normalize( list ) );
+    } catch ( java.io.IOException e ) {
+      throw new IllegalStateException( "Could not save the data source allow-list", e );
+    }
+  }
+
+  private static void store( JsonNode clean ) throws java.io.IOException {
+    java.nio.file.Path f = file.get();
+    java.nio.file.Files.createDirectories( f.getParent() );
+    java.nio.file.Path tmp = java.nio.file.Files.createTempFile( f.getParent(), "sources", ".tmp" );
+    java.nio.file.Files.writeString( tmp, clean.toString(), StandardCharsets.UTF_8 );
+    java.nio.file.Files.move( tmp, f, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE );
+  }
+
+  /** The repository copy and who changed it last (its newest version's author, else its creator), or null. */
+  private static String[] legacyCopy() {
+    try {
+      return SecurityHelper.getInstance().runAsSystem( () -> {
         IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
-        RepositoryFile folder = repo.getFile( "/etc/studio-reporting" );
-        if ( folder == null ) {
-          folder = repo.createFolder( repo.getFile( "/etc" ).getId(),
-            new RepositoryFile.Builder( "studio-reporting" ).folder( true ).hidden( true ).build(), "CWBA-104 report data sources" );
-        }
-        SimpleRepositoryFileData data = new SimpleRepositoryFileData( new ByteArrayInputStream( bytes ), "UTF-8", "application/json" );
-        RepositoryFile f = repo.getFile( PATH );
+        RepositoryFile f = repo == null ? null : repo.getFile( PATH );
         if ( f == null ) {
-          repo.createFile( folder.getId(), new RepositoryFile.Builder( "sources.json" ).hidden( true ).build(), data, "report data sources" );
-        } else {
-          repo.updateFile( f, data, "report data sources" );
+          return null;
         }
-        return null;
+        String author = f.getCreatorId();
+        try {
+          List<org.pentaho.platform.api.repository2.unified.VersionSummary> versions = repo.getVersionSummaries( f.getId() );
+          if ( versions != null && !versions.isEmpty() ) {
+            author = versions.get( versions.size() - 1 ).getAuthor();
+          }
+        } catch ( RuntimeException e ) {
+          // versioning off: the creator
+        }
+        try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
+          return new String[] { new String( in.readAllBytes(), StandardCharsets.UTF_8 ), author };
+        }
       } );
     } catch ( Exception e ) {
-      throw new IllegalStateException( "Could not save the data source allow-list", e );
+      return null;
+    }
+  }
+
+  private static boolean isAdministrator( String user ) {
+    try {
+      String role = PentahoSystem.get( String.class, "singleTenantAdminAuthorityName", null );
+      org.pentaho.platform.api.engine.IUserRoleListService roles =
+        PentahoSystem.get( org.pentaho.platform.api.engine.IUserRoleListService.class );
+      return role != null && roles != null && roles.getRolesForUser( null, user ).contains( role );
+    } catch ( RuntimeException | LinkageError e ) {
+      return false;
     }
   }
 

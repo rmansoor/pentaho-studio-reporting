@@ -43,6 +43,7 @@ final class SqlSources {
   static final int MAX_TEXT = 20_000;
   static final Pattern SECRET_KEY = Pattern.compile( "(?i).*(pass|pwd|secret|token|credential|apikey|api_key|private).*" );
   private static final Pattern USERINFO = Pattern.compile( "(//[^/@:?;]*:)([^@/]*)(@)" );
+  private static final Pattern ORACLE_CREDENTIALS = Pattern.compile( "(?i)(jdbc:oracle:[a-z0-9]+:)([^/@:;?]+)/[^@]+@" );
 
   private SqlSources() {
   }
@@ -95,6 +96,8 @@ final class SqlSources {
       return null;
     }
     String s = USERINFO.matcher( url ).replaceAll( "$1" + Matcher.quoteReplacement( HIDDEN ) + "$3" );
+    // Oracle's thin and OCI URLs carry user/password@host (RD-3.6 review)
+    s = ORACLE_CREDENTIALS.matcher( s ).replaceAll( "$1$2/" + Matcher.quoteReplacement( HIDDEN ) + "@" );
     StringBuilder out = new StringBuilder();
     Matcher m = Pattern.compile( "([?;&(])([^=?;&()]*)=([^?;&()]*)" ).matcher( s );
     int last = 0;
