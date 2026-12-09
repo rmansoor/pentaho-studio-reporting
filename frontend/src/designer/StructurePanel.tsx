@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent a
 import { PointMenu, cx, toast, type MenuItem } from '@studio/common/components/ui';
 import { BAND_LABEL, fieldsApi, type DataSource, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
 import { DataSourcesPanel } from './DataSourcesPanel';
+import { ParameterEditor } from './ParameterEditor';
 import { isStored } from './dataSources';
 import { FIELD_MIME, elementTypeFor } from './fieldsModel';
 import { layerOps } from './arrange';
@@ -220,6 +221,8 @@ const short = (cls: string) => cls.slice(cls.lastIndexOf('.') + 1);
 
 /** The report's data: its data sources with their queries (the one it uses marked), parameters and functions. */
 function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSource[]; edit: (op: Op) => boolean | void }) {
+  /** RD-4.1: the parameter editor. */
+  const [params, setParams] = useState(false);
   const r = doc.report;
   const fns = useMemo(() => r.expressions ?? [], [r.expressions]);
   const short = (cls: string) => cls.slice(cls.lastIndexOf('.') + 1);
@@ -228,12 +231,13 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
       <Fields doc={doc} stored={stored} />
       <DataSourcesPanel doc={doc} stored={stored} edit={edit} />
       <section aria-label="Parameters">
-        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> Parameters</h3>
+        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> Parameters<button aria-label="Edit the parameters" title="Edit the parameters" className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setParams(true)}>Edit…</button></h3>
         {doc.parameters.length === 0 && <p className="text-xs text-ink-faint">None</p>}
         {doc.parameters.map((p) => (
           <div key={p.name} className="flex justify-between gap-2"><span className="truncate">{p.name}{p.mandatory && <span className="text-danger"> *</span>}</span><span className="shrink-0 text-xs text-ink-faint">{short(p.valueType ?? p.class)}</span></div>
         ))}
       </section>
+      <ParameterEditor doc={doc} open={params} edit={edit} onClose={() => setParams(false)} />
       <section aria-label="Functions">
         <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><FunctionSquare size={12} /> Functions</h3>
         {fns.length === 0 && <p className="text-xs text-ink-faint">None</p>}
@@ -241,7 +245,7 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
           <div key={i} className="flex justify-between gap-2"><span className="truncate">{f.name ?? '(unnamed)'}</span><span className="shrink-0 text-xs text-ink-faint">{short(f.class)}</span></div>
         ))}
       </section>
-      <p className="text-xs text-ink-faint">Parameters and functions are edited in later releases.</p>
+      <p className="text-xs text-ink-faint">Functions are edited in a later release.</p>
     </div>
   );
 }

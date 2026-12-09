@@ -94,6 +94,13 @@ final class TableSources {
     return f;
   }
 
+  /** A date only when the format reads the whole text. */
+  private static java.util.Date whole( SimpleDateFormat f, String t ) {
+    java.text.ParsePosition pos = new java.text.ParsePosition( 0 );
+    java.util.Date d = f.parse( t, pos );
+    return d != null && pos.getIndex() == t.length() ? d : null;
+  }
+
   /** Rebuilds the tables that changed (the panel added, renamed or deleted them already). */
   static int apply( String id, TableDataFactory df, JsonNode before, JsonNode after ) {
     if ( after.isMissingNode() || after.isNull() ) {
@@ -188,14 +195,26 @@ final class TableSources {
     }
     try {
       if ( java.util.Date.class.isAssignableFrom( type ) ) {
-        java.util.Date d;
+        // the engine's own form first (with its time zone, as the document shows parameter defaults), then ISO in
+        // UTC, then a day; each must read the whole text (a parse that stops early would drop a time zone)
+        java.util.Date d = null;
         try {
-          d = iso().parse( t );
-        } catch ( ParseException e ) {
+          Object v = ConverterRegistry.toPropertyValue( t, java.util.Date.class );
+          d = v instanceof java.util.Date ? (java.util.Date) v : null;
+        } catch ( Exception ignored ) {
+          // not the engine's form
+        }
+        if ( d == null ) {
+          d = whole( iso(), t );
+        }
+        if ( d == null ) {
           SimpleDateFormat day = new SimpleDateFormat( "yyyy-MM-dd" );
           day.setTimeZone( TimeZone.getTimeZone( "UTC" ) );
           day.setLenient( false );
-          d = day.parse( t );
+          d = whole( day, t );
+        }
+        if ( d == null ) {
+          throw new IllegalArgumentException();
         }
         return type == java.sql.Date.class ? new java.sql.Date( d.getTime() ) : type == java.sql.Timestamp.class ? new java.sql.Timestamp( d.getTime() ) : d;
       }

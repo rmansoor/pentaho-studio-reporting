@@ -32,7 +32,7 @@ export interface DesignerElement {
 export interface DesignerDocument {
   version: number;
   report: DesignerElement;
-  parameters: { name: string; class: string; valueType: string | null; mandatory: boolean }[];
+  parameters: ReportParameter[];
   bundle: { path: string; mimeType: string }[];
   opaqueValues: number;
   /** RD-2.6: the report's properties and encodings (ReportSettings on the server). */
@@ -173,6 +173,24 @@ export interface DataSource {
   mdx?: MdxSource;
   /** RD-3.5: a table data source's tables. */
   table?: { tables: Record<string, StaticTable> };
+}
+
+/**
+ * RD-4.1: a report parameter as the document lists it. defaultValue is text (the engine's converters) or
+ * {$array: [...]} for a multi-value parameter; attributes by namespace (the core ones are editable).
+ */
+export interface ReportParameter {
+  name: string;
+  class: string;
+  valueType: string | null;
+  mandatory: boolean;
+  defaultValue?: string | { $array: (string | null)[]; of?: string } | null;
+  query?: string;
+  keyColumn?: string;
+  textColumn?: string;
+  multiSelect?: boolean;
+  strict?: boolean;
+  attributes?: Record<string, Record<string, string | null>>;
 }
 
 /** RD-3.5: a static table: typed columns and rows of text values (null for none); the server converts them. */

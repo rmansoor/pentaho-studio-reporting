@@ -1,0 +1,143 @@
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Button, Modal, cx, toast } from '@studio/common/components/ui';
+import type { DesignerDocument, ReportParameter } from './designerApi';
+import type { Op } from './ops';
+import { LIST, PLAIN, RENDER_TYPES, VALUE_TYPES, arrayType, attr, defaultFrom, defaultText, elementType, newParameter, parametersReason, withAttr } from './parameters';
+
+const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink disabled:bg-sunken disabled:text-ink-soft';
+const label = 'flex flex-col gap-1 text-xs text-ink-soft';
+
+/**
+ * The parameter editor (RD-4.1, CWBA-251): the report's plain and list parameters: name, label, value type (one or
+ * several values), display type, mandatory, hidden, default value or formula, data format, time zone; for a list,
+ * its query, value and label columns, strict values, visible items and re-evaluation; a post-processing formula.
+ * Other kinds of parameter are listed and kept as they are. The server converts every default value to the type and
+ * checks every formula; one Apply is one undo step.
+ */
+export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => boolean | void; onClose: () => void }) {
+  const [ps, setPs] = useState<ReportParameter[]>([]);
+  const [sel, setSel] = useState(0);
+  useEffect(() => {
+    if (open) {
+      setPs(structuredClone(doc.parameters));
+      setSel(0);
+    }
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!open) return null;
+  const queries = (doc.report.dataSources ?? []).flatMap((s) => s.queries);
+  const p = ps[sel];
+  const set = (next: ReportParameter) => setPs(ps.map((x, i) => (i === sel ? next : x)));
+  const editable = !!p && [PLAIN, LIST].includes(p.class);
+  const et = p ? elementType(p.valueType) : { type: 'java.lang.String', multi: false };
+  const setType = (type: string, multi: boolean) => {
+    if (!p) return;
+    const text = defaultText(p);
+    set({ ...p, valueType: multi ? arrayType(type) : type, multiSelect: p.class === LIST ? multi : undefined, defaultValue: defaultFrom(multi ? text : text.split('\n')[0] ?? '', multi) });
+  };
+  const move = (d: number) => {
+    const j = sel + d;
+    if (j < 0 || j >= ps.length) return;
+    const n = [...ps];
+    [n[sel], n[j]] = [n[j], n[sel]];
+    setPs(n);
+    setSel(j);
+  };
+  const apply = () => {
+    const why = parametersReason(ps, queries);
+    if (why) return toast(why, 'error');
+    if (JSON.stringify(ps) === JSON.stringify(doc.parameters)) return onClose();
+    if (edit({ kind: 'parameters', parameters: ps }) !== false) onClose();
+  };
+  const fattr = (name: string) => attr(p, name) ?? '';
+  return (
+    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title="Parameters" width={980}
+      description="What the report asks for when it runs. Default values are converted to the parameter's type on the server."
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={apply}>Apply</Button></>}>
+      <div className="grid grid-cols-[230px_minmax(0,1fr)] gap-4">
+        <section aria-label="Parameter list" className="flex flex-col gap-1">
+          <div className="flex gap-1">
+            <Button size="sm" variant="ghost" onClick={() => { setPs([...ps, newParameter('plain', ps.map((x) => x.name))]); setSel(ps.length); }}><Plus size={13} /> Plain</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setPs([...ps, newParameter('list', ps.map((x) => x.name), queries[0])]); setSel(ps.length); }}><Plus size={13} /> List</Button>
+          </div>
+          <ul role="listbox" aria-label="Parameters" className="flex flex-col">
+            {ps.map((x, i) => (
+              <li key={i} role="option" aria-selected={i === sel} onClick={() => setSel(i)}
+                className={cx('flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-sm', i === sel ? 'bg-accent-soft font-medium text-accent-strong' : 'hover:bg-sunken')}>
+                <span className="min-w-0 flex-1 truncate">{x.name || '(no name)'}</span>
+                <span className="text-[10px] text-ink-faint">{x.class === LIST ? 'list' : x.class === PLAIN ? 'plain' : 'other'}</span>
+              </li>
+            ))}
+          </ul>
+          {p && (
+            <div className="flex gap-1">
+              <button aria-label="Move up" disabled={sel === 0} className="rounded p-1 text-ink-faint hover:bg-sunken disabled:opacity-30" onClick={() => move(-1)}><ArrowUp size={13} /></button>
+              <button aria-label="Move down" disabled={sel === ps.length - 1} className="rounded p-1 text-ink-faint hover:bg-sunken disabled:opacity-30" onClick={() => move(1)}><ArrowDown size={13} /></button>
+              <button aria-label={`Delete ${p.name}`} className="ml-auto rounded p-1 text-ink-faint hover:bg-sunken hover:text-danger"
+                onClick={() => { setPs(ps.filter((_, i) => i !== sel)); setSel(Math.max(0, sel - 1)); }}><Trash2 size={13} /></button>
+            </div>
+          )}
+        </section>
+        {!p ? <p className="text-sm text-ink-faint">No parameters. Add a plain or list parameter.</p> : !editable ? (
+          <p className="text-sm text-ink-soft">{p.name} is a {p.class.split('.').pop()}; it is kept as it is. Edit it in Report Designer.</p>
+        ) : (
+          <section aria-label={`Parameter ${p.name}`} className="grid grid-cols-2 gap-3">
+            <label className={label}>Name<input aria-label="Name" className={input} value={p.name} onChange={(e) => set({ ...p, name: e.target.value })} /></label>
+            <label className={label}>Label<input aria-label="Label" className={input} value={fattr('label')} onChange={(e) => set(withAttr(p, 'label', e.target.value))} /></label>
+            <label className={label}>Value type
+              <select aria-label="Value type" className={input} value={et.type} onChange={(e) => setType(e.target.value, et.multi)}>
+                {VALUE_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </label>
+            <label className={label}>Display type
+              <select aria-label="Display type" className={input} value={fattr('parameter-render-type')} onChange={(e) => set(withAttr(p, 'parameter-render-type', e.target.value))}>
+                <option value="">(default)</option>
+                {RENDER_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </label>
+            <div className="col-span-2 flex flex-wrap gap-4 text-sm">
+              <label className="flex items-center gap-1"><input type="checkbox" checked={p.mandatory} onChange={(e) => set({ ...p, mandatory: e.target.checked })} /> Mandatory</label>
+              <label className="flex items-center gap-1"><input type="checkbox" checked={fattr('hidden') === 'true'} onChange={(e) => set(withAttr(p, 'hidden', e.target.checked ? 'true' : null))} /> Hidden</label>
+              <label className="flex items-center gap-1"><input type="checkbox" checked={et.multi} onChange={(e) => setType(et.type, e.target.checked)} /> Several values</label>
+            </div>
+            {p.class === LIST && (
+              <>
+                <label className={label}>Values from query
+                  <select aria-label="Query" className={input} value={p.query ?? ''} onChange={(e) => set({ ...p, query: e.target.value })}>
+                    {!queries.includes(p.query ?? '') && <option value={p.query ?? ''}>{p.query || '(choose)'}</option>}
+                    {queries.map((q) => <option key={q} value={q}>{q}</option>)}
+                  </select>
+                </label>
+                <label className={label}>Visible items<input aria-label="Visible items" inputMode="numeric" className={input} value={fattr('parameter-visible-items')} onChange={(e) => set(withAttr(p, 'parameter-visible-items', e.target.value))} /></label>
+                <label className={label}>Value column<input aria-label="Value column" className={input} value={p.keyColumn ?? ''} onChange={(e) => set({ ...p, keyColumn: e.target.value })} /></label>
+                <label className={label}>Label column<input aria-label="Label column" className={input} value={p.textColumn ?? ''} onChange={(e) => set({ ...p, textColumn: e.target.value })} /></label>
+                <div className="col-span-2 flex flex-wrap gap-4 text-sm">
+                  <label className="flex items-center gap-1"><input type="checkbox" checked={p.strict !== false} onChange={(e) => set({ ...p, strict: e.target.checked })} /> Strict values</label>
+                  <label className="flex items-center gap-1"><input type="checkbox" checked={fattr('re-evaluate-on-failed-values') === 'true'} onChange={(e) => set(withAttr(p, 're-evaluate-on-failed-values', e.target.checked ? 'true' : null))} /> Re-evaluate on failed values</label>
+                  <label className="flex items-center gap-1"><input type="checkbox" checked={fattr('autofill-selection') === 'true'} onChange={(e) => set(withAttr(p, 'autofill-selection', e.target.checked ? 'true' : null))} /> Auto-fill selection</label>
+                </div>
+              </>
+            )}
+            <label className={label}>Default value{et.multi ? ' (one per line)' : ''}
+              {et.multi
+                ? <textarea aria-label="Default value" rows={3} className={cx(input, 'h-auto py-1')} value={defaultText(p)} onChange={(e) => set({ ...p, defaultValue: defaultFrom(e.target.value, true) })} />
+                : <input aria-label="Default value" className={input} value={defaultText(p)} placeholder={et.type.includes('Date') || et.type.includes('Timestamp') ? 'yyyy-MM-dd' : ''} onChange={(e) => set({ ...p, defaultValue: defaultFrom(e.target.value, false) })} />}
+            </label>
+            <label className={label}>Data format<input aria-label="Data format" className={input} value={fattr('data-format')} placeholder={et.type.includes('Date') ? 'yyyy-MM-dd' : '#,##0.00'} onChange={(e) => set(withAttr(p, 'data-format', e.target.value))} /></label>
+            <label className={label}>Default value formula<input aria-label="Default value formula" className={cx(input, 'font-mono text-xs')} value={fattr('default-value-formula')} placeholder="=TODAY()" onChange={(e) => set(withAttr(p, 'default-value-formula', e.target.value))} /></label>
+            <label className={label}>Post-processing formula<input aria-label="Post-processing formula" className={cx(input, 'font-mono text-xs')} value={fattr('post-processor-formula')} onChange={(e) => set(withAttr(p, 'post-processor-formula', e.target.value))} /></label>
+            {(et.type.includes('Date') || et.type.includes('Timestamp')) && (
+              <label className={label}>Time zone
+                <select aria-label="Time zone" className={input} value={fattr('timezone')} onChange={(e) => set(withAttr(p, 'timezone', e.target.value))}>
+                  <option value="">(default)</option><option value="server">Server</option><option value="client">Viewer's</option><option value="utc">UTC</option>
+                  {fattr('timezone') && !['server', 'client', 'utc'].includes(fattr('timezone')) && <option value={fattr('timezone')}>{fattr('timezone')}</option>}
+                </select>
+              </label>
+            )}
+            <p className="col-span-2 text-[11px] text-ink-faint">Formulas can't run data source queries (SINGLEVALUEQUERY, MULTIVALUEQUERY); the server checks them on save.</p>
+          </section>
+        )}
+      </div>
+    </Modal>
+  );
+}
