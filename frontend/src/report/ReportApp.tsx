@@ -30,6 +30,7 @@ import { hasTokens, resolveTokens, tokenFields, tokenPrompts, unknownToken } fro
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Pop, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
 import { metaApi, pluginApi, postJson, sourcesApi } from '@studio/common/lib/api';
+import { modelFromAddress, readableModel } from './newOnModel';
 import { safeName } from '@studio/common/lib/export';
 import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
 import { uid } from '@studio/common/lib/history';
@@ -64,7 +65,7 @@ export function ReportApp({ path, mode }: { path: string | null; mode: 'edit' | 
   const address = useAddressPrompts(spec, !!spec && (!!spec.source || !!model.data));
   if (file.loading) return <Center><Spinner label="Opening report…" /></Center>;
   if (file.loadError) return <ErrorBox error={file.loadError} />;
-  if (!spec) return <ModelPicker onPick={(m) => file.doc.replace(newReport(m.domain, m.model, m.name))} onSource={(source) => file.doc.replace({ ...newReport('', '', 'Query'), source })} />;
+  if (!spec) return <ModelPicker onPick={(m) => file.doc.replace(newReport(m.domain, m.model, m.name))} onSource={(source) => file.doc.replace({ ...newReport('', '', 'Query'), source })} openOnLoad={!path} />;
   // CWBA-104: a report on a query takes its fields from the query's columns
   if (spec.source) return address ? <Workspace file={file} spec={spec} model={sourceModel(spec.source)} initialMode={mode} address={address} /> : <Center><Spinner label="Checking the address…" /></Center>;
   if (model.error) return <ErrorBox error={model.error} />;
@@ -104,8 +105,17 @@ function sourceModel(source: ReportSource): MetaModel {
   } as unknown as MetaModel;
 }
 
-function ModelPicker({ onPick, onSource }: { onPick: (m: ModelRef) => void; onSource: (s: ReportSource) => void }) {
+function ModelPicker({ onPick, onSource, openOnLoad }: { onPick: (m: ModelRef) => void; onSource: (s: ReportSource) => void; openOnLoad?: boolean }) {
   const models = useQuery({ queryKey: ['metaModels'], queryFn: metaApi.models });
+  // a new report on the model the address asks for (Studio Models' query tester), if the user can read it
+  const [wanted] = useState(() => (openOnLoad ? modelFromAddress(window.location.search, window.location.hash) : null));
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    if (!wanted || !models.data) return;
+    const m = readableModel(wanted, models.data);
+    if (m) onPick(m);
+    else setUnavailable(true);
+  }, [wanted, models.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const sources = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list });
   const [queryOpen, setQueryOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
@@ -113,6 +123,7 @@ function ModelPicker({ onPick, onSource }: { onPick: (m: ModelRef) => void; onSo
     <div className="mx-auto flex h-full max-w-3xl flex-col px-6 py-10">
       <h1 className="text-2xl font-semibold text-ink">New report</h1>
       <p className="mt-1 text-ink-soft">Choose the data model to report on. Its business views become the fields you can drag onto the report.</p>
+      {unavailable && <p role="alert" className="mt-2 text-sm text-[#7a5300]">The model {wanted?.model} in {wanted?.domain} isn't one you can report on; choose another.</p>}
       {sources.data && (sources.data.author || sources.data.admin) && (
         <div className="mt-3 flex gap-2">
           {sources.data.author && <Button size="sm" onClick={() => setQueryOpen(true)}>Report on a query (approved SQL or OLAP source)…</Button>}
