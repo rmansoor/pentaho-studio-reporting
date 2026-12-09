@@ -79,6 +79,10 @@ public final class DocumentApplier {
     Map<String, JsonNode> storedNodes = new HashMap<>();
     indexJson( stored.get( "report" ), storedNodes );
     a.element( storedNodes, edited.get( "report" ) );
+    // RD-4.1: the master report's parameters
+    if ( edited.has( "parameters" ) ) {
+      a.changes += ParameterSources.apply( report, stored.path( "parameters" ), edited.get( "parameters" ) );
+    }
     // RD-2.6: the report's own settings (properties, encodings)
     if ( edited.has( "properties" ) ) {
       a.changes += ReportSettings.apply( report, stored.path( "properties" ), edited.get( "properties" ) );

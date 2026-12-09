@@ -16,6 +16,8 @@ export type Op =
   | { kind: 'removeFunction'; name: string }
   /** RD-3.1: a report's data sources (their queries) and active query, as one change. */
   | { kind: 'data'; id: string; dataSources: import('./designerApi').DataSource[]; query: string | null; queryLimit?: number; queryTimeout?: number }
+  /** RD-4.1: the report's parameters (the whole list: added, changed, reordered, deleted). */
+  | { kind: 'parameters'; parameters: import('./designerApi').ReportParameter[] }
   /** RD-2.6: one of the report's properties (title, author, …, encodings); undefined clears it. */
   | { kind: 'property'; name: import('./reportSettings').PropertyKey; value: string | undefined }
   /** RD-1.6: morph, an element becoming another basic type in place (its values are separate operations). */
@@ -106,6 +108,7 @@ function guard(root: DesignerElement, op: Op) {
     case 'addFunction':
     case 'removeFunction':
     case 'property':
+    case 'parameters':
       return;
   }
 }
@@ -180,6 +183,11 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
         else el[k] = op[k];
       }
       return { doc: next, inverse: old };
+    }
+    case 'parameters': {
+      const old = structuredClone(next.parameters);
+      next.parameters = structuredClone(op.parameters);
+      return { doc: next, inverse: { kind: 'parameters', parameters: old } };
     }
     case 'property': {
       const props = (next.properties ??= {});
