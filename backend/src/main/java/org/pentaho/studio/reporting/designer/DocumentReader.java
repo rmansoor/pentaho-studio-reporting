@@ -285,6 +285,11 @@ public final class DocumentReader {
     return n;
   }
 
+  /** RD-4.2: the parameter list as the document gives it (what the parameter preview applies an edited list against). */
+  static ArrayNode parameterList( ReportParameterDefinition def ) {
+    return new DocumentReader( Locale.ROOT ).parameters( def );
+  }
+
   private ArrayNode parameters( ReportParameterDefinition def ) {
     ArrayNode a = F.arrayNode();
     if ( def == null ) {

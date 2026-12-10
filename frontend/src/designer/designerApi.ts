@@ -193,6 +193,41 @@ export interface ReportParameter {
   attributes?: Record<string, Record<string, string | null>>;
 }
 
+/** RD-4.2: one parameter of the parameter panel as a viewer sees it (ParameterPreview on the server). */
+export interface PanelParameter {
+  name: string;
+  label: string;
+  renderType: string | null;
+  hidden: boolean;
+  mandatory: boolean;
+  multi: boolean;
+  valueType: string;
+  layout: string | null;
+  visibleItems: string | null;
+  list: boolean;
+  /** A list's values from its query, run with the other parameters' values (cascading). */
+  choices?: { value: string | null; label: string | null }[];
+  /** The list has more values than the preview shows. */
+  more?: boolean;
+  /** The current value(s), as texts the server converts back to the parameter's type. */
+  value: string[];
+  /** Why the value isn't valid (not converted, not one of the choices, required). */
+  error?: string;
+  /** Why the list's query wasn't run (the data source rules, time, a failure). */
+  note?: string;
+}
+export interface ParameterPanel {
+  parameters: PanelParameter[];
+  notes: string[];
+  fileVersion?: string;
+}
+
+/** RD-4.2: the parameter panel for an edited parameter list and the viewer's values; queries are the saved file's. */
+export const parametersApi = {
+  preview: (req: { path: string; parameters: ReportParameter[]; values: Record<string, string | string[]> }, signal?: AbortSignal) =>
+    sendJson<ParameterPanel>('POST', `${DESIGNER_API}/fields/parameters`, req, signal),
+};
+
 /** RD-3.5: a static table: typed columns and rows of text values (null for none); the server converts them. */
 export interface StaticTable {
   columns: { name: string; type: string }[];

@@ -195,11 +195,12 @@ class DesignerFieldsTest {
     Method[] endpoints = java.util.Arrays.stream( DesignerFieldsResource.class.getDeclaredMethods() )
       .filter( m -> m.isAnnotationPresent( jakarta.ws.rs.GET.class ) || m.isAnnotationPresent( jakarta.ws.rs.POST.class )
         || m.isAnnotationPresent( jakarta.ws.rs.PUT.class ) ).toArray( Method[]::new );
-    assertEquals( 3, endpoints.length, "the field list, the preview (RD-3.1) and the SQL editor's test run (RD-3.2)" );
+    assertEquals( 4, endpoints.length, "the field list, the preview (RD-3.1), the SQL editor's test run (RD-3.2) and the parameter preview (RD-4.2)" );
     for ( Method m : endpoints ) {
       if ( m.isAnnotationPresent( jakarta.ws.rs.POST.class ) ) {
-        // the test run: {path, source, query, text}; the connection is always the stored file's
-        assertEquals( "test", m.getAnnotation( jakarta.ws.rs.Path.class ).value() );
+        // the test run {path, source, query, text} and the parameter preview {path, parameters, values}: the
+        // connections and queries are always the stored file's
+        assertTrue( java.util.Set.of( "test", "parameters" ).contains( m.getAnnotation( jakarta.ws.rs.Path.class ).value() ) );
         assertEquals( 1, m.getParameterCount() );
         continue;
       }

@@ -98,6 +98,89 @@ public class DesignerFieldsResource {
     }
   }
 
+  /** The largest parameter preview request (the parameter list and the viewer's values). */
+  static final int MAX_PARAMETERS_BODY = 2 * 1024 * 1024;
+
+  /**
+   * RD-4.2 (CWBA-252): POST …/designer/fields/parameters {path, parameters, values} — the parameter panel as a viewer
+   * sees it ({@link ParameterPreview}): the edited parameter list (checked as a save checks it; null for the stored
+   * one), with the viewer's values (converted to each parameter's type) and each list's values from its stored query,
+   * run as the signed-in user under the data source rules; never cached.
+   */
+  @jakarta.ws.rs.POST
+  @Path( "parameters" )
+  @jakarta.ws.rs.Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response parameters( String body ) {
+    if ( body != null && body.length() > MAX_PARAMETERS_BODY ) {
+      return Json.error( 413, "The request is too large" );
+    }
+    com.fasterxml.jackson.databind.JsonNode req;
+    try {
+      req = Json.parse( body == null ? "" : body );
+    } catch ( RuntimeException e ) {
+      return Json.error( 400, "The request must be JSON" );
+    }
+    String path = req.path( "path" ).asText( null );
+    if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
+      return Json.error( 400, "path must be a repository path to a .prpt file" );
+    }
+    com.fasterxml.jackson.databind.JsonNode params = req.get( "parameters" );
+    if ( params != null && !params.isNull() && !params.isArray() ) {
+      return Json.error( 400, "parameters is the document's parameter list" );
+    }
+    try {
+      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      RepositoryFile f = repo.getFile( path );
+      if ( f == null || f.isFolder() ) {
+        return Json.error( 404, "No such report: " + path );
+      }
+      if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
+        return Json.error( 413, "The report is too large to open in the web designer" );
+      }
+      String version = version( f );
+      java.util.concurrent.Semaphore slot = OpenLimit.acquire( user() );
+      if ( slot == null ) {
+        return Json.error( 429, OpenLimit.busyMessage() );
+      }
+      try {
+        MasterReport report = stored( repo, f, ReportCache.key( user(), path, version ) );
+        ObjectNode out;
+        try {
+          out = ParameterPreview.panel( report, params, req.get( "values" ) );
+        } catch ( DocumentApplier.Refused r ) {
+          return Json.error( 400, r.getMessage() );
+        }
+        out.put( "fileVersion", version );
+        return Json.ok( out );
+      } finally {
+        OpenLimit.release( slot );
+      }
+    } catch ( IllegalArgumentException e ) {
+      return Json.error( 413, e.getMessage() );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Previewing the parameters of a report failed [" + id + "]" );
+      LOG.debug( "Previewing the parameters of " + path + " failed [" + id + "]", e );
+      return Json.error( 500, "The report's parameters couldn't be previewed (error " + id + ")" );
+    }
+  }
+
+  private static String version( RepositoryFile f ) {
+    return f.getVersionId() != null ? String.valueOf( f.getVersionId() )
+      : String.valueOf( f.getLastModifiedDate() == null ? 0 : f.getLastModifiedDate().getTime() );
+  }
+
+  /** The stored report, parsed once per user, path and version. */
+  private static MasterReport stored( IUnifiedRepository repo, RepositoryFile f, String key ) throws Exception {
+    return ReportCache.get( key, () -> {
+      try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
+        byte[] bytes = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
+        return new ReportCache.Parsed( DocumentIO.parse( bytes ), bytes.length );
+      }
+    } );
+  }
+
   /** RD-3.3: the test request's Metadata builder form, for the run on this thread. */
   private static final ThreadLocal<com.fasterxml.jackson.databind.JsonNode> testBuilder = new ThreadLocal<>();
 
@@ -117,8 +200,7 @@ public class DesignerFieldsResource {
       if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
         return Json.error( 413, "The report is too large to open in the web designer" );
       }
-      String version = f.getVersionId() != null ? String.valueOf( f.getVersionId() )
-        : String.valueOf( f.getLastModifiedDate() == null ? 0 : f.getLastModifiedDate().getTime() );
+      String version = version( f );
       String key = ReportCache.key( user(), path, version );
       String answer = key + "\u0000" + ( query == null ? "" : query );
       ObjectNode known = null;
@@ -136,12 +218,7 @@ public class DesignerFieldsResource {
         return Json.error( 429, OpenLimit.busyMessage() );
       }
       try {
-        MasterReport report = ReportCache.get( key, () -> {
-          try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
-            byte[] bytes = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
-            return new ReportCache.Parsed( DocumentIO.parse( bytes ), bytes.length );
-          }
-        } );
+        MasterReport report = stored( repo, f, key );
         ObjectNode out;
         try {
           out = testText != null ? DesignerFields.test( report, testSource, query, testText, testBuilder.get() )
