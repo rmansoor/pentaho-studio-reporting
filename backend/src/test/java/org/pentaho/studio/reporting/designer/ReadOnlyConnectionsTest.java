@@ -10,7 +10,10 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Review of #57: the designer's SQL runs on read-only connections, rolled back when closed. */
+/**
+ * Review of #57: the designer's SQL runs on read-only connections, rolled back when closed. The connection rules are
+ * studio-common's ReadOnlyJdbc (CWBA-334), tested there; this checks the engine adapter and that the designer uses it.
+ */
 class ReadOnlyConnectionsTest {
   static final List<String> CALLS = new ArrayList<>();
 
