@@ -43,24 +43,29 @@ final class ParameterDefaults {
       }
       names.add( p.getName() );
       values.add( v );
-      if ( v != null && !v.getClass().isArray() && known.size() < DesignerFormulas.MAX_VALUES ) {
-        String s = v instanceof java.util.Date ? new java.text.SimpleDateFormat( "yyyy-MM-dd'T'HH:mm:ss" ).format( (java.util.Date) v ) : String.valueOf( v );
-        if ( s.length() <= DesignerFormulas.MAX_VALUE_LENGTH ) {
-          if ( v instanceof Number ) {
-            known.put( p.getName(), new java.math.BigDecimal( s.trim() ) );
-          } else if ( v instanceof Boolean ) {
-            known.put( p.getName(), (Boolean) v );
-          } else {
-            known.put( p.getName(), s );
-          }
-        }
-      }
+      know( known, p.getName(), v );
     }
     return new StaticDataRow( names.toArray( new String[ 0 ] ), values.toArray() );
   }
 
+  /** Adds a value to what formulas see (RD-4.2: the parameter preview's values too); arrays and long texts aren't. */
+  static void know( ObjectNode known, String name, Object v ) {
+    if ( v != null && !v.getClass().isArray() && known.size() < DesignerFormulas.MAX_VALUES ) {
+      String s = v instanceof java.util.Date ? new java.text.SimpleDateFormat( "yyyy-MM-dd'T'HH:mm:ss" ).format( (java.util.Date) v ) : String.valueOf( v );
+      if ( s.length() <= DesignerFormulas.MAX_VALUE_LENGTH ) {
+        if ( v instanceof Number ) {
+          known.put( name, new java.math.BigDecimal( s.trim() ) );
+        } else if ( v instanceof Boolean ) {
+          known.put( name, (Boolean) v );
+        } else {
+          known.put( name, s );
+        }
+      }
+    }
+  }
+
   /** A default-value formula's value, of the parameter's type; null (and a note) when it can't be used. */
-  private static Object formula( ParameterDefinitionEntry p, String formula, JsonNode known, List<String> notes ) {
+  static Object formula( ParameterDefinitionEntry p, String formula, JsonNode known, List<String> notes ) {
     String refused = DesignerFormulas.refusal( formula );
     if ( refused != null ) {
       notes.add( "The default formula of parameter " + p.getName() + " isn't run here: " + refused );

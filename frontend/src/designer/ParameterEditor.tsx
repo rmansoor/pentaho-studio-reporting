@@ -1,8 +1,9 @@
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import type { DesignerDocument, ReportParameter } from './designerApi';
 import type { Op } from './ops';
+import { ParameterPreview } from './ParameterPreview';
 import { LIST, PLAIN, RENDER_TYPES, VALUE_TYPES, arrayType, attr, defaultFrom, defaultText, elementType, newParameter, parametersReason, withAttr } from './parameters';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink disabled:bg-sunken disabled:text-ink-soft';
@@ -13,15 +14,18 @@ const label = 'flex flex-col gap-1 text-xs text-ink-soft';
  * several values), display type, mandatory, hidden, default value or formula, data format, time zone; for a list,
  * its query, value and label columns, strict values, visible items and re-evaluation; a post-processing formula.
  * Other kinds of parameter are listed and kept as they are. The server converts every default value to the type and
- * checks every formula; one Apply is one undo step.
+ * checks every formula; one Apply is one undo step. Preview (RD-4.2) shows the panel a viewer will see for the list
+ * being edited, with cascading lists.
  */
 export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => boolean | void; onClose: () => void }) {
   const [ps, setPs] = useState<ReportParameter[]>([]);
   const [sel, setSel] = useState(0);
+  const [previewing, setPreviewing] = useState(false);
   useEffect(() => {
     if (open) {
       setPs(structuredClone(doc.parameters));
       setSel(0);
+      setPreviewing(false);
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!open) return null;
@@ -49,11 +53,21 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
     if (JSON.stringify(ps) === JSON.stringify(doc.parameters)) return onClose();
     if (edit({ kind: 'parameters', parameters: ps }) !== false) onClose();
   };
+  const preview = () => {
+    if (previewing) return setPreviewing(false);
+    const why = parametersReason(ps, queries);
+    if (why) return toast(why, 'error');
+    setPreviewing(true);
+  };
   const fattr = (name: string) => attr(p, name) ?? '';
   return (
     <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title="Parameters" width={980}
       description="What the report asks for when it runs. Default values are converted to the parameter's type on the server."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={apply}>Apply</Button></>}>
+      footer={<>
+        <Button variant="ghost" className="mr-auto" onClick={preview}>{previewing ? <><Pencil size={13} /> Edit</> : <><Eye size={13} /> Preview</>}</Button>
+        <Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={apply}>Apply</Button>
+      </>}>
+      {previewing ? <ParameterPreview path={doc.path} fileVersion={doc.fileVersion} parameters={ps} /> : (
       <div className="grid grid-cols-[230px_minmax(0,1fr)] gap-4">
         <section aria-label="Parameter list" className="flex flex-col gap-1">
           <div className="flex gap-1">
@@ -138,6 +152,7 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
           </section>
         )}
       </div>
+      )}
     </Modal>
   );
 }

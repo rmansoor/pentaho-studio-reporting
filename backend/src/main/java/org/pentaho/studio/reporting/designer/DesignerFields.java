@@ -488,7 +488,7 @@ public final class DesignerFields {
   /** rows 0: the columns only (design-time structure); n: the first n rows of data. */
   /** keep: the only columns whose values are kept (review of #54: top/bottom needs the group and value columns); null keeps all. */
   /** parameters: the stored report's parameter defaults ({@link ParameterDefaults}). */
-  private static TableModel run( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs, int rows, String[] keep,
+  static TableModel run( MasterReport copy, CompoundDataFactory df, String query, int seconds, long timeoutMs, int rows, String[] keep,
                                  org.pentaho.reporting.engine.classic.core.DataRow parameters ) throws Exception {
     final boolean data = rows > 0;
     AtomicReference<DataFactory> running = new AtomicReference<>();
@@ -584,7 +584,7 @@ public final class DesignerFields {
     }
   }
 
-  private static java.util.List<DataFactory> flatten( DataFactory df ) {
+  static java.util.List<DataFactory> flatten( DataFactory df ) {
     java.util.List<DataFactory> out = new java.util.ArrayList<>();
     if ( df instanceof CompoundDataFactory ) {
       CompoundDataFactory c = (CompoundDataFactory) df;
