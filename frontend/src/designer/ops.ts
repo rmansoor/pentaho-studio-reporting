@@ -25,6 +25,8 @@ export type Op =
   | { kind: 'insert'; parent: string; index: number; element: DesignerElement }
   | { kind: 'delete'; id: string }
   | { kind: 'move'; id: string; parent: string; index: number }
+  /** RD-5.1: a report's groups as a whole (added, removed, reordered, nested, their fields and options): its root group replaced. */
+  | { kind: 'groups'; report: string; rootGroup: DesignerElement }
   /** Several operations as one undo step (for example a paste or an alignment of many elements). */
   | { kind: 'batch'; ops: Op[] };
 
@@ -104,6 +106,8 @@ function guard(root: DesignerElement, op: Op) {
       if (op.kind === 'move') editOf(op.parent);
       return;
     }
+    case 'groups':
+      return editOf(op.report);
     case 'batch':
     case 'addFunction':
     case 'removeFunction':
@@ -230,6 +234,15 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(`${op.id} is part of the report's fixed structure`);
       loc.parent.children!.splice(loc.index, 1);
       return { doc: next, inverse: { kind: 'insert', parent: loc.parent.id, index: loc.index, element: loc.el } };
+    }
+    case 'groups': {
+      const { el } = need(root, op.report);
+      const kids = el.children ?? [];
+      // a report's children: page header, report header, the root group, report footer, page footer, watermark
+      if (kids.length !== 6 || kids[2].type !== 'relational-group' || op.rootGroup.type !== 'relational-group') throw new OpError("This report's groups can't be changed on the web");
+      const old = kids[2];
+      kids[2] = structuredClone(op.rootGroup);
+      return { doc: next, inverse: { kind: 'groups', report: op.report, rootGroup: old } };
     }
     case 'move': {
       const loc = need(root, op.id);

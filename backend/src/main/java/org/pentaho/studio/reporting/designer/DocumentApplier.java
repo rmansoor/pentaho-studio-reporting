@@ -29,8 +29,9 @@ import java.util.Objects;
  * What a save can change: element names, attribute values (converted to the type the engine's metadata declares),
  * own styles (set or removed), attribute and style expressions (set, changed, removed), and the children of bands
  * (RD-0.5, CWBA-227): elements inserted (an {@code id} starting with {@code new:} and a type), deleted (left out) or
- * moved (an existing {@code id} under another band, or at another position). The fixed structure (report, groups,
- * group bodies and their bands) can't change, nor can sub-reports be added or removed yet; changes to values only
+ * moved (an existing {@code id} under another band, or at another position). Groups can be added, removed, reordered
+ * and nested, and their fields changed (RD-5.1, {@link GroupChains}); the rest of the fixed structure (the report's
+ * bands, group bodies and the details) can't change, nor can sub-reports be added or removed yet; changes to values only
  * shown as structured or opaque, and expressions that run scripts (see {@link DesignerMetadata}), are refused.
  */
 public final class DocumentApplier {
@@ -90,6 +91,10 @@ public final class DocumentApplier {
     if ( idsOut != null ) {
       idsOut.putAll( a.clientIds );
     }
+    // RD-5.1: groups added, removed, reordered or nested (the chain is rebuilt before the bands' contents)
+    Map<String, Element> elements = new HashMap<>();
+    a.clientIds.forEach( ( el, cid ) -> elements.put( cid, el ) );
+    a.changes += GroupChains.apply( edited.get( "report" ), storedNodes, elements );
     // bands are rebuilt only after the whole document is checked, cleared first so moves between bands work
     for ( Band b : a.newChildren.keySet() ) {
       b.clear();
@@ -181,6 +186,9 @@ public final class DocumentApplier {
       e.setName( text( after, "name" ) );
       changes++;
     }
+    if ( e instanceof org.pentaho.reporting.engine.classic.core.RelationalGroup && after.has( "fields" ) ) {
+      groupFields( (org.pentaho.reporting.engine.classic.core.RelationalGroup) e, id, before.path( "fields" ), after.get( "fields" ) );
+    }
     attributes( e, id, before.path( "attributes" ), after.path( "attributes" ), morphed );
     richText( id, after.path( "type" ).asText(), before.path( "attributes" ), after.path( "attributes" ), after.path( "attributeExpressions" ) );
     styles( e, id, before.path( "styles" ), after.path( "styles" ) );
@@ -212,6 +220,21 @@ public final class DocumentApplier {
     if ( ids( before ).equals( ids( after ) ) ) {
       return;
     }
+    // RD-5.1: a group chain's links change; GroupChains checks the new chain and rebuilds it
+    if ( e instanceof org.pentaho.reporting.engine.classic.core.RelationalGroup || e instanceof org.pentaho.reporting.engine.classic.core.SubGroupBody ) {
+      return;
+    }
+    if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition ) {
+      java.util.List<String> b = ids( before );
+      java.util.List<String> a = ids( after );
+      boolean onlyTheGroup = b.size() == a.size() && b.size() > GroupChains.ROOT_GROUP;
+      for ( int i = 0; onlyTheGroup && i < b.size(); i++ ) {
+        onlyTheGroup = i == GroupChains.ROOT_GROUP || b.get( i ).equals( a.get( i ) );
+      }
+      if ( onlyTheGroup ) {
+        return;
+      }
+    }
     if ( !( e instanceof Band ) || e instanceof SubReport ) {
       throw new Refused( "Element " + id + " (" + e.getElementTypeName() + ") has a fixed structure; only bands' contents can change" );
     }
@@ -225,6 +248,29 @@ public final class DocumentApplier {
       }
     }
     newChildren.put( (Band) e, kids );
+    changes++;
+  }
+
+  /** RD-5.1: the fields a group breaks on (the query sorts; the engine only compares). */
+  private void groupFields( org.pentaho.reporting.engine.classic.core.RelationalGroup g, String id, JsonNode before, JsonNode after ) {
+    if ( after.equals( before ) ) {
+      return;
+    }
+    if ( !after.isArray() || after.size() > GroupChains.MAX_GROUPS ) {
+      throw new Refused( "Group " + id + ": its fields are a list of at most " + GroupChains.MAX_GROUPS + " names" );
+    }
+    java.util.List<String> fields = new java.util.ArrayList<>();
+    for ( JsonNode f : after ) {
+      String name = f.isTextual() ? f.asText().trim() : "";
+      if ( name.isEmpty() || name.length() > 256 ) {
+        throw new Refused( "Group " + id + ": a field name is empty or too long" );
+      }
+      if ( fields.contains( name ) ) {
+        throw new Refused( "Group " + id + ": " + name + " is listed twice" );
+      }
+      fields.add( name );
+    }
+    g.setFieldsArray( fields.toArray( new String[ 0 ] ) );
     changes++;
   }
 
@@ -274,6 +320,21 @@ public final class DocumentApplier {
   private static Element create( String type, String id ) {
     if ( "band".equals( type ) ) {
       return new Band();
+    }
+    // RD-5.1: a new group and its parts
+    switch ( type ) {
+      case "relational-group":
+        return new org.pentaho.reporting.engine.classic.core.RelationalGroup();
+      case "group-header":
+        return new org.pentaho.reporting.engine.classic.core.GroupHeader();
+      case "group-footer":
+        return new org.pentaho.reporting.engine.classic.core.GroupFooter();
+      case "sub-group-body":
+        return new org.pentaho.reporting.engine.classic.core.SubGroupBody();
+      case "group-data-body":
+        throw new Refused( "Element " + id + ": a report has one details body; it can't be added" );
+      default:
+        break;
     }
     if ( "sub-report".equals( type ) || type.isBlank() ) {
       throw new Refused( "Element " + id + ": a " + ( type.isBlank() ? "new element needs a type" : "sub-report can't be added yet" ) );
