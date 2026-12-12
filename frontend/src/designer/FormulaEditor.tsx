@@ -110,8 +110,8 @@ export function FormulaEditor({ open, title, formula, path, fileVersion, onCance
             {fields.data?.error && <div className="text-xs text-danger">{fields.data.error}</div>}
             <div className="flex max-h-32 flex-wrap gap-1 overflow-auto">
               {(fields.data?.fields ?? []).map((f) => (
-                <button key={f.name} title={`${f.name} · ${f.type.split('.').pop()} (${f.source === 'table' ? 'query column' : f.source})`} onClick={() => insert(`[${f.name}]`)}
-                  className={cx('rounded border px-1.5 py-0.5 font-mono text-[11px] hover:bg-sunken', f.source === 'table' ? 'border-line' : f.source === 'parameter' ? 'border-[#c9a54a]' : 'border-accent/40')}>
+                <button key={f.name} title={`${f.name} · ${f.label && f.source === 'environment' ? f.label : f.type.split('.').pop()} (${f.source === 'table' ? 'query column' : f.source === 'environment' ? 'system value' : f.source})`} onClick={() => insert(`[${f.name}]`)}
+                  className={cx('rounded border px-1.5 py-0.5 font-mono text-[11px] hover:bg-sunken', f.source === 'table' ? 'border-line' : f.source === 'parameter' ? 'border-[#c9a54a]' : f.source === 'environment' ? 'border-dashed border-ink-faint text-ink-soft' : 'border-accent/40')}>
                   {f.name}
                 </button>
               ))}

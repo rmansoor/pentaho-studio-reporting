@@ -157,12 +157,16 @@ public final class DesignerFields {
     for ( String name : schema.getNames() ) {
       DataAttributes a = schema.getAttributes( name );
       String source = text( a.getMetaAttribute( MetaAttributeNames.Core.NAMESPACE, MetaAttributeNames.Core.SOURCE, String.class, ctx ) );
-      if ( MetaAttributeNames.Core.SOURCE_VALUE_ENVIRONMENT.equals( source ) || Boolean.TRUE.equals(
-        a.getMetaAttribute( MetaAttributeNames.Core.NAMESPACE, MetaAttributeNames.Core.INDEXED_COLUMN, Boolean.class, ctx ) ) ) {
-        continue; // the environment (server settings) and the ::column::n aliases aren't fields to place
+      if ( Boolean.TRUE.equals( a.getMetaAttribute( MetaAttributeNames.Core.NAMESPACE, MetaAttributeNames.Core.INDEXED_COLUMN, Boolean.class, ctx ) ) ) {
+        continue; // the ::column::n aliases aren't fields to place
+      }
+      boolean system = MetaAttributeNames.Core.SOURCE_VALUE_ENVIRONMENT.equals( source );
+      if ( system && SystemValues.label( name ) == null ) {
+        continue; // RD-4.3: only the system values the engine maps (env::username, env::roles...)
       }
       Object type = a.getMetaAttribute( MetaAttributeNames.Core.NAMESPACE, MetaAttributeNames.Core.TYPE, Class.class, ctx );
-      Object label = a.getMetaAttribute( MetaAttributeNames.Formatting.NAMESPACE, MetaAttributeNames.Formatting.LABEL, String.class, ctx );
+      Object label = system ? SystemValues.label( name )
+        : a.getMetaAttribute( MetaAttributeNames.Formatting.NAMESPACE, MetaAttributeNames.Formatting.LABEL, String.class, ctx );
       ObjectNode f = fields.addObject();
       f.put( "name", name );
       f.put( "type", type instanceof Class ? ( (Class<?>) type ).getName() : "java.lang.Object" );
