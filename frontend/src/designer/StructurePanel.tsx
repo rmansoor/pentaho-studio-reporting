@@ -1,10 +1,12 @@
-import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, FunctionSquare, Hash, ListTree, SlidersHorizontal, Type as TextIcon } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, FunctionSquare, Hash, ListTree, Rows3, SlidersHorizontal, Type as TextIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { PointMenu, cx, toast, type MenuItem } from '@studio/common/components/ui';
 import { BAND_LABEL, fieldsApi, type DataSource, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
 import { DataSourcesPanel } from './DataSourcesPanel';
 import { ParameterEditor } from './ParameterEditor';
+import { GroupEditor } from './GroupEditor';
+import { specsOf } from './groups';
 import { isStored } from './dataSources';
 import { FIELD_MIME, elementTypeFor } from './fieldsModel';
 import { layerOps } from './arrange';
@@ -223,6 +225,8 @@ const short = (cls: string) => cls.slice(cls.lastIndexOf('.') + 1);
 function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSource[]; edit: (op: Op) => boolean | void }) {
   /** RD-4.1: the parameter editor. */
   const [params, setParams] = useState(false);
+  /** RD-5.1: the group editor. */
+  const [groups, setGroups] = useState(false);
   const r = doc.report;
   const fns = useMemo(() => r.expressions ?? [], [r.expressions]);
   const short = (cls: string) => cls.slice(cls.lastIndexOf('.') + 1);
@@ -238,6 +242,13 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
         ))}
       </section>
       <ParameterEditor doc={doc} open={params} edit={edit} onClose={() => setParams(false)} />
+      <section aria-label="Groups">
+        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><Rows3 size={12} /> Groups<button aria-label="Edit the groups" title="Edit the groups" className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setGroups(true)}>Edit…</button></h3>
+        {specsOf(r).map((g, i) => (
+          <div key={g.id} className="flex justify-between gap-2" style={{ paddingLeft: i * 8 }}><span className="truncate">{g.name || '(no name)'}</span><span className="shrink-0 truncate text-xs text-ink-faint">{g.fields.join(', ') || 'whole report'}</span></div>
+        ))}
+      </section>
+      <GroupEditor doc={doc} open={groups} edit={edit} onClose={() => setGroups(false)} />
       <section aria-label="Functions">
         <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><FunctionSquare size={12} /> Functions</h3>
         {fns.length === 0 && <p className="text-xs text-ink-faint">None</p>}
