@@ -70,7 +70,7 @@ public class DesignerFormulaResource {
         return Json.error( 429, OpenLimit.busyMessage() );
       }
       try {
-        return answer( DesignerFormulas.evaluate( formula, req.get( "values" ) ) );
+        return answer( DesignerFormulas.evaluate( formula, SystemValues.addTo( ( (ObjectNode) req.get( "values" ) ).deepCopy() ) ) );
       } finally {
         OpenLimit.release( slot );
       }
@@ -116,7 +116,7 @@ public class DesignerFormulaResource {
           values.put( e.getKey(), String.valueOf( v ) );
         }
       }
-      ObjectNode out = DesignerFormulas.evaluate( formula, values );
+      ObjectNode out = DesignerFormulas.evaluate( formula, SystemValues.addTo( values.deepCopy() ) );
       out.set( "row", values );
       return answer( out );
     } catch ( IllegalArgumentException e ) {

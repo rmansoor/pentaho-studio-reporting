@@ -85,7 +85,12 @@ class DesignerFieldsTest {
     assertEquals( "table", f.get( "NAME" ).get( "source" ).asText() );
     assertEquals( "expression", f.get( "Total" ).get( "source" ).asText() );
     assertEquals( "parameter", f.get( "Region" ).get( "source" ).asText() );
-    assertTrue( f.keySet().stream().noneMatch( n -> n.startsWith( "env::" ) || n.startsWith( "::column::" ) ), "no environment or column aliases: " + f.keySet() );
+    assertTrue( f.keySet().stream().noneMatch( n -> n.startsWith( "::column::" ) ), "no column aliases: " + f.keySet() );
+    // RD-4.3: the system values the engine maps, labelled
+    assertEquals( "environment", f.get( "env::username" ).get( "source" ).asText() );
+    assertEquals( "User name", f.get( "env::username" ).get( "label" ).asText() );
+    assertEquals( "User's roles, comma separated", f.get( "env::roles" ).get( "label" ).asText() );
+    assertTrue( f.keySet().stream().filter( n -> n.startsWith( "env::" ) ).allMatch( n -> SystemValues.label( n ) != null ), f.keySet().toString() );
     assertFalse( out.has( "error" ) );
   }
 

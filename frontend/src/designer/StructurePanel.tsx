@@ -188,6 +188,8 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
     ['Query columns', (q.data?.fields ?? []).filter((f) => f.source === 'table')],
     ['Functions', (q.data?.fields ?? []).filter((f) => f.source === 'expression')],
     ['Parameters', (q.data?.fields ?? []).filter((f) => f.source === 'parameter')],
+    // RD-4.3: who runs the report, the server's address, the locale (env::username, env::roles...)
+    ['System values', (q.data?.fields ?? []).filter((f) => f.source === 'environment')],
   ];
   return (
     <section aria-label="Fields">

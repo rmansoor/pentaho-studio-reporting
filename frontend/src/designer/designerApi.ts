@@ -147,7 +147,8 @@ export interface ReportField {
   name: string;
   /** The Java value type (java.lang.Integer, java.util.Date...). */
   type: string;
-  source: 'table' | 'expression' | 'parameter' | string;
+  /** environment: a system value (env::username, env::roles...; RD-4.3), labelled with what it holds. */
+  source: 'table' | 'expression' | 'parameter' | 'environment' | string;
   label?: string;
 }
 
