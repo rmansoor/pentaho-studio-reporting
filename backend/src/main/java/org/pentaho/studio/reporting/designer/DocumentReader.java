@@ -231,7 +231,10 @@ public final class DocumentReader {
   private ArrayNode expressions( ExpressionCollection c ) {
     ArrayNode a = F.arrayNode();
     for ( int i = 0; i < c.size(); i++ ) {
-      a.add( expression( c.getExpression( i ) ) );
+      // RD-5.2: a report function's id is its place in the stored report, so a save knows which one an edit is
+      ObjectNode x = F.objectNode().put( "id", "f" + i );
+      x.setAll( expression( c.getExpression( i ) ) );
+      a.add( x );
     }
     return a;
   }

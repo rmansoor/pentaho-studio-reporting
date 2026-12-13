@@ -127,6 +127,8 @@ public final class DesignerMetadata {
         pn.put( "mandatory", p.isMandatory() );
         pn.put( "computed", p.isComputed() );
         pn.put( "designTime", p.isDesignTimeProperty() );
+        // RD-5.2: the values of a type with a fixed set of them, for the function editor's choices
+        choices( pn, p.getPropertyType() );
         props.add( pn );
       }
       expressions.add( n );

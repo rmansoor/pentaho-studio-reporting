@@ -483,43 +483,145 @@ public final class DocumentApplier {
   }
 
   /**
-   * The report's functions (RD-2.5): the web designer adds functions at the end of the list (conditional formatting's
-   * per-group min and max); changing or removing existing ones comes with the function editor (RD-4). New ones are
-   * built through the expression registry, with the same refusals as any expression, and need a name of their own.
+   * The report's functions (RD-5.2, CWBA-255): the document's list as it should be, in order. A function the report
+   * already has carries its id (its place in the stored list, {@link DocumentReader}); one without is new. One left out
+   * is removed. An unchanged function stays exactly as stored, whatever it holds; a changed one may be renamed and
+   * have its text values (and lists of text) changed, but not its type, nor values the web can't express. New ones are
+   * built through the expression registry with the same refusals as any expression (RD-2.5). Names are unique.
    */
   /** The most report functions one save may add (review of #54). */
   static final int MAX_NEW_FUNCTIONS = 50;
+  /** The most functions a report may have after a save. */
+  static final int MAX_FUNCTIONS = 1000;
 
   private void reportFunctions( org.pentaho.reporting.engine.classic.core.AbstractReportDefinition report, String id, JsonNode before, JsonNode after ) {
-    if ( !after.isArray() ) {
+    if ( !after.isArray() || same( before, after ) ) {
       return;
     }
-    int had = before.isArray() ? before.size() : 0;
-    if ( after.size() < had ) {
-      throw new Refused( id + ": removing report functions comes with the function editor (RD-4); edit them in Report Designer" );
+    if ( after.size() > MAX_FUNCTIONS ) {
+      throw new Refused( id + ": a report can have at most " + MAX_FUNCTIONS + " functions" );
     }
-    for ( int i = 0; i < had; i++ ) {
-      if ( !same( before.get( i ), after.get( i ) ) ) {
-        throw new Refused( id + ": changing report functions comes with the function editor (RD-4); edit them in Report Designer" );
-      }
+    org.pentaho.reporting.engine.classic.core.function.ExpressionCollection stored = report.getExpressions();
+    Map<String, Integer> storedIds = new HashMap<>();
+    for ( int i = 0; i < before.size(); i++ ) {
+      storedIds.put( before.get( i ).path( "id" ).asText( "f" + i ), i );
     }
     java.util.Set<String> names = new java.util.HashSet<>();
-    for ( Expression x : report.getExpressions().getExpressions() ) {
-      if ( x.getName() != null ) {
-        names.add( x.getName() );
+    java.util.Set<Integer> used = new java.util.HashSet<>();
+    java.util.List<Expression> list = new java.util.ArrayList<>();
+    int added = 0;
+    for ( JsonNode n : after ) {
+      String name = n.path( "name" ).asText( "" ).trim();
+      Integer at = n.hasNonNull( "id" ) ? storedIds.get( n.get( "id" ).asText() ) : null;
+      if ( n.hasNonNull( "id" ) && !n.get( "id" ).asText().startsWith( NEW ) && at == null ) {
+        throw new Refused( id + ": the function " + n.get( "id" ).asText() + " isn't in the stored report; reopen the report" );
       }
-    }
-    if ( after.size() - had > MAX_NEW_FUNCTIONS ) {
-      throw new Refused( id + ": at most " + MAX_NEW_FUNCTIONS + " report functions can be added at once" );
-    }
-    for ( int i = had; i < after.size(); i++ ) {
-      JsonNode n = after.get( i );
-      String name = n.path( "name" ).asText( "" );
-      if ( name.isBlank() || !names.add( name ) ) {
-        throw new Refused( id + ": a new report function needs a name of its own" + ( name.isBlank() ? "" : " (" + name + " exists)" ) );
+      if ( at != null && !used.add( at ) ) {
+        throw new Refused( id + ": the function " + n.get( "id" ).asText() + " appears twice" );
       }
-      report.addExpression( expression( n, id + ": function " + name ) );
-      changes++;
+      if ( !name.isEmpty() && !names.add( name ) ) {
+        throw new Refused( id + ": two functions are named " + name + "; give each a name of its own" );
+      }
+      if ( at == null ) {
+        if ( name.isEmpty() ) {
+          throw new Refused( id + ": a new report function needs a name" );
+        }
+        if ( ++added > MAX_NEW_FUNCTIONS ) {
+          throw new Refused( id + ": at most " + MAX_NEW_FUNCTIONS + " report functions can be added at once" );
+        }
+        list.add( expression( n, id + ": function " + name ) );
+        continue;
+      }
+      JsonNode was = before.get( at );
+      Expression x = stored.getExpression( at );
+      if ( !same( was, n ) ) {
+        editFunction( x, id + ": function " + ( name.isEmpty() ? n.get( "id" ).asText() : name ), was, n );
+      }
+      list.add( x );
+    }
+    org.pentaho.reporting.engine.classic.core.function.ExpressionCollection next = new org.pentaho.reporting.engine.classic.core.function.ExpressionCollection();
+    for ( Expression x : list ) {
+      next.add( x );
+    }
+    report.setExpressions( next );
+    changes++;
+  }
+
+  /** RD-5.2: an existing function's name and the values that changed. */
+  private static void editFunction( Expression x, String where, JsonNode was, JsonNode now ) {
+    if ( !was.path( "class" ).asText().equals( now.path( "class" ).asText() ) ) {
+      throw new Refused( where + ": a function can't change its type; add a new one instead" );
+    }
+    String why = DesignerMetadata.restriction( x.getClass().getName() );
+    if ( why != null ) {
+      throw new Refused( where + " can't be edited on the web: " + why );
+    }
+    if ( !same( was.path( "name" ), now.path( "name" ) ) ) {
+      String name = now.path( "name" ).asText( "" ).trim();
+      x.setName( name.isEmpty() ? null : name );
+    }
+    org.pentaho.reporting.engine.classic.core.metadata.ExpressionMetaData meta;
+    try {
+      meta = org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry.getInstance().getExpressionMetaData( x.getClass().getName() );
+    } catch ( Exception e ) {
+      meta = null;
+    }
+    JsonNode b = was.path( "properties" );
+    JsonNode a = now.path( "properties" );
+    try {
+      BeanUtility bean = new BeanUtility( x );
+      for ( String p : union( b, a ) ) {
+        if ( same( b.get( p ), a.get( p ) ) ) {
+          continue;
+        }
+        if ( DocumentReader.OPAQUE.equals( p ) || "name".equals( p ) || "class".equals( p ) ) {
+          throw new Refused( where + ": its values can't be edited on the web; edit it in Report Designer" );
+        }
+        JsonNode v = a.get( p );
+        java.beans.PropertyDescriptor pd = null;
+        for ( java.beans.PropertyDescriptor d : bean.getPropertyInfos() ) {
+          if ( d.getName().equals( p ) && d.getWriteMethod() != null ) {
+            pd = d;
+          }
+        }
+        if ( pd == null ) {
+          throw new Refused( where + " has no property " + p );
+        }
+        Class<?> type = pd.getPropertyType();
+        if ( v == null || v.isNull() ) {
+          if ( type.isPrimitive() ) {
+            throw new Refused( where + ": " + p + " needs a value" );
+          }
+          bean.setProperty( p, null );
+        } else if ( v.isTextual() ) {
+          org.pentaho.reporting.engine.classic.core.metadata.ExpressionPropertyMetaData pm = meta == null ? null : meta.getPropertyDescription( p );
+          if ( pm != null && "Formula".equalsIgnoreCase( pm.getPropertyRole() ) ) {
+            String refusal = DesignerFormulas.refusal( v.asText() );
+            if ( refusal != null ) {
+              throw new Refused( where + ": " + refusal );
+            }
+          }
+          if ( type == Boolean.class || type == boolean.class ) {
+            convert( v.asText(), Boolean.class, where + ": " + p );
+          }
+          bean.setPropertyAsString( p, v.asText() );
+        } else if ( v.has( "$array" ) && type.isArray() && type.getComponentType() == String.class ) {
+          java.util.List<String> items = new java.util.ArrayList<>();
+          for ( JsonNode i : v.get( "$array" ) ) {
+            if ( !i.isTextual() ) {
+              throw new Refused( where + ": " + p + " is a list of text" );
+            }
+            items.add( i.asText() );
+          }
+          bean.setProperty( p, items.toArray( new String[ 0 ] ) );
+        } else {
+          throw new Refused( where + ": its " + p + " can't be edited on the web yet; edit it in Report Designer" );
+        }
+      }
+    } catch ( Refused r ) {
+      throw r;
+    } catch ( Exception ex ) {
+      throw new Refused( where + ": " + ex.getMessage() );
     }
   }
 
