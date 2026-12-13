@@ -125,18 +125,19 @@ class ConditionalDesignerTest {
   }
 
   @Test
-  void theReportsFunctionsCanOnlyGrow() throws Exception {
+  void theReportsFunctionsKeepTheirRules() throws Exception {
     byte[] stored = applied( report(), DesignerConditional.compile( rules( "scale" ), DocumentIO.parse( report() ) ) );
     ObjectNode doc = DocumentSaveTest.doc( stored );
     ArrayNode fns = (ArrayNode) doc.get( "report" ).get( "expressions" );
     assertEquals( 2, fns.size() );
-    // removing or changing one is refused (RD-4)
+    // RD-5.2: removing or changing one saves (the function editor)
     ObjectNode removed = doc.deepCopy();
     ( (ArrayNode) removed.get( "report" ).get( "expressions" ) ).remove( 0 );
-    assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( stored, removed ) );
+    assertEquals( 1, DocumentIO.parse( DocumentSave.save( stored, removed ) ).getExpressions().size() );
     ObjectNode changed = doc.deepCopy();
     ( (ObjectNode) changed.get( "report" ).get( "expressions" ).get( 0 ).get( "properties" ) ).put( "field", "NAME" );
-    assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( stored, changed ) );
+    assertEquals( "NAME", new org.pentaho.reporting.engine.classic.core.util.beans.BeanUtility(
+      DocumentIO.parse( DocumentSave.save( stored, changed ) ).getExpressions().getExpression( 0 ) ).getPropertyAsString( "field" ) );
     // a new one with a name taken, or a restricted type, is refused
     ObjectNode dup = doc.deepCopy();
     ( (ArrayNode) dup.get( "report" ).get( "expressions" ) ).add( fns.get( 0 ).deepCopy() );

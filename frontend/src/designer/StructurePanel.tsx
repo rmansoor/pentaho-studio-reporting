@@ -6,6 +6,7 @@ import { BAND_LABEL, fieldsApi, type DataSource, type DesignerDocument, type Des
 import { DataSourcesPanel } from './DataSourcesPanel';
 import { ParameterEditor } from './ParameterEditor';
 import { GroupEditor } from './GroupEditor';
+import { FunctionEditor } from './FunctionEditor';
 import { specsOf } from './groups';
 import { isStored } from './dataSources';
 import { FIELD_MIME, elementTypeFor } from './fieldsModel';
@@ -229,6 +230,8 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
   const [params, setParams] = useState(false);
   /** RD-5.1: the group editor. */
   const [groups, setGroups] = useState(false);
+  /** RD-5.2: the function editor. */
+  const [functions, setFunctions] = useState(false);
   const r = doc.report;
   const fns = useMemo(() => r.expressions ?? [], [r.expressions]);
   const short = (cls: string) => cls.slice(cls.lastIndexOf('.') + 1);
@@ -252,13 +255,13 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
       </section>
       <GroupEditor doc={doc} open={groups} edit={edit} onClose={() => setGroups(false)} />
       <section aria-label="Functions">
-        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><FunctionSquare size={12} /> Functions</h3>
+        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><FunctionSquare size={12} /> Functions<button aria-label="Edit the functions" title="Edit the functions" className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setFunctions(true)}>Edit…</button></h3>
         {fns.length === 0 && <p className="text-xs text-ink-faint">None</p>}
         {fns.map((f, i) => (
           <div key={i} className="flex justify-between gap-2"><span className="truncate">{f.name ?? '(unnamed)'}</span><span className="shrink-0 text-xs text-ink-faint">{short(f.class)}</span></div>
         ))}
       </section>
-      <p className="text-xs text-ink-faint">Functions are edited in a later release.</p>
+      <FunctionEditor doc={doc} open={functions} edit={edit} onClose={() => setFunctions(false)} />
     </div>
   );
 }

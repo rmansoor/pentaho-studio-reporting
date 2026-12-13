@@ -24,9 +24,51 @@ export interface DesignerElement {
   /** RD-3.2: the report's row limit and query timeout (seconds); -1 or 0 for none. */
   queryLimit?: number;
   queryTimeout?: number;
-  /** A report's functions and expressions (shown in the Data tab, RD-1.8; edited with RD-4). */
-  expressions?: { class: string; name?: string; properties?: Record<string, unknown> }[];
+  /** A report's functions and expressions (shown in the Data tab, RD-1.8; edited with the function editor, RD-5.2). */
+  expressions?: ReportFunction[];
   dataSources?: DataSource[];
+}
+
+/** RD-5.2: a report function or expression. A stored one has its place as id (f0, f1...); a new one has none or new:. */
+export interface ReportFunction {
+  id?: string;
+  class: string;
+  name?: string;
+  properties?: Record<string, unknown>;
+}
+
+/** RD-5.2: one of the engine's expression types, from the metadata service, with its properties. */
+export interface ExpressionInfo {
+  name: string;
+  label: string;
+  class: string;
+  group?: string;
+  description?: string;
+  function: boolean;
+  resultType: string | null;
+  hidden: boolean;
+  deprecated: boolean;
+  expert: boolean;
+  restricted?: boolean;
+  restrictedReason?: string;
+  properties: ExpressionPropertyInfo[];
+}
+
+export interface ExpressionPropertyInfo {
+  name: string;
+  label: string;
+  description?: string;
+  /** The Java type (java.lang.String, java.lang.Boolean, [Ljava.lang.String; ...). */
+  type: string | null;
+  /** Field, Group, Formula, Value, ElementName...: what the value is. */
+  role: string | null;
+  mandatory: boolean;
+  computed: boolean;
+  hidden: boolean;
+  expert: boolean;
+  deprecated: boolean;
+  /** A type with a fixed set of values. */
+  values?: string[];
 }
 
 export interface DesignerDocument {
@@ -140,6 +182,8 @@ export interface DesignerMetadata {
   elements: ElementTypeInfo[];
   /** Every style key (RD-2.1: the property sheet's style rows), with its type, group and choices. */
   styles?: import('./properties').StyleInfo[];
+  /** RD-5.2: the engine's expression types (functions and expressions) with their properties. */
+  expressions?: ExpressionInfo[];
 }
 
 /** A field of the report (RD-1.9): a query column, a function or expression, or a parameter. */

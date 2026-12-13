@@ -14,6 +14,8 @@ export type Op =
   /** RD-2.5: a function added at the end of the report's functions (the server builds it through its allow-list). */
   | { kind: 'addFunction'; expression: { class: string; name: string; properties?: Record<string, unknown> } }
   | { kind: 'removeFunction'; name: string }
+  /** RD-5.2: the report's functions as a whole (added, edited, renamed, reordered, removed). */
+  | { kind: 'functions'; expressions: import('./designerApi').ReportFunction[] }
   /** RD-3.1: a report's data sources (their queries) and active query, as one change. */
   | { kind: 'data'; id: string; dataSources: import('./designerApi').DataSource[]; query: string | null; queryLimit?: number; queryTimeout?: number }
   /** RD-4.1: the report's parameters (the whole list: added, changed, reordered, deleted). */
@@ -111,6 +113,7 @@ function guard(root: DesignerElement, op: Op) {
     case 'batch':
     case 'addFunction':
     case 'removeFunction':
+    case 'functions':
     case 'property':
     case 'parameters':
       return;
@@ -201,18 +204,22 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       return { doc: next, inverse: { ...op, value: old } };
     }
     case 'addFunction': {
-      const list = ((root as unknown as { expressions?: { name?: string }[] }).expressions ??= []);
+      const list = (root.expressions ??= []);
       if (list.some((x) => x.name === op.expression.name)) throw new OpError(`The report already has a function named ${op.expression.name}`);
       list.push(structuredClone(op.expression));
       return { doc: next, inverse: { kind: 'removeFunction', name: op.expression.name } };
     }
     case 'removeFunction': {
-      const list = (root as unknown as { expressions?: { class: string; name?: string; properties?: Record<string, unknown> }[] }).expressions ?? [];
+      const list = root.expressions ?? [];
       const i = list.findIndex((x) => x.name === op.name);
       if (i < 0) throw new OpError(`No report function ${op.name}`);
-      // only the newest functions can go (the server keeps the stored ones; RD-4 edits them)
       const [gone] = list.splice(i, 1);
       return { doc: next, inverse: { kind: 'addFunction', expression: gone as { class: string; name: string } } };
+    }
+    case 'functions': {
+      const old = structuredClone(root.expressions ?? []);
+      root.expressions = structuredClone(op.expressions);
+      return { doc: next, inverse: { kind: 'functions', expressions: old } };
     }
     case 'retype': {
       const { el } = need(root, op.id);
