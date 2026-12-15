@@ -52,6 +52,8 @@
   <bean class="org.pentaho.studio.reporting.designer.DesignerFormatResource"/>
   <!-- Web Report Designer preview of the unsaved document (RD-7.1, CWBA-259) -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerPreviewResource"/>
+  <!-- RD-7.2: exports of the unsaved document -->
+  <bean class="org.pentaho.studio.reporting.designer.DesignerExportResource"/>
   <!-- Web Report Designer (RD-0, CWBA-209): .prpt documents as JSON -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerResource"/>
 
