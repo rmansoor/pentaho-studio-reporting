@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Eye, FilePlus2, FileText, FolderOpen, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
-import { Button, ErrorBox, Spinner, cx, toast } from '@studio/common/components/ui';
+import { Button, ErrorBox, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
 import { designerApi, designerUrl, downloadUrl, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
 import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
 import { BandCanvas, type CanvasApi } from './BandCanvas';
@@ -18,6 +18,8 @@ import { ReportPropertiesDialog } from './ReportPropertiesDialog';
 import { ImageDialog, Palette, typeLabel } from './Palette';
 import { insertOp, insertTarget, needsImage, paletteElement, paletteOf } from './paletteModel';
 import { fieldDropOps } from './fieldsModel';
+import { QuickFunctionDialog } from './QuickFunctionDialog';
+import { numericField } from './quickFunctions';
 import { pathTo, subReportLabel, viewOf } from './subreports';
 
 /**
@@ -134,6 +136,9 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   const types = useMemo(() => (md.data ? paletteOf(md.data) : []), [md.data]);
   /** An insert waiting for its image source. */
   const [pendingImage, setPendingImage] = useState<{ t: ElementTypeInfo; band: DesignerElement; at?: { x: number; y: number } } | null>(null);
+  /** RD-5.3: the canvas's right-click menu and the quick function dialog. */
+  const [canvasMenu, setCanvasMenu] = useState<{ el: DesignerElement; at: { x: number; y: number } } | null>(null);
+  const [quickFor, setQuickFor] = useState<string | null>(null);
   const place = useCallback((t: ElementTypeInfo, band: DesignerElement, at?: { x: number; y: number }, value?: DocValue) => {
     const el = paletteElement(t, at, value);
     if (edit(insertOp(band, el))) setSelected(el.id);
@@ -239,6 +244,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
         <div className="flex min-w-0 flex-1 flex-col">
         <main className={cx('min-h-0 flex-1 overflow-auto bg-canvas p-6', preview === 'full' && 'hidden')}>
           <BandCanvas doc={v} edited={h.dirty} onOpen={(id) => { setFocus(id); setSelection([id]); }} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
+            onMenu={(el, at) => setCanvasMenu({ el, at })}
             onDrop={(what, band, at) => {
               if ('palette' in what) {
                 const t = types.find((x) => x.name === what.palette);
@@ -262,6 +268,13 @@ function Editor({ initial }: { initial: DesignerDocument }) {
           </div>
         </aside>
       </div>
+      {/* RD-5.3: a canvas element's menu; a number field offers quick functions */}
+      <PointMenu at={canvasMenu?.at ?? null} onClose={() => setCanvasMenu(null)}
+        items={canvasMenu ? [
+          { label: 'Add a total…', disabled: !numericField(canvasMenu.el) || !!lockedBy(v.report, canvasMenu.el.id), hint: numericField(canvasMenu.el) ? undefined : 'number fields',
+            onSelect: () => setQuickFor(canvasMenu.el.id) },
+        ] : []} />
+      <QuickFunctionDialog doc={v} elementId={quickFor} onClose={() => setQuickFor(null)} edit={edit} onAdded={(name) => toast(`Added ${name}`)} />
       <ImageDialog open={!!pendingImage} onCancel={() => setPendingImage(null)}
         onChoose={(value) => { if (pendingImage) place(pendingImage.t, pendingImage.band, pendingImage.at, value); setPendingImage(null); }} />
     </div>
