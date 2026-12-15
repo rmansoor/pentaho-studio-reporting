@@ -119,6 +119,7 @@ public final class DesignerMetadata {
       n.put( "function", Function.class.isAssignableFrom( x.getExpressionType() ) );
       n.put( "resultType", x.getResultType() == null ? null : x.getResultType().getName() );
       restrict( n, x.getExpressionType().getName() );
+      ChartSources.describe( n, x.getExpressionType() );
       ArrayNode props = n.putArray( "properties" );
       for ( ExpressionPropertyMetaData p : x.getPropertyDescriptions() ) {
         ObjectNode pn = common( p, locale );
@@ -129,6 +130,13 @@ public final class DesignerMetadata {
         pn.put( "designTime", p.isDesignTimeProperty() );
         // RD-5.2: the values of a type with a fixed set of them, for the function editor's choices
         choices( pn, p.getPropertyType() );
+        // RD-8.1: the engine's own editor says which texts it offers, and which texts are colours or fonts
+        java.beans.PropertyEditor editor = safe( p::getEditor, null );
+        suggestions( pn, editor );
+        format( pn, p.getPropertyType(), editor );
+        if ( ChartSources.secondName( x.getExpressionType(), p.getName() ) ) {
+          pn.put( "hidden", true );
+        }
         props.add( pn );
       }
       expressions.add( n );
@@ -240,6 +248,15 @@ public final class DesignerMetadata {
           a.add( t );
         }
       }
+    }
+  }
+
+  private static void format( ObjectNode n, Class<?> type, java.beans.PropertyEditor editor ) {
+    String e = editor == null ? "" : editor.getClass().getSimpleName();
+    if ( java.awt.Color.class == type || e.startsWith( "Color" ) ) {
+      n.put( "format", "color" );
+    } else if ( java.awt.Font.class == type || e.startsWith( "FontString" ) ) {
+      n.put( "format", "font" );
     }
   }
 

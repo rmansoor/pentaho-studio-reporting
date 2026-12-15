@@ -2,12 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Eye, FilePlus2, FileText, FolderOpen, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
-import { Button, ErrorBox, Spinner, cx, toast } from '@studio/common/components/ui';
+import { Button, ErrorBox, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
 import { designerApi, designerUrl, downloadUrl, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
 import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
 import { BandCanvas, type CanvasApi } from './BandCanvas';
 import { StructurePanel, label } from './StructurePanel';
 import { PropertySheet } from './PropertySheet';
+import { ChartEditor } from './ChartEditor';
+import { CHART } from './charts';
 import { ReportPreview } from './ReportPreview';
 import { ArrangeMenu } from './ArrangeMenu';
 import { EditMenu, useClipboard } from './EditMenu';
@@ -18,6 +20,9 @@ import { ReportPropertiesDialog } from './ReportPropertiesDialog';
 import { ImageDialog, Palette, typeLabel } from './Palette';
 import { insertOp, insertTarget, needsImage, paletteElement, paletteOf } from './paletteModel';
 import { fieldDropOps } from './fieldsModel';
+import { QuickFunctionDialog } from './QuickFunctionDialog';
+import { ExportMenu } from './ExportMenu';
+import { numericField } from './quickFunctions';
 import { pathTo, subReportLabel, viewOf } from './subreports';
 
 /**
@@ -113,6 +118,8 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   const [reportProps, setReportProps] = useState(false);
   /** RD-7.1: the preview of the unsaved document, under the canvas or instead of it. */
   const [preview, setPreview] = useState<'off' | 'split' | 'full'>('off');
+  /** RD-8.1: the chart open in the chart dialog. */
+  const [charting, setCharting] = useState<string | null>(null);
   /** RD-3.1: the data sources as last saved (a preview and a field list read the stored file). */
   const [storedSources, setStoredSources] = useState(initial.report.dataSources);
   const h = history.current;
@@ -134,6 +141,9 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   const types = useMemo(() => (md.data ? paletteOf(md.data) : []), [md.data]);
   /** An insert waiting for its image source. */
   const [pendingImage, setPendingImage] = useState<{ t: ElementTypeInfo; band: DesignerElement; at?: { x: number; y: number } } | null>(null);
+  /** RD-5.3: the canvas's right-click menu and the quick function dialog. */
+  const [canvasMenu, setCanvasMenu] = useState<{ el: DesignerElement; at: { x: number; y: number } } | null>(null);
+  const [quickFor, setQuickFor] = useState<string | null>(null);
   const place = useCallback((t: ElementTypeInfo, band: DesignerElement, at?: { x: number; y: number }, value?: DocValue) => {
     const el = paletteElement(t, at, value);
     if (edit(insertOp(band, el))) setSelected(el.id);
@@ -219,6 +229,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
         <Button size="sm" variant="ghost" onClick={() => setReportProps(true)} disabled={!!v.report.readOnly}><Settings2 size={15} /> Report properties…</Button>
         <ReportPropertiesDialog open={reportProps} doc={d} edit={edit} onClose={() => setReportProps(false)} />
         <Button size="sm" variant="ghost" aria-pressed={preview !== 'off'} onClick={() => setPreview((p) => (p === 'off' ? 'split' : 'off'))}><Eye size={15} /> Preview</Button>
+        <ExportMenu doc={d} />
         <ArrangeMenu api={canvas} report={v.report} md={md.data} edit={edit}
           selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e && !lockedBy(v.report, e.id) && CONTAINERS.has(parentOf(v.report, e.id)?.type ?? ''))} />
         <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge.</span>
@@ -238,7 +249,12 @@ function Editor({ initial }: { initial: DesignerDocument }) {
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
         <main className={cx('min-h-0 flex-1 overflow-auto bg-canvas p-6', preview === 'full' && 'hidden')}>
-          <BandCanvas doc={v} edited={h.dirty} onOpen={(id) => { setFocus(id); setSelection([id]); }} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
+          <BandCanvas doc={v} edited={h.dirty} onOpen={(id) => {
+            setSelection([id]);
+            if (find(v.report, id)?.type === CHART) setCharting(id);
+            else setFocus(id);
+          }} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
+            onMenu={(el, at) => setCanvasMenu({ el, at })}
             onDrop={(what, band, at) => {
               if ('palette' in what) {
                 const t = types.find((x) => x.name === what.palette);
@@ -255,6 +271,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
         <aside aria-label="Details" className={cx('w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm', preview === 'full' && 'hidden')}>
           {selection.length > 1 && <div className="mb-3 rounded-md bg-sunken px-2 py-1.5 text-xs text-ink-soft">{selection.length} elements selected; the last one selected is shown.</div>}
           <Details doc={v} el={sel} parent={parent} lock={lockedBy(v.report, sel.id)} edit={edit} onDeleted={() => setSelected(parent?.id ?? v.report.id)} />
+          {sel.type === CHART && !lockedBy(v.report, sel.id) && <Button size="sm" className="mt-3" onClick={() => setCharting(sel.id)}>Edit chart…</Button>}
           <div className="mt-4 border-t border-line pt-3">
             <PropertySheet md={md.data} report={v.report} edit={edit} path={v.path} fileVersion={d.fileVersion}
               selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e)}
@@ -262,6 +279,15 @@ function Editor({ initial }: { initial: DesignerDocument }) {
           </div>
         </aside>
       </div>
+      {charting && find(v.report, charting) && <ChartEditor key={charting} doc={v} el={find(v.report, charting)!} md={md.data} edit={edit} onClose={() => setCharting(null)} />}
+      {/* RD-5.3: a canvas element's menu; a number field offers quick functions */}
+      <PointMenu at={canvasMenu?.at ?? null} onClose={() => setCanvasMenu(null)}
+        items={canvasMenu ? [
+          { label: 'Add a total…', disabled: !numericField(canvasMenu.el) || !!lockedBy(v.report, canvasMenu.el.id), hint: numericField(canvasMenu.el) ? undefined : 'number fields',
+            onSelect: () => setQuickFor(canvasMenu.el.id) },
+          ...(canvasMenu.el.type === CHART ? [{ label: 'Edit chart…', disabled: !!lockedBy(v.report, canvasMenu.el.id), onSelect: () => setCharting(canvasMenu.el.id) }] : []),
+        ] : []} />
+      <QuickFunctionDialog doc={v} elementId={quickFor} onClose={() => setQuickFor(null)} edit={edit} onAdded={(name) => toast(`Added ${name}`)} />
       <ImageDialog open={!!pendingImage} onCancel={() => setPendingImage(null)}
         onChoose={(value) => { if (pendingImage) place(pendingImage.t, pendingImage.band, pendingImage.at, value); setPendingImage(null); }} />
     </div>

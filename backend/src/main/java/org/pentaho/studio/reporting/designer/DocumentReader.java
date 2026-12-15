@@ -84,6 +84,11 @@ public final class DocumentReader {
     return out;
   }
 
+  /** One expression as the document gives it (CWBA-263: what a new chart or collector starts with). */
+  static ObjectNode read( Expression x ) {
+    return new DocumentReader( Locale.ROOT ).expression( x );
+  }
+
   private ObjectNode report( AbstractReportDefinition report, String id ) {
     ObjectNode n = element( report, id );
     n.put( "query", report.getQuery() );
@@ -212,7 +217,8 @@ public final class DocumentReader {
       BeanUtility b = new BeanUtility( x );
       for ( PropertyDescriptor p : b.getPropertyInfos() ) {
         String name = p.getName();
-        if ( "name".equals( name ) || "class".equals( name ) || p.getReadMethod() == null || p.getWriteMethod() == null ) {
+        if ( "name".equals( name ) || "class".equals( name ) || p.getReadMethod() == null || p.getWriteMethod() == null
+          || ChartSources.secondName( x.getClass(), name ) ) {
           continue;
         }
         Object v = b.getProperty( name );

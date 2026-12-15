@@ -166,7 +166,7 @@ public final class DocumentApplier {
     JsonNode before;
     boolean morphed = false;
     if ( id.startsWith( NEW ) ) {
-      String readOnly = WebEditable.elementReason( after.path( "type" ).asText() );
+      String readOnly = WebEditable.insertReason( after.path( "type" ).asText() );
       if ( readOnly != null && !after.path( "type" ).asText().isBlank() ) {
         throw new Refused( "Element " + id + ": a " + after.path( "type" ).asText() + " can't be added on the web yet. " + readOnly );
       }
@@ -477,6 +477,14 @@ public final class DocumentApplier {
         if ( restricted != null && !same( bv, av ) ) {
           throw new Refused( id + ": " + name + " can't be changed on the web. " + restricted );
         }
+        // RD-8.1: a chart's data collectors
+        if ( ChartSources.collector( e, ns, name ) ) {
+          if ( !same( bv, av ) ) {
+            e.setAttribute( ns, name, ChartSources.collector( e.getAttribute( ns, name ), bv, av, id + ": " + name, chartEdits ) );
+            changes++;
+          }
+          continue;
+        }
         boolean resource = am != null && ImageValues.ROLE.equals( am.getValueRole() );
         if ( same( bv, av ) && !( recheck && av != null && ( av.isTextual() || resource ) ) ) {
           continue;
@@ -574,6 +582,12 @@ public final class DocumentApplier {
         if ( same( b.get( name ), a.get( name ) ) ) {
           continue;
         }
+        // RD-8.1: the chart itself
+        if ( ChartSources.chart( e, ns, name ) ) {
+          e.setAttributeExpression( ns, name, ChartSources.chart( e.getAttributeExpression( ns, name ), b.get( name ), a.get( name ), id + ": chart", chartEdits ) );
+          changes++;
+          continue;
+        }
         if ( a.get( name ) != null ) {
           attributeExpressionAllowed( e, id, ns, name );
         }
@@ -648,8 +662,22 @@ public final class DocumentApplier {
     changes++;
   }
 
+  /** RD-8.1: how a chart's expressions are made and edited. */
+  private final ChartSources.Edits chartEdits = new ChartSources.Edits() {
+    @Override
+    public Expression create( JsonNode type, String where ) {
+      // only the type: the values follow as edits, which also take lists
+      return expression( com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put( "class", type.path( "class" ).asText() ), where );
+    }
+
+    @Override
+    public void change( Expression x, String where, JsonNode was, JsonNode now ) {
+      editValues( x, where, was, now );
+    }
+  };
+
   /** RD-5.2: an existing function's name and the values that changed. */
-  private static void editFunction( Expression x, String where, JsonNode was, JsonNode now ) {
+  private void editFunction( Expression x, String where, JsonNode was, JsonNode now ) {
     if ( !was.path( "class" ).asText().equals( now.path( "class" ).asText() ) ) {
       throw new Refused( where + ": a function can't change its type; add a new one instead" );
     }
@@ -661,6 +689,11 @@ public final class DocumentApplier {
       String name = now.path( "name" ).asText( "" ).trim();
       x.setName( name.isEmpty() ? null : name );
     }
+    editValues( x, where, was, now );
+  }
+
+  /** The property values of an expression that differ between two documents, with {@link ExpressionRules}. */
+  private void editValues( Expression x, String where, JsonNode was, JsonNode now ) {
     org.pentaho.reporting.engine.classic.core.metadata.ExpressionMetaData meta;
     try {
       meta = org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry.getInstance().getExpressionMetaData( x.getClass().getName() );
@@ -695,13 +728,7 @@ public final class DocumentApplier {
           }
           bean.setProperty( p, null );
         } else if ( v.isTextual() ) {
-          org.pentaho.reporting.engine.classic.core.metadata.ExpressionPropertyMetaData pm = meta == null ? null : meta.getPropertyDescription( p );
-          if ( pm != null && "Formula".equalsIgnoreCase( pm.getPropertyRole() ) ) {
-            String refusal = DesignerFormulas.refusal( v.asText() );
-            if ( refusal != null ) {
-              throw new Refused( where + ": " + refusal );
-            }
-          }
+          ExpressionRules.check( report, meta, p, v.asText(), where );
           if ( type == Boolean.class || type == boolean.class ) {
             convert( v.asText(), Boolean.class, where + ": " + p );
           }
@@ -781,7 +808,7 @@ public final class DocumentApplier {
    * loaded by name (review of #34): only expression types the engine's ExpressionRegistry lists are built, through the
    * registry, and not the restricted ones (scripts, PDI) or hidden ones. Nothing else is loaded or initialised.
    */
-  static Expression expression( JsonNode n, String where ) {
+  private Expression expression( JsonNode n, String where ) {
     String cls = n.path( "class" ).asText();
     if ( DesignerMetadata.restriction( cls ) != null ) {
       throw new Refused( where + ": " + DesignerMetadata.restriction( cls ) );
@@ -819,14 +846,8 @@ public final class DocumentApplier {
         if ( !p.getValue().isTextual() ) {
           throw new Refused( where + ": the property " + p.getKey() + " can't be edited in the web designer yet" );
         }
-        // RD-2.2: formulas go through the formula editor's rules (functions that run queries are refused)
-        org.pentaho.reporting.engine.classic.core.metadata.ExpressionPropertyMetaData pm = meta.getPropertyDescription( p.getKey() );
-        if ( pm != null && "Formula".equalsIgnoreCase( pm.getPropertyRole() ) ) {
-          String why = DesignerFormulas.refusal( p.getValue().asText() );
-          if ( why != null ) {
-            throw new Refused( where + ": " + why );
-          }
-        }
+        // RD-2.2 and CWBA-263: formulas, scripts and images have rules of their own
+        ExpressionRules.check( report, meta, p.getKey(), p.getValue().asText(), where );
         b.setPropertyAsString( p.getKey(), p.getValue().asText() );
       }
     } catch ( Refused r ) {

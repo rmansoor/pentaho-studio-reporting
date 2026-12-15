@@ -4,6 +4,7 @@ import { ErrorBox, IconButton, Spinner, cx } from '@studio/common/components/ui'
 import type { DesignerDocument } from './designerApi';
 import { ParameterFields } from './ParameterPreview';
 import { framed, newView, useReportPreview, type PreviewValues } from './previewApi';
+import { rememberValues } from './exportApi';
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -14,6 +15,8 @@ const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 export function ReportPreview({ doc, full, onFull, onClose }: { doc: DesignerDocument; full: boolean; onFull: (full: boolean) => void; onClose: () => void }) {
   const [view] = useState(() => newView('main'));
   const [values, setValues] = useState<PreviewValues>({});
+  // RD-7.2: exports use the parameter values shown here
+  useEffect(() => rememberValues(doc.path, values), [doc.path, values]);
   const [page, setPage] = useState(0);
   const [goTo, setGoTo] = useState('1');
   const [zoom, setZoom] = useState(1);
