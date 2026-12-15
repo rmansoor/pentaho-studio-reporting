@@ -288,7 +288,7 @@ final class ReportData {
     }
   }
 
-  private static void remove( DataFactory d, String q ) {
+  static void remove( DataFactory d, String q ) {
     if ( d instanceof TableDataFactory ) {
       ( (TableDataFactory) d ).removeTable( q );
       return;

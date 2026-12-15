@@ -187,9 +187,6 @@ final class SqlSources {
 
   /** The query guard (CWBA-104) for authors who aren't administrators: one SELECT, ${…} only for the report's parameters. */
   static void guard( String where, String text, AbstractReportDefinition report ) {
-    if ( Boolean.TRUE.equals( ConnectionRules.admin.get() ) || text.isBlank() ) {
-      return;
-    }
     Set<String> params = new LinkedHashSet<>();
     MasterReport m = report instanceof MasterReport ? (MasterReport) report
       : report.getMasterReport() instanceof MasterReport ? (MasterReport) report.getMasterReport() : null;
@@ -197,6 +194,13 @@ final class SqlSources {
       for ( ParameterDefinitionEntry p : m.getParameterDefinition().getParameterDefinitions() ) {
         params.add( p.getName() );
       }
+    }
+    guard( where, text, params );
+  }
+
+  static void guard( String where, String text, Set<String> params ) {
+    if ( Boolean.TRUE.equals( ConnectionRules.admin.get() ) || text.isBlank() ) {
+      return;
     }
     try {
       QueryGuard.checkSql( text, params );
