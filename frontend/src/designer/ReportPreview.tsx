@@ -1,0 +1,80 @@
+import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Maximize2, Minimize2, RefreshCw, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ErrorBox, IconButton, Spinner, cx } from '@studio/common/components/ui';
+import type { DesignerDocument } from './designerApi';
+import { ParameterFields } from './ParameterPreview';
+import { framed, newView, useReportPreview, type PreviewValues } from './previewApi';
+
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+/**
+ * The preview panel (RD-7.1, CWBA-259): the report as it is being edited, page by page, with its parameters. It runs
+ * on the server shortly after each edit; nothing is saved.
+ */
+export function ReportPreview({ doc, full, onFull, onClose }: { doc: DesignerDocument; full: boolean; onFull: (full: boolean) => void; onClose: () => void }) {
+  const [view] = useState(() => newView('main'));
+  const [values, setValues] = useState<PreviewValues>({});
+  const [page, setPage] = useState(0);
+  const [goTo, setGoTo] = useState('1');
+  const [zoom, setZoom] = useState(1);
+  const [run, setRun] = useState(0);
+  const q = useReportPreview({ doc, values, page, view, run });
+  const data = q.data;
+  const shown = data?.page ?? page;
+  const pages = data?.pages ?? 0;
+  useEffect(() => setGoTo(String(shown + 1)), [shown]);
+  const go = (p: number) => setPage(Math.min(Math.max(0, p), Math.max(0, pages - 1)));
+  const asks = !!data?.parameters.some((p) => !p.hidden);
+  const waiting = !!data && data.html === undefined;
+
+  return (
+    <section aria-label="Report preview" aria-busy={q.isFetching} className={cx('flex min-h-0 flex-col border-t border-line bg-surface', full ? 'flex-1' : 'h-1/2 shrink-0')}>
+      <header className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-1 text-xs text-ink-soft">
+        <span className="mr-2 font-semibold text-ink">Preview</span>
+        <IconButton label="First page" disabled={shown <= 0} onClick={() => go(0)}><ChevronFirst size={15} /></IconButton>
+        <IconButton label="Previous page" disabled={shown <= 0} onClick={() => go(shown - 1)}><ChevronLeft size={15} /></IconButton>
+        <form className="flex items-center gap-1" onSubmit={(e) => {
+          e.preventDefault();
+          if (goTo) go(Number(goTo) - 1);
+        }}>
+          Page
+          <input aria-label="Go to page" inputMode="numeric" value={goTo} onChange={(e) => setGoTo(e.target.value.replace(/\D/g, ''))} onBlur={() => setGoTo(String(shown + 1))}
+            className="w-12 rounded border border-line bg-canvas px-1.5 py-0.5 text-center text-ink" />
+          of {pages}
+        </form>
+        <IconButton label="Next page" disabled={shown >= pages - 1} onClick={() => go(shown + 1)}><ChevronRight size={15} /></IconButton>
+        <IconButton label="Last page" disabled={shown >= pages - 1} onClick={() => go(pages - 1)}><ChevronLast size={15} /></IconButton>
+        <label className="ml-2 flex items-center gap-1">Zoom
+          <select aria-label="Preview zoom" className="h-7 rounded-md border border-line bg-surface px-1 text-xs text-ink" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
+            {ZOOMS.map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
+          </select>
+        </label>
+        {q.isFetching && <Spinner label="Running the report…" />}
+        <span className="ml-auto flex items-center gap-1">
+          <IconButton label="Run again" onClick={() => setRun((n) => n + 1)}><RefreshCw size={14} /></IconButton>
+          <IconButton label={full ? 'Split view' : 'Full view'} onClick={() => onFull(!full)}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</IconButton>
+          <IconButton label="Close preview" onClick={onClose}><X size={15} /></IconButton>
+        </span>
+      </header>
+      {data && data.notes.length > 0 && (
+        <div role="status" className="max-h-24 overflow-auto border-b border-[#f0dfaa] bg-[#fdf3d8] px-3 py-1 text-xs text-[#7a5300]">
+          {data.notes.map((n) => <p key={n}>{n}</p>)}
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1">
+        {asks && (
+          <div className="w-64 shrink-0 overflow-auto border-r border-line p-3">
+            <ParameterFields panel={data!} onChange={(name, v) => { setPage(0); setValues((old) => ({ ...old, [name]: v })); }} />
+          </div>
+        )}
+        <div className="relative min-w-0 flex-1 bg-[#e9ecf2]">
+          {q.error ? <div className="p-4"><ErrorBox error={q.error as Error} /></div>
+            : waiting ? <p className="p-4 text-sm text-ink-soft">Give the marked parameters a valid value to run the report.</p>
+              : !data ? <div className="flex h-full items-center justify-center"><Spinner label="Running the report…" /></div>
+                : pages === 0 ? <p className="p-4 text-sm text-ink-soft">The report has no pages.</p>
+                  : <iframe title={`Preview, page ${shown + 1} of ${pages}`} sandbox="" srcDoc={framed(data.html!, zoom)} className={cx('h-full w-full border-0', q.isFetching && 'opacity-60')} />}
+        </div>
+      </div>
+    </section>
+  );
+}

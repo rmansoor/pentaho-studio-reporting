@@ -117,12 +117,9 @@ public class DesignerResource {
       if ( f == null || f.isFolder() ) {
         return Json.error( 404, "No such report: " + path );
       }
-      String opened = Json.text( req, "fileVersion", null );
       String current = f.getVersionId() == null ? null : String.valueOf( f.getVersionId() );
-      long openedModified = req.path( "lastModified" ).asLong( 0 );
       long currentModified = f.getLastModifiedDate() == null ? 0L : f.getLastModifiedDate().getTime();
-      boolean changed = current != null ? !current.equals( opened ) : openedModified != 0 && openedModified != currentModified;
-      if ( changed ) {
+      if ( changed( f, req ) ) {
         return Json.error( 409, "The report was changed since you opened it; reopen it to see the changes" );
       }
       byte[] stored;
@@ -154,6 +151,14 @@ public class DesignerResource {
     } finally {
       OpenLimit.release( slots );
     }
+  }
+
+  /** Whether the file changed since the request's document was opened (its fileVersion, or lastModified without versions). */
+  static boolean changed( RepositoryFile f, JsonNode req ) {
+    String current = f.getVersionId() == null ? null : String.valueOf( f.getVersionId() );
+    long opened = req.path( "lastModified" ).asLong( 0 );
+    long modified = f.getLastModifiedDate() == null ? 0L : f.getLastModifiedDate().getTime();
+    return current != null ? !current.equals( Json.text( req, "fileVersion", null ) ) : opened != 0 && opened != modified;
   }
 
   /**
