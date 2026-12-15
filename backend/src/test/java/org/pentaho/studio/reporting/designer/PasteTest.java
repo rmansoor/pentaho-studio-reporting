@@ -93,7 +93,7 @@ class PasteTest {
     c.putObject( "styles" );
     c.putObject( "attributeExpressions" );
     c.putObject( "styleExpressions" );
-    assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( blank, chart ), "read-only types aren't pasted" );
+    assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( blank, chart ), "a chart without its type isn't added" );
 
     for ( String bad : new String[] { "file:///etc/passwd", "http://127.0.0.1/a.png", "resources/not-in-this-report.png" } ) {
       ObjectNode doc = DocumentSaveTest.doc( blank );

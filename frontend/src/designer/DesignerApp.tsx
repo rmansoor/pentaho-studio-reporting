@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, FilePlus2, FileText, FolderOpen, Link2, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
@@ -9,7 +9,7 @@ import { BandCanvas, type CanvasApi } from './BandCanvas';
 import { StructurePanel, label } from './StructurePanel';
 import { PropertySheet } from './PropertySheet';
 import { ChartEditor } from './ChartEditor';
-import { CHART } from './charts';
+import { CHART, chartFields, firstType, newChart, withChart } from './charts';
 import { ReportPreview } from './ReportPreview';
 import { ArrangeMenu } from './ArrangeMenu';
 import { EditMenu, useClipboard } from './EditMenu';
@@ -81,6 +81,9 @@ export function DesignerApp() {
   );
 }
 
+/** How long a new chart waits for the report's fields. */
+const CHART_FIELDS_MS = 5000;
+
 const fileName = (p: string) => p.split('/').pop()!.replace(/\.prpt$/i, '');
 
 function Welcome({ onNew, onOpen }: { onNew: () => void; onOpen: () => void }) {
@@ -150,10 +153,27 @@ function Editor({ initial }: { initial: DesignerDocument }) {
     const el = paletteElement(t, at, value);
     if (edit(insertOp(band, el))) setSelected(el.id);
   }, [edit]);
+  // RD-8.2: a new chart reads the report's columns, so it draws something at once; its dialog opens
+  const client = useQueryClient();
+  const addChart = useCallback(async (t: ElementTypeInfo, band: DesignerElement, at?: { x: number; y: number }) => {
+    const type = firstType(md.data);
+    if (!type) return toast("This server doesn't offer any chart types", 'error');
+    const active = v.report.query ?? null;
+    const read = client.fetchQuery({ queryKey: ['designerFields', v.path, v.fileVersion, active, v.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(v.path, signal, active, v.focus), staleTime: Infinity, retry: false })
+      .then((f) => f.fields, () => []);
+    // without them (a slow or failing query) the chart is added all the same, and its fields are chosen in the dialog
+    const fields = await Promise.race([read, new Promise<never[]>((done) => setTimeout(() => done([]), CHART_FIELDS_MS))]);
+    const el = withChart(paletteElement(t, at), newChart(type, md.data, chartFields(fields)));
+    if (edit(insertOp(band, el))) {
+      setSelected(el.id);
+      setCharting(el.id);
+    }
+  }, [client, edit, md.data, setSelected, v]);
   const insert = useCallback((t: ElementTypeInfo, band: DesignerElement, at?: { x: number; y: number }) => {
     if (needsImage(t.name)) setPendingImage({ t, band, at });
+    else if (t.name === CHART) void addChart(t, band, at);
     else place(t, band, at);
-  }, [place]);
+  }, [addChart, place]);
   const undo = useCallback(() => setD(history.current.undo()), []);
   const redo = useCallback(() => setD(history.current.redo()), []);
   const save = useCallback(async () => {

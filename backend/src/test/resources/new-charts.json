@@ -1,0 +1,589 @@
+[
+  {
+    "id": "new:BarChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.CategorySetDataCollector",
+            "properties": {
+              "categoryColumn": "LINE",
+              "valueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.BarChartExpression",
+          "properties": {
+            "rangeIncludesZero": "true"
+          }
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:AreaChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.CategorySetDataCollector",
+            "properties": {
+              "categoryColumn": "LINE",
+              "valueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.AreaChartExpression",
+          "properties": {
+            "rangeIncludesZero": "true"
+          }
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:BarLineChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.CategorySetDataCollector",
+            "properties": {
+              "categoryColumn": "LINE",
+              "valueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        },
+        "secondary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.CategorySetDataCollector",
+            "properties": {
+              "categoryColumn": "LINE",
+              "valueColumn": "COST",
+              "seriesName": "COST"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.BarLineChartExpression",
+          "properties": {
+            "rangeIncludesZero": "true"
+          }
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:BubbleChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.XYZSeriesCollector",
+            "properties": {
+              "XValueColumn": "COST",
+              "YValueColumn": "SALES",
+              "ZValueColumn": "QTY",
+              "seriesColumn": "LINE"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.BubbleChartExpression",
+          "properties": {
+            "maxBubbleSize": "30.0",
+            "showLegend": "false"
+          }
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:ExtendedXYLineChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.XYSeriesCollector",
+            "properties": {
+              "XValueColumn": "COST",
+              "YValueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.ExtendedXYLineChartExpression",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:LineChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.CategorySetDataCollector",
+            "properties": {
+              "categoryColumn": "LINE",
+              "valueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.LineChartExpression",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:MultiPieChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.CategorySetDataCollector",
+            "properties": {
+              "categoryColumn": "LINE",
+              "valueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.MultiPieChartExpression",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:PieChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.PieDataSetCollector",
+            "properties": {
+              "seriesColumn": "LINE",
+              "valueColumn": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.PieChartExpression",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:RadarChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.CategorySetDataCollector",
+            "properties": {
+              "categoryColumn": "LINE",
+              "valueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.RadarChartExpression",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:RingChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.PieDataSetCollector",
+            "properties": {
+              "seriesColumn": "LINE",
+              "valueColumn": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.RingChartExpression",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:ScatterPlotChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.XYSeriesCollector",
+            "properties": {
+              "XValueColumn": "COST",
+              "YValueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.ScatterPlotChartExpression",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:ThermometerChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.ValueDataSetCollector",
+            "properties": {
+              "valueColumn": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.ThermometerChartExpression",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:WaterfallChartExpressions",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.CategorySetDataCollector",
+            "properties": {
+              "categoryColumn": "LINE",
+              "valueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.WaterfallChartExpressions",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:XYAreaChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.XYSeriesCollector",
+            "properties": {
+              "XValueColumn": "COST",
+              "YValueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.XYAreaChartExpression",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:XYAreaLineChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.XYSeriesCollector",
+            "properties": {
+              "XValueColumn": "COST",
+              "YValueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        },
+        "secondary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.XYSeriesCollector",
+            "properties": {
+              "XValueColumn": "QTY",
+              "YValueColumn": "COST",
+              "seriesName": "COST"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.XYAreaLineChartExpression",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:XYBarChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.TimeSeriesCollector",
+            "properties": {
+              "timeValueColumn": "DAY",
+              "valueColumn": "SALES",
+              "timePeriod": "org.jfree.data.time.Day",
+              "seriesName": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.XYBarChartExpression",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:XYLineChartExpression",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.XYSeriesCollector",
+            "properties": {
+              "XValueColumn": "COST",
+              "YValueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.XYLineChartExpression",
+          "properties": {}
+        }
+      }
+    },
+    "styleExpressions": {}
+  },
+  {
+    "id": "new:XYBarChartExpression-no-dates",
+    "type": "legacy-chart",
+    "attributes": {
+      "http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0": {
+        "primary-dataset-expression": {
+          "$expression": {
+            "class": "org.pentaho.plugin.jfreereport.reportcharts.collectors.XYSeriesCollector",
+            "properties": {
+              "XValueColumn": "COST",
+              "YValueColumn": "SALES",
+              "seriesName": "SALES"
+            }
+          }
+        }
+      }
+    },
+    "styles": {
+      "min-width": "280.0",
+      "min-height": "190.0"
+    },
+    "attributeExpressions": {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core": {
+        "value": {
+          "class": "org.pentaho.plugin.jfreereport.reportcharts.XYBarChartExpression",
+          "properties": {
+            "stacked": "true"
+          }
+        }
+      }
+    },
+    "styleExpressions": {}
+  }
+]

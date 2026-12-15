@@ -19,8 +19,8 @@ export const md: DesignerMetadata = {
   expressions: [
     type('PieChartExpression', 'Pie Chart', { chart: 'chart', secondData: false, properties: [...look, legend] }),
     type('BarLineChartExpression', 'Bar Line Chart', { chart: 'chart', secondData: true, properties: look }),
-    type('collectors.PieDataSetCollector', 'Pie data', { chart: 'data', properties: [value, prop('resetGroup', 'Group', { role: 'Group' })] }),
-    type('collectors.CategorySetDataCollector', 'Category data', { chart: 'data', properties: [{ ...value, type: LIST }, prop('seriesName', 'Series', { type: LIST })] }),
+    type('collectors.PieDataSetCollector', 'Pie data', { chart: 'data', properties: [value, prop('seriesColumn', 'Series', { type: LIST, role: 'Field' }), prop('resetGroup', 'Group', { role: 'Group' })] }),
+    type('collectors.CategorySetDataCollector', 'Category data', { chart: 'data', properties: [{ ...value, type: LIST }, prop('categoryColumn', 'Common', { role: 'Field' }), prop('seriesColumn', 'Series', { type: LIST, role: 'Field' }), prop('seriesName', 'Series', { type: LIST })] }),
     type('collectors.OldCollector', 'Old', { chart: 'data', hidden: true }),
   ],
 };
