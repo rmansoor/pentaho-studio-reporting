@@ -149,7 +149,13 @@ final class PreviewRules {
       throw refused( where + " can't run here: its formula can't be read" );
     }
     if ( x instanceof DynamicExpression && ( (DynamicExpression) x ).getExpressionMap() != null ) {
-      ( (DynamicExpression) x ).getExpressionMap().forEach( ( name, inner ) -> expression( inner, where + ": " + name ) );
+      ( (DynamicExpression) x ).getExpressionMap().forEach( ( name, inner ) -> {
+        if ( ExpressionRules.SCRIPT.contains( name ) ) {
+          // the formula's result would be the script
+          throw refused( where + " can't run here: a formula works out the chart's post-processing script" );
+        }
+        expression( inner, where + ": " + name );
+      } );
     }
   }
 
