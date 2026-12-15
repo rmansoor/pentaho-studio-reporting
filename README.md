@@ -54,6 +54,18 @@ platform and Jackson versions from it. plugin.xml, Spring or jar changes need a 
 - **Upgrading (release note):** on an existing server nobody but administrators has Write Report Queries
   after the upgrade, so authors who wrote SQL or MDX before (any content creator could) can no longer write or
   change queries until an administrator grants the permission to their role. Their saved reports keep running.
+- **Upgrading from a version before CWBA-250 (RD-3.6):** an administrator may have to approve the report
+  connections and Mondrian catalogs again. Open **Report data sources**, choose them, and save once.
+  - **Why:** the approved list used to be kept in the repository, at `/etc/studio-reporting/sources.json`. There,
+    the repository's create and publish permissions let any author rewrite it and approve a connection for
+    themselves. It now lives on the server's file system, at
+    `pentaho-solutions/system/studio-reporting-settings/sources.json`. Only the administrators' API writes it, and
+    plugin redeploys leave it alone.
+  - **The old list is imported once,** and only when the repository shows that an administrator wrote it last.
+    When it can't show that (for example, no author is recorded or versioning is off, as after a move to Oak), the
+    list isn't carried over. The server then logs it at ERROR, and Report data sources shows a notice to
+    administrators until they save the list. Check each entry before saving it again: one may have been added by
+    someone else.
 
 ## Web Report Designer (epic CWBA-209, in progress)
 
