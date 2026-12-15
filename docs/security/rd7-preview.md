@@ -1,0 +1,26 @@
+# RD-7.1 preview of the unsaved document: security notes
+
+**Story:** CWBA-259. `POST /designer/preview` runs a report the author is still editing. It must not run anything a
+save would refuse, nor with more rights than the caller's.
+
+| Risk | Control | Where | Test |
+|---|---|---|---|
+| Edits a save refuses | The preview makes the .prpt with the save's own code and previews that file. There is no second set of rules to keep in step. | `ReportPreview.edited` → `DocumentSave` | `ReportPreviewTest.refusesTheEditsASaveRefuses` |
+| Edits by someone who can't save the file | A document with changes needs write access to the file (403). | `DesignerPreviewResource` | `DesignerPreviewResourceTest.editsNeedWriteAccess` |
+| What the file already held (Report Designer, an upload) | The whole report is checked, sub-reports included: expression types, formulas that run queries, chart scripts, pre-processors. | `PreviewRules.check` | `ReportPreviewTest.refusesWhatTheFileAlreadyHolds` |
+| Data sources | Queries the designer may not run for this user are taken out of the report before it runs (type, scripts, JDBC policy, approved connection or catalog, query guard). SQL connections are read-only. | `PreviewRules.confine`, `ParameterPreview.reason` | the same, `connectionsOnlyRead` |
+| Another user's rights | The report runs on the request's thread. The designer's other queries (field list, data preview, parameter lists) now use a new thread each: the pooled threads they used kept the session of the user they were created for. | `PreviewRun`, `DesignerFields.start` | `QuerySessionTest` |
+| Another user's rows | The engine's data cache is off for a preview. | `PreviewRules.confine` | |
+| Server-side requests through images, DNS rebinding | The report can load only its own files and images through one loader, which resolves a host once, checks every address, connects to those addresses, and does so again for each redirect. | `PreviewImages`, `ImageValues.addresses` | `PreviewImagesTest` |
+| Script in the page | The page comes back in JSON and shows in a sandboxed frame: no scripts, no windows, a policy that loads nothing. | `previewApi.framed` | `ReportPreview.test.tsx` |
+| Load | 60 s, 10,000 rows a query, 500 pages, 24 MB a page, 2 runs a user, one run a view; document size as for a save. | `PreviewRun`, `ReportPreview` | `rowsAndPagesAreLimited`, `stopsAfterItsTime`, `aNewerPreviewReplacesTheOlderOneOfItsViewOnly` |
+| Details in errors | An id; the cause is in the server log at DEBUG. | `DesignerPreviewResource` | `failuresDontLeak` |
+
+## Notes
+
+- **Stopping a run** ends its report processor, database connections and downloads. It doesn't interrupt the thread:
+  an interrupt during a repository read can close the repository's files for the whole server. A query that ignores
+  both its time limit and a closed connection, and a Metadata or MDX query that ignores its time limit, keeps its
+  thread until it returns.
+- **Formulas** run as they will in the saved report, so one that builds a very long text uses that memory here too.
+- **The viewer isn't changed.** Schedules, exports and the viewer still fetch linked images without this check.

@@ -69,6 +69,11 @@ final class ParameterPreview {
    * choices: [{value, label}], more, value: [text], error, note}], notes}
    */
   static ObjectNode panel( MasterReport stored, JsonNode parameters, JsonNode values ) {
+    return panel( stored, parameters, values, new LinkedHashMap<>() );
+  }
+
+  /** @param current filled with each parameter's final value, as its type (RD-7.1: what the report preview runs with) */
+  static ObjectNode panel( MasterReport stored, JsonNode parameters, JsonNode values, Map<String, Object> current ) {
     MasterReport copy;
     synchronized ( stored ) {
       copy = (MasterReport) stored.derive( true );
@@ -99,7 +104,6 @@ final class ParameterPreview {
     long deadline = System.currentTimeMillis() + DesignerFields.TIMEOUT_SECONDS * 1000L;
 
     // the browser's values, converted to their parameters' types; the others start as their stored defaults
-    Map<String, Object> current = new LinkedHashMap<>();
     Map<String, String> errors = new LinkedHashMap<>();
     Set<String> given = new LinkedHashSet<>();
     for ( ParameterDefinitionEntry p : entries ) {
@@ -161,7 +165,7 @@ final class ParameterPreview {
         if ( why == null ) {
           org.pentaho.reporting.engine.classic.core.parameters.DefaultListParameter dl =
             (org.pentaho.reporting.engine.classic.core.parameters.DefaultListParameter) l;
-          why = reason( all, usable, dl.getQueryName(), copy );
+          why = reason( all, dl.getQueryName(), "The list's query", names( copy ) );
           if ( why == null ) {
             lists++;
             try {
@@ -238,8 +242,14 @@ final class ParameterPreview {
     return out;
   }
 
-  /** Why a list's query isn't run, or null: the data source rules for the source that answers it. */
-  static String reason( List<DataFactory> all, CompoundDataFactory usable, String query, MasterReport copy ) {
+  /**
+   * Why a query isn't run with the browser's parameter values, or null: the data source rules for the source that
+   * answers it (the parameter lists' queries, and every query of the report preview, RD-7.1).
+   *
+   * @param what   the query as the message names it ("The list's query")
+   * @param params the parameter names the query may use
+   */
+  static String reason( List<DataFactory> all, String query, String what, Set<String> params ) {
     DataFactory owner = null;
     for ( DataFactory df : all ) {
       if ( List.of( df.getQueryNames() ).contains( query ) ) {
@@ -252,25 +262,24 @@ final class ParameterPreview {
     }
     String cls = owner.getClass().getName();
     if ( !DesignerFields.queryable.test( cls ) ) {
-      return "The list's values come from a " + cls.substring( cls.lastIndexOf( '.' ) + 1 ) + " data source, which the web designer doesn't run; preview it in Report Designer";
+      return what + " is on a " + cls.substring( cls.lastIndexOf( '.' ) + 1 ) + " data source, which the web designer doesn't run; preview it in Report Designer";
     }
     String why = ConnectionRules.runReason( owner );
     if ( why != null ) {
-      return "The list's connection isn't opened: " + why;
+      return what + " doesn't run here: its connection isn't opened: " + why;
     }
     why = ConnectionRules.scriptReason( owner, query );
     if ( why != null ) {
       return why;
     }
-    boolean admin = Boolean.TRUE.equals( ConnectionRules.admin.get() );
     if ( owner instanceof SQLReportDataFactory ) {
       SQLReportDataFactory sql = (SQLReportDataFactory) owner;
       why = SqlSources.runnable( sql );
       if ( why != null ) {
-        return "The list's query doesn't run here: " + why;
+        return what + " doesn't run here: " + why;
       }
       try {
-        SqlSources.guard( "The list's query", text( sql.getQuery( query ) ), copy );
+        SqlSources.guard( what, text( sql.getQuery( query ) ), params );
       } catch ( DocumentApplier.Refused r ) {
         return r.getMessage();
       }
@@ -278,29 +287,34 @@ final class ParameterPreview {
     }
     if ( MdxSources.handles( owner ) ) {
       if ( !( owner instanceof AbstractMDXDataFactory ) ) {
-        return "Lists from an olap4j source are previewed in Report Designer";
+        return what + " is on an olap4j source; preview it in Report Designer";
       }
       String catalog = MdxSources.catalog( owner );
       if ( MdxSources.approved( catalog ) == null ) {
-        return "The list's query doesn't run here: the catalog " + catalog + " isn't approved for report queries; an administrator approves catalogs";
+        return what + " doesn't run here: the catalog " + catalog + " isn't approved for report queries; an administrator approves catalogs";
       }
-      if ( !admin ) {
-        Set<String> params = new LinkedHashSet<>();
-        if ( copy.getParameterDefinition() != null ) {
-          for ( ParameterDefinitionEntry e : copy.getParameterDefinition().getParameterDefinitions() ) {
-            params.add( e.getName() );
-          }
-        }
+      if ( !Boolean.TRUE.equals( ConnectionRules.admin.get() ) ) {
         try {
           QueryGuard.checkMdx( text( ConnectionRules.call( owner, "getQuery", query ) ), params );
         } catch ( Json.BadRequest e ) {
-          return "The list's query: " + e.getMessage();
+          return what + ": " + e.getMessage();
         }
       }
       return null;
     }
     // static tables and Metadata (the model's own security applies) run as they are
     return null;
+  }
+
+  /** The names of a report's parameters. */
+  static Set<String> names( MasterReport report ) {
+    Set<String> names = new LinkedHashSet<>();
+    if ( report.getParameterDefinition() != null ) {
+      for ( ParameterDefinitionEntry e : report.getParameterDefinition().getParameterDefinitions() ) {
+        names.add( e.getName() );
+      }
+    }
+    return names;
   }
 
   /** The list's [value, label] rows: at most MAX_CHOICES + 1, so a longer list is marked. */

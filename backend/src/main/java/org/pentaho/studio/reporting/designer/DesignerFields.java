@@ -24,8 +24,6 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableModel;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -67,11 +65,17 @@ public final class DesignerFields {
   /** Whether a data source type may be asked (tests add their own slow or failing types). */
   static java.util.function.Predicate<String> queryable = QUERYABLE::contains;
 
-  private static final ExecutorService QUERIES = Executors.newCachedThreadPool( r -> {
-    Thread t = new Thread( r, "studio-reporting-fields" );
+  /**
+   * Runs a query on a new thread, never a pooled one: the platform's session is inherited when a thread is created,
+   * so a reused thread would run one user's query (its data security, its role's catalogs) as another (RD-7.1).
+   */
+  private static <T> Future<T> start( java.util.concurrent.Callable<T> query ) {
+    java.util.concurrent.FutureTask<T> f = new java.util.concurrent.FutureTask<>( query );
+    Thread t = new Thread( f, "studio-reporting-fields" );
     t.setDaemon( true );
-    return t;
-  } );
+    t.start();
+    return f;
+  }
 
   private DesignerFields() {
   }
@@ -496,7 +500,7 @@ public final class DesignerFields {
                                  org.pentaho.reporting.engine.classic.core.DataRow parameters ) throws Exception {
     final boolean data = rows > 0;
     AtomicReference<DataFactory> running = new AtomicReference<>();
-    Future<TableModel> f = QUERIES.submit( () -> {
+    Future<TableModel> f = start( () -> {
       DataFactory d = df.derive();
       // review of #57: SQL runs on read-only connections, rolled back when closed
       for ( DataFactory each : flatten( d ) ) {

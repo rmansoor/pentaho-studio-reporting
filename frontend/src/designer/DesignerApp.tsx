@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { FilePlus2, FileText, FolderOpen, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
+import { Eye, FilePlus2, FileText, FolderOpen, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Spinner, cx, toast } from '@studio/common/components/ui';
@@ -8,6 +8,7 @@ import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
 import { BandCanvas, type CanvasApi } from './BandCanvas';
 import { StructurePanel, label } from './StructurePanel';
 import { PropertySheet } from './PropertySheet';
+import { ReportPreview } from './ReportPreview';
 import { ArrangeMenu } from './ArrangeMenu';
 import { EditMenu, useClipboard } from './EditMenu';
 import { copyable } from './clipboard';
@@ -110,6 +111,8 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   const [saving, setSaving] = useState(false);
   /** RD-2.6: the Report properties dialog. */
   const [reportProps, setReportProps] = useState(false);
+  /** RD-7.1: the preview of the unsaved document, under the canvas or instead of it. */
+  const [preview, setPreview] = useState<'off' | 'split' | 'full'>('off');
   /** RD-3.1: the data sources as last saved (a preview and a field list read the stored file). */
   const [storedSources, setStoredSources] = useState(initial.report.dataSources);
   const h = history.current;
@@ -215,12 +218,13 @@ function Editor({ initial }: { initial: DesignerDocument }) {
         <ViewSettings settings={settings} onChange={setSettings} />
         <Button size="sm" variant="ghost" onClick={() => setReportProps(true)} disabled={!!v.report.readOnly}><Settings2 size={15} /> Report properties…</Button>
         <ReportPropertiesDialog open={reportProps} doc={d} edit={edit} onClose={() => setReportProps(false)} />
+        <Button size="sm" variant="ghost" aria-pressed={preview !== 'off'} onClick={() => setPreview((p) => (p === 'off' ? 'split' : 'off'))}><Eye size={15} /> Preview</Button>
         <ArrangeMenu api={canvas} report={v.report} md={md.data} edit={edit}
           selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e && !lockedBy(v.report, e.id) && CONTAINERS.has(parentOf(v.report, e.id)?.type ?? ''))} />
         <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge.</span>
       </div>
       <div className="flex min-h-0 flex-1">
-        <aside aria-label="Structure" className="w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2">
+        <aside aria-label="Structure" className={cx('w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2', preview === 'full' && 'hidden')}>
           <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Insert</div>
           {md.error ? <div className="px-3 pb-2 text-xs text-danger">The palette couldn't be loaded: {(md.error as Error).message}</div>
             : <Palette types={types} onInsert={(t) => {
@@ -232,7 +236,8 @@ function Editor({ initial }: { initial: DesignerDocument }) {
             <StructurePanel doc={v} onOpen={(id) => { setFocus(id); setSelection([id]); }} stored={storedSources} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit} actions={clip} />
           </div>
         </aside>
-        <main className="min-w-0 flex-1 overflow-auto bg-canvas p-6">
+        <div className="flex min-w-0 flex-1 flex-col">
+        <main className={cx('min-h-0 flex-1 overflow-auto bg-canvas p-6', preview === 'full' && 'hidden')}>
           <BandCanvas doc={v} edited={h.dirty} onOpen={(id) => { setFocus(id); setSelection([id]); }} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
             onDrop={(what, band, at) => {
               if ('palette' in what) {
@@ -245,7 +250,9 @@ function Editor({ initial }: { initial: DesignerDocument }) {
               }
             }} />
         </main>
-        <aside aria-label="Details" className="w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm">
+        {preview !== 'off' && <ReportPreview doc={d} full={preview === 'full'} onFull={(f) => setPreview(f ? 'full' : 'split')} onClose={() => setPreview('off')} />}
+        </div>
+        <aside aria-label="Details" className={cx('w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm', preview === 'full' && 'hidden')}>
           {selection.length > 1 && <div className="mb-3 rounded-md bg-sunken px-2 py-1.5 text-xs text-ink-soft">{selection.length} elements selected; the last one selected is shown.</div>}
           <Details doc={v} el={sel} parent={parent} lock={lockedBy(v.report, sel.id)} edit={edit} onDeleted={() => setSelected(parent?.id ?? v.report.id)} />
           <div className="mt-4 border-t border-line pt-3">

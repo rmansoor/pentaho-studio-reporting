@@ -74,30 +74,38 @@ final class ImageValues {
    * call itself or its private network (review of #41): no user-info, and every address the host resolves to must be
    * public, literal IPs included. Hosts an administrator lists in {@value #ALLOWED_HOSTS} (comma-separated; "*.x.com"
    * for subdomains) are the only ones allowed when the list is set, and are trusted even on a private network.
-   * The check is at save time; a host that later resolves elsewhere (DNS rebinding) is for the fetch-time check (RD-7.1).
+   * The check is at save time; a host that later resolves elsewhere (DNS rebinding) is for the fetch-time check, which
+   * the preview does ({@link PreviewImages}, RD-7.1).
    */
   static void publicHost( URI u, String where ) {
     if ( u.getRawUserInfo() != null ) {
       throw new Refused( where + ": an image address can't carry a user name or password" );
     }
-    String host = u.getHost().toLowerCase( Locale.ROOT );
+    addresses( u.getHost(), where );
+  }
+
+  /** A host's addresses, once its images may be linked (see {@link #publicHost}); refused otherwise. */
+  static java.net.InetAddress[] addresses( String name, String where ) {
+    String host = name.toLowerCase( Locale.ROOT );
     if ( host.startsWith( "[" ) && host.endsWith( "]" ) ) {
       host = host.substring( 1, host.length() - 1 );
     }
     java.util.List<String> allowed = allowedHosts();
-    if ( !allowed.isEmpty() ) {
-      for ( String a : allowed ) {
-        if ( a.startsWith( "*." ) ? host.endsWith( a.substring( 1 ) ) : host.equals( a ) ) {
-          return;
-        }
-      }
+    boolean trusted = false;
+    for ( String a : allowed ) {
+      trusted |= a.startsWith( "*." ) ? host.endsWith( a.substring( 1 ) ) : host.equals( a );
+    }
+    if ( !allowed.isEmpty() && !trusted ) {
       throw new Refused( where + ": images can only be linked from " + String.join( ", ", allowed ) + " (set by the administrator)" );
     }
     java.net.InetAddress[] addresses;
     try {
       addresses = resolver.apply( host );
     } catch ( Exception ex ) {
-      throw new Refused( where + ": the image's host " + host + " couldn't be found" );
+      addresses = null;
+    }
+    if ( trusted ) {
+      return addresses == null ? new java.net.InetAddress[ 0 ] : addresses; // saved even when it can't be found now
     }
     if ( addresses == null || addresses.length == 0 ) {
       throw new Refused( where + ": the image's host " + host + " couldn't be found" );
@@ -107,6 +115,7 @@ final class ImageValues {
         throw new Refused( where + ": the image's host " + host + " is on the server's own or a private network; link an image on the public web, or embed it" );
       }
     }
+    return addresses;
   }
 
   /** Administrator setting: the only hosts images may be linked from (empty: any public host). */
