@@ -15,7 +15,7 @@ public final class WebEditable {
     "page-header", "page-footer", "report-header", "report-footer", "group-header", "group-footer",
     "details-header", "details-footer", "itemband", "no-data-band", "watermark", "band",
     "label", "text-field", "number-field", "date-field", "message", "content", "content-field",
-    "rectangle", "ellipse", "horizontal-line", "vertical-line" );
+    "rectangle", "ellipse", "horizontal-line", "vertical-line", ChartSources.TYPE );
 
   /**
    * The palette (RD-1.3, CWBA-232): the types a report can gain on the web, in Report Designer's palette order.
@@ -32,8 +32,7 @@ public final class WebEditable {
 
   /** Read-only element types and when they become editable. */
   static final Map<String, String> LATER = Map.ofEntries(
-    Map.entry( "legacy-chart", "charts (RD-8)" ),
-    Map.entry( "community-chart", "charts (RD-8)" ),
+    Map.entry( "community-chart", "this kind of chart" ),
     Map.entry( "bar-sparkline", "sparklines (RD-8.3)" ),
     Map.entry( "line-sparkline", "sparklines (RD-8.3)" ),
     Map.entry( "pie-sparkline", "sparklines (RD-8.3)" ),
@@ -58,6 +57,12 @@ public final class WebEditable {
     }
     String later = LATER.get( type );
     return later != null ? "Editing " + later + " comes in a later release" : "This element type isn't edited on the web yet";
+  }
+
+  /** Why an element of this type can't be added on the web (from the palette or a paste), or null. */
+  static String insertReason( String type ) {
+    // RD-8.1 edits the charts a report has; new ones come with the chart types (RD-8.2)
+    return ChartSources.TYPE.equals( type ) ? "Adding charts comes in a later release" : elementReason( type );
   }
 
   /**

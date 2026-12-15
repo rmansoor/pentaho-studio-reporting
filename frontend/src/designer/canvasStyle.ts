@@ -68,6 +68,13 @@ export function fontFamily(f: string): string {
   return map[f] ?? `"${f}", Arial, sans-serif`;
 }
 
+/** RD-8.1: a chart's type from its expression: PieChartExpression is "Pie chart", XYLineChartExpression "XY Line chart". */
+export function chartLabel(el: DesignerElement): string {
+  const cls = (el.attributeExpressions[CORE]?.value as { class?: string } | undefined)?.class ?? '';
+  const type = cls.slice(cls.lastIndexOf('.') + 1).replace(/ChartExpressions?$/, '').replace(/([a-z])([A-Z])|([A-Z])([A-Z][a-z])/g, '$1$3 $2$4').trim();
+  return type ? `${type} chart` : 'chart';
+}
+
 /** What an element shows in design mode. */
 export function designText(el: DesignerElement): string {
   const core = el.attributes[CORE] ?? {};
@@ -87,6 +94,8 @@ export function designText(el: DesignerElement): string {
       return str(core.value) ?? '';
     case 'content':
       return 'image';
+    case 'legacy-chart':
+      return chartLabel(el);
     default:
       return field ?? str(core.value) ?? '';
   }

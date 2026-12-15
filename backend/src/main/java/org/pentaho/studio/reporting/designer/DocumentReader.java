@@ -84,6 +84,11 @@ public final class DocumentReader {
     return out;
   }
 
+  /** One expression as the document gives it (CWBA-263: what a new chart or collector starts with). */
+  static ObjectNode read( Expression x ) {
+    return new DocumentReader( Locale.ROOT ).expression( x );
+  }
+
   private ObjectNode report( AbstractReportDefinition report, String id ) {
     ObjectNode n = element( report, id );
     n.put( "query", report.getQuery() );

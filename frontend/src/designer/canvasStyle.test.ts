@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignerElement } from './designerApi';
-import { CORE, cssFor, designText, fontFamily, inherit, pageWidth } from './canvasStyle';
+import { CORE, chartLabel, cssFor, designText, fontFamily, inherit, pageWidth } from './canvasStyle';
 
 const el = (type: string, styles: Record<string, string> = {}, core: Record<string, string> = {}): DesignerElement => ({
   id: 'x', type, attributes: { [CORE]: core }, styles, attributeExpressions: {}, styleExpressions: {},
@@ -39,5 +39,13 @@ describe('band canvas styles (RD-1.2)', () => {
     expect(pageWidth(r)).toBe(468);
     r.attributes[CORE]['page-definition'] = { $page: { pages: [{ imageableWidth: 770 }] } };
     expect(pageWidth(r)).toBe(770);
+  });
+
+  it('names a chart by its type (RD-8.1)', () => {
+    const chart = (cls: string) => ({ ...el('legacy-chart'), attributeExpressions: { [CORE]: { value: { class: `org.pentaho.plugin.jfreereport.reportcharts.${cls}` } } } });
+    expect(designText(chart('PieChartExpression'))).toBe('Pie chart');
+    expect(['XYAreaLineChartExpression', 'BarLineChartExpression', 'WaterfallChartExpressions', 'ExtendedXYLineChartExpression'].map((c) => chartLabel(chart(c))))
+      .toEqual(['XY Area Line chart', 'Bar Line chart', 'Waterfall chart', 'Extended XY Line chart']);
+    expect(designText(el('legacy-chart'))).toBe('chart');
   });
 });

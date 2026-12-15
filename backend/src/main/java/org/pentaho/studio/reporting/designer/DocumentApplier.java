@@ -155,7 +155,7 @@ public final class DocumentApplier {
     JsonNode before;
     boolean morphed = false;
     if ( id.startsWith( NEW ) ) {
-      String readOnly = WebEditable.elementReason( after.path( "type" ).asText() );
+      String readOnly = WebEditable.insertReason( after.path( "type" ).asText() );
       if ( readOnly != null && !after.path( "type" ).asText().isBlank() ) {
         throw new Refused( "Element " + id + ": a " + after.path( "type" ).asText() + " can't be added on the web yet. " + readOnly );
       }
@@ -376,6 +376,14 @@ public final class DocumentApplier {
         if ( restricted != null && !same( bv, av ) ) {
           throw new Refused( id + ": " + name + " can't be changed on the web. " + restricted );
         }
+        // RD-8.1: a chart's data collectors
+        if ( ChartSources.collector( e, ns, name ) ) {
+          if ( !same( bv, av ) ) {
+            e.setAttribute( ns, name, ChartSources.collector( e.getAttribute( ns, name ), bv, av, id + ": " + name, chartEdits ) );
+            changes++;
+          }
+          continue;
+        }
         boolean resource = am != null && ImageValues.ROLE.equals( am.getValueRole() );
         if ( same( bv, av ) && !( recheck && av != null && ( av.isTextual() || resource ) ) ) {
           continue;
@@ -473,6 +481,12 @@ public final class DocumentApplier {
         if ( same( b.get( name ), a.get( name ) ) ) {
           continue;
         }
+        // RD-8.1: the chart itself
+        if ( ChartSources.chart( e, ns, name ) ) {
+          e.setAttributeExpression( ns, name, ChartSources.chart( e.getAttributeExpression( ns, name ), b.get( name ), a.get( name ), id + ": chart", chartEdits ) );
+          changes++;
+          continue;
+        }
         if ( a.get( name ) != null ) {
           attributeExpressionAllowed( e, id, ns, name );
         }
@@ -547,6 +561,20 @@ public final class DocumentApplier {
     changes++;
   }
 
+  /** RD-8.1: how a chart's expressions are made and edited. */
+  private final ChartSources.Edits chartEdits = new ChartSources.Edits() {
+    @Override
+    public Expression create( JsonNode type, String where ) {
+      // only the type: the values follow as edits, which also take lists
+      return expression( com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put( "class", type.path( "class" ).asText() ), where );
+    }
+
+    @Override
+    public void change( Expression x, String where, JsonNode was, JsonNode now ) {
+      editValues( x, where, was, now );
+    }
+  };
+
   /** RD-5.2: an existing function's name and the values that changed. */
   private void editFunction( Expression x, String where, JsonNode was, JsonNode now ) {
     if ( !was.path( "class" ).asText().equals( now.path( "class" ).asText() ) ) {
@@ -560,6 +588,11 @@ public final class DocumentApplier {
       String name = now.path( "name" ).asText( "" ).trim();
       x.setName( name.isEmpty() ? null : name );
     }
+    editValues( x, where, was, now );
+  }
+
+  /** The property values of an expression that differ between two documents, with {@link ExpressionRules}. */
+  private void editValues( Expression x, String where, JsonNode was, JsonNode now ) {
     org.pentaho.reporting.engine.classic.core.metadata.ExpressionMetaData meta;
     try {
       meta = org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry.getInstance().getExpressionMetaData( x.getClass().getName() );
