@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DesignerDocument, DesignerElement } from './designerApi';
 import { strip } from './designerApi';
 import { History } from './ops';
-import { pathTo, subReportLabel, viewOf } from './subreports';
+import { BANDED_IN, isUnsaved, newSubReport, newSubReportName, pathTo, subReportLabel, viewOf } from './subreports';
 
 const el = (id: string, type: string, children?: DesignerElement[], extra: Partial<DesignerElement> = {}): DesignerElement =>
   ({ id, type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, ...(children ? { children } : {}), ...extra });
@@ -52,5 +52,52 @@ describe('a sub-report in its own tab (RD-6.1)', () => {
     const v = viewOf(d, 'r.1.0');
     expect(strip(v.whole!)).toBe(d);
     expect('focus' in strip(v)).toBe(false);
+  });
+});
+
+describe('adding and removing sub-reports (RD-6.1 part 2)', () => {
+  const band = (id: string, type: string, extra: Partial<DesignerElement> = {}): DesignerElement => ({ id, type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, children: [], ...extra });
+
+  it('builds the skeleton the server lays onto the engine’s default parts, in order', () => {
+    const s = newSubReport('Sub-report 1', true);
+    const shape = (e: DesignerElement): unknown => [e.type, ...(e.children ?? []).map(shape)];
+    expect(shape(s)).toEqual(['sub-report', ['page-header'], ['report-header'],
+      ['relational-group', ['group-header'], ['group-data-body', ['details-header'], ['itemband'], ['no-data-band'], ['details-footer']], ['group-footer']],
+      ['report-footer'], ['page-footer'], ['watermark']]);
+    const ids: string[] = [];
+    const walk = (e: DesignerElement) => { ids.push(e.id); (e.children ?? []).forEach(walk); };
+    walk(s);
+    expect(ids.every((i) => i.startsWith('new:'))).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(s.styles['min-width']).toBe('300.0');
+    expect(newSubReport('B', false).styles).toEqual({});
+    expect(isUnsaved(s.id)).toBe(true);
+    expect(isUnsaved('r.i0')).toBe(false);
+  });
+
+  it('names a new one after those taken, inline or banded, at any depth', () => {
+    const report = band('r', 'master-report', { children: [band('rh', 'report-header', {
+      children: [band('a', 'sub-report', { name: 'Sub-report 1' })], subreports: [band('b', 'sub-report', { name: 'Sub-report 2' })] })] });
+    expect(newSubReportName(report)).toBe('Sub-report 3');
+  });
+
+  it('adds and removes a band’s banded sub-reports as one undoable step', () => {
+    const doc = { version: 1, path: '/x.prpt', fileVersion: '1', lastModified: 1, bundle: [], opaqueValues: 0, parameters: [],
+      report: band('r', 'master-report', { children: [band('rf', 'report-footer')] }) } as unknown as DesignerDocument;
+    const h = new History(doc);
+    const sub = newSubReport('Banded', false);
+    h.do({ kind: 'subreports', band: 'rf', subreports: [sub] });
+    expect(h.doc.report.children![0].subreports!.map((s) => s.name)).toEqual(['Banded']);
+    h.do({ kind: 'subreports', band: 'rf', subreports: [] });
+    expect(h.doc.report.children![0].subreports).toBeUndefined();
+    h.undo();
+    expect(h.doc.report.children![0].subreports!.map((s) => s.id)).toEqual([sub.id]);
+    h.undo();
+    expect(h.doc.report.children![0].subreports).toBeUndefined();
+  });
+
+  it('offers banded sub-reports after the bands Report Designer allows', () => {
+    expect(BANDED_IN.has('report-footer') && BANDED_IN.has('itemband') && BANDED_IN.has('group-header')).toBe(true);
+    expect(BANDED_IN.has('page-header') || BANDED_IN.has('watermark')).toBe(false);
   });
 });
