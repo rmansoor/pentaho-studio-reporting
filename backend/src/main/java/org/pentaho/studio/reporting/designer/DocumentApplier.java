@@ -327,6 +327,17 @@ public final class DocumentApplier {
         if ( !kids.isEmpty() ) {
           newChildren.put( (Band) e, kids );
         }
+        // banded sub-reports in a new sub-report's bands: new ones only
+        java.util.List<SubReport> subs = new java.util.ArrayList<>();
+        for ( JsonNode sn : n.path( "subreports" ) ) {
+          if ( !sn.path( "id" ).asText().startsWith( NEW ) ) {
+            throw new Refused( "Element " + id + ": moving a sub-report to another band isn't supported yet" );
+          }
+          subs.add( (SubReport) element( storedNodes, sn ) );
+        }
+        if ( !subs.isEmpty() && e instanceof org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand ) {
+          newSubReports.put( (org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand) e, subs );
+        }
       } else if ( e instanceof Section ) {
         java.util.List<Element> inner = new java.util.ArrayList<>();
         for ( int k = 0; k < ( (Section) e ).getElementCount(); k++ ) {
