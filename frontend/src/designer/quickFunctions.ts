@@ -69,6 +69,8 @@ export function quickOps(doc: DesignerDocument, elementId: string, kind: QuickKi
   const properties: Record<string, unknown> = {};
   if (q.field) properties.field = field;
   if (scope.group) properties.group = scope.group;
+  // the engine's percentage is a fraction only with scaleToHundred off; the 0.0% format then shows it once
+  if (kind === 'percent') properties.scaleToHundred = 'false';
   const fn: ReportFunction & { name: string } = { class: q.cls, name, properties };
 
   // the field showing it: the source's width, height, font and format, in the footer under its column or under it
@@ -90,7 +92,8 @@ export function quickOps(doc: DesignerDocument, elementId: string, kind: QuickKi
   return {
     name,
     ops: [
-      { kind: 'addFunction', expression: fn },
+      // RD-6.1: in a sub-report's tab, its own functions
+      { kind: 'addFunction', expression: fn, ...(doc.focus ? { report: doc.report.id } : {}) },
       { kind: 'insert', parent: target.id, index: (target.children ?? []).length, element: el },
     ],
   };

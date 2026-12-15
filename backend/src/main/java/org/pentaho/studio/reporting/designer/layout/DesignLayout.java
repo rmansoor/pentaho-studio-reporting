@@ -53,12 +53,25 @@ public final class DesignLayout {
 
   /** As {@link #layout(MasterReport)}, answering in the given ids where an element has one (an edited document). */
   public static ObjectNode layout( MasterReport report, Map<Element, String> clientIds ) throws Exception {
+    return layout( report, clientIds, null, null );
+  }
+
+  /**
+   * RD-6.1: the layout of one sub-report ({@code focus} its document id, {@code sub} the sub-report and
+   * {@code asReport} it wrapped as a report of its own with its instance ids kept), answering in its ids.
+   */
+  public static ObjectNode layoutOf( MasterReport asReport, Element sub, String focus, Map<Element, String> clientIds ) throws Exception {
+    return layout( asReport, clientIds, sub, focus );
+  }
+
+  private static ObjectNode layout( MasterReport report, Map<Element, String> clientIds, Element root, String rootId ) throws Exception {
     long t = System.nanoTime();
     DesignLayout l = new DesignLayout();
     if ( clientIds != null ) {
       l.clientIds = clientIds;
     }
-    l.index( report, "r" );
+    // a sub-report's elements are indexed from the sub-report itself; the copies laid out share their instance ids
+    l.index( root != null ? root : report, root != null ? rootId : "r" );
     LogicalPageBox page = page( report );
     l.walk( page );
     l.walk( page.getHeaderArea() );

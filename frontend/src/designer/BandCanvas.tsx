@@ -46,7 +46,7 @@ const TITLE_W = 132;
 /** Empty bands still get room for their title and resize handle (Report Designer keeps them visible too). */
 const MIN_BAND_PX = 22;
 
-export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api, onMenu }: {
+export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api, onMenu, onOpen }: {
   doc: DesignerDocument;
   /** Whether the document differs from the stored file (the layout then comes from the document). */
   edited: boolean;
@@ -62,6 +62,8 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   settings: CanvasSettings;
   /** RD-5.3: an element right-clicked, at the pointer (the app shows its menu). */
   onMenu?: (el: DesignerElement, at: { x: number; y: number }) => void;
+  /** RD-6.1: a sub-report double-clicked: open it in its own tab. */
+  onOpen?: (id: string) => void;
   /** RD-1.6: filled with what the Arrange menu calls. */
   api?: MutableRefObject<CanvasApi | null>;
 }) {
@@ -260,6 +262,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
     moving: gesture?.active && gesture.kind === 'move',
     select: onSelect,
     menu: onMenu,
+    open: onOpen,
     startMove: (id, e) => {
       if (e.button !== 0) return;
       let sel = selection;
@@ -349,6 +352,7 @@ function within(e: DesignerElement, id: string): boolean {
 interface Ctx {
   settings: CanvasSettings;
   menu?: (el: DesignerElement, at: { x: number; y: number }) => void;
+  open?: (id: string) => void;
   /** Elements that overlap another one of their band (highlighted when switched on). */
   overlapping: Set<string>;
   /** Vertical guide lines (x positions, across every band). */
@@ -381,9 +385,9 @@ function useLayout(doc: DesignerDocument, edited: boolean) {
   // every edit makes a new document object (ops.apply never mutates), so its identity is its version: a small key
   // instead of hashing the whole document on every render
   return useQuery({
-    queryKey: ['designerLayout', doc.path, edited ? versionOf(debounced) : 'stored'],
+    queryKey: ['designerLayout', doc.path, doc.focus ?? '', edited ? versionOf(debounced) : 'stored'],
     // the version of the document the layout is for, so the canvas knows when its own boxes are out of date
-    queryFn: async ({ signal }) => ({ ...(await (edited ? layoutApi.edited(debounced, signal) : layoutApi.stored(doc.path, signal))), v: edited ? versionOf(debounced) : -1 }),
+    queryFn: async ({ signal }) => ({ ...(await (edited ? layoutApi.edited(debounced, signal) : layoutApi.stored(doc.path, signal, doc.focus))), v: edited ? versionOf(debounced) : -1 }),
     placeholderData: (prev) => prev,
     staleTime: Infinity,
     gcTime: 60_000,
@@ -595,6 +599,7 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
       aria-pressed={selected} data-element={el.id} data-overlap={overlap || undefined} data-drop-band={el.type === 'band' ? el.id : undefined}
       onPointerDown={(e) => { e.stopPropagation(); if (e.button === 0) ctx.startMove(el.id, e); }}
       onContextMenu={(e) => { if (!ctx.menu) return; e.preventDefault(); e.stopPropagation(); if (!ctx.selection.includes(el.id)) ctx.select([el.id]); ctx.menu(el, { x: e.clientX, y: e.clientY }); }}
+      onDoubleClick={(e) => { if (el.type === 'sub-report' && ctx.open) { e.stopPropagation(); ctx.open(el.id); } }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.select(e.shiftKey ? toggle(ctx.selection, el.id) : [el.id]); } }}
       className={cx('absolute box-border overflow-hidden whitespace-nowrap text-left', el.type === 'band' ? 'border border-dashed border-line' : !css.borderTop && !css.borderLeft && !shape && 'outline outline-1 outline-line/70',
         el.type === 'ellipse' && 'rounded-[50%] border border-ink', el.type === 'rectangle' && !css.borderTop && 'border border-ink',

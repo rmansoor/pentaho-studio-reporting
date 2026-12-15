@@ -36,8 +36,10 @@ export function label(e: DesignerElement): string {
   return e.name && !e.name.startsWith('anonymous') ? `${base}  ${e.name}` : base;
 }
 
-export function StructurePanel({ doc, stored, selection, onSelect, edit, actions }: {
+export function StructurePanel({ doc, stored, selection, onSelect, edit, actions, onOpen }: {
   doc: DesignerDocument;
+  /** RD-6.1: open a sub-report in its own tab. */
+  onOpen?: (id: string) => void;
   /** RD-3.1: the master report's data sources as last saved. */
   stored?: DataSource[];
   selection: string[];
@@ -56,13 +58,14 @@ export function StructurePanel({ doc, stored, selection, onSelect, edit, actions
           </button>
         ))}
       </div>
-      {tab === 'report' ? <ReportTree doc={doc} selection={selection} onSelect={onSelect} edit={edit} actions={actions} /> : <DataTab doc={doc} stored={stored} edit={edit} />}
+      {tab === 'report' ? <ReportTree doc={doc} selection={selection} onSelect={onSelect} edit={edit} actions={actions} onOpen={onOpen} /> : <DataTab doc={doc} stored={stored} edit={edit} />}
     </div>
   );
 }
 
-function ReportTree({ doc, selection, onSelect, edit, actions }: {
+function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
   doc: DesignerDocument; selection: string[]; onSelect: (ids: string[]) => void; edit: (op: Op) => boolean | void; actions: TreeActions;
+  onOpen?: (id: string) => void;
 }) {
   // open: the first two levels, and always the way to what is selected (on the canvas too)
   const [open, setOpen] = useState<Set<string>>(() => {
@@ -97,6 +100,8 @@ function ReportTree({ doc, selection, onSelect, edit, actions }: {
     const hidden = isHiddenInDesigner(el);
     const layer = (how: 'top' | 'bottom') => () => { const ops = layerOps(doc.report, selection.includes(el.id) ? selection : [el.id], how); if (ops.length) run({ kind: 'batch', ops }); };
     return [
+      // RD-6.1: a sub-report opens in its own tab (its data, groups, functions and bands)
+      ...(el.type === 'sub-report' && el.id !== doc.report.id && onOpen ? [{ label: 'Open sub-report', onSelect: () => onOpen(el.id) }, { separator: true } as MenuItem] : []),
       { label: 'Cut', disabled: !element, onSelect: actions.cut },
       { label: 'Copy', disabled: !element, onSelect: actions.copy },
       { label: 'Paste', disabled: !band && !element, onSelect: actions.paste },
@@ -159,7 +164,8 @@ function ReportTree({ doc, selection, onSelect, edit, actions }: {
           {kids.length > 0 ? (
             <button aria-label={isOpen ? 'Collapse' : 'Expand'} className="text-ink-faint" onClick={() => toggle(el.id)}>{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
           ) : <span className="w-[13px]" />}
-          <button className="min-w-0 flex-1 truncate text-left" onClick={(e) => click(e, el.id)}>{label(el)}</button>
+          <button className="min-w-0 flex-1 truncate text-left" onClick={(e) => click(e, el.id)}
+            onDoubleClick={() => { if (el.type === 'sub-report' && el.id !== doc.report.id) onOpen?.(el.id); }}>{label(el)}</button>
           {hidden && <EyeOff size={12} aria-label="hidden in the designer" className="shrink-0" />}
         </div>
         {isOpen && kids.map((k) => row(k, depth + 1))}
@@ -186,7 +192,7 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
   const active = doc.report.query ?? null;
   const source = (doc.report.dataSources ?? []).find((s) => active !== null && s.queries.includes(active));
   const readable = active === null || !source || isStored(source, active, stored);
-  const q = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active), staleTime: Infinity, retry: false, enabled: readable });
+  const q = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active, doc.focus), staleTime: Infinity, retry: false, enabled: readable });
   const groups: [string, ReportField[]][] = [
     ['Query columns', (q.data?.fields ?? []).filter((f) => f.source === 'table')],
     ['Functions', (q.data?.fields ?? []).filter((f) => f.source === 'expression')],
@@ -224,6 +230,10 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
 
 const short = (cls: string) => cls.slice(cls.lastIndexOf('.') + 1);
 
+/** RD-6.1: a sub-report's imported parameters (parent field or parameter → its own name). */
+const importsOf = (el: DesignerElement): { name: string; alias: string }[] =>
+  ((el as unknown as { inputMappings?: { name: string; alias: string }[] }).inputMappings ?? []).filter((m) => m.alias !== '*');
+
 /** The report's data: its data sources with their queries (the one it uses marked), parameters and functions. */
 function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSource[]; edit: (op: Op) => boolean | void }) {
   /** RD-4.1: the parameter editor. */
@@ -239,6 +249,17 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
     <div className="flex flex-col gap-3 px-3 pb-3 text-[13px]">
       <Fields doc={doc} stored={stored} />
       <DataSourcesPanel doc={doc} stored={stored} edit={edit} />
+      {doc.focus ? (
+        // RD-6.1: a sub-report's parameters are what it imports from its parent (RD-6.2 edits them)
+        <section aria-label="Imported parameters">
+          <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> Imported from the parent</h3>
+          {importsOf(r).length === 0 && <p className="text-xs text-ink-faint">None</p>}
+          {importsOf(r).map((m) => (
+            <div key={`${m.name}>${m.alias}`} className="flex justify-between gap-2"><span className="truncate">{m.alias}</span><span className="shrink-0 truncate text-xs text-ink-faint">{m.name === m.alias ? '' : `from ${m.name}`}</span></div>
+          ))}
+        </section>
+      ) : (
+        <>
       <section aria-label="Parameters">
         <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> Parameters<button aria-label="Edit the parameters" title="Edit the parameters" className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setParams(true)}>Edit…</button></h3>
         {doc.parameters.length === 0 && <p className="text-xs text-ink-faint">None</p>}
@@ -247,6 +268,8 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
         ))}
       </section>
       <ParameterEditor doc={doc} open={params} edit={edit} onClose={() => setParams(false)} />
+        </>
+      )}
       <section aria-label="Groups">
         <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><Rows3 size={12} /> Groups<button aria-label="Edit the groups" title="Edit the groups" className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setGroups(true)}>Edit…</button></h3>
         {specsOf(r).map((g, i) => (

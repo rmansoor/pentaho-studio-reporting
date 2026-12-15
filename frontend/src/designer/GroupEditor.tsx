@@ -18,7 +18,7 @@ export function GroupEditor({ doc, open, edit, onClose }: { doc: DesignerDocumen
   const [sel, setSel] = useState(0);
   const [adding, setAdding] = useState('');
   const active = doc.report.query ?? null;
-  const fields = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active), enabled: open, staleTime: Infinity, retry: false });
+  const fields = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active, doc.focus), enabled: open, staleTime: Infinity, retry: false });
   useEffect(() => {
     if (open) {
       setSpecs(specsOf(doc.report));

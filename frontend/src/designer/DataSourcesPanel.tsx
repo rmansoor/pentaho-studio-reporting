@@ -127,15 +127,15 @@ export function DataSourcesPanel({ doc, stored, edit }: {
       <MdxEditor doc={doc} sourceId={editingMdx} edit={edit} onClose={() => setEditingMdx(null)} />
       <MqlEditor doc={doc} sourceId={editingMql} edit={edit} onClose={() => setEditingMql(null)} />
       <SqlEditor doc={doc} sourceId={editing} stored={stored} edit={edit} onClose={() => setEditing(null)} />
-      <PreviewDialog path={doc.path} fileVersion={doc.fileVersion} query={preview} onClose={() => setPreview(null)} />
+      <PreviewDialog path={doc.path} fileVersion={doc.fileVersion} query={preview} report={doc.focus} onClose={() => setPreview(null)} />
     </section>
   );
 }
 
-function PreviewDialog({ path, fileVersion, query, onClose }: { path: string; fileVersion: string | null; query: string | null; onClose: () => void }) {
+function PreviewDialog({ path, fileVersion, query, report, onClose }: { path: string; fileVersion: string | null; query: string | null; report?: string; onClose: () => void }) {
   const q = useQuery({
-    queryKey: ['designerPreview', path, fileVersion, query],
-    queryFn: ({ signal }) => fieldsApi.preview(path, query!, signal),
+    queryKey: ['designerPreview', path, fileVersion, query, report ?? ''],
+    queryFn: ({ signal }) => fieldsApi.preview(path, query!, signal, report),
     enabled: !!query, retry: false, staleTime: 30_000,
   });
   const p = q.data;

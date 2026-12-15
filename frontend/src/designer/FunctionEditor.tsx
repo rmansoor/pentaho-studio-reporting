@@ -21,7 +21,7 @@ export function FunctionEditor({ doc, open, edit, onClose }: { doc: DesignerDocu
   const [expert, setExpert] = useState(false);
   const md = useQuery({ queryKey: ['designerMetadata'], queryFn: ({ signal }) => metadataApi.get(signal), staleTime: Infinity, enabled: open });
   const active = doc.report.query ?? null;
-  const fields = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active), enabled: open, staleTime: Infinity, retry: false });
+  const fields = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active, doc.focus), enabled: open, staleTime: Infinity, retry: false });
   useEffect(() => {
     if (open) {
       setList(structuredClone(doc.report.expressions ?? []));
@@ -61,7 +61,7 @@ export function FunctionEditor({ doc, open, edit, onClose }: { doc: DesignerDocu
     const why = functionsReason(list, md.data);
     if (why) return toast(why, 'error');
     if (JSON.stringify(list) === JSON.stringify(doc.report.expressions ?? [])) return onClose();
-    if (edit({ kind: 'functions', expressions: list }) !== false) onClose();
+    if (edit({ kind: 'functions', expressions: list, report: doc.focus ? doc.report.id : undefined }) !== false) onClose();
   };
   const row = (p: ExpressionPropertyInfo) => {
     const v = f!.properties?.[p.name];

@@ -29,6 +29,7 @@ export function applyOps(report: DesignerElement, el: DesignerElement, c: Compil
     for (const [name, value] of Object.entries(list)) ops.push({ kind: 'attributeExpression', id: el.id, ns, name, value });
   }
   const have = new Set(((report as unknown as { expressions?: { name?: string }[] }).expressions ?? []).map((x) => x.name));
-  for (const f of c.functions) if (!have.has(f.name)) ops.push({ kind: 'addFunction', expression: f });
+  // RD-6.1: in a sub-report's tab, its own functions
+  for (const f of c.functions) if (!have.has(f.name)) ops.push({ kind: 'addFunction', expression: f, ...(report.type === 'sub-report' ? { report: report.id } : {}) });
   return ops;
 }

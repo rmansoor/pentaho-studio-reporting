@@ -57,6 +57,8 @@ describe('quick functions (RD-5.3)', () => {
     expect(placed.parent).toBe('ib');
     expect(placed.element.styles.y).toBe('14.0');
     expect(placed.element.attributes[CORE]['format-string']).toBe('0.0%');
+    // the engine returns a fraction only with scaleToHundred off; 0.0% then shows 25.0%, not 2500.0%
+    expect((pct.ops[0] as { expression: { properties: Record<string, unknown> } }).expression.properties).toMatchObject({ field: 'AMOUNT', group: 'Customer', scaleToHundred: 'false' });
     const run = quickOps(doc(), 'amt', 'running', 'g');
     if ('error' in run) throw new Error(run.error);
     expect((run.ops[0] as { expression: { class: string } }).expression.class).toMatch(/ItemSumFunction$/);
