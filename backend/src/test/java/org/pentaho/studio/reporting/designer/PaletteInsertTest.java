@@ -63,6 +63,7 @@ class PaletteInsertTest {
     assertEquals( "true", palette.get( "rectangle" ).get( "defaults" ).at( "/styles/draw-shape" ).asText() );
     assertEquals( 100.0, palette.get( "band" ).get( "defaults" ).at( "/styles/min-width" ).asDouble() );
     assertTrue( palette.get( "band" ).get( "container" ).asBoolean() );
+    assertEquals( 280.0, palette.get( "legacy-chart" ).get( "defaults" ).at( "/styles/min-width" ).asDouble(), "a chart is 280 x 190 pt" );
     assertFalse( palette.containsKey( "sub-report" ), "sub-reports come later" );
   }
 
@@ -75,6 +76,9 @@ class PaletteInsertTest {
     st.put( "x", String.valueOf( 10 * i ) ).put( "y", "4" );
     n.set( "styles", st );
     n.putObject( "attributeExpressions" );
+    if ( ChartSources.TYPE.equals( type ) ) {
+      ( (ObjectNode) n.get( "attributeExpressions" ) ).putObject( CORE ).putObject( "value" ).put( "class", ChartEditTest.P + "BarChartExpression" ).putObject( "properties" );
+    }
     n.putObject( "styleExpressions" );
     if ( "band".equals( type ) ) {
       n.putArray( "children" );

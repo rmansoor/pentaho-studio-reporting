@@ -114,9 +114,17 @@ Linked images are fetched by the server and follow the rules below each time, fo
 including addresses that come from the data. One that isn't allowed, or can't be loaded, is left out with a note. The
 server fetches them directly, without a proxy.
 
-### Editing a chart in the web Report Designer
+### Charts in the web Report Designer
 
-Double-click a chart, or select it and choose **Edit chart…**. The dialog has two sides, with a preview of the report
+**To add a chart**, select a band and click **Chart** in the palette, or drag it onto a band. The report header or footer,
+or a group's, is the usual place: in the details band a chart is drawn for every row. A new chart is a bar chart of the
+report's first text and number fields, so it shows something at once, and its dialog opens. Choose another **chart
+type** there: all of the server's types are offered, each with fields it can draw. The fields come from the saved
+report, so save a new query first.
+
+![A new chart: a bar chart of the report's fields, in its dialog](images/designer-chart-new.png)
+
+**To edit a chart**, double-click it, or select it and choose **Edit chart…**. The dialog has two sides, with a preview of the report
 beside them that follows your changes. A change that can't be saved shows its reason there. **Apply** puts the
 changes in the report as one step you can undo; they are saved when you save the report.
 
@@ -129,7 +137,7 @@ Changing the **chart type** keeps the settings both types have. If the new type 
 switches the collector too, so check the fields it reads.
 
 A chart's script is kept but can't be edited on the web, and a report with one can't be previewed. Properties worked
-out by a formula are kept too, and are edited in Report Designer. Adding a new chart isn't possible on the web yet.
+out by a formula are kept too, and are edited in Report Designer. Charts can't be copied on the web yet.
 
 ![The chart dialog: the chart's look, with the report's preview beside it](images/designer-chart.png)
 

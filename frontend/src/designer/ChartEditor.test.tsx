@@ -81,7 +81,8 @@ describe('the chart dialog (RD-8.1)', () => {
     await open(d, d.report.children![0].children![0]);
     await type('Chart type', P('BarLineChartExpression'));
     expect(field<HTMLSelectElement>('Data for the first plot').value).toBe(P('collectors.CategorySetDataCollector'));
-    expect(field<HTMLSelectElement>('Data for the second plot').value).toBe('');
+    expect(field<HTMLSelectElement>('Data for the second plot').value).toBe(P('collectors.CategorySetDataCollector'));
+    expect(document.querySelector('[aria-label="valueColumn"]')!.textContent).toContain('Sales');
     await type('Chart type', P('PieChartExpression'));
     await act(async () => button('Cancel').click());
     expect([edits.length, closed]).toEqual([0, 1]);

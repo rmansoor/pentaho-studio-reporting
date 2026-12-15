@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, ErrorBox, IconButton, Modal, Spinner, cx } from '@studio/common/components/ui';
-import { changeChart, changeType, chartOf, chartOp, chartTypes, collectorTypes, leftBehind, partRows, type ChartDraft, type Side } from './charts';
+import { changeChart, changeCollector, chartFields, chartOf, chartOp, chartTypes, collectorTypes, leftBehind, partRows, type ChartDraft, type Side } from './charts';
 import { fieldsApi, type DesignerDocument, type DesignerElement, type DesignerMetadata } from './designerApi';
 import { ExpressionProperty } from './ExpressionProperty';
 import { infoOf, withProperty } from './functions';
@@ -35,6 +35,7 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
     ...(fields.data?.fields ?? []).filter((x) => x.source !== 'expression').map((x) => x.name),
     ...(doc.report.expressions ?? []).flatMap((x) => (x.name ? [x.name] : [])),
   ])], [fields.data, doc.report.expressions]);
+  const columns = useMemo(() => chartFields(fields.data?.fields ?? []), [fields.data]);
   const groupNames = useMemo(() => specsOf(doc.report).map((g) => g.name).filter(Boolean), [doc.report]);
   const op = useMemo(() => (draft ? chartOp(el, draft) : null), [el, draft]);
   const whole = doc.whole ?? doc;
@@ -62,7 +63,7 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
     return (
       <div key={side} className="flex flex-col gap-3">
         <label className={label}>{title}
-          <select aria-label={title} className={input} value={part?.class ?? ''} onChange={(e) => set(e.target.value ? changeType(part, e.target.value, md) : null)}>
+          <select aria-label={title} className={input} value={part?.class ?? ''} onChange={(e) => setDraft(changeCollector(draft, side, e.target.value || null, md, columns))}>
             <option value="">(none)</option>
             {part && !collectors.some((x) => x.class === part.class) && <option value={part.class}>{partInfo?.label ?? part.class.split('.').pop()}</option>}
             {collectors.map((x) => <option key={x.class} value={x.class}>{x.label}</option>)}
@@ -89,7 +90,7 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
       <div className="grid h-[62vh] grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-4">
         <div className="flex min-h-0 flex-col gap-3">
           <label className={label}>Chart type
-            <select aria-label="Chart type" className={input} value={draft.chart.class} onChange={(e) => setDraft(changeChart(draft, e.target.value, md))}>
+            <select aria-label="Chart type" className={input} value={draft.chart.class} onChange={(e) => setDraft(changeChart(draft, e.target.value, md, columns))}>
               {!info && <option value={draft.chart.class}>{draft.chart.class.split('.').pop()}</option>}
               {chartTypes(md).map((x) => <option key={x.class} value={x.class}>{x.label}</option>)}
             </select>

@@ -155,11 +155,12 @@ public final class DocumentApplier {
     JsonNode before;
     boolean morphed = false;
     if ( id.startsWith( NEW ) ) {
-      String readOnly = WebEditable.insertReason( after.path( "type" ).asText() );
+      String readOnly = WebEditable.elementReason( after.path( "type" ).asText() );
       if ( readOnly != null && !after.path( "type" ).asText().isBlank() ) {
         throw new Refused( "Element " + id + ": a " + after.path( "type" ).asText() + " can't be added on the web yet. " + readOnly );
       }
       e = create( after.path( "type" ).asText(), id );
+      ChartSources.checkNew( after, "Element " + id );
       before = EMPTY;
       changes++;
     } else {

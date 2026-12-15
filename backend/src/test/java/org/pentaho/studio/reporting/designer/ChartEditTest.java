@@ -161,15 +161,106 @@ class ChartEditTest {
     refused( "isn't true or false", d -> props( chart( d ) ).put( "showLegend", "maybe" ) );
   }
 
-  /** Charts move and resize like any element; new ones wait for RD-8.2. */
   @Test
-  void chartsMoveAndResizeButArentAddedYet() throws Exception {
+  void chartsMoveAndResize() throws Exception {
     save( pie, d -> ( (ObjectNode) charts( d ).get( 0 ).get( "styles" ) ).put( "min-width", "300.0" ) );
-    refused( "can't be added on the web yet", d -> {
-      ObjectNode copy = charts( d ).get( 0 ).deepCopy();
-      copy.put( "id", "new:c" );
-      ( (ArrayNode) ReadOnlyFallbackTest.parentOf( d.get( "report" ), charts( d ).get( 0 ).get( "id" ).asText() ).get( "children" ) ).add( copy );
+  }
+
+  /** A report with the columns the web test's new charts read (charts.test.ts). */
+  static byte[] withData() throws Exception {
+    MasterReport r = new MasterReport();
+    r.setDataFactory( new org.pentaho.reporting.engine.classic.core.TableDataFactory( "q", new javax.swing.table.DefaultTableModel( new Object[][] {
+      { "Cars", 2025, java.sql.Date.valueOf( "2025-03-01" ), 120.5, 80.0, 12 }, { "Planes", 2025, java.sql.Date.valueOf( "2025-03-04" ), 60.0, 45.5, 5 },
+      { "Ships", 2025, java.sql.Date.valueOf( "2025-03-09" ), 30.25, 20.0, 8 } }, new String[] { "LINE", "YEAR", "DAY", "SALES", "COST", "QTY" } ) {
+      @Override
+      public Class<?> getColumnClass( int c ) {
+        return getValueAt( 0, c ).getClass();
+      }
+    } ) );
+    r.setQuery( "q" );
+    return DocumentWriter.write( r );
+  }
+
+  static ObjectNode reportHeader( ObjectNode doc ) {
+    return DocumentSaveTest.find( doc.get( "report" ), n -> "report-header".equals( n.path( "type" ).asText() ) );
+  }
+
+  static byte[] add( byte[] stored, JsonNode chart ) throws Exception {
+    ObjectNode doc = DocumentSaveTest.doc( stored );
+    reportHeader( doc ).withArray( "children" ).add( chart );
+    return DocumentSave.save( stored, doc );
+  }
+
+  /**
+   * RD-8.2's acceptance: each type is created from scratch and previews. The charts are the ones the web designer makes
+   * for a report with these columns: its own test writes and checks the file.
+   */
+  @Test
+  void everyTypeIsAddedAndDrawsItsData() throws Exception {
+    JsonNode added = org.pentaho.studio.util.Json.MAPPER.readTree( new File( "src/test/resources/new-charts.json" ) );
+    java.util.Set<String> types = new java.util.TreeSet<>();
+    byte[] stored = withData();
+    for ( JsonNode chart : added ) {
+      String cls = chart.at( "/attributeExpressions" ).get( DocumentSaveTest.CORE ).get( "value" ).get( "class" ).asText();
+      types.add( cls );
+      byte[] saved = add( stored, chart );
+      assertEquals( cls, chart( DocumentSaveTest.doc( saved ) ).get( "class" ).asText() );
+      // its data is drawn, not only its axes: the marks are the only colours once the legend is off
+      byte[] plain = save( saved, d -> props( chart( d ) ).put( "showLegend", "false" ).put( "titleText", "" ) );
+      if ( cls.endsWith( "ThermometerChartExpression" ) ) {
+        ObjectNode other = DocumentSaveTest.doc( plain );
+        props( collector( other, "primary" ) ).put( "valueColumn", "COST" );
+        assertNotEquals( image( DocumentSave.save( plain, other ) ), image( plain ), "a thermometer shows its value" );
+      } else {
+        int marks = coloured( image( plain ) );
+        assertTrue( marks > 40, chart.get( "id" ) + " draws its data: " + marks + " coloured pixels" );
+      }
+    }
+    java.util.Set<String> offered = new java.util.TreeSet<>();
+    DesignerMetadata.get( Locale.US ).get( "expressions" ).forEach( x -> {
+      if ( "chart".equals( x.path( "chart" ).asText() ) && !x.path( "hidden" ).asBoolean() && !x.path( "deprecated" ).asBoolean() ) {
+        offered.add( x.get( "class" ).asText() );
+      }
     } );
+    assertEquals( offered, types, "every type the dialog offers" );
+    assertEquals( 17, types.size() );
+  }
+
+  static int coloured( String dataUri ) throws Exception {
+    java.awt.image.BufferedImage i = javax.imageio.ImageIO.read( new java.io.ByteArrayInputStream( java.util.Base64.getDecoder().decode( dataUri.substring( dataUri.indexOf( ',' ) + 1 ) ) ) );
+    int n = 0;
+    for ( int x = 0; x < i.getWidth(); x++ ) {
+      for ( int y = 0; y < i.getHeight(); y++ ) {
+        java.awt.Color c = new java.awt.Color( i.getRGB( x, y ) );
+        int max = Math.max( c.getRed(), Math.max( c.getGreen(), c.getBlue() ) );
+        int min = Math.min( c.getRed(), Math.min( c.getGreen(), c.getBlue() ) );
+        n += max - min > 60 ? 1 : 0;
+      }
+    }
+    return n;
+  }
+
+  @Test
+  void aNewChartFollowsTheRulesOfAnEditedOne() throws Exception {
+    JsonNode bar = org.pentaho.studio.util.Json.MAPPER.readTree( new File( "src/test/resources/new-charts.json" ) ).get( 0 );
+    byte[] stored = withData();
+    java.util.Map<String, Consumer<ObjectNode>> bad = new java.util.LinkedHashMap<>();
+    bad.put( "needs a chart type", c -> c.putObject( "attributeExpressions" ) );
+    bad.put( "isn't a chart type", c -> expression( c ).put( "class", FunctionEditorTest.SUM ).putObject( "properties" ) );
+    bad.put( "can't be set or changed on the web", c -> props( expression( c ) ).put( "postProcessingScript", "return chart;" ) );
+    bad.put( "private network", c -> props( expression( c ) ).put( "backgroundImage", "http://127.0.0.1/x.png" ) );
+    bad.put( "not allowed on the web", c -> props( expression( c ) ).put( "tooltipFormula", "=SINGLEVALUEQUERY(\"q\")" ) );
+    bad.put( "isn't a chart's data collector", c -> ( (ObjectNode) c.at( "/attributes" ).get( CHARTING ).get( "primary-dataset-expression" ).get( "$expression" ) ).put( "class", FunctionEditorTest.SUM ).putObject( "properties" ) );
+    for ( java.util.Map.Entry<String, Consumer<ObjectNode>> e : bad.entrySet() ) {
+      ObjectNode c = bar.deepCopy();
+      e.getValue().accept( c );
+      String message = assertThrows( DocumentApplier.Refused.class, () -> add( stored, c ), e.getKey() ).getMessage();
+      assertTrue( message.contains( e.getKey() ), message );
+    }
+  }
+
+  static ObjectNode expression( ObjectNode chart ) {
+    return (ObjectNode) chart.get( "attributeExpressions" ).get( DocumentSaveTest.CORE ).get( "value" );
   }
 
   /** The layout applies edits to a copy of a cached report: the cached one must stay as stored. */

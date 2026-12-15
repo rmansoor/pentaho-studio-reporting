@@ -1,5 +1,6 @@
-import type { DesignerElement, DesignerMetadata, DocValue, ExpressionInfo, ExpressionPropertyInfo } from './designerApi';
-import { infoOf, listOf, propertyRows } from './functions';
+import type { DesignerElement, DesignerMetadata, DocValue, ExpressionInfo, ExpressionPropertyInfo, ReportField } from './designerApi';
+import { elementTypeFor } from './fieldsModel';
+import { infoOf, listOf, propertyRows, textArray } from './functions';
 import type { Op } from './ops';
 
 /**
@@ -30,15 +31,16 @@ const DATA: Record<string, string[]> = {
   category: ['CategorySetDataCollector', 'PivotCategorySetCollector'],
   pie: ['PieDataSetCollector'],
   xy: ['XYSeriesCollector', 'TimeSeriesCollector', 'IntervalXYSeriesCollector', 'XYZSeriesCollector'],
+  xybar: ['TimeSeriesCollector', 'XYSeriesCollector', 'IntervalXYSeriesCollector'],
   xyz: ['XYZSeriesCollector'],
   value: ['ValueDataSetCollector'],
 };
-const KIND: Record<string, keyof typeof DATA> = {
+export const KIND: Record<string, keyof typeof DATA> = {
   AreaChartExpression: 'category', BarChartExpression: 'category', BarLineChartExpression: 'category', LineChartExpression: 'category',
   MultiPieChartExpression: 'category', RadarChartExpression: 'category', WaterfallChartExpressions: 'category',
   PieChartExpression: 'pie', RingChartExpression: 'pie', ThermometerChartExpression: 'value', BubbleChartExpression: 'xyz',
   ExtendedXYLineChartExpression: 'xy', ScatterPlotChartExpression: 'xy', XYAreaChartExpression: 'xy', XYAreaLineChartExpression: 'xy',
-  XYBarChartExpression: 'xy', XYLineChartExpression: 'xy',
+  XYBarChartExpression: 'xybar', XYLineChartExpression: 'xy',
 };
 
 /** A chart element's parts; null when it has no chart expression the web can show. */
@@ -99,11 +101,142 @@ export function changeType(part: ChartPart | null, cls: string, md: DesignerMeta
   return { class: cls, properties };
 }
 
+/** The report's columns a new chart can read: texts (or dates) to name things, numbers to draw. */
+export interface ChartFields { labels: string[]; numbers: string[]; dates: string[] }
+
+/** Numbers that name a row rather than measure it: YEAR_ID, ORDERNUMBER, ZIPCODE... */
+const NAMES_A_ROW = /(^|_|\b)(id|key|year|month|day|quarter|qtr|code|zip)$|(id|number|code)$/i;
+
+export function chartFields(fields: ReportField[]): ChartFields {
+  const columns = fields.filter((f) => f.source === 'table');
+  const of = (type: string) => columns.filter((f) => elementTypeFor(f.type) === type).map((f) => f.name);
+  const numbers = of('number-field');
+  const names = numbers.filter((n) => NAMES_A_ROW.test(n));
+  const dates = of('date-field');
+  return { labels: [...of('text-field'), ...dates, ...names], numbers: [...numbers.filter((n) => !names.includes(n)), ...names], dates };
+}
+
+/** What a collector's fields mean, whatever the collector calls them. */
+interface Roles { label?: string; series?: string; values: string[]; x?: string; xEnd?: string; z?: string; time?: string }
+
+function rolesOf(part: ChartPart | null): Roles {
+  const p = part?.properties ?? {};
+  const first = (name: string) => listOf(p[name])[0];
+  switch (part ? short(part.class) : '') {
+    case 'PieDataSetCollector': return { label: first('seriesColumn'), values: listOf(p.valueColumn) };
+    case 'XYSeriesCollector':
+    case 'XYZSeriesCollector': return { series: first('seriesColumn'), x: first('XValueColumn'), z: first('ZValueColumn'), values: listOf(p.YValueColumn) };
+    case 'IntervalXYSeriesCollector': return { series: first('seriesColumn'), x: first('XMinValueColumn'), xEnd: first('XMaxValueColumn'), values: listOf(p.YMaxValueColumn) };
+    case 'TimeSeriesCollector': return { label: first('timeValueColumn'), time: first('timeValueColumn'), series: first('seriesColumn'), values: listOf(p.valueColumn) };
+    default: return { label: first('categoryColumn'), series: first('seriesColumn'), values: listOf(p.valueColumn) };
+  }
+}
+
+/** The fields a collector needs to draw something, from what an earlier one read, else from the report's columns. */
+function fieldsFor(cls: string, r: Roles, f: ChartFields): Record<string, string | undefined> {
+  const values = r.values.length ? r.values : f.numbers.slice(0, 1);
+  const label = r.label ?? f.labels[0];
+  const others = f.numbers.filter((n) => !values.includes(n));
+  const x = r.x ?? others[0] ?? values[0];
+  // the series' names: a column's, or the value columns' own
+  const series = r.series && r.series !== label ? { seriesColumn: r.series } : { seriesName: textArray(values) };
+  const one = r.series ? { seriesColumn: r.series } : { seriesName: values[0] };
+  const y = values[0];
+  switch (short(cls)) {
+    case 'CategorySetDataCollector':
+    case 'PivotCategorySetCollector': return { categoryColumn: label, valueColumn: textArray(values), ...series };
+    case 'PieDataSetCollector': return { seriesColumn: label, valueColumn: y };
+    case 'ValueDataSetCollector': return { valueColumn: y };
+    case 'XYSeriesCollector': return { XValueColumn: x, YValueColumn: y, ...one };
+    case 'TimeSeriesCollector': return { timeValueColumn: r.time ?? f.dates[0], valueColumn: y, timePeriod: PERIODS.find((p) => p.label === 'Day')!.value, ...one };
+    case 'IntervalXYSeriesCollector': return { XMinValueColumn: x, XMaxValueColumn: r.xEnd ?? others.filter((n) => n !== x)[0] ?? y, YMinValueColumn: y, YMaxValueColumn: y, ...one };
+    // the engine keeps one bubble for each series name, so each row is a series
+    case 'XYZSeriesCollector': return { XValueColumn: x, YValueColumn: y, ZValueColumn: r.z ?? others.filter((n) => n !== x)[0] ?? x, ...(r.series ?? label ? { seriesColumn: r.series ?? label } : one) };
+    default: return {};
+  }
+}
+
+/**
+ * What a type needs besides its data to show something. The engine's bubbles have no size, and their legend names every
+ * row. Its bars over plain XY data have no width unless they are stacked (one series looks the same either way).
+ */
+function completed(d: ChartDraft): ChartDraft {
+  const properties = { ...d.chart.properties };
+  if (short(d.chart.class) === 'BubbleChartExpression') {
+    if (!Number(properties.maxBubbleSize)) properties.maxBubbleSize = '30.0';
+    properties.showLegend ??= 'false';
+  }
+  if (short(d.chart.class) === 'XYBarChartExpression' && d.primary && short(d.primary.class) === 'XYSeriesCollector') properties.stacked = 'true';
+  // bars and areas are compared by their length: from zero, unless the author says otherwise
+  if (/^(Bar|BarLine|Area)ChartExpression$/.test(short(d.chart.class))) properties.rangeIncludesZero ??= 'true';
+  return { ...d, chart: { ...d.chart, properties } };
+}
+
+/** The collector a type starts with: the first that fits, but time data only when the report has dates. */
+function firstCollector(fits: ExpressionInfo[], f: ChartFields): ExpressionInfo | undefined {
+  return fits.find((x) => short(x.class) !== 'TimeSeriesCollector' || f.dates.length > 0) ?? fits[0];
+}
+
+/** Another collector for a chart's data: what both have stays, and the fields it needs are filled in where they are empty. */
+export function changeData(part: ChartPart | null, cls: string, md: DesignerMetadata | undefined, fields: ChartFields): ChartPart {
+  if (part?.class === cls) return part;
+  const kept = changeType(part, cls, md);
+  const properties = { ...kept.properties };
+  const needed = fieldsFor(cls, rolesOf(part), fields);
+  for (const [name, v] of Object.entries(needed)) if (v && !properties[name]) properties[name] = v;
+  // one column can't be both the categories and the series: a pie's slices become the categories
+  if (needed.seriesName && properties.seriesColumn === properties.categoryColumn) delete properties.seriesColumn;
+  return { class: cls, properties };
+}
+
+/** A chart type's data when it has none yet. */
+function newData(chart: string, md: DesignerMetadata | undefined, fields: ChartFields): ChartPart | null {
+  const type = firstCollector(collectorTypes(md, chart), fields);
+  return type ? changeData(null, type.class, md, fields) : null;
+}
+
+/** The second plot's data: the next number after the first plot's. */
+function newSecond(chart: string, first: ChartPart | null, md: DesignerMetadata | undefined, fields: ChartFields): ChartPart | null {
+  const used = rolesOf(first).values;
+  const rest = fields.numbers.filter((n) => !used.includes(n));
+  return newData(chart, md, { ...fields, numbers: rest.length ? rest : fields.numbers });
+}
+
+/** RD-8.2: a new chart of a type, reading the report's columns so that it draws something at once. */
+export function newChart(cls: string, md: DesignerMetadata | undefined, fields: ChartFields): ChartDraft {
+  const primary = newData(cls, md, fields);
+  return completed({ chart: { class: cls, properties: {} }, primary, secondary: infoOf(md, cls)?.secondData ? newSecond(cls, primary, md, fields) : null });
+}
+
+/** The type a chart from the palette starts as (the engine's own choice), or the first one offered. */
+export function firstType(md: DesignerMetadata | undefined): string | null {
+  const types = chartTypes(md);
+  return (types.find((x) => short(x.class) === 'BarChartExpression') ?? types[0])?.class ?? null;
+}
+
+/** An element with a chart's parts. */
+export function withChart(el: DesignerElement, d: ChartDraft): DesignerElement {
+  const data = Object.fromEntries((['primary', 'secondary'] as const).flatMap((s) => (d[s] ? [[`${s}-dataset-expression`, { $expression: d[s] } as unknown as DocValue]] : [])));
+  return {
+    ...el,
+    attributes: { ...el.attributes, ...(Object.keys(data).length ? { [CHARTING]: { ...el.attributes[CHARTING], ...data } } : {}) },
+    attributeExpressions: { ...el.attributeExpressions, [CORE]: { ...el.attributeExpressions[CORE], value: d.chart } },
+  };
+}
+
 /** Another chart type, with collectors that give it its data. */
-export function changeChart(d: ChartDraft, cls: string, md: DesignerMetadata | undefined): ChartDraft {
+export function changeChart(d: ChartDraft, cls: string, md: DesignerMetadata | undefined, fields: ChartFields): ChartDraft {
+  if (d.chart.class === cls) return d;
   const fits = collectorTypes(md, cls);
-  const data = (part: ChartPart | null) => (part && fits.length && !fits.some((x) => x.class === part.class) ? changeType(part, fits[0].class, md) : part);
-  return { chart: changeType(d.chart, cls, md), primary: data(d.primary), secondary: infoOf(md, cls)?.secondData ? data(d.secondary) : null };
+  const data = (part: ChartPart) => (fits.length && !fits.some((x) => x.class === part.class) ? changeData(part, firstCollector(fits, fields)!.class, md, fields) : part);
+  const primary = d.primary ? data(d.primary) : newData(cls, md, fields);
+  const secondary = !infoOf(md, cls)?.secondData ? null : d.secondary ? data(d.secondary) : newSecond(cls, primary, md, fields);
+  return completed({ chart: changeType(d.chart, cls, md), primary, secondary });
+}
+
+/** Another collector for one of the chart's plots. */
+export function changeCollector(d: ChartDraft, side: Side, cls: string | null, md: DesignerMetadata | undefined, fields: ChartFields): ChartDraft {
+  return completed({ ...d, [side]: cls ? changeData(d[side], cls, md, fields) : null });
 }
 
 /** What a change of type leaves behind, or leaves to do, that the author may miss. */
@@ -114,7 +247,7 @@ export function leftBehind(from: ChartDraft, to: ChartDraft): string[] {
   if (p.postProcessingScript) out.push("The chart's script isn't kept when its type changes.");
   const map = (p.expressionMap as { $map?: Record<string, unknown> } | undefined)?.$map ?? {};
   if (Object.keys(map).length) out.push(`The formulas on ${Object.keys(map).join(', ')} aren't kept when the chart's type changes.`);
-  if (from.primary && to.primary && from.primary.class !== to.primary.class) out.push('This type of chart reads its data another way: check the fields under Data, or the chart may be empty.');
+  if (from.primary && to.primary && from.primary.class !== to.primary.class) out.push('This type of chart reads its data another way: check the fields under Data.');
   if (from.secondary && !to.secondary) out.push('This type of chart has one set of data; the second is removed.');
   return out;
 }

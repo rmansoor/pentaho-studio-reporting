@@ -73,6 +73,14 @@ final class ChartSources {
     return TYPE.equals( e.getElementTypeName() ) && AttributeNames.Core.NAMESPACE.equals( ns ) && AttributeNames.Core.VALUE.equals( name );
   }
 
+  /** RD-8.2: a new chart comes with its type; the type and its values are then checked as an edit's are. */
+  static void checkNew( JsonNode element, String where ) {
+    if ( TYPE.equals( element.path( "type" ).asText() )
+      && !element.path( "attributeExpressions" ).path( AttributeNames.Core.NAMESPACE ).path( AttributeNames.Core.VALUE ).isObject() ) {
+      throw new Refused( where + ": a new chart needs a chart type" );
+    }
+  }
+
   /** A collector after an edit; null when the document leaves it out. */
   static Object collector( Object stored, JsonNode was, JsonNode now, String where, Edits edits ) {
     if ( now == null || now.isNull() ) {
