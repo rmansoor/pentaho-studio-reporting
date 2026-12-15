@@ -46,7 +46,7 @@ const TITLE_W = 132;
 /** Empty bands still get room for their title and resize handle (Report Designer keeps them visible too). */
 const MIN_BAND_PX = 22;
 
-export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api }: {
+export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api, onMenu }: {
   doc: DesignerDocument;
   /** Whether the document differs from the stored file (the layout then comes from the document). */
   edited: boolean;
@@ -60,6 +60,8 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   onDrop?: DropHandler;
   /** RD-1.5: the view settings. */
   settings: CanvasSettings;
+  /** RD-5.3: an element right-clicked, at the pointer (the app shows its menu). */
+  onMenu?: (el: DesignerElement, at: { x: number; y: number }) => void;
   /** RD-1.6: filled with what the Arrange menu calls. */
   api?: MutableRefObject<CanvasApi | null>;
 }) {
@@ -257,6 +259,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
     handlesFor: new Set(movable(doc.report, placed, selection)),
     moving: gesture?.active && gesture.kind === 'move',
     select: onSelect,
+    menu: onMenu,
     startMove: (id, e) => {
       if (e.button !== 0) return;
       let sel = selection;
@@ -345,6 +348,7 @@ function within(e: DesignerElement, id: string): boolean {
 /** What every band and box needs from the canvas. */
 interface Ctx {
   settings: CanvasSettings;
+  menu?: (el: DesignerElement, at: { x: number; y: number }) => void;
   /** Elements that overlap another one of their band (highlighted when switched on). */
   overlapping: Set<string>;
   /** Vertical guide lines (x positions, across every band). */
@@ -589,7 +593,8 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
   return (
     <button type="button" title={`${el.type}${el.name && !el.name.startsWith('anonymous') ? ` · ${el.name}` : ''}${readOnly ? ` · read-only: ${el.readOnly}` : ''}`}
       aria-pressed={selected} data-element={el.id} data-overlap={overlap || undefined} data-drop-band={el.type === 'band' ? el.id : undefined}
-      onPointerDown={(e) => { e.stopPropagation(); ctx.startMove(el.id, e); }}
+      onPointerDown={(e) => { e.stopPropagation(); if (e.button === 0) ctx.startMove(el.id, e); }}
+      onContextMenu={(e) => { if (!ctx.menu) return; e.preventDefault(); e.stopPropagation(); if (!ctx.selection.includes(el.id)) ctx.select([el.id]); ctx.menu(el, { x: e.clientX, y: e.clientY }); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.select(e.shiftKey ? toggle(ctx.selection, el.id) : [el.id]); } }}
       className={cx('absolute box-border overflow-hidden whitespace-nowrap text-left', el.type === 'band' ? 'border border-dashed border-line' : !css.borderTop && !css.borderLeft && !shape && 'outline outline-1 outline-line/70',
         el.type === 'ellipse' && 'rounded-[50%] border border-ink', el.type === 'rectangle' && !css.borderTop && 'border border-ink',
