@@ -82,11 +82,11 @@ class LinkTargetsTest {
   }
 
   /**
-   * What the engine's HTML output does with HTML rich text: it drops scripts and event handlers but keeps links, so
-   * rich text links go through the link check too.
+   * HTML rich text: the engine's output drops its scripts and event handlers. Its links are checked when the report is
+   * saved, whatever the engine does with them (from CWBA-297 on it leaves script links out; before, it wrote them).
    */
   @Test
-  void htmlRichTextKeepsLinksButNotScriptsSoItsLinksAreChecked() throws Exception {
+  void htmlRichTextHasNoScriptsAndItsLinksAreCheckedOnSave() throws Exception {
     MasterReport r = new MasterReport();
     LabelElementFactory f = new LabelElementFactory();
     f.setText( "<b>bold</b><script>alert('s')</script><img src=x onerror=alert('e')><a href=\"javascript:alert('a')\">x</a>" );
@@ -100,9 +100,8 @@ class LinkTargetsTest {
     String html = out.toString( "UTF-8" ).toLowerCase();
     assertTrue( html.contains( "bold" ), "the text is there" );
     assertFalse( html.contains( "<script" ) || html.contains( "onerror" ), "scripts and handlers are dropped" );
-    assertTrue( html.contains( "href=\"javascript:" ), "but a link in rich text is written as it is" );
 
-    // so the save checks rich text links: refused when the text or the type changes, allowed links pass
+    // the save checks rich text links: refused when the text or the type changes, allowed links pass
     String core = AttributeNames.Core.NAMESPACE;
     for ( String[] c : new String[][] {
       { "<a href=\"javascript:alert(1)\">x</a>", "refused" }, { "<a href='JaVa\tScRiPt:alert(1)'>x</a>", "refused" },
