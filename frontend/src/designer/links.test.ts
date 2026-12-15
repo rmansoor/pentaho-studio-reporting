@@ -7,12 +7,17 @@ const el = (extra: Partial<DesignerElement> = {}): DesignerElement => ({ id: 'e'
 const formula = (f: string) => ({ 'href-target': { class: 'org.pentaho.reporting.engine.classic.core.function.FormulaExpression', properties: { formula: f } } });
 
 /** The exact text the dialog writes for this drill-down (DrilldownLinksTest checks the server accepts it). */
-export const WRITTEN = '=DRILLDOWN("local-sugar"; NA(); {"::pentaho-path"; "/public/Steel Wheels/Reports/Inventory.prpt" | "line"; [PRODUCTLINE] | "note"; "it""s"})';
+export const WRITTEN = '=DRILLDOWN("local-sugar"; NA(); {"::pentaho-path"; "/public/Steel%20Wheels/Reports/Inventory.prpt" | "line"; [PRODUCTLINE] | "note"; "it""s"})';
+/** And for Studio content, as Quick reports' links are written (DrillLinks). */
+export const WRITTEN_STUDIO = '=DRILLDOWN("generic-url"; ENV("pentahoBaseURL") & "api/repos/:home:suzy:My%20Orders.xtable/xtable.view"; {"Region"; [REGION]})';
 
 describe('links (RD-7.3)', () => {
   it('writes a drill-down the server accepts, and reads it back', () => {
     const f = drilldownFormula('/public/Steel Wheels/Reports/Inventory.prpt', [{ name: 'line', value: '[PRODUCTLINE]' }, { name: 'note', value: '"it""s"' }, { name: ' ', value: '' }]);
     expect(f).toBe(WRITTEN);
+    const s = drilldownFormula('/home/suzy/My Orders.xtable', [{ name: 'Region', value: '[REGION]' }]);
+    expect(s).toBe(WRITTEN_STUDIO);
+    expect(parseDrilldown(s)).toEqual({ profile: 'generic-url', path: '/home/suzy/My Orders.xtable', params: [{ name: 'Region', value: '[REGION]' }] });
     expect(parseDrilldown(f)).toEqual({ profile: 'local-sugar', path: '/public/Steel Wheels/Reports/Inventory.prpt', params: [{ name: 'line', value: '[PRODUCTLINE]' }, { name: 'note', value: '"it""s"' }] });
   });
 

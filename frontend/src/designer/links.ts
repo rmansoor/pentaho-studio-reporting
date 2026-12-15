@@ -32,8 +32,22 @@ export interface LinkSpec {
 const TARGET = 'href-target';
 const TITLE = 'href-title';
 const WINDOW = 'href-html-window';
-/** The drill-down profile the editor writes: a link into this server's repository viewer (/api/repos/<path>/viewer). */
+/**
+ * The drill-down the editor writes, as Quick reports' links do (DrillLinks): a report through the local-sugar profile
+ * (api/repos/<path>/viewer), Studio content through generic-url and the server's address (api/repos/<path>/<type>.view).
+ */
 export const PROFILE = 'local-sugar';
+/** The repository path as the REST API spells it: each part encoded (spaces in folder names), '/' as ':'. */
+export const pathId = (path: string) => path.replace(/^\/+/, '').split('/').map((p) => ':' + encodeURIComponent(p)).join('');
+/** ":public:Steel%20Wheels:x.prpt" or an encoded "/a/b" as "/public/Steel Wheels/x.prpt". */
+function fromPathId(v: string): string | null {
+  try {
+    const p = decodeURIComponent(v).replace(/:/g, '/');
+    return p.startsWith('/') ? p : null;
+  } catch {
+    return null;
+  }
+}
 /** Target types a drill-down can open (the server's rule too). */
 export const DRILL_TYPES = ['prpt', 'xtable', 'xboard', 'xview'];
 
@@ -72,7 +86,10 @@ export function parseDrilldown(formula: string): { profile: string; path: string
   const args = splitTop(m[1], ';');
   const profile = unquote(args[0] ?? '');
   if (!profile) return null;
-  let path = args[1] && !/^NA\(\)$/i.test(args[1]) ? unquote(args[1]) : null;
+  let path: string | null = null;
+  // generic-url to this server: ENV("pentahoBaseURL") & "api/repos/:a:b.xtable/xtable.view"
+  const server = /^ENV\(\s*"pentahoBaseURL"\s*\)\s*&\s*"api\/repos\/(:[^/"?#]+)\/(?:viewer|\w+\.view)"$/i.exec(args[1] ?? '');
+  if (profile === 'generic-url' && server) path = fromPathId(server[1]);
   const params: LinkParam[] = [];
   const table = /^\{([\s\S]*)\}$/.exec(args[2] ?? '');
   const legacy: Record<string, string> = {};
@@ -80,18 +97,23 @@ export function parseDrilldown(formula: string): { profile: string; path: string
     const [n, v] = splitTop(row, ';');
     const name = unquote(n ?? '');
     if (name === null || v === undefined) continue;
-    if (name === '::pentaho-path' && unquote(v) !== null) path = unquote(v);
+    if (name === '::pentaho-path' && unquote(v) !== null) path = fromPathId(unquote(v)!);
     else if (['solution', 'path', 'name'].includes(name) && unquote(v) !== null) legacy[name] = unquote(v)!;
     else params.push({ name, value: v });
   }
-  if (!path && legacy.name) path = '/' + [legacy.solution, legacy.path, legacy.name].filter(Boolean).join('/');
+  if (!path && legacy.name && profile.startsWith('local-prpt')) path = '/' + [legacy.solution, legacy.path, legacy.name].filter(Boolean).map((x) => x.replace(/^\/+|\/+$/g, '')).join('/');
   return { profile, path, params };
 }
 
 /** The formula the editor writes for a drill-down to a repository path with parameters. */
 export function drilldownFormula(path: string, params: LinkParam[]): string {
-  const rows = [`${quote('::pentaho-path')}; ${quote(path)}`, ...params.filter((p) => p.name.trim()).map((p) => `${quote(p.name.trim())}; ${p.value.trim() || '""'}`)];
-  return `=DRILLDOWN(${quote(PROFILE)}; NA(); {${rows.join(' | ')}})`;
+  const rows = params.filter((p) => p.name.trim()).map((p) => `${quote(p.name.trim())}; ${p.value.trim() || '""'}`);
+  const ext = path.split('.').pop()!.toLowerCase();
+  if (ext !== 'prpt') {
+    const table = rows.length ? `{${rows.join(' | ')}}` : 'NA()';
+    return `=DRILLDOWN(${quote('generic-url')}; ENV(${quote('pentahoBaseURL')}) & ${quote(`api/repos/${pathId(path)}/${ext}.view`)}; ${table})`;
+  }
+  return `=DRILLDOWN(${quote(PROFILE)}; NA(); {${[`${quote('::pentaho-path')}; ${quote(pathId(path).replace(/:/g, '/'))}`, ...rows].join(' | ')}})`;
 }
 
 /** The element's link as the editor shows it. */
@@ -101,7 +123,7 @@ export function linkOf(el: DesignerElement): LinkSpec {
   const formula = text(expr?.properties?.formula);
   if (formula) {
     const d = parseDrilldown(formula);
-    if (d && d.path && d.profile !== 'generic-url') return { ...spec, kind: 'report', path: d.path, params: d.params, formula };
+    if (d && d.path) return { ...spec, kind: 'report', path: d.path, params: d.params, formula };
     return { ...spec, kind: 'formula', formula };
   }
   const url = text(el.styles[TARGET]);
