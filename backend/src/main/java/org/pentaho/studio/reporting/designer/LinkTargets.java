@@ -79,13 +79,18 @@ public final class LinkTargets {
    */
   public static String formulaReason( String formula ) {
     String why = "a link computed by a formula must start with fixed text such as \"https://\", \"mailto:\", \"/\" or \"#\" "
-      + "(=\"https://example.com/?id=\" & [ID]); this formula can't be checked";
+      + "(=\"https://example.com/?id=\" & [ID]), or be a drill-down to a report; this formula can't be checked";
     if ( formula == null ) {
       return why;
     }
     String body = formula.startsWith( "=" ) ? formula.substring( 1 ) : formula.regionMatches( true, 0, "openformula:", 0, 12 ) ? formula.substring( 12 ) : formula;
     try {
-      String first = firstLiteral( new org.pentaho.reporting.libraries.formula.parser.FormulaParser().parse( body ) );
+      org.pentaho.reporting.libraries.formula.lvalues.LValue parsed = new org.pentaho.reporting.libraries.formula.parser.FormulaParser().parse( body );
+      if ( parsed instanceof org.pentaho.reporting.libraries.formula.lvalues.FormulaFunction
+        && "DRILLDOWN".equalsIgnoreCase( ( (org.pentaho.reporting.libraries.formula.lvalues.FormulaFunction) parsed ).getFunctionName() ) ) {
+        return drilldownReason( (org.pentaho.reporting.libraries.formula.lvalues.FormulaFunction) parsed );
+      }
+      String first = firstLiteral( parsed );
       if ( first == null ) {
         return why;
       }
@@ -94,6 +99,181 @@ public final class LinkTargets {
     } catch ( Exception e ) {
       return why;
     }
+  }
+
+  /**
+   * RD-7.3 (CWBA-261): drill-down profiles a link may use: the engine builds their links from the server's own address
+   * (ENV("pentahoBaseURL")), so the result is always a link into this server; generic-url takes its address as given,
+   * which must then be an allowed link.
+   */
+  static final Set<String> DRILLDOWN_PROFILES = Set.of( "local-sugar", "local-sugar-no-parameter", "local-prpt", "local-prpt-no-parameter",
+    "generic-url" );
+  /** What a drill-down may open on this server: reports, Studio content. */
+  static final Set<String> DRILLDOWN_TYPES = Set.of( "prpt", "xtable", "xboard", "xview" );
+  /** Whether the signed-in author can open a repository file (tests replace it). */
+  static java.util.function.Predicate<String> readable = LinkTargets::readableInRepository;
+
+  private static boolean readableInRepository( String path ) {
+    org.pentaho.platform.api.repository2.unified.IUnifiedRepository repo =
+      org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
+    if ( repo == null ) {
+      return false;
+    }
+    // the repository answers as the signed-in user: a file they can't read isn't there for them
+    org.pentaho.platform.api.repository2.unified.RepositoryFile f = repo.getFile( path );
+    return f != null && !f.isFolder();
+  }
+
+  /** Entry names that pick a drill-down's target: each must be fixed text and given once. */
+  private static final Set<String> TARGET_NAMES = Set.of( "::pentaho-path", "solution", "path", "name", "action" );
+
+  /**
+   * Why a DRILLDOWN(profile; path; {name; value | ...}) link is refused, or null. The target is read the way the
+   * engine's profile reads it (review of #81):
+   * <ul>
+   *   <li>local-sugar, local-sugar-no-parameter: the "::pentaho-path" entry (api/repos/&lt;path&gt;/viewer);</li>
+   *   <li>local-prpt, local-prpt-no-parameter: the solution / path / name entries (Report Designer 3.x);</li>
+   *   <li>generic-url: the address argument: a fixed allowed address, or ENV("pentahoBaseURL") &amp; "api/repos/..."
+   *   (what Quick reports' links become, CWBA-101).</li>
+   * </ul>
+   * A target on this server must be a report or Studio content the author can open. Every entry's name must be fixed
+   * text and the entries a written-out array, and a target entry fixed text given once: otherwise what the engine opens
+   * isn't what was checked. Parameter values may be any expression: the engine encodes them into the link.
+   */
+  static String drilldownReason( org.pentaho.reporting.libraries.formula.lvalues.FormulaFunction f ) {
+    org.pentaho.reporting.libraries.formula.lvalues.LValue[] args = f.getChildValues();
+    String profile = args != null && args.length > 0 ? staticText( args[ 0 ] ) : null;
+    if ( profile == null || !DRILLDOWN_PROFILES.contains( profile ) ) {
+      return "a drill-down link goes to a report or page on this server, or to a web address (profiles "
+        + String.join( ", ", new java.util.TreeSet<>( DRILLDOWN_PROFILES ) ) + ")" + ( profile == null ? "" : "; " + profile + " isn't one of them" );
+    }
+    if ( args.length != 3 ) {
+      return "a drill-down has a profile, a target and its parameters";
+    }
+    java.util.Map<String, String> targets = new java.util.HashMap<>();
+    String bad = entries( args[ 2 ], targets );
+    if ( bad != null ) {
+      return bad;
+    }
+    String path;
+    switch ( profile ) {
+      case "generic-url": {
+        String plain = staticText( args[ 1 ] );
+        if ( plain != null ) {
+          plain = strip( decode( plain ) );
+          return SAFE_START.matcher( plain ).find() && reason( plain ) == null ? null
+            : "a drill-down to a web address needs a fixed address starting with https://, http:// or /";
+        }
+        path = serverPath( args[ 1 ] );
+        if ( path == null ) {
+          return "a drill-down to a web address needs a fixed address starting with https://, http:// or /";
+        }
+        break;
+      }
+      case "local-prpt":
+      case "local-prpt-no-parameter":
+        if ( targets.containsKey( "::pentaho-path" ) || !targets.containsKey( "name" ) ) {
+          return "a " + profile + " drill-down names its report by its solution, path and name entries";
+        }
+        path = "/" + String.join( "/", java.util.stream.Stream.of( targets.get( "solution" ), targets.get( "path" ), targets.get( "name" ) )
+          .filter( x -> x != null && !x.isBlank() ).map( x -> x.replaceAll( "^/+|/+$", "" ) ).toList() );
+        break;
+      default: // local-sugar, local-sugar-no-parameter
+        if ( !targets.containsKey( "::pentaho-path" ) ) {
+          return "a " + profile + " drill-down names its target in a \"::pentaho-path\" entry";
+        }
+        path = repositoryPath( targets.get( "::pentaho-path" ) );
+    }
+    if ( path == null || !path.startsWith( "/" ) || path.contains( "/../" ) || path.endsWith( "/.." ) || path.matches( ".*[?#\\\\].*" ) ) {
+      return "a drill-down to this server needs a fixed target, a report or Studio content chosen by its path";
+    }
+    String ext = path.contains( "." ) ? path.substring( path.lastIndexOf( '.' ) + 1 ).toLowerCase( Locale.ROOT ) : "";
+    if ( !DRILLDOWN_TYPES.contains( ext ) ) {
+      return "a drill-down opens a report (.prpt) or Studio content (.xtable, .xboard, .xview); " + path + " isn't one";
+    }
+    return readable.test( path ) ? null : "the drill-down target " + path + " isn't a report you can open; choose it again";
+  }
+
+  /**
+   * Reads a drill-down's entries: NA() (none) or a written-out {name; value | ...} array whose names are fixed text.
+   * Target entries (::pentaho-path, solution, path, name, action) must be fixed text, each given once; they go in
+   * {@code targets}. Answers why the entries are refused, or null.
+   */
+  private static String entries( org.pentaho.reporting.libraries.formula.lvalues.LValue v, java.util.Map<String, String> targets ) {
+    if ( v instanceof org.pentaho.reporting.libraries.formula.lvalues.FormulaFunction
+      && "NA".equalsIgnoreCase( ( (org.pentaho.reporting.libraries.formula.lvalues.FormulaFunction) v ).getFunctionName() ) ) {
+      return null;
+    }
+    if ( !( v instanceof org.pentaho.reporting.libraries.formula.lvalues.DefaultDataTable ) ) {
+      return "a drill-down's parameters are written out as {\"name\"; value | ...}, not computed";
+    }
+    org.pentaho.reporting.libraries.formula.lvalues.DefaultDataTable t = (org.pentaho.reporting.libraries.formula.lvalues.DefaultDataTable) v;
+    if ( t.getRowCount() > 0 && t.getColumnCount() != 2 ) {
+      return "each drill-down parameter is a name and a value";
+    }
+    for ( int r = 0; r < t.getRowCount(); r++ ) {
+      String name = staticText( t.getValueAt( r, 0 ) );
+      if ( name == null ) {
+        return "a drill-down parameter's name must be fixed text";
+      }
+      if ( TARGET_NAMES.contains( name ) ) {
+        String value = staticText( t.getValueAt( r, 1 ) );
+        if ( value == null ) {
+          return "the drill-down's \"" + name + "\" entry must be fixed text: its target can't be computed";
+        }
+        if ( targets.put( name, value ) != null ) {
+          return "the drill-down's \"" + name + "\" entry is given twice";
+        }
+      }
+    }
+    return null;
+  }
+
+  /** ":public:Steel%20Wheels:x.prpt" or "/public/..." as a repository path ("/public/Steel Wheels/x.prpt"), or null. */
+  static String repositoryPath( String value ) {
+    try {
+      String p = java.net.URLDecoder.decode( value.replace( "+", "%2B" ), java.nio.charset.StandardCharsets.UTF_8 ).replace( ':', '/' );
+      return p.startsWith( "/" ) ? p : null;
+    } catch ( IllegalArgumentException e ) {
+      return null;
+    }
+  }
+
+  /** ENV("pentahoBaseURL") &amp; "api/repos/:a:b.xtable/xtable.view" (or /viewer): the repository path, or null. */
+  private static String serverPath( org.pentaho.reporting.libraries.formula.lvalues.LValue v ) {
+    if ( !( v instanceof org.pentaho.reporting.libraries.formula.lvalues.Term ) ) {
+      return null;
+    }
+    org.pentaho.reporting.libraries.formula.lvalues.Term t = (org.pentaho.reporting.libraries.formula.lvalues.Term) v;
+    org.pentaho.reporting.libraries.formula.operators.InfixOperator[] ops = t.getOperators();
+    org.pentaho.reporting.libraries.formula.lvalues.LValue[] operands = t.getOperands();
+    if ( ops.length != 1 || operands.length != 1 || !( ops[ 0 ] instanceof org.pentaho.reporting.libraries.formula.operators.ConcatOperator )
+      || !( t.getHeadValue() instanceof org.pentaho.reporting.libraries.formula.lvalues.FormulaFunction ) ) {
+      return null;
+    }
+    org.pentaho.reporting.libraries.formula.lvalues.FormulaFunction env = (org.pentaho.reporting.libraries.formula.lvalues.FormulaFunction) t.getHeadValue();
+    org.pentaho.reporting.libraries.formula.lvalues.LValue[] envArgs = env.getChildValues();
+    String rest = staticText( operands[ 0 ] );
+    if ( !"ENV".equalsIgnoreCase( env.getFunctionName() ) || envArgs == null || envArgs.length != 1
+      || !"pentahoBaseURL".equals( staticText( envArgs[ 0 ] ) ) || rest == null ) {
+      return null;
+    }
+    Matcher m = Pattern.compile( "api/repos/(:[^/?#]+)/(?:viewer|(prpt|xtable|xboard|xview)\\.view)" ).matcher( rest );
+    if ( !m.matches() ) {
+      return null;
+    }
+    String path = repositoryPath( m.group( 1 ) );
+    String ext = path == null ? null : path.substring( path.lastIndexOf( '.' ) + 1 ).toLowerCase( Locale.ROOT );
+    return m.group( 2 ) == null || m.group( 2 ).equals( ext ) ? path : null;
+  }
+
+  /** A fixed text value (a literal), or null. */
+  private static String staticText( org.pentaho.reporting.libraries.formula.lvalues.LValue v ) {
+    if ( v instanceof org.pentaho.reporting.libraries.formula.lvalues.StaticValue ) {
+      Object o = ( (org.pentaho.reporting.libraries.formula.lvalues.StaticValue) v ).getValue();
+      return o instanceof String ? (String) o : null;
+    }
+    return null;
   }
 
   /** The fixed text a formula's result starts with: a text literal, or the first part of an &amp; or CONCATENATE chain. */

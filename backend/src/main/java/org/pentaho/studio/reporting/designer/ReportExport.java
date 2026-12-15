@@ -134,7 +134,10 @@ final class ReportExport {
   }
 
   /** The export's bytes, or the parameter panel ({parameters, notes}) when a parameter has no valid value. */
-  record Result( byte[] bytes, ObjectNode parameters ) {
+  record Result( byte[] bytes, ObjectNode parameters, boolean rowsCut ) {
+    Result( byte[] bytes, ObjectNode parameters ) {
+      this( bytes, parameters, false );
+    }
   }
 
   private ReportExport() {
@@ -152,7 +155,7 @@ final class ReportExport {
         return new Result( null, panel );
       }
     }
-    PreviewRules.confine( report, run, MAX_ROWS, DesignerFields.TIMEOUT_SECONDS );
+    boolean ownLimit = PreviewRules.confine( report, run, MAX_ROWS, DesignerFields.TIMEOUT_SECONDS );
     ReportPreview.parameters( report, current );
     ReportPreview.environment( report );
     report.getResourceManager().registerLoader( new PreviewImages( run ) ); // the report's own files only (DocumentIO)
@@ -171,7 +174,8 @@ final class ReportExport {
     } finally {
       processor.close();
     }
-    return new Result( out.bytes.toByteArray(), null );
+    // review of #78: say when a query was cut at the export's row limit (the file's totals then cover only those rows)
+    return new Result( out.bytes.toByteArray(), null, ownLimit && processor.isQueryLimitReached() );
   }
 
   /** Checks the run (its clock, a stop) as the report is laid out, page by page or row by row. */

@@ -116,4 +116,12 @@ class ReportExportTest {
       ReportExport.maxBytes = was;
     }
   }
+
+  @Test
+  void anExportCutAtTheRowLimitSaysSo() throws Exception {
+    // review of #78: the file's totals cover only the rows read
+    byte[] prpt = DocumentWriter.write( ReportPreviewTest.report( ReportExport.MAX_ROWS + 10 ) );
+    assertTrue( export( prpt, ReportExport.Format.CSV ).rowsCut() );
+    assertFalse( export( DocumentWriter.write( ReportPreviewTest.report( 5 ) ), ReportExport.Format.CSV ).rowsCut() );
+  }
 }
