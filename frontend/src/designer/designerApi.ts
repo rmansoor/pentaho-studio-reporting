@@ -72,6 +72,12 @@ export interface ExpressionPropertyInfo {
 }
 
 export interface DesignerDocument {
+  /**
+   * RD-6.1: set only on a view of a sub-report opened in its own tab: its id, and the whole document it is part of.
+   * The view's report is the sub-report; edits (by element id) still go to the whole document's history.
+   */
+  focus?: string;
+  whole?: DesignerDocument;
   version: number;
   report: DesignerElement;
   parameters: ReportParameter[];
@@ -153,11 +159,20 @@ async function sendJson<T>(method: 'GET' | 'POST' | 'PUT', url: string, body?: u
 }
 
 /** Layouts are asked for again as the author edits; the query's signal cancels one that is no longer wanted. */
+/** A document as the server takes it: without a view's own fields (RD-6.1). */
+export function strip(doc: DesignerDocument): DesignerDocument {
+  if (!doc.focus && !doc.whole) return doc;
+  const { focus: _f, whole: _w, ...rest } = doc;
+  return rest;
+}
+
 export const layoutApi = {
   /** The stored report's layout. */
-  stored: (path: string, signal?: AbortSignal) => sendJson<DesignLayout>('GET', `${DESIGNER_API}/layout?path=${encodeURIComponent(path)}`, undefined, signal),
-  /** The layout of the current, unsaved document (RD-1.2). */
-  edited: (doc: DesignerDocument, signal?: AbortSignal) => sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, { path: doc.path, document: doc }, signal),
+  stored: (path: string, signal?: AbortSignal, focus?: string) =>
+    sendJson<DesignLayout>('GET', `${DESIGNER_API}/layout?path=${encodeURIComponent(path)}${focus ? `&focus=${encodeURIComponent(focus)}` : ''}`, undefined, signal),
+  /** The layout of the current, unsaved document (RD-1.2); of one sub-report of it in that sub-report's tab (RD-6.1). */
+  edited: (doc: DesignerDocument, signal?: AbortSignal) =>
+    sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, doc.focus ? { path: doc.path, document: strip(doc.whole!), focus: doc.focus } : { path: doc.path, document: strip(doc) }, signal),
 };
 
 /** An element type as the engine describes it (RD-0.3); palette types carry Report Designer's insert defaults (RD-1.3). */
@@ -356,13 +371,14 @@ export interface ReportFields {
 /** The stored report's fields, read as the signed-in user (RD-1.9). */
 export const fieldsApi = {
   /** query: RD-3.1, another of the stored report's queries (the active query chosen before saving). */
-  get: (path: string, signal?: AbortSignal, query?: string | null) =>
-    sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}${query ? `&query=${encodeURIComponent(query)}` : ''}`, undefined, signal),
+  /** report: RD-6.1, a sub-report's id (its own fields, in its tab). */
+  get: (path: string, signal?: AbortSignal, query?: string | null, report?: string) =>
+    sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}${query ? `&query=${encodeURIComponent(query)}` : ''}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal),
   /** RD-3.2: a query being written, run on its saved SQL source's connection. */
   test: (req: { path: string; source: string; query: string; text: string; builder?: MqlQuery }, signal?: AbortSignal) =>
     sendJson<QueryPreview & { mql?: string }>('POST', `${DESIGNER_API}/fields/test`, req, signal),
-  preview: (path: string, query: string, signal?: AbortSignal) =>
-    sendJson<QueryPreview>('GET', `${DESIGNER_API}/fields/preview?path=${encodeURIComponent(path)}&query=${encodeURIComponent(query)}`, undefined, signal),
+  preview: (path: string, query: string, signal?: AbortSignal, report?: string) =>
+    sendJson<QueryPreview>('GET', `${DESIGNER_API}/fields/preview?path=${encodeURIComponent(path)}&query=${encodeURIComponent(query)}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal),
 };
 
 /** LibFormula's functions (RD-2.2). */

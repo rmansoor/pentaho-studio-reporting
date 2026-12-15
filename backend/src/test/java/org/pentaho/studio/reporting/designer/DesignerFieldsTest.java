@@ -209,9 +209,11 @@ class DesignerFieldsTest {
         assertEquals( 1, m.getParameterCount() );
         continue;
       }
-      assertEquals( 2, m.getParameterCount(), "taking only the path and a query name" );
+      // RD-6.1: and which of the stored file's sub-reports (by document id), never anything from the browser to run
+      assertEquals( 3, m.getParameterCount(), "taking only the path, a query name and a sub-report" );
       assertEquals( "path", m.getParameters()[ 0 ].getAnnotation( jakarta.ws.rs.QueryParam.class ).value() );
       assertEquals( "query", m.getParameters()[ 1 ].getAnnotation( jakarta.ws.rs.QueryParam.class ).value() );
+      assertEquals( "report", m.getParameters()[ 2 ].getAnnotation( jakarta.ws.rs.QueryParam.class ).value() );
     }
   }
 

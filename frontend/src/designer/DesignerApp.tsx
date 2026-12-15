@@ -17,6 +17,7 @@ import { ReportPropertiesDialog } from './ReportPropertiesDialog';
 import { ImageDialog, Palette, typeLabel } from './Palette';
 import { insertOp, insertTarget, needsImage, paletteElement, paletteOf } from './paletteModel';
 import { fieldDropOps } from './fieldsModel';
+import { pathTo, subReportLabel, viewOf } from './subreports';
 
 /**
  * The web Report Designer's shell (RD-0.4, CWBA-226): open .prpt reports in tabs, create a new one, and see each
@@ -98,6 +99,9 @@ function DocumentView({ path }: { path: string }) {
 function Editor({ initial }: { initial: DesignerDocument }) {
   const history = useRef(new History(initial));
   const [d, setD] = useState(initial);
+  /** RD-6.1: the sub-report open in its own tab, if any; `v` is what the canvas and panels show. */
+  const [focus, setFocus] = useState<string | null>(null);
+  const v = useMemo(() => viewOf(d, focus), [d, focus]);
   // RD-1.4: several elements can be selected; the last one selected is the one the details panel shows
   const [selection, setSelection] = useState<string[]>(['r']);
   const selected = selection[selection.length - 1] ?? 'r';
@@ -176,13 +180,27 @@ function Editor({ initial }: { initial: DesignerDocument }) {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [d, h]);
-  const sel = find(d.report, selected) ?? d.report;
-  const parent = parentOf(d.report, sel.id);
-  const locked = readOnlyParts(d.report);
-  const lockedSources = (d.report.dataSources ?? []).filter((s) => s.restricted);
+  const sel = find(v.report, selected) ?? v.report;
+  const parent = parentOf(v.report, sel.id);
+  const locked = readOnlyParts(v.report);
+  const lockedSources = (v.report.dataSources ?? []).filter((s) => s.restricted);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {(locked.length > 0 || lockedSources.length > 0) && <ReadOnlyBanner path={d.path} parts={locked} restrictedSources={lockedSources.map((s) => s.label)} onSelect={setSelected} />}
+      {(locked.length > 0 || lockedSources.length > 0) && <ReadOnlyBanner path={v.path} parts={locked} restrictedSources={lockedSources.map((s) => s.label)} onSelect={setSelected} />}
+      {focus && v.focus && (
+        <nav aria-label="Sub-report" className="flex items-center gap-1 border-b border-line bg-accent-soft/40 px-3 py-1 text-[13px]">
+          <button className="text-accent hover:underline" onClick={() => { setFocus(null); setSelection(['r']); }}>{label(d.report)}</button>
+          {pathTo(d, focus).map((s, i, all) => (
+            <span key={s.id} className="flex items-center gap-1">
+              <span aria-hidden="true" className="text-ink-faint">›</span>
+              {i === all.length - 1 ? <strong>{subReportLabel(s)}</strong>
+                : <button className="text-accent hover:underline" onClick={() => { setFocus(s.id); setSelection([s.id]); }}>{subReportLabel(s)}</button>}
+            </span>
+          ))}
+          <span className="ml-2 text-xs text-ink-soft">Saving saves the whole report.</span>
+          <button aria-label="Close the sub-report" className="ml-auto rounded p-1 text-ink-faint hover:bg-sunken" onClick={() => { setFocus(null); setSelection(['r']); }}><X size={14} /></button>
+        </nav>
+      )}
       <div className="flex items-center gap-1 border-b border-line bg-surface px-3 py-1">
         <Button size="sm" variant="ghost" disabled={!h.dirty || saving} onClick={() => void save()}><Save size={15} /> {saving ? 'Saving…' : 'Save'}</Button>
         <Button size="sm" variant="ghost" disabled={!h.canUndo} onClick={undo} aria-label="Undo"><Undo2 size={15} /></Button>
@@ -193,12 +211,12 @@ function Editor({ initial }: { initial: DesignerDocument }) {
             {[0.5, 0.75, 1, 1.25, 1.5, 2].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
           </select>
         </label>
-        <EditMenu actions={clip} has={copyable(d.report, selection).length > 0} />
+        <EditMenu actions={clip} has={copyable(v.report, selection).length > 0} />
         <ViewSettings settings={settings} onChange={setSettings} />
-        <Button size="sm" variant="ghost" onClick={() => setReportProps(true)} disabled={!!d.report.readOnly}><Settings2 size={15} /> Report properties…</Button>
+        <Button size="sm" variant="ghost" onClick={() => setReportProps(true)} disabled={!!v.report.readOnly}><Settings2 size={15} /> Report properties…</Button>
         <ReportPropertiesDialog open={reportProps} doc={d} edit={edit} onClose={() => setReportProps(false)} />
-        <ArrangeMenu api={canvas} report={d.report} md={md.data} edit={edit}
-          selected={selection.map((id) => find(d.report, id)).filter((e): e is DesignerElement => !!e && !lockedBy(d.report, e.id) && CONTAINERS.has(parentOf(d.report, e.id)?.type ?? ''))} />
+        <ArrangeMenu api={canvas} report={v.report} md={md.data} edit={edit}
+          selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e && !lockedBy(v.report, e.id) && CONTAINERS.has(parentOf(v.report, e.id)?.type ?? ''))} />
         <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge.</span>
       </div>
       <div className="flex min-h-0 flex-1">
@@ -206,34 +224,34 @@ function Editor({ initial }: { initial: DesignerDocument }) {
           <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Insert</div>
           {md.error ? <div className="px-3 pb-2 text-xs text-danger">The palette couldn't be loaded: {(md.error as Error).message}</div>
             : <Palette types={types} onInsert={(t) => {
-              const band = insertTarget(d.report, selected);
+              const band = insertTarget(v.report, selected);
               if (band) insert(t, band);
               else toast(`Select a band (or an element in one) to add a ${typeLabel(t).toLowerCase()} to it, or drag it onto a band`, 'error');
             }} />}
           <div className="mt-3 border-t border-line pt-2">
-            <StructurePanel doc={d} stored={storedSources} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : ['r'])} edit={edit} actions={clip} />
+            <StructurePanel doc={v} onOpen={(id) => { setFocus(id); setSelection([id]); }} stored={storedSources} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit} actions={clip} />
           </div>
         </aside>
         <main className="min-w-0 flex-1 overflow-auto bg-canvas p-6">
-          <BandCanvas doc={d} edited={h.dirty} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : ['r'])} edit={edit}
+          <BandCanvas doc={v} edited={h.dirty} onOpen={(id) => { setFocus(id); setSelection([id]); }} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
             onDrop={(what, band, at) => {
               if ('palette' in what) {
                 const t = types.find((x) => x.name === what.palette);
                 if (t) insert(t, band, at);
               } else {
                 // RD-1.9: a field from the Data tab: the matching field element (and a header label on the details band)
-                const r = fieldDropOps(what.field, d, band, at, types);
+                const r = fieldDropOps(what.field, v, band, at, types);
                 if (r && edit({ kind: 'batch', ops: r.ops })) setSelected(r.id);
               }
             }} />
         </main>
         <aside aria-label="Details" className="w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm">
           {selection.length > 1 && <div className="mb-3 rounded-md bg-sunken px-2 py-1.5 text-xs text-ink-soft">{selection.length} elements selected; the last one selected is shown.</div>}
-          <Details doc={d} el={sel} parent={parent} lock={lockedBy(d.report, sel.id)} edit={edit} onDeleted={() => setSelected(parent?.id ?? 'r')} />
+          <Details doc={v} el={sel} parent={parent} lock={lockedBy(v.report, sel.id)} edit={edit} onDeleted={() => setSelected(parent?.id ?? v.report.id)} />
           <div className="mt-4 border-t border-line pt-3">
-            <PropertySheet md={md.data} report={d.report} edit={edit} path={d.path} fileVersion={d.fileVersion}
-              selected={selection.map((id) => find(d.report, id)).filter((e): e is DesignerElement => !!e)}
-              locked={selection.map((id) => lockedBy(d.report, id)).find(Boolean) ? 'Part of the selection is read-only on the web: its properties are shown for reference.' : undefined} />
+            <PropertySheet md={md.data} report={v.report} edit={edit} path={v.path} fileVersion={d.fileVersion}
+              selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e)}
+              locked={selection.map((id) => lockedBy(v.report, id)).find(Boolean) ? 'Part of the selection is read-only on the web: its properties are shown for reference.' : undefined} />
           </div>
         </aside>
       </div>
