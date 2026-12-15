@@ -8,6 +8,7 @@ import { ParameterEditor } from './ParameterEditor';
 import { GroupEditor } from './GroupEditor';
 import { FunctionEditor } from './FunctionEditor';
 import { specsOf } from './groups';
+import { BANDED_IN, isUnsaved, newSubReport, newSubReportName } from './subreports';
 import { isStored } from './dataSources';
 import { FIELD_MIME, elementTypeFor } from './fieldsModel';
 import { layerOps } from './arrange';
@@ -92,6 +93,30 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
     if ('error' in op) return toast(op.error, 'error');
     edit(op);
   };
+  const subReportItems = (el: DesignerElement): MenuItem[] => {
+    const items: MenuItem[] = [];
+    const add = (sub: DesignerElement, op: Op) => {
+      if (edit(op) !== false) onOpen?.(sub.id);
+    };
+    if (CONTAINERS.has(el.type) && !lockedBy(doc.report, el.id)) {
+      items.push({ label: 'Add a sub-report here', onSelect: () => {
+        const sub = newSubReport(newSubReportName(doc.whole?.report ?? doc.report), true);
+        add(sub, { kind: 'insert', parent: el.id, index: (el.children ?? []).length, element: sub });
+      } });
+    }
+    if (BANDED_IN.has(el.type) && !lockedBy(doc.report, el.id)) {
+      items.push({ label: 'Add a banded sub-report', hint: 'runs after the band', onSelect: () => {
+        const sub = newSubReport(newSubReportName(doc.whole?.report ?? doc.report), false);
+        add(sub, { kind: 'subreports', band: el.id, subreports: [...(el.subreports ?? []), sub] });
+      } });
+    }
+    const owner = bandedOwner(doc.report, el.id);
+    if (el.type === 'sub-report' && owner) {
+      items.push({ label: 'Delete sub-report', danger: true, onSelect: () => run({ kind: 'subreports', band: owner.id, subreports: (owner.subreports ?? []).filter((s) => s.id !== el.id) }) });
+    }
+    return items.length ? [...items, { separator: true } as MenuItem] : [];
+  };
+
   const menuItems = (el: DesignerElement): MenuItem[] => {
     const parent = parentOf(doc.report, el.id);
     const element = !!parent && CONTAINERS.has(parent.type);
@@ -102,6 +127,8 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
     return [
       // RD-6.1: a sub-report opens in its own tab (its data, groups, functions and bands)
       ...(el.type === 'sub-report' && el.id !== doc.report.id && onOpen ? [{ label: 'Open sub-report', onSelect: () => onOpen(el.id) }, { separator: true } as MenuItem] : []),
+      // RD-6.1: adding one, inline in a band or banded after it; removing a banded one
+      ...subReportItems(el),
       { label: 'Cut', disabled: !element, onSelect: actions.cut },
       { label: 'Copy', disabled: !element, onSelect: actions.copy },
       { label: 'Paste', disabled: !band && !element, onSelect: actions.paste },
@@ -191,7 +218,8 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
   // RD-3.1: the fields of the query the report uses; a new or renamed one is read once saved
   const active = doc.report.query ?? null;
   const source = (doc.report.dataSources ?? []).find((s) => active !== null && s.queries.includes(active));
-  const readable = active === null || !source || isStored(source, active, stored);
+  // RD-6.1: a new sub-report's fields come from the server once the report is saved
+  const readable = !isUnsaved(doc.focus) && ( active === null || !source || isStored(source, active, stored) );
   const q = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active, doc.focus), staleTime: Infinity, retry: false, enabled: readable });
   const groups: [string, ReportField[]][] = [
     ['Query columns', (q.data?.fields ?? []).filter((f) => f.source === 'table')],
@@ -203,7 +231,7 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
   return (
     <section aria-label="Fields">
       <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><ListTree size={12} /> Fields</h3>
-      {!readable && <p className="text-xs text-ink-faint">Save the report to see the fields of {active}.</p>}
+      {!readable && <p className="text-xs text-ink-faint">{isUnsaved(doc.focus) ? 'Save the report to see this new sub-report\'s fields.' : `Save the report to see the fields of ${active}.`}</p>}
       {readable && q.isLoading && <p className="text-xs text-ink-faint">Reading the report's fields…</p>}
       {q.error && <p role="alert" className="text-xs text-danger">{(q.error as Error).message}</p>}
       {q.data?.error && <p role="alert" className="mb-1 text-xs text-danger">{q.data.error}</p>}
@@ -229,6 +257,16 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
 }
 
 const short = (cls: string) => cls.slice(cls.lastIndexOf('.') + 1);
+
+/** RD-6.1: the band whose banded sub-reports include this one, or null. */
+function bandedOwner(root: DesignerElement, id: string): DesignerElement | null {
+  if ((root.subreports ?? []).some((s) => s.id === id)) return root;
+  for (const c of [...(root.children ?? []), ...(root.subreports ?? [])]) {
+    const f = bandedOwner(c, id);
+    if (f) return f;
+  }
+  return null;
+}
 
 /** RD-6.1: a sub-report's imported parameters (parent field or parameter → its own name). */
 const importsOf = (el: DesignerElement): { name: string; alias: string }[] =>

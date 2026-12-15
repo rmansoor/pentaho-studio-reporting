@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { fieldsApi, type DesignerDocument } from './designerApi';
 import { groupChain, groupsReason, newGroup, regroup, specsOf, type GroupSpec } from './groups';
+import { isUnsaved } from './subreports';
 import type { Op } from './ops';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
@@ -27,7 +28,9 @@ export function GroupEditor({ doc, open, edit, onClose }: { doc: DesignerDocumen
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!open) return null;
-  const editable = !!groupChain(doc.report);
+  // RD-6.1: a new sub-report keeps its one group until the report is saved
+  const unsaved = isUnsaved(doc.focus);
+  const editable = !!groupChain(doc.report) && !unsaved;
   const s = specs[sel];
   const set = (patch: Partial<GroupSpec>) => setSpecs(specs.map((x, i) => (i === sel ? { ...x, ...patch } : x)));
   const move = (d: number) => {
@@ -52,7 +55,7 @@ export function GroupEditor({ doc, open, edit, onClose }: { doc: DesignerDocumen
     <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title="Groups" width={820}
       description="Outermost first: each group nests the next. A group starts again when its fields' values change, so sort the query by the same fields."
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={apply} disabled={!editable}>Apply</Button></>}>
-      {!editable ? <p className="text-sm text-ink-soft">This report's groups (a crosstab) can't be changed on the web yet. Edit them in Report Designer.</p> : (
+      {!editable ? <p className="text-sm text-ink-soft">{unsaved ? 'Save the report first: a new sub-report keeps its one group until then.' : "This report's groups (a crosstab) can't be changed on the web yet. Edit them in Report Designer."}</p> : (
       <div className="grid grid-cols-[230px_minmax(0,1fr)] gap-4">
         <section aria-label="Group list" className="flex flex-col gap-1">
           <div><Button size="sm" variant="ghost" onClick={() => { setSpecs([...specs, newGroup(specs.map((x) => x.name))]); setSel(specs.length); }}><Plus size={13} /> Group</Button></div>
