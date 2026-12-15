@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { cx } from '@studio/common/components/ui';
-import { parametersApi, type PanelParameter, type ReportParameter } from './designerApi';
+import { parametersApi, type PanelParameter, type ParameterPanel, type ReportParameter } from './designerApi';
 import { controlFor, dayOf, fromText, pick, sent } from './parameterPanel';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
@@ -23,8 +23,6 @@ export function ParameterPreview({ path, fileVersion, parameters }: { path: stri
   });
   const set = (name: string, v: string | string[]) => setValues((old) => ({ ...old, [name]: v }));
   const panel = q.data;
-  const shown = panel?.parameters.filter((p) => !p.hidden) ?? [];
-  const hidden = panel?.parameters.filter((p) => p.hidden) ?? [];
   return (
     <section aria-label="Parameter preview" aria-busy={q.isFetching} className="flex flex-col gap-3">
       <p className="text-xs text-ink-soft">
@@ -33,16 +31,27 @@ export function ParameterPreview({ path, fileVersion, parameters }: { path: stri
       {q.error && <p role="alert" className="text-sm text-danger">{(q.error as Error).message}</p>}
       {q.isLoading && <p className="text-sm text-ink-soft">Reading the parameters…</p>}
       {panel?.notes.map((n) => <p key={n} className="text-xs text-[#7a5300]">{n}</p>)}
-      {panel && shown.length === 0 && <p className="text-sm text-ink-faint">No parameters are shown to viewers.</p>}
-      <div className={cx('flex flex-col gap-3', q.isFetching && 'opacity-70')}>
-        {shown.map((p) => <Field key={p.name} p={p} onChange={(v) => set(p.name, v)} />)}
+      {panel && <ParameterFields panel={panel} busy={q.isFetching} onChange={set} />}
+    </section>
+  );
+}
+
+/** The panel's fields (also the report preview's, RD-7.1); hidden parameters are listed with their values. */
+export function ParameterFields({ panel, busy = false, onChange }: { panel: ParameterPanel; busy?: boolean; onChange: (name: string, v: string | string[]) => void }) {
+  const shown = panel.parameters.filter((p) => !p.hidden);
+  const hidden = panel.parameters.filter((p) => p.hidden);
+  return (
+    <>
+      {shown.length === 0 && <p className="text-sm text-ink-faint">No parameters are shown to viewers.</p>}
+      <div className={cx('flex flex-col gap-3', busy && 'opacity-70')}>
+        {shown.map((p) => <Field key={p.name} p={p} onChange={(v) => onChange(p.name, v)} />)}
       </div>
       {hidden.length > 0 && (
         <p className="text-[11px] text-ink-faint">
           Hidden: {hidden.map((p) => `${p.name} = ${p.value.join(', ') || '(none)'}${p.error ? ` (${p.error})` : ''}`).join('; ')}
         </p>
       )}
-    </section>
+    </>
   );
 }
 

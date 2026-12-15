@@ -87,6 +87,33 @@ Studio Report and the web Report Designer (coming in a later release) both work 
 the files it saves. **Report Designer 11.0 can't open them**; use Report Designer 11.1 or later. This applies to
 **Save a copy for Report Designer** today, and to every save from the web Report Designer.
 
+### Previewing a report in the web Report Designer
+
+**Preview** in the toolbar shows the report as it is now, with your unsaved changes, page by page.
+Nothing is saved. The preview opens under the canvas (split view); **Full view** gives it the whole window. It runs
+again shortly after each change, and **Run again** runs it with fresh data.
+
+![The preview under the canvas, with the report's parameters beside the page](images/designer-preview.png)
+
+- **Pages and zoom:** the arrows, the page box and the zoom list at the top of the preview.
+- **Parameters:** a report with parameters shows them beside the page, as a viewer sees them. The report runs once
+  every parameter has a valid value.
+- **Limits:** each query returns at most 10,000 rows, and a note says when the report's main query was cut (totals and
+  charts then cover only those rows; a sub-report's cut isn't noted). A preview stops after 60 seconds or at more than
+  500 pages. You can have two previews running at once, and a newer one replaces the older one of the same report tab.
+- **Links** aren't active in the preview. It is drawn as the server's HTML output, so a **watermark**, and elements that
+  **overlap** others, may be missing from it; they print in the PDF. In a long report, a page can also end a few rows
+  earlier or later than in the PDF.
+
+The preview follows the rules of saving, so a change that can't be saved can't be previewed either, and previewing
+changes needs permission to save the report. It also leaves some reports to Report Designer, with a message that says
+why: reports that run scripts, use a type of data source the web designer doesn't run, or query a connection or
+catalog an administrator hasn't approved for report queries.
+
+Linked images are fetched by the server and follow the rules below each time, for every address the preview meets,
+including addresses that come from the data. One that isn't allowed, or can't be loaded, is left out with a note. The
+server fetches them directly, without a proxy.
+
 ### Images in the web Report Designer
 
 An image is either **embedded** (a PNG, JPEG or GIF of up to 5 MB and 40 megapixels, saved inside the report) or

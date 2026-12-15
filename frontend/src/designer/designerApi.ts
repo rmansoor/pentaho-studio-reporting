@@ -134,7 +134,7 @@ export interface DesignLayout {
   ms: number;
 }
 
-async function sendJson<T>(method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function sendJson<T>(method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   // reads need no CSRF token; writes go through send(), which adds it
   const res = method === 'GET'
     ? await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal })
