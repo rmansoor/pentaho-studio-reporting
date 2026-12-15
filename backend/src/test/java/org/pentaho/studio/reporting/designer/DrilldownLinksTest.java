@@ -32,23 +32,23 @@ class DrilldownLinksTest {
   @Test
   void drillDownsToReportsTheAuthorCanOpen() {
     // what the designer writes
-    assertNull( why( "=DRILLDOWN(\"local-sugar\"; NA(); {[\"::pentaho-path\"; \"/public/Steel Wheels/Reports/Inventory.prpt\"] | [\"line\"; [PRODUCTLINE]]})" ) );
-    assertNull( why( "=DRILLDOWN(\"local-sugar\"; NA(); {[\"::pentaho-path\"; \"/home/suzy/Orders.xtable\"] | [\"Region\"; [REGION] & \"\"]})" ) );
+    assertNull( why( "=DRILLDOWN(\"local-sugar\"; NA(); {\"::pentaho-path\"; \"/public/Steel Wheels/Reports/Inventory.prpt\" | \"line\"; [PRODUCTLINE]})" ) );
+    assertNull( why( "=DRILLDOWN(\"local-sugar\"; NA(); {\"::pentaho-path\"; \"/home/suzy/Orders.xtable\" | \"Region\"; [REGION] & \"\"})" ) );
     // Report Designer 3.x, as the Steel Wheels samples have them: solution / path / name
     assertNull( why( "=DRILLDOWN(\"local-prpt\"; NA(); {\"::TabName\"; [PRODUCTNAME] | \"::TabActive\"; TRUE() | \"solution\"; \"steel-wheels\" | "
       + "\"path\"; \"reports\" | \"name\"; \"Inventory.prpt\" | \"line\"; [PRODUCTLINE]})" ) );
     // a web address
-    assertNull( why( "=DRILLDOWN(\"generic-url\"; \"https://example.com/orders\"; {[\"id\"; [ORDERNUMBER]]})" ) );
+    assertNull( why( "=DRILLDOWN(\"generic-url\"; \"https://example.com/orders\"; {\"id\"; [ORDERNUMBER]})" ) );
   }
 
   @Test
   void whatCantBeCheckedOrOpenedIsRefused() {
-    assertTrue( why( "=DRILLDOWN(\"local-sugar\"; NA(); {[\"::pentaho-path\"; \"/home/admin/Secret.prpt\"]})" ).contains( "isn't a report you can open" ) );
-    assertTrue( why( "=DRILLDOWN(\"local-sugar\"; NA(); {[\"::pentaho-path\"; [PATH]]})" ).contains( "fixed target" ) );
-    assertTrue( why( "=DRILLDOWN(\"local-sugar\"; NA(); {[\"::pentaho-path\"; \"/public/run.xaction\"]})" ).contains( "isn't one" ) );
+    assertTrue( why( "=DRILLDOWN(\"local-sugar\"; NA(); {\"::pentaho-path\"; \"/home/admin/Secret.prpt\"})" ).contains( "isn't a report you can open" ) );
+    assertTrue( why( "=DRILLDOWN(\"local-sugar\"; NA(); {\"::pentaho-path\"; [PATH]})" ).contains( "fixed target" ) );
+    assertTrue( why( "=DRILLDOWN(\"local-sugar\"; NA(); {\"::pentaho-path\"; \"/public/run.xaction\"})" ).contains( "isn't one" ) );
     assertTrue( why( "=DRILLDOWN(\"local-analyzer\"; NA(); {\"name\"; \"x.xanalyzer\"})" ).contains( "local-analyzer isn't one of them" ) );
-    assertTrue( why( "=DRILLDOWN(\"generic-url\"; \"javascript:alert(1)\"; {})" ).contains( "fixed address" ) );
-    assertTrue( why( "=DRILLDOWN(\"generic-url\"; [URL]; {})" ).contains( "fixed address" ) );
+    assertTrue( why( "=DRILLDOWN(\"generic-url\"; \"javascript:alert(1)\"; {\"a\"; 1})" ).contains( "fixed address" ) );
+    assertTrue( why( "=DRILLDOWN(\"generic-url\"; [URL]; {\"a\"; 1})" ).contains( "fixed address" ) );
     // other link formulas keep their rule
     assertNull( why( "=\"https://example.com/?id=\" & [ID]" ) );
     assertNotNull( why( "=[URL]" ) );

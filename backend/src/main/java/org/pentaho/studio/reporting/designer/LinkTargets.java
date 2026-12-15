@@ -174,6 +174,18 @@ public final class LinkTargets {
 
   /** The name/value entries of a drill-down's inline array whose values are fixed text, in order. */
   private static void entries( org.pentaho.reporting.libraries.formula.lvalues.LValue v, java.util.Map<String, String> out ) {
+    if ( v instanceof org.pentaho.reporting.libraries.formula.lvalues.DefaultDataTable ) {
+      // {"name"; value | "name"; value}: one row a parameter
+      org.pentaho.reporting.libraries.formula.lvalues.DefaultDataTable t = (org.pentaho.reporting.libraries.formula.lvalues.DefaultDataTable) v;
+      for ( int r = 0; r < t.getRowCount(); r++ ) {
+        String name = t.getColumnCount() > 1 ? staticText( t.getValueAt( r, 0 ) ) : null;
+        String value = name == null ? null : staticText( t.getValueAt( r, 1 ) );
+        if ( value != null ) {
+          out.putIfAbsent( name, value );
+        }
+      }
+      return;
+    }
     java.util.List<org.pentaho.reporting.libraries.formula.lvalues.LValue> flat = new java.util.ArrayList<>();
     flatten( v, flat );
     for ( int i = 0; i + 1 < flat.size(); i++ ) {
