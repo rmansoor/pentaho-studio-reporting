@@ -17,7 +17,7 @@ export function infoOf(md: DesignerMetadata | undefined, cls: string): Expressio
   return md?.expressions?.find((x) => x.class === cls);
 }
 
-export type PropertyEditor = 'field' | 'fields' | 'group' | 'formula' | 'boolean' | 'choice' | 'number' | 'text' | 'readonly';
+export type PropertyEditor = 'field' | 'fields' | 'texts' | 'colors' | 'color' | 'font' | 'period' | 'group' | 'formula' | 'boolean' | 'choice' | 'number' | 'text' | 'readonly';
 
 const NUMBERS = new Set(['java.lang.Integer', 'int', 'java.lang.Long', 'long', 'java.lang.Double', 'double', 'java.lang.Float', 'float', 'java.math.BigDecimal', 'java.lang.Number', 'java.lang.Short', 'short']);
 const TEXT_ARRAY = '[Ljava.lang.String;';
@@ -25,7 +25,10 @@ const TEXT_ARRAY = '[Ljava.lang.String;';
 /** How a property is edited, from its role, type and current value. */
 export function editorOf(p: ExpressionPropertyInfo, value: unknown): PropertyEditor {
   if (value !== undefined && value !== null && typeof value !== 'string' && !isTextArray(value)) return 'readonly';
-  if (p.type === TEXT_ARRAY) return 'fields';
+  // a list of fields to read (the column functions call theirs "field"), colours, or other texts such as series names
+  if (p.type === TEXT_ARRAY) return p.format === 'color' ? 'colors' : p.role === 'Field' || p.name === 'field' ? 'fields' : 'texts';
+  if (p.format) return p.format;
+  if (p.type === 'java.lang.Class' && /TimePeriod$/i.test(p.name)) return 'period';
   if (p.role === 'Formula') return 'formula';
   if (p.role === 'Group') return 'group';
   if (p.role === 'Field' && p.type === 'java.lang.String') return 'field';
@@ -47,9 +50,11 @@ export function propertyRows(info: ExpressionInfo | undefined, showExpert: boole
     .sort((a, b) => Number(b.mandatory) - Number(a.mandatory) || a.label.localeCompare(b.label));
 }
 
-/** A list property's values as text items. */
-export function listOf(v: unknown): string[] {
-  return isTextArray(v) ? (v.$array as string[]) : typeof v === 'string' && v ? [v] : [];
+/** A list property's values as text items: from the engine's text (a,"b, c") or a list. `places` keeps empty items, where an item's place counts. */
+export function listOf(v: unknown, places = false): string[] {
+  if (isTextArray(v)) return v.$array as string[];
+  if (typeof v !== 'string' || !v) return [];
+  return [...v.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map((m) => (m[1] !== undefined ? m[1].replace(/""/g, '"') : m[2])).filter((x) => places || x !== '');
 }
 
 export function withProperty(f: ReportFunction, name: string, value: unknown): ReportFunction {
@@ -59,8 +64,9 @@ export function withProperty(f: ReportFunction, name: string, value: unknown): R
   return { ...f, properties };
 }
 
-export function textArray(items: string[]): { $array: string[]; of: string } {
-  return { $array: items, of: 'java.lang.String' };
+/** Items as the engine writes a list: separated by commas, quoted where an item has a comma, a quote or a line break. */
+export function textArray(items: string[]): string {
+  return items.map((x) => (/[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x)).join(',');
 }
 
 /** A new function of a type, named after it and unique among the names taken. */
