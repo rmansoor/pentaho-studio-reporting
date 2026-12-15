@@ -30,8 +30,9 @@ import java.util.Objects;
  * own styles (set or removed), attribute and style expressions (set, changed, removed), and the children of bands
  * (RD-0.5, CWBA-227): elements inserted (an {@code id} starting with {@code new:} and a type), deleted (left out) or
  * moved (an existing {@code id} under another band, or at another position). Groups can be added, removed, reordered
- * and nested, and their fields changed (RD-5.1, {@link GroupChains}); the rest of the fixed structure (the report's
- * bands, group bodies and the details) can't change, nor can sub-reports be added or removed yet; changes to values only
+ * and nested, and their fields changed (RD-5.1, {@link GroupChains}); sub-reports, inline and banded, can be added
+ * (with their skeleton) and removed (RD-6.1); the rest of the fixed structure (the report's bands, group bodies and
+ * the details) can't change, nor can an existing sub-report move to another band; changes to values only
  * shown as structured or opaque, and expressions that run scripts (see {@link DesignerMetadata}), are refused.
  */
 public final class DocumentApplier {
@@ -50,6 +51,8 @@ public final class DocumentApplier {
   private final Map<String, Element> byId = new HashMap<>();
   /** Bands whose children change, with their children in the new order (applied once the whole tree is checked). */
   private final Map<Band, java.util.List<Element>> newChildren = new java.util.LinkedHashMap<>();
+  /** RD-6.1: root-level bands whose banded sub-reports change, with the new list (applied with the bands). */
+  private final Map<org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand, java.util.List<SubReport>> newSubReports = new java.util.LinkedHashMap<>();
   private final java.util.Set<String> seen = new java.util.HashSet<>();
   private int changes;
   /** Each element the document names, with the id the document gives it (the designer's ids, new: ones included). */
@@ -102,6 +105,14 @@ public final class DocumentApplier {
     for ( Map.Entry<Band, java.util.List<Element>> e : a.newChildren.entrySet() ) {
       for ( Element c : e.getValue() ) {
         e.getKey().addElement( c );
+      }
+    }
+    for ( Map.Entry<org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand, java.util.List<SubReport>> e : a.newSubReports.entrySet() ) {
+      for ( SubReport old : e.getKey().getSubReports() ) {
+        e.getKey().removeSubreport( old );
+      }
+      for ( SubReport sub : e.getValue() ) {
+        e.getKey().addSubReport( sub );
       }
     }
     return a.changes;
@@ -201,12 +212,37 @@ public final class DocumentApplier {
     if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition && after.has( "expressions" ) ) {
       reportFunctions( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before.path( "expressions" ), after.path( "expressions" ) );
     }
-    children( storedNodes, e, id, before.path( "children" ), after.path( "children" ) );
-    if ( !ids( before.path( "subreports" ) ).equals( ids( after.path( "subreports" ) ) ) ) {
-      throw new Refused( "Element " + id + ": adding, removing or moving sub-reports isn't supported yet" );
+    if ( e instanceof SubReport && id.startsWith( NEW ) ) {
+      // RD-6.1: a new sub-report comes with its skeleton (bands, its one group, the details); the engine's own
+      // default parts take the skeleton's ids, and what the bands hold is added as in any band
+      java.util.List<Element> parts = new java.util.ArrayList<>();
+      for ( int i = 0; i < ( (SubReport) e ).getElementCount(); i++ ) {
+        parts.add( ( (SubReport) e ).getElement( i ) );
+      }
+      adopt( storedNodes, id, parts, after.path( "children" ) );
+    } else {
+      children( storedNodes, e, id, before.path( "children" ), after.path( "children" ) );
     }
+    // RD-6.1: banded sub-reports added or removed (an existing one can't move here from elsewhere)
+    java.util.List<String> hadSubs = ids( before.path( "subreports" ) );
+    java.util.List<SubReport> subs = new java.util.ArrayList<>();
     for ( JsonNode s : after.path( "subreports" ) ) {
-      element( storedNodes, s );
+      String sid = s.path( "id" ).asText();
+      if ( !sid.startsWith( NEW ) && !hadSubs.contains( sid ) ) {
+        throw new Refused( "Element " + id + ": moving a sub-report to another band isn't supported yet" );
+      }
+      Element se = element( storedNodes, s );
+      if ( !( se instanceof SubReport ) ) {
+        throw new Refused( "Element " + sid + " isn't a sub-report" );
+      }
+      subs.add( (SubReport) se );
+    }
+    if ( !hadSubs.equals( ids( after.path( "subreports" ) ) ) ) {
+      if ( !( e instanceof org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand ) ) {
+        throw new Refused( "Element " + id + " can't hold banded sub-reports" );
+      }
+      newSubReports.put( (org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand) e, subs );
+      changes++;
     }
     clientIds.put( e, id );
     return e;
@@ -243,12 +279,63 @@ public final class DocumentApplier {
     java.util.List<String> had = ids( before );
     int i = 0;
     for ( JsonNode c : after ) {
-      if ( kids.get( i++ ) instanceof SubReport && !had.contains( c.path( "id" ).asText() ) ) {
-        throw new Refused( "Element " + id + ": adding or moving sub-reports isn't supported yet" );
+      // RD-6.1: a new inline sub-report may be added; an existing one can't move here from elsewhere
+      if ( kids.get( i++ ) instanceof SubReport && !had.contains( c.path( "id" ).asText() ) && !c.path( "id" ).asText().startsWith( NEW ) ) {
+        throw new Refused( "Element " + id + ": moving a sub-report to another band isn't supported yet" );
       }
     }
     newChildren.put( (Band) e, kids );
     changes++;
+  }
+
+  /**
+   * RD-6.1: a new sub-report's skeleton laid onto the engine's default parts, in order: each part keeps the
+   * skeleton's id, takes its name, attributes and styles, and a band's contents are added as in any band. The default
+   * has one group and the details; a skeleton with more (or other parts) is refused: save the new sub-report first.
+   */
+  private void adopt( Map<String, JsonNode> storedNodes, String owner, java.util.List<Element> parts, JsonNode skeleton ) {
+    if ( skeleton.size() != parts.size() ) {
+      throw new Refused( "Element " + owner + ": a new sub-report's parts are its bands, one group and the details, in order; "
+        + "save it before adding groups" );
+    }
+    for ( int i = 0; i < parts.size(); i++ ) {
+      Element e = parts.get( i );
+      JsonNode n = skeleton.get( i );
+      String id = n.path( "id" ).asText();
+      if ( !id.startsWith( NEW ) || !seen.add( id ) ) {
+        throw new Refused( "Element " + id + ": a new sub-report's parts are new too, once each" );
+      }
+      if ( !e.getElementTypeName().equals( n.path( "type" ).asText() ) ) {
+        throw new Refused( "Element " + owner + ": expected its " + e.getElementTypeName() + " where the document has a " + n.path( "type" ).asText()
+          + "; save the new sub-report before adding groups" );
+      }
+      if ( text( n, "name" ) != null ) {
+        e.setName( text( n, "name" ) );
+      }
+      attributes( e, id, EMPTY, n.path( "attributes" ), false );
+      styles( e, id, EMPTY, n.path( "styles" ) );
+      attributeExpressions( e, id, EMPTY, n.path( "attributeExpressions" ) );
+      styleExpressions( e, id, EMPTY, n.path( "styleExpressions" ) );
+      if ( e instanceof org.pentaho.reporting.engine.classic.core.RelationalGroup && n.has( "fields" ) ) {
+        groupFields( (org.pentaho.reporting.engine.classic.core.RelationalGroup) e, id, EMPTY, n.get( "fields" ) );
+      }
+      if ( e instanceof Band ) {
+        java.util.List<Element> kids = new java.util.ArrayList<>();
+        for ( JsonNode c : n.path( "children" ) ) {
+          kids.add( element( storedNodes, c ) );
+        }
+        if ( !kids.isEmpty() ) {
+          newChildren.put( (Band) e, kids );
+        }
+      } else if ( e instanceof Section ) {
+        java.util.List<Element> inner = new java.util.ArrayList<>();
+        for ( int k = 0; k < ( (Section) e ).getElementCount(); k++ ) {
+          inner.add( ( (Section) e ).getElement( k ) );
+        }
+        adopt( storedNodes, id, inner, n.path( "children" ) );
+      }
+      clientIds.put( e, id );
+    }
   }
 
   /** RD-5.1: the fields a group breaks on (the query sorts; the engine only compares). */
@@ -336,8 +423,11 @@ public final class DocumentApplier {
       default:
         break;
     }
-    if ( "sub-report".equals( type ) || type.isBlank() ) {
-      throw new Refused( "Element " + id + ": a " + ( type.isBlank() ? "new element needs a type" : "sub-report can't be added yet" ) );
+    if ( type.isBlank() ) {
+      throw new Refused( "Element " + id + ": a new element needs a type" );
+    }
+    if ( "sub-report".equals( type ) ) {
+      return new SubReport(); // RD-6.1: its own data comes later; without a data source it uses its parent's
     }
     try {
       Element e = new Element();
