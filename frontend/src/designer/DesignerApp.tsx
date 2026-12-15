@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Eye, FilePlus2, FileText, FolderOpen, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
+import { Eye, FilePlus2, FileText, FolderOpen, Link2, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
-import { designerApi, designerUrl, downloadUrl, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
+import { BAND_LABEL, designerApi, designerUrl, downloadUrl, fieldsApi, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
 import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
 import { BandCanvas, type CanvasApi } from './BandCanvas';
 import { StructurePanel, label } from './StructurePanel';
@@ -22,6 +22,8 @@ import { insertOp, insertTarget, needsImage, paletteElement, paletteOf } from '.
 import { fieldDropOps } from './fieldsModel';
 import { QuickFunctionDialog } from './QuickFunctionDialog';
 import { ExportMenu } from './ExportMenu';
+import { LinkDialog } from './LinkDialog';
+import { linkOf } from './links';
 import { numericField } from './quickFunctions';
 import { pathTo, subReportLabel, viewOf } from './subreports';
 
@@ -341,9 +343,20 @@ function find(e: DesignerElement, id: string): DesignerElement | null {
   return null;
 }
 
+/** RD-7.3: an element's link in a few words. */
+function linkSummary(el: DesignerElement): string {
+  const l = linkOf(el);
+  return l.kind === 'report' ? `Opens ${l.path.split('/').pop()}` : l.kind === 'url' ? l.url : l.kind === 'formula' ? 'A computed link' : 'No link';
+}
+
 function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocument; el: DesignerElement; parent: DesignerElement | null; lock: DesignerElement | null; edit: (op: Op) => void; onDeleted: () => void }) {
   const [name, setName] = useState(el.name ?? '');
   useEffect(() => setName(el.name ?? ''), [el.id, el.name]);
+  const [linking, setLinking] = useState(false);
+  const active = doc.report.query ?? null;
+  const fieldList = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active, doc.focus),
+    enabled: linking, staleTime: Infinity, retry: false });
+  const fieldNames = (fieldList.data?.fields ?? []).map((f) => f.name);
   // a read-only part may still be deleted whole; what is inside one can't change
   const deletable = !!parent && CONTAINERS.has(parent.type) && (!lock || lock.id === el.id);
   const exprs = Object.keys(el.styleExpressions).length + Object.values(el.attributeExpressions).reduce((n, a) => n + Object.keys(a).length, 0);
@@ -365,6 +378,14 @@ function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocu
           onBlur={() => { if (name !== (el.name ?? '')) edit({ kind: 'rename', id: el.id, name: name || undefined }); }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       </label>
+      {deletable && !BAND_LABEL[el.type] && el.type !== 'band' && (
+        // RD-7.3: where clicking it goes
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" disabled={!!lock} onClick={() => setLinking(true)}><Link2 size={14} /> Link…</Button>
+          <span className="truncate text-xs text-ink-soft">{linkSummary(el)}</span>
+          <LinkDialog el={el} fields={fieldNames} open={linking} edit={edit} onClose={() => setLinking(false)} />
+        </div>
+      )}
       {deletable && (
         <Button size="sm" variant="ghost" onClick={() => { edit({ kind: 'delete', id: el.id }); onDeleted(); }}><Trash2 size={14} /> Delete element</Button>
       )}

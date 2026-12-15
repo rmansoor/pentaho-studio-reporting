@@ -77,7 +77,9 @@ public class DesignerExportResource {
       String name = path.substring( path.lastIndexOf( '/' ) + 1 ).replaceAll( "(?i)\\.prpt$", "" ).replaceAll( "[^A-Za-z0-9 ._-]", "_" );
       return Response.ok( r.bytes(), format.contentType )
         .header( "Content-Disposition", "attachment; filename=\"" + name + "." + format.extension + "\"" )
-        .header( "Cache-Control", "no-store" ).header( "X-Content-Type-Options", "nosniff" ).build();
+        .header( "Cache-Control", "no-store" ).header( "X-Content-Type-Options", "nosniff" )
+        // the export ran a query to its row limit: only the first rows are in the file
+        .header( "X-Studio-Rows-Cut", r.rowsCut() ? String.valueOf( ReportExport.MAX_ROWS ) : null ).build();
     } catch ( PreviewRun.Stopped s ) {
       return Json.error( s.reason.status, message( s.reason ) );
     } catch ( Refusal r ) {

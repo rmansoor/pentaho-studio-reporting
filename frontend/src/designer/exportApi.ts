@@ -30,7 +30,10 @@ export function fileName(disposition: string | null, fallback: string): string {
   return m ? m[1] : fallback;
 }
 
-/** Exports and downloads; throws ApiError with the server's message (a parameter without a value, a limit). */
+/**
+ * Exports and downloads; throws ApiError with the server's message (a parameter without a value, a limit). Answers the
+ * file's name, and the row limit when a query was cut at it (the file then holds only those rows).
+ */
 export async function exportReport(doc: DesignerDocument, format: ExportFormat): Promise<string> {
   const whole = strip(doc.whole ?? doc);
   const res = await send('POST', `${DESIGNER_API}/export`, {
@@ -47,6 +50,7 @@ export async function exportReport(doc: DesignerDocument, format: ExportFormat):
     throw new ApiError(res.status, msg);
   }
   const name = fileName(res.headers.get('Content-Disposition'), `report.${format}`);
+  const cut = res.headers.get('X-Studio-Rows-Cut');
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');
   a.href = url;
@@ -55,5 +59,5 @@ export async function exportReport(doc: DesignerDocument, format: ExportFormat):
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return name;
+  return cut ? `${name} (only the first ${Number(cut).toLocaleString()} rows of a query: run the saved report for all of them)` : name;
 }

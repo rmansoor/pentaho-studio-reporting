@@ -15,8 +15,9 @@ class DrilldownLinksTest {
     "/home/suzy/Orders.xtable", "/home/suzy/Board.xboard" );
 
   @BeforeAll
-  static void boot() {
+  static void boot() throws Exception {
     ClassicEngineBoot.getInstance().start();
+    PaletteInsertTest.boot();
   }
 
   @AfterEach
@@ -37,6 +38,8 @@ class DrilldownLinksTest {
     // Report Designer 3.x, as the Steel Wheels samples have them: solution / path / name
     assertNull( why( "=DRILLDOWN(\"local-prpt\"; NA(); {\"::TabName\"; [PRODUCTNAME] | \"::TabActive\"; TRUE() | \"solution\"; \"steel-wheels\" | "
       + "\"path\"; \"reports\" | \"name\"; \"Inventory.prpt\" | \"line\"; [PRODUCTLINE]})" ) );
+    // exactly what the designer's link editor writes (links.test.ts WRITTEN)
+    assertNull( why( "=DRILLDOWN(\"local-sugar\"; NA(); {\"::pentaho-path\"; \"/public/Steel Wheels/Reports/Inventory.prpt\" | \"line\"; [PRODUCTLINE] | \"note\"; \"it\"\"s\"})" ) );
     // a web address
     assertNull( why( "=DRILLDOWN(\"generic-url\"; \"https://example.com/orders\"; {\"id\"; [ORDERNUMBER]})" ) );
   }
@@ -52,5 +55,23 @@ class DrilldownLinksTest {
     // other link formulas keep their rule
     assertNull( why( "=\"https://example.com/?id=\" & [ID]" ) );
     assertNotNull( why( "=[URL]" ) );
+  }
+
+  @Test
+  void aDrillDownSavesOnlyWhenItsTargetCanBeOpened() throws Exception {
+    byte[] blank = BlankReport.create( "Links" );
+    com.fasterxml.jackson.databind.node.ObjectNode doc = DocumentSaveTest.doc( blank );
+    com.fasterxml.jackson.databind.node.ObjectNode label = PaletteInsertTest.insert(
+      (com.fasterxml.jackson.databind.node.ArrayNode) PaletteInsertTest.details( doc ).withArray( "children" ), "label", 0 );
+    label.with( "styleExpressions" ).putObject( "href-target" ).put( "class", "org.pentaho.reporting.engine.classic.core.function.FormulaExpression" )
+      .putObject( "properties" ).put( "formula", "=DRILLDOWN(\"local-sugar\"; NA(); {\"::pentaho-path\"; \"/home/suzy/Orders.xtable\" | \"Region\"; \"East\"})" );
+    label.with( "styles" ).put( "href-title", "Open the orders" ).put( "href-html-window", "_blank" );
+    LinkTargets.readable = p -> false;
+    DocumentApplier.Refused r = assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( blank, doc ) );
+    assertTrue( r.getMessage().contains( "isn't a report you can open" ), r.getMessage() );
+    LinkTargets.readable = CAN_OPEN::contains;
+    com.fasterxml.jackson.databind.JsonNode saved = PaletteInsertTest.details( DocumentSaveTest.doc( DocumentSave.save( blank, doc ) ) ).get( "children" ).get( 0 );
+    assertTrue( saved.at( "/styleExpressions/href-target/properties/formula" ).asText().contains( "/home/suzy/Orders.xtable" ) );
+    assertEquals( "_blank", saved.at( "/styles/href-html-window" ).asText() );
   }
 }
