@@ -217,7 +217,8 @@ public final class DocumentReader {
       BeanUtility b = new BeanUtility( x );
       for ( PropertyDescriptor p : b.getPropertyInfos() ) {
         String name = p.getName();
-        if ( "name".equals( name ) || "class".equals( name ) || p.getReadMethod() == null || p.getWriteMethod() == null ) {
+        if ( "name".equals( name ) || "class".equals( name ) || p.getReadMethod() == null || p.getWriteMethod() == null
+          || ChartSources.secondName( x.getClass(), name ) ) {
           continue;
         }
         Object v = b.getProperty( name );

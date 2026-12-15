@@ -89,7 +89,7 @@ final class ReportPreview {
    * The parameters as plain ones with the values the panel worked out (defaults, formulas and lists already checked
    * and applied there), so the engine doesn't run their formulas or list queries again.
    */
-  private static void parameters( MasterReport report, Map<String, Object> values ) {
+  static void parameters( MasterReport report, Map<String, Object> values ) {
     DefaultParameterDefinition def = new DefaultParameterDefinition();
     String core = ParameterAttributeNames.Core.NAMESPACE;
     for ( ParameterDefinitionEntry p : report.getParameterDefinition() == null ? new ParameterDefinitionEntry[ 0 ]
@@ -108,7 +108,7 @@ final class ReportPreview {
     report.setParameterDefinition( def );
   }
 
-  private static void environment( MasterReport report ) {
+  static void environment( MasterReport report ) {
     try {
       report.setReportEnvironment( new Environment( report.getConfiguration() ) );
     } catch ( RuntimeException | LinkageError e ) {

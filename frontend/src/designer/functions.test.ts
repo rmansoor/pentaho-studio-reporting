@@ -35,9 +35,19 @@ describe('the function editor (RD-5.2)', () => {
     expect(editorOf(prop('group', { role: 'Group' }), 'G')).toBe('group');
     expect(editorOf(prop('formula', { role: 'Formula' }), undefined)).toBe('formula');
     expect(editorOf(prop('b', { type: 'java.lang.Boolean' }), 'true')).toBe('boolean');
-    expect(editorOf(prop('f', { type: '[Ljava.lang.String;' }), textArray(['A']))).toBe('fields');
+    expect(editorOf(prop('field', { type: '[Ljava.lang.String;' }), textArray(['A']))).toBe('fields');
+    expect(editorOf(prop('seriesName', { type: '[Ljava.lang.String;' }), undefined)).toBe('texts');
+    expect(editorOf(prop('seriesColor', { type: '[Ljava.lang.String;', format: 'color' }), undefined)).toBe('colors');
+    expect(editorOf(prop('titleFont', { format: 'font' }), 'SansSerif--8')).toBe('font');
+    expect(editorOf(prop('rangeTimePeriod', { type: 'java.lang.Class' }), undefined)).toBe('period');
     expect(editorOf(prop('x'), { $opaque: 'y' })).toBe('readonly');
-    expect(listOf(textArray(['A', 'B']))).toEqual(['A', 'B']);
+    // a list is the engine's text: what the server sends, and takes for new functions too
+    const items = ['A', 'B, C', 'say "x"'];
+    expect(textArray(items)).toBe('A,"B, C","say ""x""' + '"');
+    expect(listOf(textArray(items))).toEqual(items);
+    expect(listOf({ $array: ['A'], of: 'java.lang.String' })).toEqual(['A']);
+    expect(listOf('red,,blue', true)).toEqual(['red', '', 'blue']);
+    expect(listOf('')).toEqual([]);
   });
 
   it('names new functions uniquely and checks names and mandatory values', () => {

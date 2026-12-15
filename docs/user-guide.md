@@ -114,6 +114,25 @@ Linked images are fetched by the server and follow the rules below each time, fo
 including addresses that come from the data. One that isn't allowed, or can't be loaded, is left out with a note. The
 server fetches them directly, without a proxy.
 
+### Editing a chart in the web Report Designer
+
+Double-click a chart, or select it and choose **Edit chart…**. The dialog has two sides, with a preview of the report
+beside them that follows your changes. A change that can't be saved shows its reason there. **Apply** puts the
+changes in the report as one step you can undo; they are saved when you save the report.
+
+- **Data:** where the chart's values come from: the collector, and the fields it reads for values, categories or
+  series. A chart that draws bars and lines, or areas and lines, has data for two plots.
+- **Look:** the chart's properties, such as its title, legend, colors, fonts and axes. **Find a property** searches
+  them. A cleared property goes back to its default.
+
+Changing the **chart type** keeps the settings both types have. If the new type needs another kind of data, the dialog
+switches the collector too, so check the fields it reads.
+
+A chart's script is kept but can't be edited on the web, and a report with one can't be previewed. Properties worked
+out by a formula are kept too, and are edited in Report Designer. Adding a new chart isn't possible on the web yet.
+
+![The chart dialog: the chart's look, with the report's preview beside it](images/designer-chart.png)
+
 ### Images in the web Report Designer
 
 An image is either **embedded** (a PNG, JPEG or GIF of up to 5 MB and 40 megapixels, saved inside the report) or

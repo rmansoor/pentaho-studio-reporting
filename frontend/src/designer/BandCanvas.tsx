@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as Re
 import { ErrorBox, cx } from '@studio/common/components/ui';
 import { bands, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
 import { SHAPES, cssFor, designText, inherit, pageWidth, type StyleMap } from './canvasStyle';
+import { CHART } from './charts';
 import { lockedBy, type Op } from './ops';
 import { HANDLES, batch, movable, placeOps, placements, rect, resized, rubberBand, type Box as Geom, type Handle, type Placed, type Target } from './arrange';
 import type { CanvasSettings } from './canvasSettings';
@@ -599,7 +600,7 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
       aria-pressed={selected} data-element={el.id} data-overlap={overlap || undefined} data-drop-band={el.type === 'band' ? el.id : undefined}
       onPointerDown={(e) => { e.stopPropagation(); if (e.button === 0) ctx.startMove(el.id, e); }}
       onContextMenu={(e) => { if (!ctx.menu) return; e.preventDefault(); e.stopPropagation(); if (!ctx.selection.includes(el.id)) ctx.select([el.id]); ctx.menu(el, { x: e.clientX, y: e.clientY }); }}
-      onDoubleClick={(e) => { if (el.type === 'sub-report' && ctx.open) { e.stopPropagation(); ctx.open(el.id); } }}
+      onDoubleClick={(e) => { if ((el.type === 'sub-report' || el.type === CHART) && ctx.open) { e.stopPropagation(); ctx.open(el.id); } }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.select(e.shiftKey ? toggle(ctx.selection, el.id) : [el.id]); } }}
       className={cx('absolute box-border overflow-hidden whitespace-nowrap text-left', el.type === 'band' ? 'border border-dashed border-line' : !css.borderTop && !css.borderLeft && !shape && 'outline outline-1 outline-line/70',
         el.type === 'ellipse' && 'rounded-[50%] border border-ink', el.type === 'rectangle' && !css.borderTop && 'border border-ink',

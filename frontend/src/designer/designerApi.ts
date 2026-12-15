@@ -51,6 +51,10 @@ export interface ExpressionInfo {
   expert: boolean;
   restricted?: boolean;
   restrictedReason?: string;
+  /** RD-8.1: a chart type, or a collector of a chart's data. */
+  chart?: 'chart' | 'data';
+  /** RD-8.1: a chart type that draws a second set of data (bars and lines). */
+  secondData?: boolean;
   properties: ExpressionPropertyInfo[];
 }
 
@@ -67,8 +71,13 @@ export interface ExpressionPropertyInfo {
   hidden: boolean;
   expert: boolean;
   deprecated: boolean;
+  group?: string;
   /** A type with a fixed set of values. */
   values?: string[];
+  /** Texts the engine's own editor offers; others are allowed. */
+  suggestions?: string[];
+  /** RD-8.1: a text that is a colour or a font (SansSerif-bold-12). */
+  format?: 'color' | 'font';
 }
 
 export interface DesignerDocument {

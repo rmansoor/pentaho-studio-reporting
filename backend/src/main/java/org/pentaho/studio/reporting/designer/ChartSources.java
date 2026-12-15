@@ -4,10 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.pentaho.plugin.jfreereport.reportcharts.ChartExpression;
 import org.pentaho.plugin.jfreereport.reportcharts.ICollectorFunction;
+import org.pentaho.plugin.jfreereport.reportcharts.MultiPlotChartExpression;
 import org.pentaho.plugin.jfreereport.reportcharts.collectors.AbstractCollectorFunction;
 import org.pentaho.reporting.engine.classic.core.AttributeNames;
 import org.pentaho.reporting.engine.classic.core.Element;
 import org.pentaho.reporting.engine.classic.core.function.Expression;
+import org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry;
 import org.pentaho.reporting.engine.classic.extensions.legacy.charts.LegacyChartElementModule;
 import org.pentaho.studio.reporting.designer.DocumentApplier.Refused;
 
@@ -30,7 +32,33 @@ final class ChartSources {
     void change( Expression x, String where, JsonNode was, JsonNode now );
   }
 
+  /**
+   * Chart properties that are a second name for another one (the engine keeps both setters). The document gives each
+   * value once, under the other name: with both, a browser's old value for one would undo an edit made to the other.
+   */
+  static final java.util.Set<String> SECOND_NAMES = java.util.Set.of( "title", "borderVisible", "barTicksLabelFormat", "barsLabelFont",
+    "barsTickLabelFont", "categoryTickLabelFont", "drawBarOutline", "linesDataSource",
+    "labelRotation", "categoricalItemLabelRotation", "plotBackgroundPaint" );
+
   private ChartSources() {
+  }
+
+  static boolean secondName( Class<?> expression, String property ) {
+    return ChartExpression.class.isAssignableFrom( expression ) && SECOND_NAMES.contains( property );
+  }
+
+  /** What the chart dialog needs to know of an expression type: whether it is a chart (and has a second collector) or a collector. */
+  static void describe( ObjectNode n, Class<?> expression ) {
+    if ( ChartExpression.class.isAssignableFrom( expression ) ) {
+      n.put( "chart", "chart" );
+      n.put( "secondData", MultiPlotChartExpression.class.isAssignableFrom( expression ) );
+    } else if ( isCollector( expression ) ) {
+      n.put( "chart", "data" );
+    }
+  }
+
+  private static boolean isCollector( Class<?> c ) {
+    return AbstractCollectorFunction.class.isAssignableFrom( c ) || ICollectorFunction.class.isAssignableFrom( c );
   }
 
   /** Whether an attribute's value is a chart's data collector. */
@@ -54,7 +82,7 @@ final class ChartSources {
       throw new Refused( where + ": a chart's data comes from a data collector" );
     }
     Expression x = edited( stored, was == null ? null : was.get( EXPRESSION ), now.get( EXPRESSION ), where, edits );
-    if ( !( x instanceof AbstractCollectorFunction || x instanceof ICollectorFunction ) ) {
+    if ( !isCollector( x.getClass() ) ) {
       throw new Refused( where + ": " + x.getClass().getSimpleName() + " isn't a chart's data collector" );
     }
     return x;
@@ -76,23 +104,41 @@ final class ChartSources {
     if ( stored instanceof Expression && was != null && was.path( "class" ).asText().equals( now.path( "class" ).asText() ) ) {
       // a copy: a derived report (the layout's) shares attribute values with the one it was made from
       Expression x = ( (Expression) stored ).getInstance();
-      edits.change( x, where, was, now );
+      edits.change( x, where, was, cleared( x, was, now ) );
       return x;
     }
-    // another type: what it shares with the old one first, then the edits. Some properties are two names for one value
-    // (title and titleText), so an edit must come after the old value its other name still has
+    // another type: the engine's defaults, then the values the document gives
     Expression x = edits.create( now, where );
-    JsonNode old = was == null ? null : was.get( "properties" );
-    for ( boolean carried : new boolean[] { true, false } ) {
-      ObjectNode current = DocumentReader.read( x );
-      ObjectNode next = current.deepCopy();
-      now.path( "properties" ).fields().forEachRemaining( p -> {
-        if ( carried == ( old != null && DocumentApplier.same( old.get( p.getKey() ), p.getValue() ) ) ) {
-          ( (ObjectNode) next.get( "properties" ) ).set( p.getKey(), p.getValue() );
-        }
-      } );
-      edits.change( x, where, current, next );
+    ObjectNode defaults = DocumentReader.read( x );
+    ObjectNode next = defaults.deepCopy();
+    if ( now.path( "properties" ).isObject() ) {
+      ( (ObjectNode) next.get( "properties" ) ).setAll( (ObjectNode) now.get( "properties" ) );
     }
+    edits.change( x, where, defaults, next );
     return x;
+  }
+
+  /** A property the edit left out goes back to the engine's default (a number or true/false can't be empty). */
+  private static JsonNode cleared( Expression x, JsonNode was, JsonNode now ) {
+    JsonNode given = now.path( "properties" );
+    ObjectNode next = now.deepCopy();
+    JsonNode defaults = null;
+    for ( java.util.Iterator<String> it = was.path( "properties" ).fieldNames(); given.isObject() && it.hasNext(); ) {
+      String p = it.next();
+      if ( given.has( p ) ) {
+        continue;
+      }
+      if ( defaults == null ) {
+        try {
+          defaults = DocumentReader.read( (Expression) ExpressionRegistry.getInstance().getExpressionMetaData( x.getClass().getName() ).create() ).get( "properties" );
+        } catch ( Exception e ) {
+          return now; // a type the registry doesn't make: the edit is applied as it is
+        }
+      }
+      if ( defaults.has( p ) ) {
+        ( (ObjectNode) next.get( "properties" ) ).set( p, defaults.get( p ) );
+      }
+    }
+    return next;
   }
 }

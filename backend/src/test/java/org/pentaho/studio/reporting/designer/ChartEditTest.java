@@ -50,9 +50,8 @@ class ChartEditTest {
     return (ObjectNode) expression.get( "properties" );
   }
 
-  /** The engine has two names for a chart's title, and the document shows both. */
   static ObjectNode title( ObjectNode doc, String text ) {
-    return props( chart( doc ) ).put( "titleText", text ).put( "title", text );
+    return props( chart( doc ) ).put( "titleText", text );
   }
 
   static byte[] save( byte[] stored, Consumer<ObjectNode> edit ) throws Exception {
@@ -101,11 +100,11 @@ class ChartEditTest {
     byte[] titled = save( pie, d -> title( d, "Old" ) );
     ObjectNode ring = DocumentSaveTest.doc( titled );
     chart( ring ).put( "class", P + "RingChartExpression" );
-    props( chart( ring ) ).put( "titleText", "New" ); // its other name, title, still says Old
+    title( ring, "New" );
     ObjectNode savedRing = DocumentSaveTest.doc( DocumentSave.save( titled, ring ) );
     assertEquals( P + "RingChartExpression", chart( savedRing ).get( "class" ).asText() );
     assertEquals( "{1} ({2})", props( chart( savedRing ) ).get( "pieLabelFormat" ).asText(), "the shared properties came along" );
-    assertEquals( "New", props( chart( savedRing ) ).get( "titleText" ).asText(), "the edit wins over the old value" );
+    assertEquals( "New", props( chart( savedRing ) ).get( "titleText" ).asText() );
 
     ObjectNode doc = DocumentSaveTest.doc( pie );
     collector( doc, "primary" ).put( "class", P + "collectors.ValueDataSetCollector" );
@@ -183,5 +182,114 @@ class ChartEditTest {
     props( collector( edited, "primary" ) ).put( "resetGroup", "Edited" );
     assertTrue( DocumentApplier.apply( (MasterReport) cached.derive( true ), stored, edited ) > 0 );
     assertEquals( stored, DocumentReader.read( cached, Locale.US ) );
+  }
+
+  /** Text values to try for each type a property may have. */
+  static final java.util.Map<Class<?>, String[]> TRY = java.util.Map.of( String.class, new String[] { "Zz" }, String[].class, new String[] { "Zz" },
+    boolean.class, new String[] { "true", "false" }, Boolean.class, new String[] { "true", "false" }, java.awt.Color.class, new String[] { "#123456" },
+    java.awt.Font.class, new String[] { "Serif-bold-31" }, int.class, new String[] { "7" }, double.class, new String[] { "7.5" }, Double.class, new String[] { "7.5" },
+    float.class, new String[] { "0.25" } );
+
+  /**
+   * The document gives every value of a chart once. With two names for one value, the browser's document, which isn't
+   * read again after a save, would hold the old value under the second name, and the next save would bring it back.
+   */
+  @Test
+  void noValueIsInTheDocumentTwice() throws Exception {
+    java.util.Set<String> twice = new java.util.TreeSet<>();
+    for ( var md : org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry.getInstance().getAllExpressionMetaDatas() ) {
+      if ( md.isHidden() || !md.getExpressionType().getName().startsWith( P ) ) {
+        continue;
+      }
+      for ( var d : new org.pentaho.reporting.engine.classic.core.util.beans.BeanUtility( md.create() ).getPropertyInfos() ) {
+        if ( d.getWriteMethod() == null || "name".equals( d.getName() ) || ChartSources.secondName( md.getExpressionType(), d.getName() ) ) {
+          continue;
+        }
+        for ( String value : TRY.getOrDefault( d.getPropertyType() == null ? Void.class : d.getPropertyType(), new String[ 0 ] ) ) {
+          var x = (org.pentaho.reporting.engine.classic.core.function.Expression) md.create();
+          JsonNode before = DocumentReader.read( x ).get( "properties" );
+          new org.pentaho.reporting.engine.classic.core.util.beans.BeanUtility( x ).setPropertyAsString( d.getName(), value );
+          JsonNode after = DocumentReader.read( x ).get( "properties" );
+          after.fieldNames().forEachRemaining( n -> {
+            if ( !n.equals( d.getName() ) && !DocumentApplier.same( before.get( n ), after.get( n ) ) ) {
+              twice.add( md.getExpressionType().getSimpleName() + ": " + d.getName() + " = " + n );
+            }
+          } );
+        }
+      }
+    }
+    assertEquals( java.util.Set.of(), twice );
+  }
+
+  /** A cleared property is the engine's default again, also where it can't be empty. */
+  @Test
+  void aClearedPropertyGoesBackToItsDefault() throws Exception {
+    byte[] edited = save( pie, d -> title( d, "T" ).put( "showLegend", "false" ).put( "plotForegroundAlpha", "0.5" ) );
+    ObjectNode doc = DocumentSaveTest.doc( edited );
+    props( chart( doc ) ).remove( List.of( "titleText", "showLegend", "plotForegroundAlpha" ) );
+    ObjectNode p = props( chart( DocumentSaveTest.doc( DocumentSave.save( edited, doc ) ) ) );
+    assertFalse( p.has( "titleText" ) );
+    ObjectNode defaults = DocumentReader.read( new org.pentaho.plugin.jfreereport.reportcharts.PieChartExpression() );
+    for ( String name : new String[] { "showLegend", "plotForegroundAlpha" } ) {
+      assertEquals( defaults.get( "properties" ).get( name ), p.get( name ), name );
+    }
+  }
+
+  /** Lists go both ways as the engine's text; commas and quotes in an item survive. */
+  @Test
+  void itemsWithCommasAndQuotes() throws Exception {
+    byte[] stored = sample( "Bar Line Chart" );
+    String text = "\"Sales, net\",\"the \"\"best\"\"\",plain";
+    ObjectNode saved = DocumentSaveTest.doc( save( stored, d -> props( collector( d, "primary" ) ).put( "seriesName", text ) ) );
+    assertEquals( text, props( collector( saved, "primary" ) ).get( "seriesName" ).asText() );
+    MasterReport r = DocumentIO.parse( DocumentSave.save( stored, saved ) == null ? stored : DocumentSave.save( stored, saved ) );
+    String[][] names = { null };
+    PreviewRules.walk( r, e -> {
+      if ( e.getAttribute( CHARTING, "primary-dataset-expression" ) instanceof org.pentaho.plugin.jfreereport.reportcharts.collectors.CategorySetDataCollector c ) {
+        names[ 0 ] = c.getSeriesName();
+      }
+    } );
+    assertArrayEquals( new String[] { "Sales, net", "the \"best\"", "plain" }, names[ 0 ] );
+  }
+
+  /** A chart inside a sub-report is edited, saved in the parent's file, and drawn with its edit. */
+  @Test
+  void aChartInASubReportIsEditedAndDrawn() throws Exception {
+    MasterReport parent = ReportPreviewTest.report( 1 );
+    MasterReport p = DocumentIO.parse( pie );
+    org.pentaho.reporting.engine.classic.core.SubReport sub = new org.pentaho.reporting.engine.classic.core.SubReport();
+    sub.setDataFactory( p.getDataFactory().derive() );
+    sub.setQuery( p.getQuery() );
+    sub.setReportHeader( (org.pentaho.reporting.engine.classic.core.ReportHeader) p.getReportHeader().derive( true ) );
+    parent.getReportFooter().addSubReport( sub );
+    byte[] stored = DocumentWriter.write( parent );
+    assertTrue( charts( DocumentSaveTest.doc( stored ) ).get( 0 ).get( "id" ).asText().contains( ".s0." ), "inside the sub-report" );
+    byte[] saved = save( stored, d -> {
+      title( d, "Edited in a sub-report" );
+      props( collector( d, "primary" ) ).put( "resetGroup", "Edited" );
+    } );
+    assertNotEquals( image( stored ), image( saved ) );
+    // and a Report Designer sample, whose sub-report charts need its database to draw
+    byte[] summary = Files.readAllBytes( new File( DocumentReaderTest.CORPUS, "Operational Reports/Sales Summary.prpt" ).toPath() );
+    save( summary, d -> title( d, "Edited in a sub-report" ) );
+  }
+
+  @Test
+  void theMetadataSaysWhatTheDialogNeeds() {
+    java.util.Map<String, JsonNode> types = new java.util.HashMap<>();
+    DesignerMetadata.get( Locale.US ).get( "expressions" ).forEach( x -> types.put( x.get( "class" ).asText(), x ) );
+    assertEquals( "chart", types.get( P + "PieChartExpression" ).get( "chart" ).asText() );
+    assertFalse( types.get( P + "PieChartExpression" ).get( "secondData" ).asBoolean() );
+    assertTrue( types.get( P + "BarLineChartExpression" ).get( "secondData" ).asBoolean() );
+    assertEquals( "data", types.get( P + "collectors.PieDataSetCollector" ).get( "chart" ).asText() );
+    assertFalse( types.get( FunctionEditorTest.SUM ).has( "chart" ) );
+    java.util.Map<String, JsonNode> bar = new java.util.HashMap<>();
+    types.get( P + "BarChartExpression" ).get( "properties" ).forEach( x -> bar.put( x.get( "name" ).asText(), x ) );
+    assertEquals( "color", bar.get( "backgroundColor" ).get( "format" ).asText() );
+    assertEquals( "color", bar.get( "seriesColor" ).path( "format" ).asText() );
+    assertEquals( "font", bar.get( "titleFont" ).get( "format" ).asText() );
+    assertEquals( "font", bar.get( "rangeTitleFont" ).get( "format" ).asText() );
+    assertTrue( bar.get( "legendLocation" ).get( "suggestions" ).toString().contains( "bottom" ) );
+    assertTrue( bar.get( "drawBarOutline" ).get( "hidden" ).asBoolean(), "one name for each value" );
   }
 }

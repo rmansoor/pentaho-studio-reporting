@@ -1,9 +1,10 @@
-import { ArrowDown, ArrowUp, Lock, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Lock, Plus, Trash2 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
-import { fieldsApi, metadataApi, type DesignerDocument, type ExpressionPropertyInfo, type ReportFunction } from './designerApi';
-import { editorOf, functionsReason, infoOf, listOf, lockedReason, newFunction, offered, propertyRows, textArray, withProperty } from './functions';
+import { fieldsApi, metadataApi, type DesignerDocument, type ReportFunction } from './designerApi';
+import { ExpressionProperty } from './ExpressionProperty';
+import { functionsReason, infoOf, lockedReason, newFunction, offered, propertyRows, withProperty } from './functions';
 import { specsOf } from './groups';
 import type { Op } from './ops';
 
@@ -63,63 +64,6 @@ export function FunctionEditor({ doc, open, edit, onClose }: { doc: DesignerDocu
     if (JSON.stringify(list) === JSON.stringify(doc.report.expressions ?? [])) return onClose();
     if (edit({ kind: 'functions', expressions: list, report: doc.focus ? doc.report.id : undefined }) !== false) onClose();
   };
-  const row = (p: ExpressionPropertyInfo) => {
-    const v = f!.properties?.[p.name];
-    const text = typeof v === 'string' ? v : '';
-    const put = (value: unknown) => set(withProperty(f!, p.name, value));
-    const id = `fn-${p.name}`;
-    const title = p.description ?? p.label;
-    switch (editorOf(p, v)) {
-      case 'boolean':
-        return <label key={p.name} title={title} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={text === 'true'} onChange={(e) => put(e.target.checked ? 'true' : 'false')} /> {p.label}</label>;
-      case 'field':
-      case 'group': {
-        const options = editorOf(p, v) === 'group' ? groupNames : fieldNames;
-        return (
-          <label key={p.name} className={label} title={title}>{p.label}{p.mandatory && ' *'}
-            <input id={id} aria-label={p.label} list={`${id}-list`} className={input} value={text} onChange={(e) => put(e.target.value)} />
-            <datalist id={`${id}-list`}>{options.map((o) => <option key={o} value={o} />)}</datalist>
-          </label>
-        );
-      }
-      case 'fields': {
-        const items = listOf(v);
-        return (
-          <div key={p.name} className={label} title={title}>{p.label}{p.mandatory && ' *'}
-            <ul aria-label={p.label} className="flex flex-wrap gap-1">
-              {items.map((x, k) => (
-                <li key={`${x}-${k}`} className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 font-mono text-[11px] text-ink">
-                  {x}<button aria-label={`Remove ${x}`} onClick={() => put(textArray(items.filter((_, j) => j !== k)))}><X size={11} /></button>
-                </li>
-              ))}
-            </ul>
-            <select aria-label={`Add to ${p.label}`} className={input} value="" onChange={(e) => e.target.value && put(textArray([...items, e.target.value]))}>
-              <option value="">Add a field…</option>
-              {fieldNames.filter((x) => !items.includes(x)).map((x) => <option key={x} value={x}>{x}</option>)}
-            </select>
-          </div>
-        );
-      }
-      case 'choice':
-        return (
-          <label key={p.name} className={label} title={title}>{p.label}{p.mandatory && ' *'}
-            <select aria-label={p.label} className={input} value={text} onChange={(e) => put(e.target.value || undefined)}>
-              <option value="">(default)</option>
-              {p.values!.map((x) => <option key={x} value={x}>{x}</option>)}
-            </select>
-          </label>
-        );
-      case 'readonly':
-        return <div key={p.name} className={label} title={title}>{p.label}<span className="text-sm text-ink-faint">Kept as it is; edit it in Report Designer</span></div>;
-      default:
-        return (
-          <label key={p.name} className={cx(label, editorOf(p, v) === 'formula' && 'col-span-2')} title={title}>{p.label}{p.mandatory && ' *'}
-            <input aria-label={p.label} className={cx(input, editorOf(p, v) === 'formula' && 'font-mono text-[12px]')} inputMode={editorOf(p, v) === 'number' ? 'decimal' : undefined}
-              value={text} placeholder={editorOf(p, v) === 'formula' ? '=[AMOUNT] * 2' : undefined} onChange={(e) => put(e.target.value)} />
-          </label>
-        );
-    }
-  };
   return (
     <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title="Functions" width={900}
       description="The report's functions and expressions, computed in this order. Each one is a field the report can show, sort by or use in other formulas once saved."
@@ -165,7 +109,9 @@ export function FunctionEditor({ doc, open, edit, onClose }: { doc: DesignerDocu
             <div className="text-xs text-ink-soft">{info?.label ?? f.class}{info?.description ? ` · ${info.description}` : ''}</div>
             <label className={label}>Name<input aria-label="Name" className={input} value={f.name ?? ''} disabled={!!locked} onChange={(e) => set({ ...f, name: e.target.value })} /></label>
             {locked ? <p className="text-sm text-ink-soft">{locked}. It is kept as it is; it can still be moved or deleted.</p> : (
-              <div className="grid grid-cols-2 gap-3">{propertyRows(info, expert).map(row)}</div>
+              <div className="grid grid-cols-2 gap-3">{propertyRows(info, expert).map((p) => (
+                <ExpressionProperty key={`${sel}-${p.name}`} id={`fn-${p.name}`} p={p} value={f.properties?.[p.name]} put={(v) => set(withProperty(f, p.name, v))} fields={fieldNames} groups={groupNames} />
+              ))}</div>
             )}
           </section>
         )}
