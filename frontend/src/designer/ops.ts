@@ -12,10 +12,11 @@ export type Op =
   | { kind: 'styleExpression'; id: string; name: string; value: unknown }
   | { kind: 'rename'; id: string; name: string | undefined }
   /** RD-2.5: a function added at the end of the report's functions (the server builds it through its allow-list). */
-  | { kind: 'addFunction'; expression: { class: string; name: string; properties?: Record<string, unknown> } }
-  | { kind: 'removeFunction'; name: string }
+  /** report: RD-6.1, the (sub-)report the function belongs to; the master report when left out. */
+  | { kind: 'addFunction'; expression: { class: string; name: string; properties?: Record<string, unknown> }; report?: string }
+  | { kind: 'removeFunction'; name: string; report?: string }
   /** RD-5.2: the report's functions as a whole (added, edited, renamed, reordered, removed). */
-  | { kind: 'functions'; expressions: import('./designerApi').ReportFunction[] }
+  | { kind: 'functions'; expressions: import('./designerApi').ReportFunction[]; report?: string }
   /** RD-3.1: a report's data sources (their queries) and active query, as one change. */
   | { kind: 'data'; id: string; dataSources: import('./designerApi').DataSource[]; query: string | null; queryLimit?: number; queryTimeout?: number }
   /** RD-4.1: the report's parameters (the whole list: added, changed, reordered, deleted). */
@@ -204,22 +205,24 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       return { doc: next, inverse: { ...op, value: old } };
     }
     case 'addFunction': {
-      const list = (root.expressions ??= []);
+      const rep = op.report ? need(root, op.report).el : root;
+      const list = (rep.expressions ??= []);
       if (list.some((x) => x.name === op.expression.name)) throw new OpError(`The report already has a function named ${op.expression.name}`);
       list.push(structuredClone(op.expression));
-      return { doc: next, inverse: { kind: 'removeFunction', name: op.expression.name } };
+      return { doc: next, inverse: { kind: 'removeFunction', name: op.expression.name, report: op.report } };
     }
     case 'removeFunction': {
-      const list = root.expressions ?? [];
+      const list = (op.report ? need(root, op.report).el : root).expressions ?? [];
       const i = list.findIndex((x) => x.name === op.name);
       if (i < 0) throw new OpError(`No report function ${op.name}`);
       const [gone] = list.splice(i, 1);
-      return { doc: next, inverse: { kind: 'addFunction', expression: gone as { class: string; name: string } } };
+      return { doc: next, inverse: { kind: 'addFunction', expression: gone as { class: string; name: string }, report: op.report } };
     }
     case 'functions': {
-      const old = structuredClone(root.expressions ?? []);
-      root.expressions = structuredClone(op.expressions);
-      return { doc: next, inverse: { kind: 'functions', expressions: old } };
+      const rep = op.report ? need(root, op.report).el : root;
+      const old = structuredClone(rep.expressions ?? []);
+      rep.expressions = structuredClone(op.expressions);
+      return { doc: next, inverse: { kind: 'functions', expressions: old, report: op.report } };
     }
     case 'retype': {
       const { el } = need(root, op.id);

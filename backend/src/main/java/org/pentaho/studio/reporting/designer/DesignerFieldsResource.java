@@ -48,8 +48,8 @@ public class DesignerFieldsResource {
    */
   @GET
   @Produces( MediaType.APPLICATION_JSON )
-  public Response fields( @QueryParam( "path" ) String path, @QueryParam( "query" ) String query ) {
-    return run( path, query, false, null, null );
+  public Response fields( @QueryParam( "path" ) String path, @QueryParam( "query" ) String query, @QueryParam( "report" ) String report ) {
+    return run( path, query, false, null, null, report );
   }
 
   /**
@@ -59,11 +59,11 @@ public class DesignerFieldsResource {
   @GET
   @Path( "preview" )
   @Produces( MediaType.APPLICATION_JSON )
-  public Response preview( @QueryParam( "path" ) String path, @QueryParam( "query" ) String query ) {
+  public Response preview( @QueryParam( "path" ) String path, @QueryParam( "query" ) String query, @QueryParam( "report" ) String report ) {
     if ( query == null || query.isEmpty() ) {
       return Json.error( 400, "query must name one of the report's queries" );
     }
-    return run( path, query, true, null, null );
+    return run( path, query, true, null, null, report );
   }
 
   /**
@@ -185,6 +185,11 @@ public class DesignerFieldsResource {
   private static final ThreadLocal<com.fasterxml.jackson.databind.JsonNode> testBuilder = new ThreadLocal<>();
 
   private Response run( String path, String query, boolean preview, String testSource, String testText ) {
+    return run( path, query, preview, testSource, testText, null );
+  }
+
+  /** {@code subReport}: RD-6.1, a sub-report's document id; its own fields (and queries) instead of the report's. */
+  private Response run( String path, String query, boolean preview, String testSource, String testText, String subReport ) {
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
     }
@@ -202,7 +207,7 @@ public class DesignerFieldsResource {
       }
       String version = version( f );
       String key = ReportCache.key( user(), path, version );
-      String answer = key + "\u0000" + ( query == null ? "" : query );
+      String answer = key + "\u0000" + ( query == null ? "" : query ) + "\u0000" + ( subReport == null ? "" : subReport );
       ObjectNode known = null;
       if ( !preview ) {
         synchronized ( ANSWERS ) {
@@ -219,6 +224,15 @@ public class DesignerFieldsResource {
       }
       try {
         MasterReport report = stored( repo, f, key );
+        if ( subReport != null ) {
+          synchronized ( report ) {
+            org.pentaho.reporting.engine.classic.core.SubReport sub = SubReports.find( report, subReport, null );
+            if ( sub == null ) {
+              return Json.error( 404, "The report has no sub-report " + subReport );
+            }
+            report = SubReports.asReport( sub, report );
+          }
+        }
         ObjectNode out;
         try {
           out = testText != null ? DesignerFields.test( report, testSource, query, testText, testBuilder.get() )

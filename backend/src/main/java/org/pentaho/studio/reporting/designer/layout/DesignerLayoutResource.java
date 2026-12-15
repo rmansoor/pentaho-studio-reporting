@@ -37,8 +37,8 @@ public class DesignerLayoutResource {
 
   @GET
   @Produces( MediaType.APPLICATION_JSON )
-  public Response layout( @QueryParam( "path" ) String path ) {
-    return layout( path, null );
+  public Response layout( @QueryParam( "path" ) String path, @QueryParam( "focus" ) String focus ) {
+    return layout( path, null, focus );
   }
 
   /**
@@ -62,10 +62,10 @@ public class DesignerLayoutResource {
     if ( !req.has( "document" ) ) {
       return Json.error( 400, "document is required" );
     }
-    return layout( Json.text( req, "path", null ), req.get( "document" ) );
+    return layout( Json.text( req, "path", null ), req.get( "document" ), Json.text( req, "focus", null ) );
   }
 
-  private Response layout( String path, JsonNode edited ) {
+  private Response layout( String path, JsonNode edited, String focus ) {
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
     }
@@ -100,7 +100,16 @@ public class DesignerLayoutResource {
         }
       }
       ObjectNode out;
-      if ( edited == null ) {
+      if ( edited == null && focus != null ) {
+        // RD-6.1: one sub-report of the stored report, on its own
+        synchronized ( report ) {
+          org.pentaho.reporting.engine.classic.core.SubReport sub = org.pentaho.studio.reporting.designer.SubReports.find( report, focus, null );
+          if ( sub == null ) {
+            return Json.error( 404, "The report has no sub-report " + focus );
+          }
+          out = DesignLayout.layoutOf( org.pentaho.studio.reporting.designer.SubReports.asReport( sub, report ), sub, focus, null );
+        }
+      } else if ( edited == null ) {
         synchronized ( report ) {
           out = DesignLayout.layout( report );
         }
@@ -115,7 +124,15 @@ public class DesignerLayoutResource {
         }
         java.util.Map<org.pentaho.reporting.engine.classic.core.Element, String> ids = new java.util.IdentityHashMap<>();
         org.pentaho.studio.reporting.designer.DocumentApplier.apply( copy, stored, edited, ids );
-        out = DesignLayout.layout( copy, ids );
+        if ( focus != null ) {
+          org.pentaho.reporting.engine.classic.core.SubReport sub = org.pentaho.studio.reporting.designer.SubReports.find( copy, focus, ids );
+          if ( sub == null ) {
+            return Json.error( 404, "The report has no sub-report " + focus );
+          }
+          out = DesignLayout.layoutOf( org.pentaho.studio.reporting.designer.SubReports.asReport( sub, copy ), sub, focus, ids );
+        } else {
+          out = DesignLayout.layout( copy, ids );
+        }
       }
       out.put( "fileVersion", version );
       return Json.ok( out );
