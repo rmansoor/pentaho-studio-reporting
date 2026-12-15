@@ -19,6 +19,7 @@ import { ImageDialog, Palette, typeLabel } from './Palette';
 import { insertOp, insertTarget, needsImage, paletteElement, paletteOf } from './paletteModel';
 import { fieldDropOps } from './fieldsModel';
 import { QuickFunctionDialog } from './QuickFunctionDialog';
+import { ExportMenu } from './ExportMenu';
 import { numericField } from './quickFunctions';
 import { pathTo, subReportLabel, viewOf } from './subreports';
 
@@ -224,6 +225,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
         <Button size="sm" variant="ghost" onClick={() => setReportProps(true)} disabled={!!v.report.readOnly}><Settings2 size={15} /> Report properties…</Button>
         <ReportPropertiesDialog open={reportProps} doc={d} edit={edit} onClose={() => setReportProps(false)} />
         <Button size="sm" variant="ghost" aria-pressed={preview !== 'off'} onClick={() => setPreview((p) => (p === 'off' ? 'split' : 'off'))}><Eye size={15} /> Preview</Button>
+        <ExportMenu doc={d} />
         <ArrangeMenu api={canvas} report={v.report} md={md.data} edit={edit}
           selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e && !lockedBy(v.report, e.id) && CONTAINERS.has(parentOf(v.report, e.id)?.type ?? ''))} />
         <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge.</span>
