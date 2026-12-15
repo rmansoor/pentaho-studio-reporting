@@ -14,13 +14,26 @@ package org.pentaho.studio.reporting.designer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
-import org.pentaho.reporting.engine.classic.core.modules.output.pageable.pdf.PdfReportUtil;
-import org.pentaho.reporting.engine.classic.core.modules.output.pageable.plaintext.PlainTextReportUtil;
-import org.pentaho.reporting.engine.classic.core.modules.output.table.csv.CSVReportUtil;
-import org.pentaho.reporting.engine.classic.core.modules.output.table.html.HtmlReportUtil;
-import org.pentaho.reporting.engine.classic.core.modules.output.table.rtf.RTFReportUtil;
-import org.pentaho.reporting.engine.classic.core.modules.output.table.xls.ExcelReportUtil;
-import org.pentaho.reporting.engine.classic.core.modules.output.table.xml.XmlTableReportUtil;
+import org.pentaho.reporting.engine.classic.core.event.ReportProgressEvent;
+import org.pentaho.reporting.engine.classic.core.event.ReportProgressListener;
+import org.pentaho.reporting.engine.classic.core.layout.output.AbstractReportProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.pageable.base.PageableReportProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.pageable.pdf.PdfOutputProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.pageable.plaintext.PageableTextOutputProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.pageable.plaintext.driver.TextFilePrinterDriver;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.base.FlowReportProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.base.StreamReportProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.csv.StreamCSVOutputProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.html.AllItemsHtmlPrinter;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.html.FileSystemURLRewriter;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.html.StreamHtmlOutputProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.rtf.StreamRTFOutputProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.xls.FlowExcelOutputProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.xml.XmlTableOutputProcessor;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.xml.internal.XmlTableOutputProcessorMetaData;
+import org.pentaho.reporting.libraries.repository.ContentLocation;
+import org.pentaho.reporting.libraries.repository.DefaultNameGenerator;
+import org.pentaho.reporting.libraries.repository.stream.StreamRepository;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -40,6 +53,8 @@ final class ReportExport {
   static final int MAX_ROWS = 50_000;
   /** The largest export, in bytes. */
   static final int MAX_BYTES = 64 * 1024 * 1024;
+  /** The limit in force (tests lower it). */
+  static int maxBytes = MAX_BYTES;
 
   /** Each format: its extension, content type and how the engine writes it. */
   enum Format {
@@ -69,31 +84,51 @@ final class ReportExport {
       return null;
     }
 
-    void write( MasterReport report, OutputStream out ) throws Exception {
+    /**
+     * The engine's processor for this format, writing to {@code out} (as the engine's ReportUtil classes make them,
+     * built here so the run can cancel it and check its clock as it lays the report out).
+     */
+    AbstractReportProcessor processor( MasterReport report, OutputStream out ) throws Exception {
       switch ( this ) {
         case PDF:
-          PdfReportUtil.createPDF( report, out );
-          break;
+          return new PageableReportProcessor( report, new PdfOutputProcessor( report.getConfiguration(), out, report.getResourceManager() ) );
         case XLSX:
-          ExcelReportUtil.createXLSX( report, out );
-          break;
         case XLS:
-          ExcelReportUtil.createXLS( report, out );
-          break;
+          FlowExcelOutputProcessor excel = new FlowExcelOutputProcessor( report.getConfiguration(), out, report.getResourceManager() );
+          excel.setUseXlsxFormat( this == XLSX );
+          return new FlowReportProcessor( report, excel );
         case CSV:
-          CSVReportUtil.createCSV( report, out, "UTF-8" );
-          break;
+          StreamCSVOutputProcessor csv = new StreamCSVOutputProcessor( out );
+          csv.setEncoding( "UTF-8" );
+          return new StreamReportProcessor( report, csv );
         case RTF:
-          RTFReportUtil.createRTF( report, out );
-          break;
+          return new StreamReportProcessor( report, new StreamRTFOutputProcessor( report.getConfiguration(), out, report.getResourceManager() ) );
         case HTML:
-          HtmlReportUtil.createStreamHTML( report, out );
-          break;
+          StreamRepository repository = new StreamRepository( out );
+          ContentLocation root = repository.getRoot();
+          StreamHtmlOutputProcessor html = new StreamHtmlOutputProcessor( report.getConfiguration() );
+          AllItemsHtmlPrinter printer = new AllItemsHtmlPrinter( report.getResourceManager() );
+          printer.setContentWriter( root, new DefaultNameGenerator( root, "index", "html" ) );
+          printer.setDataWriter( null, null );
+          printer.setUrlRewriter( new FileSystemURLRewriter() );
+          html.setPrinter( printer );
+          return new StreamReportProcessor( report, html );
         case TXT:
-          PlainTextReportUtil.createPlainText( report, out );
-          break;
+          float cpi = number( report, "CharsPerInch", 10 );
+          float lpi = number( report, "LinesPerInch", 6 );
+          return new PageableReportProcessor( report, new PageableTextOutputProcessor( new TextFilePrinterDriver( out, cpi, lpi ), report.getConfiguration() ) );
         default:
-          XmlTableReportUtil.createFlowXML( report, out );
+          return new FlowReportProcessor( report, new XmlTableOutputProcessor( out,
+            new XmlTableOutputProcessorMetaData( XmlTableOutputProcessorMetaData.PAGINATION_MANUAL ) ) );
+      }
+    }
+
+    private static float number( MasterReport report, String key, float dflt ) {
+      String v = report.getConfiguration().getConfigProperty( "org.pentaho.reporting.engine.classic.core.modules.output.pageable.plaintext." + key );
+      try {
+        return v == null ? dflt : Float.parseFloat( v );
+      } catch ( NumberFormatException e ) {
+        return dflt;
       }
     }
   }
@@ -122,9 +157,39 @@ final class ReportExport {
     ReportPreview.environment( report );
     report.getResourceManager().registerLoader( new PreviewImages( run ) ); // the report's own files only (DocumentIO)
     Guarded out = new Guarded( run );
-    format.write( report, out );
-    run.check();
+    AbstractReportProcessor processor = format.processor( report, out );
+    // review of #78: the run's clock stops the report itself (not just its next write: Excel writes once, at the end)
+    run.onStop( processor::cancel );
+    processor.addReportProgressListener( new Progress( run ) );
+    try {
+      processor.processReport();
+      out.flush();
+      run.check();
+    } catch ( Exception e ) {
+      run.check(); // a stopped run fails with whatever stopping it broke: say why it stopped
+      throw e;
+    } finally {
+      processor.close();
+    }
     return new Result( out.bytes.toByteArray(), null );
+  }
+
+  /** Checks the run (its clock, a stop) as the report is laid out, page by page or row by row. */
+  private record Progress( PreviewRun run ) implements ReportProgressListener {
+    @Override
+    public void reportProcessingStarted( ReportProgressEvent e ) {
+      run.check();
+    }
+
+    @Override
+    public void reportProcessingUpdate( ReportProgressEvent e ) {
+      run.check();
+    }
+
+    @Override
+    public void reportProcessingFinished( ReportProgressEvent e ) {
+      // checked after processing
+    }
   }
 
   /** Checks the run on every write (its clock, a stop) and stops it past {@link #MAX_BYTES}. */
@@ -144,7 +209,7 @@ final class ReportExport {
     @Override
     public void write( byte[] b, int off, int len ) throws IOException {
       run.check();
-      if ( bytes.size() + len > MAX_BYTES ) {
+      if ( bytes.size() + len > maxBytes ) {
         run.stop( PreviewRun.Reason.SIZE );
         run.check();
       }

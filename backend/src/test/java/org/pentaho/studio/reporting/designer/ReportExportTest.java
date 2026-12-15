@@ -89,4 +89,31 @@ class ReportExportTest {
         ReportExport.Format.CSV, run ).bytes() );
     }
   }
+
+  @Test
+  void anXlsxExportIsStoppedWhileTheReportIsLaidOut() throws Exception {
+    // review of #78: Excel writes once, at the end; the clock must stop the report itself, with the time message
+    byte[] prpt = DocumentWriter.write( ReportPreviewTest.report( 40_000 ) );
+    long t = System.nanoTime();
+    try ( PreviewRun run = PreviewRun.start( "suzy", "export-xlsx", 0, 150 ) ) {
+      PreviewRun.Stopped s = assertThrows( PreviewRun.Stopped.class, () -> ReportExport.export( prpt, null, ReportExport.Format.XLSX, run ) );
+      assertEquals( PreviewRun.Reason.TIME, s.reason );
+    }
+    assertTrue( ( System.nanoTime() - t ) / 1_000_000 < 10_000, "stopped promptly, not after the whole report" );
+  }
+
+  @Test
+  void anExportOverTheSizeLimitStopsWithTheSizeMessage() throws Exception {
+    int was = ReportExport.maxBytes;
+    ReportExport.maxBytes = 2_000;
+    try {
+      byte[] prpt = DocumentWriter.write( ReportPreviewTest.report( 500 ) );
+      for ( ReportExport.Format f : new ReportExport.Format[] { ReportExport.Format.CSV, ReportExport.Format.PDF } ) {
+        PreviewRun.Stopped s = assertThrows( PreviewRun.Stopped.class, () -> export( prpt, f ), f.name() );
+        assertEquals( PreviewRun.Reason.SIZE, s.reason, f.name() );
+      }
+    } finally {
+      ReportExport.maxBytes = was;
+    }
+  }
 }
