@@ -17,6 +17,8 @@ export const EXPORT_FORMATS = [
   ['txt', 'Plain text'],
   ['xml', 'XML'],
 ] as const;
+/** What a format leaves out, for the menu (CWBA-442): the engine's rich text writer drops every picture but JPEGs. */
+export const FORMAT_HINT: Partial<Record<(typeof EXPORT_FORMATS)[number][0], string>> = { rtf: 'no charts, barcodes or PNG images' };
 export type ExportFormat = (typeof EXPORT_FORMATS)[number][0];
 
 /** The parameter values the report preview last used, per report, so an export runs with the same ones. */
