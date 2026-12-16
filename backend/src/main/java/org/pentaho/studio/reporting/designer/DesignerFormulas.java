@@ -205,6 +205,18 @@ public final class DesignerFormulas {
   }
 
   /**
+   * Why a formula set or changed on the web can't be saved (CWBA-435): a refusal, and one the engine can't run, such as
+   * an unknown function, because it stops every preview and run of the report; null when it can, or is empty.
+   */
+  public static String problem( String text ) {
+    if ( text == null || text.isBlank() ) {
+      return null;
+    }
+    ObjectNode c = check( text.startsWith( "report:" ) ? "=" + text.substring( 7 ) : text );
+    return c.path( "ok" ).asBoolean() ? null : "the formula can't be used: " + c.at( "/error/message" ).asText();
+  }
+
+  /**
    * Evaluates a formula against values by field name ({"AMOUNT": "12.5"} or numbers, booleans): {ok, value, type} or
    * {ok: false, error}. Functions that need a running report (export type, row count...) answer with an error.
    */

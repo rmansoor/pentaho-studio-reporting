@@ -86,6 +86,35 @@ class ExpressionRulesTest {
     }
   }
 
+  /** CWBA-435: such a formula stops every preview and run of the report, so it isn't saved; the message names the function and the place. */
+  @Test
+  void aFormulaTheEngineCantRunIsRefused() throws Exception {
+    String formula = FormulaExpression.class.getName();
+    refusedEverywhere( "NOSUCHFN isn't a formula function", PIE, "tooltipFormula", "=NOSUCHFN([NAME])" );
+    byte[] stored = DocumentWriter.write( ReportPreviewTest.report( 1 ) );
+    ObjectNode doc;
+    for ( String bad : new String[] { "=IF([ID] > 1; NOSUCHFN([ID]); 0)", "report:NOSUCHFN(1)", "=SUM([ID]; 2" } ) {
+      doc = DocumentSaveTest.doc( stored );
+      ( (ArrayNode) doc.at( "/report/expressions" ) ).add( FunctionEditorTest.fn( "Margin", formula, "formula", bad ) );
+      refused( "function Margin", stored, doc );
+      refused( bad.contains( "NOSUCHFN" ) ? "NOSUCHFN isn't a formula function" : "the formula can't be used", stored, doc );
+    }
+    // a right one, an empty one, and a wrong one that the report already had, are saved
+    doc = DocumentSaveTest.doc( stored );
+    ( (ArrayNode) doc.at( "/report/expressions" ) ).add( FunctionEditorTest.fn( "good", formula, "formula", "=if([ID] > 1; \"a\"; \"b\")" ) );
+    ( (ArrayNode) doc.at( "/report/expressions" ) ).add( FunctionEditorTest.fn( "empty", formula, "formula", "" ) );
+    DocumentSave.save( stored, doc );
+    MasterReport r = ReportPreviewTest.report( 1 );
+    FormulaExpression old = new FormulaExpression();
+    old.setName( "old" );
+    old.setFormula( "=NOSUCHFN(1)" );
+    r.addExpression( old );
+    byte[] had = DocumentWriter.write( r );
+    doc = DocumentSaveTest.doc( had );
+    ( (ObjectNode) doc.get( "report" ) ).put( "name", "renamed" );
+    DocumentSave.save( had, doc );
+  }
+
   @Test
   void ordinaryValuesAreSaved() throws Exception {
     byte[] stored = DocumentWriter.write( ReportPreviewTest.report( 1 ) );
