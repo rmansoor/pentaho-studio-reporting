@@ -42,6 +42,7 @@
   <!-- Web Report Designer metadata (RD-0.3, CWBA-225) -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerMetadataResource"/>
   <bean class="org.pentaho.studio.reporting.SystemResource"/>
+  <bean class="org.pentaho.studio.reporting.FileResource"/>
   <!-- Web Report Designer layout (RD-1.1, CWBA-230) -->
   <bean class="org.pentaho.studio.reporting.designer.layout.DesignerLayoutResource"/>
   <!-- Web Report Designer fields (RD-1.9, CWBA-238) -->
