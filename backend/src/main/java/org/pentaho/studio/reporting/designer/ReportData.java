@@ -61,9 +61,9 @@ final class ReportData {
     }
     // RD-3.2: the report's row limit and query timeout (0: none), bounded
     for ( String[] k : new String[][] { { "queryLimit", "1000000" }, { "queryTimeout", "3600" } } ) {
-      JsonNode b = before.get( k[ 0 ] );
       JsonNode a = after.get( k[ 0 ] );
-      if ( a == null || Objects.equals( b, a ) ) {
+      // compared with the report as it is now, see the query below
+      if ( a == null || a.isIntegralNumber() && a.asLong() == ( k[ 0 ].equals( "queryLimit" ) ? report.getQueryLimit() : report.getQueryTimeout() ) ) {
         continue;
       }
       int max = Integer.parseInt( k[ 1 ] );
@@ -78,7 +78,9 @@ final class ReportData {
       }
       changes++;
     }
-    String bq = before.path( "query" ).isTextual() ? before.get( "query" ).asText() : null;
+    // The engine also keeps the query and the limits as attributes of the report, which are in the document and were just
+    // applied. After a save the browser still has those of the file it opened, so they would put the old query back (CWBA-425).
+    String bq = report.getQuery() == null || report.getQuery().isEmpty() ? null : report.getQuery();
     String aq = after.path( "query" ).isTextual() && !after.get( "query" ).asText().isEmpty() ? after.get( "query" ).asText() : null;
     if ( !Objects.equals( bq, aq ) ) {
       if ( aq != null ) {
