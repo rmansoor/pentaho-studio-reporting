@@ -27,10 +27,10 @@ export function applyOps(report: DesignerElement, el: DesignerElement, c: Compil
   // CWBA-431: what earlier rules set and these don't; a formula the dialog couldn't show as rules stays
   const { unread } = appliedRules(report, el);
   for (const name of Object.keys(el.styleExpressions)) {
-    if (!c.styleExpressions[name] && STYLES.has(name) && !unread.includes(name)) ops.push({ kind: 'styleExpression', id: el.id, name, value: null });
+    if (!c.styleExpressions[name] && STYLES.has(name) && !unread.includes(name)) ops.push({ kind: 'styleExpression', id: el.id, name, value: undefined });
   }
   if (!c.attributeExpressions[CORE]?.['format-string'] && arrows(formulaOf(el.attributeExpressions[CORE]?.['format-string']), fieldOf(el))) {
-    ops.push({ kind: 'attributeExpression', id: el.id, ns: CORE, name: 'format-string', value: null });
+    ops.push({ kind: 'attributeExpression', id: el.id, ns: CORE, name: 'format-string', value: undefined });
   }
   for (const [name, value] of Object.entries(c.styleExpressions)) ops.push({ kind: 'styleExpression', id: el.id, name, value });
   for (const [ns, list] of Object.entries(c.attributeExpressions)) {

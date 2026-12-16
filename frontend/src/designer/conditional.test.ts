@@ -97,9 +97,16 @@ describe('rules read back from their formulas (CWBA-431)', () => {
     const x = field({ paint: ARROW_COLOUR, 'background-color': SCALE, 'font-bold': '[X]>1' }, ARROWS);
     const ops = applyOps(report(), x, { styleExpressions: { paint: f('=1') }, attributeExpressions: {}, functions: [] } as unknown as CompiledRules);
     expect(ops).toEqual([
-      { kind: 'styleExpression', id: 'x', name: 'background-color', value: null },
-      { kind: 'attributeExpression', id: 'x', ns: CORE, name: 'format-string', value: null },
+      { kind: 'styleExpression', id: 'x', name: 'background-color', value: undefined },
+      { kind: 'attributeExpression', id: 'x', ns: CORE, name: 'format-string', value: undefined },
       { kind: 'styleExpression', id: 'x', name: 'paint', value: f('=1') },
     ]);
+    // and they are gone from the document: an empty one would be refused when the report is saved
+    const d = doc();
+    const at = (n: DesignerElement): DesignerElement | undefined => (n.id === 'x' ? n : n.children?.map(at).find(Boolean));
+    Object.assign(at(d.report)!, { styleExpressions: x.styleExpressions, attributeExpressions: x.attributeExpressions });
+    const after = at(apply(d, { kind: 'batch', ops }).doc.report)!;
+    expect(Object.keys(after.styleExpressions).sort()).toEqual(['font-bold', 'paint']);
+    expect(after.attributeExpressions).toEqual({});
   });
 });
