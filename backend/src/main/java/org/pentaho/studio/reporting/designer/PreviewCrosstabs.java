@@ -6,6 +6,8 @@ import org.pentaho.reporting.engine.classic.core.CompoundDataFactory;
 import org.pentaho.reporting.engine.classic.core.CrosstabCell;
 import org.pentaho.reporting.engine.classic.core.CrosstabCellBody;
 import org.pentaho.reporting.engine.classic.core.CrosstabColumnGroup;
+import org.pentaho.reporting.engine.classic.core.CrosstabOtherGroup;
+import org.pentaho.reporting.engine.classic.core.CrosstabRowGroup;
 import org.pentaho.reporting.engine.classic.core.DataFactory;
 import org.pentaho.reporting.engine.classic.core.DataFactoryContext;
 import org.pentaho.reporting.engine.classic.core.DataRow;
@@ -22,8 +24,8 @@ import org.pentaho.reporting.engine.classic.core.util.CloseableTableModel;
 import javax.swing.table.TableModel;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,17 +37,36 @@ import java.util.Set;
  * lay out. A preview keeps the rows of the first {@value #MAX_COLUMNS} columns and says so in a note; a report that
  * runs has them all. The limit works on the crosstab's query result, for every crosstab in the report, also one made in
  * Report Designer.
+ * <p>
+ * With many empty cells, fewer columns may be shown, and an export refused, on a server whose engine can't put such
+ * columns in order ({@link CrosstabPaths}). A crosstab that the server's engine would print with values under the wrong
+ * column is refused in both ({@link CrosstabOrder}).
  */
 final class PreviewCrosstabs {
   /** The most columns of values: values of the column fields, times the measures in a cell. */
   static final int MAX_COLUMNS = 100;
 
-  private final Map<String, Integer> wide = new LinkedHashMap<>();
+  /** For each crosstab that was cut: its columns, and those shown. */
+  private final Map<String, int[]> wide = new LinkedHashMap<>();
+  /** Every column has to be there (an export), so one that can't be laid out is refused. */
+  private final boolean whole;
+  private DocumentApplier.Refused refusal;
+
+  PreviewCrosstabs( boolean whole ) {
+    this.whole = whole;
+  }
+
+  /** After a run failed: the reason, when it is a crosstab's. */
+  void check() {
+    if ( refusal != null ) {
+      throw refusal;
+    }
+  }
 
   List<String> notes() {
     List<String> out = new ArrayList<>();
     wide.forEach( ( what, n ) -> out.add( String.format( Locale.US, "%s has %,d columns in the preview's data; the preview shows the first %d. "
-      + "Filter the query, or choose a column field with fewer values", what, n, MAX_COLUMNS ) ) );
+      + "Filter the query, or choose a column field with fewer values", what, n[ 0 ], n[ 1 ] ) ) );
     return out;
   }
 
@@ -56,10 +77,17 @@ final class PreviewCrosstabs {
    */
   void limit( AbstractReportDefinition report, CompoundDataFactory usable ) {
     List<String> columns = new ArrayList<>();
+    List<String> across = new ArrayList<>();
     int measures = 1;
+    int others = 0; // each of their values makes a crosstab of its own
     for ( Group g = report.getRootGroup(); g != null; g = g.getBody().getGroup() ) {
       if ( g instanceof CrosstabColumnGroup && ( (CrosstabColumnGroup) g ).getField() != null ) {
         columns.add( ( (CrosstabColumnGroup) g ).getField() );
+      } else if ( g instanceof CrosstabRowGroup && ( (CrosstabRowGroup) g ).getField() != null ) {
+        across.add( ( (CrosstabRowGroup) g ).getField() );
+      } else if ( g instanceof CrosstabOtherGroup && ( (CrosstabOtherGroup) g ).getField() != null ) {
+        across.add( ( (CrosstabOtherGroup) g ).getField() );
+        others++;
       }
       if ( g.getBody() instanceof CrosstabCellBody ) {
         CrosstabCell cell = ( (CrosstabCellBody) g.getBody() ).findElement( null, null );
@@ -75,48 +103,108 @@ final class PreviewCrosstabs {
     CompoundDataFactory own = new CompoundDataFactory();
     // each source on its own: the engine takes a compound one apart
     for ( DataFactory d : DesignerFields.flatten( usable ) ) {
-      own.add( new Narrow( d.derive(), computed ? null : report.getQuery(), columns, measures, !Boolean.FALSE.equals( report.getAutoSort() ), name, this ) );
+      own.add( new Narrow( d.derive(), computed ? null : report.getQuery(), columns, across, others, measures, !Boolean.FALSE.equals( report.getAutoSort() ), name, this ) );
     }
     report.setDataFactory( own );
   }
 
-  private TableModel narrow( TableModel data, List<String> columns, int measures, boolean sorted, String name ) {
-    int[] index = new int[ columns.size() ];
-    for ( int i = 0; i < index.length; i++ ) {
-      index[ i ] = -1;
-      for ( int c = 0; c < data.getColumnCount(); c++ ) {
-        index[ i ] = columns.get( i ).equals( data.getColumnName( c ) ) ? c : index[ i ];
-      }
-      if ( index[ i ] < 0 ) {
-        return data; // not a column of the query: the crosstab shows no values for it
-      }
-    }
-    int most = Math.max( 1, MAX_COLUMNS / measures );
-    Set<List<Object>> all = new HashSet<>();
-    for ( int r = 0; r < data.getRowCount(); r++ ) {
-      all.add( key( data, r, index ) );
-    }
-    if ( all.size() <= most ) {
-      return data;
+  private TableModel narrow( TableModel data, List<String> columns, List<String> across, int others, int measures, boolean sorted, String name ) {
+    int[] index = index( data, columns );
+    if ( index == null ) {
+      return data; // not columns of the query: the crosstab shows no values for them
     }
     MetaTableModel rows = new MetaNormalizedTableModel( data );
-    SortConstraint[] order = sorted ? columns.stream().map( c -> new SortConstraint( c, true ) ).toArray( SortConstraint[]::new ) : new SortConstraint[ 0 ];
-    Set<List<Object>> first = new HashSet<>();
-    for ( int r : TableSorter.sort( rows, order ) ) {
-      if ( first.size() == most ) {
-        break;
+    List<String> fields = new ArrayList<>( across );
+    fields.addAll( columns );
+    // the columns in the order they are first met, and which of them each row of the crosstab has
+    Map<List<Object>, Integer> all = new LinkedHashMap<>();
+    for ( int r : TableSorter.sort( rows, order( sorted, columns ) ) ) {
+      all.putIfAbsent( key( data, r, index ), all.size() );
+    }
+    int[] rowIndex = index( data, across );
+    Map<List<Object>, Set<Integer>> chains = new LinkedHashMap<>();
+    for ( int r : TableSorter.sort( rows, order( sorted, fields ) ) ) {
+      chains.computeIfAbsent( rowIndex == null ? List.of() : key( data, r, rowIndex ), k -> new LinkedHashSet<>() ).add( all.get( key( data, r, index ) ) );
+    }
+    int most = whole ? all.size() : Math.min( all.size(), Math.max( 1, MAX_COLUMNS / measures ) );
+    while ( most > 1 && !CrosstabPaths.feasible( chains( chains, most ) ) ) {
+      if ( whole ) {
+        throw new DocumentApplier.Refused( String.format( Locale.US, "%s has %,d columns and many empty cells, more than this server's reporting engine can put in order. "
+          + "Filter the query, or choose a column field with fewer values", name, all.size() * measures ) );
       }
-      first.add( key( data, r, index ) );
+      most = most * 3 / 4;
+    }
+    if ( CrosstabOrder.misplaces() ) {
+      // also beyond the columns shown, as the finished report has them all
+      int checked = CrosstabPaths.feasible( chains( chains, all.size() ) ) ? all.size() : most;
+      for ( List<List<List<Object>>> crosstab : crosstabs( data, TableSorter.sort( rows, order( sorted, fields ) ), index, rowIndex, others, all, checked ) ) {
+        if ( !CrosstabOrder.fits( crosstab ) ) {
+          throw new DocumentApplier.Refused( name + " has empty cells that this server's reporting engine would print with values under the wrong column. "
+            + "Make the query return a row for every combination of its row and column fields, or have the engine updated (CWBA-436)" );
+        }
+      }
+    }
+    if ( most == all.size() ) {
+      return data;
     }
     int[] keep = new int[ data.getRowCount() ];
     int n = 0;
     for ( int r = 0; r < keep.length; r++ ) {
-      if ( first.contains( key( data, r, index ) ) ) {
+      if ( all.get( key( data, r, index ) ) < most ) {
         keep[ n++ ] = r;
       }
     }
-    wide.merge( name, all.size() * measures, Math::max );
+    wide.put( name, new int[] { all.size() * measures, most * measures } );
     return new Rows( rows, data, Arrays.copyOf( keep, n ) );
+  }
+
+  /** Each row's columns among the first {@code most}. */
+  private static List<int[]> chains( Map<List<Object>, Set<Integer>> rows, int most ) {
+    List<int[]> out = new ArrayList<>();
+    rows.values().forEach( r -> out.add( r.stream().mapToInt( Integer::intValue ).filter( c -> c < most ).toArray() ) );
+    return out;
+  }
+
+  /** The crosstabs the engine makes of the data: each one's rows, as the keys of their columns, the first {@code most} only. */
+  private static List<List<List<List<Object>>>> crosstabs( TableModel data, int[] sorted, int[] index, int[] rowIndex, int others, Map<List<Object>, Integer> all, int most ) {
+    List<List<List<List<Object>>>> out = new ArrayList<>();
+    List<Object> last = null;
+    for ( int r : sorted ) {
+      List<Object> column = key( data, r, index );
+      if ( all.get( column ) >= most ) {
+        continue;
+      }
+      List<Object> row = rowIndex == null ? List.of() : key( data, r, rowIndex );
+      if ( last == null || ( rowIndex != null && !last.subList( 0, others ).equals( row.subList( 0, others ) ) ) ) {
+        out.add( new ArrayList<>() );
+      }
+      List<List<List<Object>>> crosstab = out.get( out.size() - 1 );
+      if ( !row.equals( last ) || crosstab.isEmpty() ) {
+        crosstab.add( new ArrayList<>() );
+      }
+      crosstab.get( crosstab.size() - 1 ).add( column );
+      last = row;
+    }
+    return out;
+  }
+
+  private static SortConstraint[] order( boolean sorted, List<String> fields ) {
+    return sorted ? fields.stream().map( c -> new SortConstraint( c, true ) ).toArray( SortConstraint[]::new ) : new SortConstraint[ 0 ];
+  }
+
+  /** The fields' places in a query's result, or null when one isn't there. */
+  private static int[] index( TableModel data, List<String> fields ) {
+    int[] index = new int[ fields.size() ];
+    for ( int i = 0; i < index.length; i++ ) {
+      index[ i ] = -1;
+      for ( int c = 0; c < data.getColumnCount(); c++ ) {
+        index[ i ] = fields.get( i ).equals( data.getColumnName( c ) ) ? c : index[ i ];
+      }
+      if ( index[ i ] < 0 ) {
+        return null;
+      }
+    }
+    return index;
   }
 
   private static List<Object> key( TableModel data, int row, int[] index ) {
@@ -162,16 +250,20 @@ final class PreviewCrosstabs {
     private final DataFactory source;
     private final String query;
     private final List<String> columns;
+    private final List<String> across;
+    private final int others;
     private final int measures;
     private final boolean sorted;
     private final String name;
     private final transient PreviewCrosstabs all;
 
     /** @param query the crosstab's query, or null for any (a formula works it out) */
-    Narrow( DataFactory source, String query, List<String> columns, int measures, boolean sorted, String name, PreviewCrosstabs all ) {
+    Narrow( DataFactory source, String query, List<String> columns, List<String> across, int others, int measures, boolean sorted, String name, PreviewCrosstabs all ) {
       this.source = source;
       this.query = query;
       this.columns = columns;
+      this.across = across;
+      this.others = others;
       this.measures = measures;
       this.sorted = sorted;
       this.name = name;
@@ -181,17 +273,25 @@ final class PreviewCrosstabs {
     @Override
     public TableModel queryData( String q, DataRow parameters ) throws ReportDataFactoryException {
       TableModel data = source.queryData( q, parameters );
-      return data == null || ( query != null && !query.equals( q ) ) ? data : all.narrow( data, columns, measures, sorted, name );
+      if ( data == null || ( query != null && !query.equals( q ) ) ) {
+        return data;
+      }
+      try {
+        return all.narrow( data, columns, across, others, measures, sorted, name );
+      } catch ( DocumentApplier.Refused r ) {
+        all.refusal = r; // the engine wraps what a data source throws
+        throw r;
+      }
     }
 
     @Override
     public DataFactory derive() {
-      return new Narrow( source.derive(), query, columns, measures, sorted, name, all );
+      return new Narrow( source.derive(), query, columns, across, others, measures, sorted, name, all );
     }
 
     @Override
     public DataFactory clone() {
-      return new Narrow( (DataFactory) source.clone(), query, columns, measures, sorted, name, all );
+      return new Narrow( (DataFactory) source.clone(), query, columns, across, others, measures, sorted, name, all );
     }
 
     @Override
