@@ -173,7 +173,8 @@ public final class DesignerFields {
       Object type = a.getMetaAttribute( MetaAttributeNames.Core.NAMESPACE, MetaAttributeNames.Core.TYPE, Class.class, ctx );
       Object label = system ? SystemValues.label( name )
         : a.getMetaAttribute( MetaAttributeNames.Formatting.NAMESPACE, MetaAttributeNames.Formatting.LABEL, String.class, ctx );
-      if ( label == null && columns instanceof TypedColumns && ( source == null || MetaAttributeNames.Core.SOURCE_VALUE_TABLE.equals( source ) ) ) {
+      if ( ( label == null || label.equals( name ) ) && columns instanceof TypedColumns
+        && ( source == null || MetaAttributeNames.Core.SOURCE_VALUE_TABLE.equals( source ) ) ) {
         label = ( (TypedColumns) columns ).labels.get( name );
       }
       ObjectNode f = fields.addObject();
