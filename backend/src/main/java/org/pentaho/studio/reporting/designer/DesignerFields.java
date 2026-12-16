@@ -19,6 +19,8 @@ import org.pentaho.reporting.engine.classic.core.wizard.DataSchema;
 import org.pentaho.reporting.engine.classic.core.wizard.DataSchemaCompiler;
 import org.pentaho.reporting.engine.classic.core.wizard.DefaultDataAttributeContext;
 import org.pentaho.reporting.engine.classic.core.MetaAttributeNames;
+import org.pentaho.reporting.engine.classic.core.MetaTableModel;
+import org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactoryModule;
 
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableModel;
@@ -171,6 +173,9 @@ public final class DesignerFields {
       Object type = a.getMetaAttribute( MetaAttributeNames.Core.NAMESPACE, MetaAttributeNames.Core.TYPE, Class.class, ctx );
       Object label = system ? SystemValues.label( name )
         : a.getMetaAttribute( MetaAttributeNames.Formatting.NAMESPACE, MetaAttributeNames.Formatting.LABEL, String.class, ctx );
+      if ( label == null && columns instanceof TypedColumns && ( source == null || MetaAttributeNames.Core.SOURCE_VALUE_TABLE.equals( source ) ) ) {
+        label = ( (TypedColumns) columns ).labels.get( name );
+      }
       ObjectNode f = fields.addObject();
       f.put( "name", name );
       f.put( "type", type instanceof Class ? ( (Class<?>) type ).getName() : "java.lang.Object" );
@@ -574,6 +579,8 @@ public final class DesignerFields {
   /** A table with the query's column names and types and no rows. */
   private static final class TypedColumns extends DefaultTableModel {
     private final Class<?>[] types;
+    /** CWBA-432: what the data source calls its columns (a Metadata model's column names; their ids are the fields' names). */
+    final java.util.Map<String, String> labels = new java.util.HashMap<>();
 
     TypedColumns( TableModel t ) {
       super( 0, t.getColumnCount() );
@@ -582,6 +589,14 @@ public final class DesignerFields {
       for ( int i = 0; i < names.length; i++ ) {
         names[ i ] = t.getColumnName( i );
         types[ i ] = t.getColumnClass( i );
+        DataAttributes a = t instanceof MetaTableModel ? ( (MetaTableModel) t ).getColumnAttributes( i ) : null;
+        for ( String domain : a == null ? new String[ 0 ] : new String[] { MetaAttributeNames.Formatting.NAMESPACE, PmdDataFactoryModule.META_DOMAIN } ) {
+          Object label = a.getMetaAttribute( domain, domain.equals( PmdDataFactoryModule.META_DOMAIN ) ? "name" : MetaAttributeNames.Formatting.LABEL,
+            String.class, new DefaultDataAttributeContext() );
+          if ( label instanceof String && !( (String) label ).isBlank() ) {
+            labels.putIfAbsent( names[ i ], (String) label );
+          }
+        }
       }
       setColumnIdentifiers( names );
     }
