@@ -144,6 +144,10 @@ describe('Metadata editor model', () => {
     expect(mqlReason({ ...q1, model: '' }, '')).toContain('model');
     expect(mqlReason({ ...q1, filters: [{ column: 'X', op: 'EQUAL', values: [] }] }, '')).toContain('value');
     expect(mqlReason({ ...q1, filters: [{ column: 'X', op: 'EQUAL', values: ['a'], param: 'bad name' }] }, '')).toContain('parameter');
+    // CWBA-426: a filter that can't read its parameter isn't saved with the parameter left out
+    expect(mqlReason({ ...q1, filters: [{ column: 'X', op: 'GTE', values: [], param: 'From' }] }, '')).toBeNull();
+    expect(mqlReason({ ...q1, filters: [{ column: 'X', op: 'BETWEEN', values: ['2026-10-01', '2026-10-31'], param: 'From' }] }, '')).toContain('two filters');
+    expect(mqlReason({ ...q1, filters: [{ column: 'X', op: 'CONTAINS', values: ['a'], param: 'From' }] }, '')).toContain("can't read a parameter");
     expect(mqlReason(null, '<mql><domain_id>x</domain_id></mql>')).toBeNull();
     expect(mqlReason(null, '<?xml version="1.0"?>\n<mql/>')).toBeNull();
     expect(mqlReason(null, 'SELECT 1')).toContain('<mql>');
