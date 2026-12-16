@@ -207,6 +207,13 @@ public final class DesignerMetadata {
    * engine's own types are looked at.
    */
   static void choices( ObjectNode n, Class<?> type ) {
+    if ( type != null && type.isEnum() ) {
+      ArrayNode a = n.putArray( "values" );
+      for ( Object c : type.getEnumConstants() ) {
+        a.add( ( (Enum<?>) c ).name() );
+      }
+      return;
+    }
     if ( type == null || !type.getName().startsWith( "org.pentaho.reporting.engine.classic.core." ) ) {
       return;
     }

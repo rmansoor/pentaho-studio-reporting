@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignerDocument, DesignerElement, DesignerMetadata } from './designerApi';
 import { CLIP_KIND, MAX_CLIP_CHARS, MAX_ELEMENTS, copyClip, copyable, parseClip, pasteFormatOps, pasteOps, type Clip } from './clipboard';
+import { chartOf } from './charts';
+import { chart as P, chartElement } from './charts.fixture';
 import { History } from './ops';
 
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
@@ -139,5 +141,61 @@ describe('paste format', () => {
       { kind: 'attribute', id: 't1', ns: CORE, name: 'format-string', value: '#,##0' },
       { kind: 'style', id: 't2', name: 'font-size', value: '14' },
     ]);
+  });
+});
+
+describe('charts (RD-8.2)', () => {
+  const from = (props: Record<string, unknown> = {}) => {
+    const c = chartElement();
+    Object.assign((c.attributeExpressions[CORE].value as { properties: Record<string, unknown> }).properties, props);
+    return docOf('/a.prpt', [{ ...c, id: 'r.0.0' }, el('r.0.1', 'band', [{ ...structuredClone(c), id: 'r.0.1.0' }])]);
+  };
+  const into = (path: string, fields: string[] = ['Sales']) => docOf(path, [], fields);
+  const pasted = (src: DesignerDocument, target: DesignerDocument, id = 'r.0.0') => {
+    // through the clipboard's text, as another tab or application would hand it over
+    const parsed = parseClip(JSON.stringify(copyClip(src, [id])));
+    if ('error' in parsed) throw new Error(parsed.error);
+    const r = pasteOps(parsed.clip, target, target.report.children![1]);
+    const top = r.ops.map((o) => (o.kind === 'insert' ? o.element : null)!)[0];
+    return { ...r, chart: chartOf(top.type === 'band' ? top.children![0] : top)! };
+  };
+
+  it('copies a chart with its data, as a new element', () => {
+    const src = from({ expressionMap: { class: 'java.util.LinkedHashMap', $map: {} } });
+    const r = pasted(src, into('/b.prpt'));
+    expect([r.refused, r.notes, r.missingFields]).toEqual([[], [], []]);
+    expect(r.ids[0]).toMatch(/^new:/);
+    expect(r.chart.primary).toEqual(chartOf(src.report.children![0].children![0])!.primary);
+    expect(r.chart.chart).toEqual({ class: P('PieChartExpression'), properties: { titleText: 'Sales', showLegend: 'true' } });
+  });
+
+  it("never brings a chart's script, to another report, its own, or inside a band", () => {
+    const src = from({ postProcessingScript: 'return chart;', postProcessingLanguage: 'beanshell' });
+    for (const [path, id] of [['/b.prpt', 'r.0.0'], ['/a.prpt', 'r.0.0'], ['/b.prpt', 'r.0.1']]) {
+      const r = pasted(src, into(path), id);
+      expect(r.ops).toHaveLength(1);
+      expect(JSON.stringify(r.ops)).not.toMatch(/postProcessing|return chart/);
+      expect(r.notes).toEqual([expect.stringMatching(/without its script/)]);
+    }
+    // the chart it was copied from keeps it
+    expect(JSON.stringify(src)).toContain('return chart;');
+  });
+
+  it("leaves out formulas and another report's image file, and says so", () => {
+    const formulas = pasted(from({ expressionMap: { class: 'java.util.LinkedHashMap', $map: { titleText: { $expression: { class: 'x' } } } } }), into('/b.prpt'));
+    expect(formulas.notes).toEqual([expect.stringMatching(/without the formulas on titleText/)]);
+    expect(formulas.chart.chart.properties).not.toHaveProperty('expressionMap');
+    for (const image of ['resources/image0.png', 'file:///etc/x.png', { $resource: 'x' }]) {
+      const r = pasted(from({ backgroundImage: image }), into('/b.prpt'));
+      expect(r.notes).toEqual([expect.stringMatching(/without its background image/)]);
+      expect(r.chart.chart.properties).not.toHaveProperty('backgroundImage');
+    }
+    // its own report has the file; a web address is checked by the server
+    expect(pasted(from({ backgroundImage: 'resources/image0.png' }), into('/a.prpt')).chart.chart.properties!.backgroundImage).toBe('resources/image0.png');
+    expect(pasted(from({ backgroundImage: 'https://example.com/a.png' }), into('/b.prpt')).chart.chart.properties!.backgroundImage).toBe('https://example.com/a.png');
+  });
+
+  it('names the fields the other report may not have', () => {
+    expect(pasted(from(), into('/b.prpt', [])).missingFields).toEqual(['Sales']);
   });
 });
