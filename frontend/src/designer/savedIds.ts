@@ -1,7 +1,28 @@
-import type { DesignerDocument, DesignerElement } from './designerApi';
+import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import { CORE } from './canvasStyle';
 import { WIZARD, XT } from './crosstab';
 import { newId, type Op } from './ops';
+
+/**
+ * Each item of a list with the one it became in the saved file, which may list them in another order (CWBA-425): the
+ * same by `exact`, else the only one left by `loose`; null when that leaves any without one.
+ */
+function matched<T>(sent: T[], saved: T[], exact: (t: T) => unknown, loose: (t: T) => unknown): [T, T][] | null {
+  if (sent.length !== saved.length) return null;
+  const left = [...saved];
+  const pairs: [T, T][] = [];
+  const rest = sent.filter((x) => {
+    const i = left.findIndex((y) => JSON.stringify(exact(y)) === JSON.stringify(exact(x)));
+    if (i >= 0) pairs.push([x, left.splice(i, 1)[0]]);
+    return i < 0;
+  });
+  for (const x of rest) {
+    const same = (y: T) => JSON.stringify(loose(y)) === JSON.stringify(loose(x));
+    if (rest.filter(same).length !== 1 || left.filter(same).length !== 1) return null;
+    pairs.push([x, left.find(same)!]);
+  }
+  return pairs;
+}
 
 /**
  * An element's id is its place in the saved file (r.0.2; a new element has a new: id until it is saved), and so are
@@ -32,6 +53,10 @@ export class SavedIds {
   private ids = new Map<string, string>();
   /** Functions and data sources, whose ids are only unique in their report: "<report's old id> <old id>". */
   private lists = new Map<string, string>();
+  /** Properties a function has in the saved file and didn't have when it was sent (the engine's defaults, such as active), by the same key. */
+  private added = new Map<string, Record<string, unknown>>();
+  /** The MQL the server wrote for the query builder's queries, by the same key: what "Edit as MQL" starts from. */
+  private mql = new Map<string, Record<string, string>>();
   /** Elements that the saved file no longer has; an undo adds them as new ones. */
   private gone = new Map<string, string>();
 
@@ -52,12 +77,17 @@ export class SavedIds {
       this.parts(a, b);
       return true;
     }
-    for (const k of ['expressions', 'dataSources'] as const) {
-      const x: { id?: string }[] = a[k] ?? [];
-      const y: { id?: string }[] = b[k] ?? [];
-      if (x.length !== y.length) return false;
-      x.forEach((e, i) => { if (e.id && y[i].id) this.lists.set(`${a.id} ${e.id}`, y[i].id!); });
+    const fns = matched(a.expressions ?? [], b.expressions ?? [], (f) => [f.class, f.name ?? '', f.properties ?? {}], (f) => [f.class, f.name ?? '']);
+    const sources = matched(a.dataSources ?? [], b.dataSources ?? [], (s) => [s.class, [...(s.queries ?? [])].sort()], (s) => [s.class]);
+    if (!fns || !sources) return false;
+    for (const [x, y] of [...fns, ...sources] as [{ id?: string }, { id?: string }][]) {
+      if (x.id && y.id) this.lists.set(`${a.id} ${x.id}`, y.id);
     }
+    for (const [x, y] of fns) {
+      const more = Object.entries(y.properties ?? {}).filter(([k]) => !(k in (x.properties ?? {})));
+      if (x.id && more.length) this.added.set(`${a.id} ${x.id}`, Object.fromEntries(more));
+    }
+    for (const [x, y] of sources) if (x.id && y.mql) this.mql.set(`${a.id} ${x.id}`, y.mql.texts);
     return (['children', 'subreports'] as const).every((k) => {
       const x = a[k] ?? [];
       const y = b[k] ?? [];
@@ -93,6 +123,22 @@ export class SavedIds {
     });
   }
 
+  private functions<T extends { id?: string; properties?: Record<string, unknown> }>(report: string, items: T[]): T[] {
+    return this.list(report, items).map((f, i) => {
+      const more = this.added.get(`${report} ${items[i].id}`);
+      return more ? { ...f, properties: { ...more, ...f.properties } } : f;
+    });
+  }
+
+  private sources(report: string, items: DataSource[]): DataSource[] {
+    return this.list(report, items).map((s, i) => {
+      const texts = this.mql.get(`${report} ${items[i].id}`);
+      if (!s.mql || !texts) return s;
+      const now = Object.fromEntries(Object.entries(s.mql.texts).map(([q, t]) => [q, s.mql!.builder[q] ? texts[q] ?? t : t]));
+      return { ...s, mql: { ...s.mql, texts: now } };
+    });
+  }
+
   element = (e: DesignerElement): DesignerElement => {
     const x = this.crosstabs.get(e.id);
     if (x && e.crosstab) {
@@ -107,8 +153,8 @@ export class SavedIds {
     ...e, id: this.id(e.id),
     ...(e.children ? { children: e.children.map(this.element) } : {}),
     ...(e.subreports ? { subreports: e.subreports.map(this.element) } : {}),
-    ...(e.expressions ? { expressions: this.list(e.id, e.expressions) } : {}),
-    ...(e.dataSources ? { dataSources: this.list(e.id, e.dataSources) } : {}),
+    ...(e.expressions ? { expressions: this.functions(e.id, e.expressions) } : {}),
+    ...(e.dataSources ? { dataSources: this.sources(e.id, e.dataSources) } : {}),
   });
 
   op = (op: Op): Op => {
@@ -122,11 +168,11 @@ export class SavedIds {
       case 'groups':
         return { ...op, report: this.id(op.report), rootGroup: this.element(op.rootGroup) };
       case 'data':
-        return { ...op, id: this.id(op.id), dataSources: this.list(op.id, op.dataSources) };
+        return { ...op, id: this.id(op.id), dataSources: this.sources(op.id, op.dataSources) };
       case 'functions':
-        return { ...op, ...(op.report ? { report: this.id(op.report) } : {}), expressions: this.list(op.report ?? 'r', op.expressions) };
+        return { ...op, ...(op.report ? { report: this.id(op.report) } : {}), expressions: this.functions(op.report ?? 'r', op.expressions) };
       case 'addFunction':
-        return { ...op, ...(op.report ? { report: this.id(op.report) } : {}), expression: this.list(op.report ?? 'r', [op.expression as { id?: string }])[0] as typeof op.expression };
+        return { ...op, ...(op.report ? { report: this.id(op.report) } : {}), expression: this.functions(op.report ?? 'r', [op.expression as { id?: string }])[0] as typeof op.expression };
       case 'removeFunction':
         return op.report ? { ...op, report: this.id(op.report) } : op;
       case 'parameters':

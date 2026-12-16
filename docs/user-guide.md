@@ -132,7 +132,11 @@ again shortly after each change, and **Run again** runs it with fresh data.
   charts then cover only those rows; a sub-report's cut isn't noted). A preview stops after 60 seconds or at more than
   500 pages. You can have two previews running at once, and a newer one replaces the older one of the same report tab.
 - **Wide crosstabs:** the preview shows the first 100 columns of a crosstab, with a note that says how many there are. The
-  finished report has them all.
+  finished report has them all. With many empty cells it can show fewer, and an export can be refused, until the server
+  has the reporting engine that handles such crosstabs.
+- **Crosstabs with empty cells:** an older reporting engine can print values under the wrong column. On such a server the
+  preview and the export refuse a crosstab this would happen to. A query that returns a row for every combination of
+  its row and column fields, empty ones included, avoids it, also when the report runs in the viewer.
 - **Links** aren't active in the preview. It is drawn as the server's HTML output, so a **watermark**, and elements that
   **overlap** others, may be missing from it; they print in the PDF. In a long report, a page can also end a few rows
   earlier or later than in the PDF.
