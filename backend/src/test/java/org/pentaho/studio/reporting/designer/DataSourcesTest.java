@@ -113,6 +113,22 @@ class DataSourcesTest {
     assertTrue( refusal( stored, bad ).contains( "isn't a query" ) );
   }
 
+  /** CWBA-425: the document that was saved is saved again, as the browser does: its attributes are still those of the opened file. */
+  @Test
+  void theActiveQueryAndTheLimitsStayWhenTheReportIsSavedAgain() throws Exception {
+    byte[] file = DocumentWriter.write( twoQueries() );
+    ObjectNode open = DocumentSaveTest.doc( file );
+    report( open ).put( "query", "b" ).put( "queryLimit", 10 ).put( "queryTimeout", 5 );
+    for ( String name : new String[] { "first", "second", "third" } ) {
+      report( open ).put( "name", name );
+      file = DocumentSave.save( file, open );
+      MasterReport r = DocumentIO.parse( file );
+      assertEquals( "b", r.getQuery(), name );
+      assertEquals( 10, r.getQueryLimit(), name );
+      assertEquals( 5, r.getQueryTimeout(), name );
+    }
+  }
+
   @Test
   void queriesAreAddedRenamedAndDeletedKeepingTheirText() throws Exception {
     MasterReport before = DocumentIO.parse( salesSummary );
