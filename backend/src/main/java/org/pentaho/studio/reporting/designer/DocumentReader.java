@@ -359,15 +359,13 @@ public final class DocumentReader {
   /** Marks an image embedded in the report: {"$embedded": "<its original file name>"}. */
   static final String EMBEDDED = "$embedded";
 
-  /** A Resource-role attribute holding the bytes of an image embedded in the report (a key over bytes). */
+  /** An attribute the server fetches, holding the bytes of an image embedded in the report (a key over bytes). */
   private static boolean embeddedImage( Element e, String ns, String name, Object v ) {
     if ( !( v instanceof org.pentaho.reporting.libraries.resourceloader.ResourceKey )
       || ( (org.pentaho.reporting.libraries.resourceloader.ResourceKey) v ).getIdentifier() instanceof String ) {
       return false;
     }
-    org.pentaho.reporting.engine.classic.core.metadata.AttributeMetaData am =
-      e.getMetaData() == null ? null : e.getMetaData().getAttributeDescription( ns, name );
-    return am != null && "Resource".equals( am.getValueRole() );
+    return ImageValues.fetched( e.getMetaData(), ns, name );
   }
 
   /**

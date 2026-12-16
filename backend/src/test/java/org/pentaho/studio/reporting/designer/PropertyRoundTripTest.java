@@ -51,6 +51,7 @@ class PropertyRoundTripTest {
       case "java.lang.Double": return n.path( "wholeNumbers" ).asBoolean() ? "12" : "12.5";
       case "java.lang.Integer":
       case "java.lang.Short":
+      case "java.lang.Number":
       case "java.lang.Long": return "11";
       case "java.awt.Color": return "#123456";
       case "java.lang.String": return name.contains( "font" ) ? "Serif" : "text " + name;

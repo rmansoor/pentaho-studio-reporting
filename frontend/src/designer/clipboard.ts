@@ -19,7 +19,7 @@ export const MAX_DEPTH = 8;
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
 
 /** Types that can be pasted: those the palette inserts (RD-1.3); others are read-only on the web. */
-export const PASTEABLE = new Set(['label', 'text-field', 'number-field', 'date-field', 'message', 'content', 'content-field', 'rectangle', 'ellipse', 'horizontal-line', 'vertical-line', 'band', CHART]);
+export const PASTEABLE = new Set(['label', 'text-field', 'number-field', 'date-field', 'message', 'content', 'content-field', 'rectangle', 'ellipse', 'horizontal-line', 'vertical-line', 'band', CHART, 'simple-barcodes', 'bar-sparkline', 'line-sparkline', 'pie-sparkline', 'survey-scale']);
 
 export interface Clip {
   kind: typeof CLIP_KIND;

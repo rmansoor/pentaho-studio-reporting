@@ -80,7 +80,7 @@ public final class DesignerMetadata {
         ObjectNode an = common( a, locale );
         an.put( "namespace", a.getNameSpace() );
         an.put( "type", a.getTargetType() == null ? null : a.getTargetType().getName() );
-        an.put( "role", a.getValueRole() );
+        an.put( "role", ImageValues.fetched( e, a.getNameSpace(), a.getName() ) ? ImageValues.ROLE : a.getValueRole() );
         an.put( "mandatory", a.isMandatory() );
         an.put( "computed", a.isComputed() );
         an.put( "transient", a.isTransient() );
@@ -88,6 +88,9 @@ public final class DesignerMetadata {
         // RD-2.1: the choices of a type with a fixed set of values, and attributes the web doesn't change
         choices( an, a.getTargetType() );
         suggestions( an, safe( a::getEditor, null ) );
+        if ( PreviewBarcodes.type( a.getNameSpace(), a.getName() ) && an.has( "suggestions" ) ) {
+          an.set( "values", an.remove( "suggestions" ) ); // RD-8.3: the engine draws only these barcode types
+        }
         String why = WebEditable.attributeReason( a.getNameSpace(), a.getName() );
         if ( why != null ) {
           an.put( "restricted", true );
