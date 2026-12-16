@@ -154,7 +154,8 @@ final class ReportExport {
         return new Result( null, panel );
       }
     }
-    boolean ownLimit = PreviewRules.confine( report, run, MAX_ROWS, DesignerFields.TIMEOUT_SECONDS, null );
+    PreviewCrosstabs crosstabs = new PreviewCrosstabs( true );
+    boolean ownLimit = PreviewRules.confine( report, run, MAX_ROWS, DesignerFields.TIMEOUT_SECONDS, crosstabs );
     ReportPreview.parameters( report, current );
     ReportPreview.environment( report );
     report.getResourceManager().registerLoader( new PreviewImages( run ) ); // the report's own files only (DocumentIO)
@@ -174,6 +175,7 @@ final class ReportExport {
       run.check();
     } catch ( Exception e ) {
       run.check(); // a stopped run fails with whatever stopping it broke: say why it stopped
+      crosstabs.check();
       throw e;
     } finally {
       processor.close();
