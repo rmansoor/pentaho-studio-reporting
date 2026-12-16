@@ -10,14 +10,17 @@ import org.pentaho.reporting.engine.classic.core.util.beans.ConverterRegistry;
 
 import javax.swing.table.TableModel;
 import java.math.BigDecimal;
-import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TimeZone;
 
 /**
  * The static table editor's part of the document (RD-3.5, CWBA-249): a table data source's tables, as {"table":
@@ -73,7 +76,9 @@ final class TableSources {
     return n;
   }
 
-  /** A value as the document shows it: dates as yyyy-MM-dd'T'HH:mm:ss.SSS (UTC), numbers plain. */
+  private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern( "uuuu-MM-dd" ).withResolverStyle( ResolverStyle.STRICT );
+
+  /** A value as the document shows it: dates as yyyy-MM-dd'T'HH:mm:ss.SSS in the server's time zone, numbers plain. */
   static String text( Object v ) {
     if ( v == null ) {
       return null;
@@ -89,9 +94,17 @@ final class TableSources {
 
   private static SimpleDateFormat iso() {
     SimpleDateFormat f = new SimpleDateFormat( "yyyy-MM-dd'T'HH:mm:ss.SSS" );
-    f.setTimeZone( TimeZone.getTimeZone( "UTC" ) );
     f.setLenient( false );
     return f;
+  }
+
+  /** The start of a day in the server's time zone (00:00, or the first time there is where a clock change skips it). */
+  private static java.util.Date day( String t ) {
+    try {
+      return java.util.Date.from( DAY.parse( t, LocalDate::from ).atStartOfDay( ZoneId.systemDefault() ).toInstant() );
+    } catch ( DateTimeParseException e ) {
+      return null;
+    }
   }
 
   /** A date only when the format reads the whole text. */
@@ -195,8 +208,9 @@ final class TableSources {
     }
     try {
       if ( java.util.Date.class.isAssignableFrom( type ) ) {
-        // the engine's own form first (with its time zone, as the document shows parameter defaults), then ISO in
-        // UTC, then a day; each must read the whole text (a parse that stops early would drop a time zone)
+        // the engine's own form first (with its time zone, as the document shows parameter defaults), then ISO, then
+        // a day; each must read the whole text (a parse that stops early would drop a time zone). Without a time zone
+        // it is the server's: the report viewer reads a day so, and reports print dates so (CWBA-440)
         java.util.Date d = null;
         try {
           Object v = ConverterRegistry.toPropertyValue( t, java.util.Date.class );
@@ -208,10 +222,7 @@ final class TableSources {
           d = whole( iso(), t );
         }
         if ( d == null ) {
-          SimpleDateFormat day = new SimpleDateFormat( "yyyy-MM-dd" );
-          day.setTimeZone( TimeZone.getTimeZone( "UTC" ) );
-          day.setLenient( false );
-          d = whole( day, t );
+          d = day( t );
         }
         if ( d == null ) {
           throw new IllegalArgumentException();
