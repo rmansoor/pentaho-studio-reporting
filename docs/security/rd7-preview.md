@@ -26,7 +26,8 @@ save would refuse, nor with more rights than the caller's.
 - **Crosstabs with empty cells (CWBA-436).** An engine without that fix can keep a thread busy for hours putting about
   100 columns in order, and nothing stops it. `CrosstabPaths` recognises such an engine and counts its steps
   beforehand: a preview shows fewer columns, an export is refused. The viewer and schedules have no such check; they
-  need the fixed engine.
+  need the fixed engine. An engine without the second fix can also print values under the wrong column: `CrosstabOrder`
+  asks the engine for the order of the columns, and a preview or export that would come out wrong is refused.
 - **Stopping a run** ends its report processor, database connections and downloads. It doesn't interrupt the thread:
   an interrupt during a repository read can close the repository's files for the whole server. A query that ignores
   both its time limit and a closed connection, and a Metadata or MDX query that ignores its time limit, keeps its

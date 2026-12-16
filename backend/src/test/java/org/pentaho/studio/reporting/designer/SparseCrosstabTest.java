@@ -43,6 +43,61 @@ class SparseCrosstabTest {
   @AfterEach
   void engine() {
     CrosstabPaths.walksPaths = null;
+    CrosstabOrder.misplaces = null;
+  }
+
+  /** A crosstab with a value where a row has a column; the value says where it belongs. */
+  static byte[] placed( int[][] rows, String definition ) throws Exception {
+    List<Object[]> data = new ArrayList<>();
+    for ( int r = 0; r < rows.length; r++ ) {
+      for ( int c : rows[ r ] ) {
+        data.add( new Object[] { "A", "R" + r, "C" + c, c * 100 + r + 1 } );
+      }
+    }
+    return CrosstabTest.with( CrosstabTest.report( new String[] { "G", "R", "C", "V" }, data.toArray( new Object[ 0 ][] ) ), definition );
+  }
+
+  static final String PLACED = "{'rows': [{'field': 'R'}], 'columns': [{'field': 'C'}], 'measures': [{'field': 'V', 'aggregation': 'SUM', 'format': '0'}]}";
+
+  /** On an engine that puts R0's value for C6 under another column, or fails, the reason is given; on others it is right. */
+  @Test
+  void valuesAreUnderTheirOwnColumnOrRefused() throws Exception {
+    int[][][] wrong = { { { 4, 6 }, { 3, 5, 6 }, { 0, 1, 2, 4 } }, { { 4, 6 }, { 3, 5, 6 }, { 0, 1, 2, 4 }, { 4, 7, 8 } } };
+    for ( int[][] rows : wrong ) {
+      for ( String definition : new String[] { PLACED, PLACED.replace( "'measures'", "'others': ['G'], 'measures'" ) } ) {
+        byte[] prpt = placed( rows, definition );
+        if ( CrosstabOrder.misplaces() ) {
+          for ( org.junit.jupiter.api.function.Executable run : List.<org.junit.jupiter.api.function.Executable>of( () -> CrosstabTest.export( prpt ), () -> ReportPreviewTest.render( prpt, null, 0 ) ) ) {
+            String why = assertThrows( DocumentApplier.Refused.class, run ).getMessage();
+            assertTrue( why.contains( "wrong column" ) && why.contains( "every combination" ), why );
+          }
+        } else {
+          right( CrosstabTest.export( prpt ) );
+        }
+      }
+    }
+    // the way around it, and empty cells that go well
+    right( CrosstabTest.export( placed( new int[][] { { 4, 6 }, { 3, 5, 6 }, { 0, 1, 2, 4 }, { 0, 1, 2, 3, 4, 5, 6 } }, PLACED ) ) );
+    right( CrosstabTest.export( placed( new int[][] { { 0, 2 }, { 1, 2 }, { 0, 3 } }, PLACED ) ) );
+  }
+
+  /** Each value in the CSV is under the column it was made for. */
+  private static void right( String csv ) {
+    String[] columns = null;
+    int values = 0;
+    for ( String line : csv.split( "\r?\n" ) ) {
+      String[] cells = line.replace( "\"", "" ).split( ",", -1 );
+      if ( Arrays.stream( cells ).filter( c -> c.matches( "C\\d+" ) ).count() > 1 ) {
+        columns = cells;
+      }
+      for ( int i = 0; i < cells.length; i++ ) {
+        if ( cells[ i ].matches( "[1-9]\\d*" ) ) {
+          assertEquals( "C" + Integer.parseInt( cells[ i ] ) / 100, columns[ i ], csv );
+          values++;
+        }
+      }
+    }
+    assertTrue( values > 4, csv );
   }
 
   /** Orders with some of 7 product lines each, over 3 years: the case this was found with. */
@@ -63,6 +118,11 @@ class SparseCrosstabTest {
   void aPreviewOfManyEmptyCellsEnds() throws Exception {
     for ( int oneIn : new int[] { 2, 3 } ) {
       byte[] prpt = orders( 400, oneIn );
+      if ( CrosstabOrder.misplaces() ) {
+        String why = assertTimeoutPreemptively( Duration.ofSeconds( 50 ), () -> assertThrows( DocumentApplier.Refused.class, () -> ReportPreviewTest.render( prpt, null, 0 ) ) ).getMessage();
+        assertTrue( why.contains( "wrong column" ), why );
+        continue;
+      }
       ObjectNode out = assertTimeoutPreemptively( Duration.ofSeconds( 50 ), () -> ReportPreviewTest.render( prpt, null, 0 ) );
       assertTrue( out.get( "notes" ).toString().contains( "400 columns" ), out.get( "notes" ).toString() );
       List<String> table = CrosstabTest.rows( out );
@@ -73,6 +133,7 @@ class SparseCrosstabTest {
   @Test
   void onAnEngineWithoutTheFixThePreviewShowsFewerColumns() throws Exception {
     CrosstabPaths.walksPaths = true;
+    CrosstabOrder.misplaces = false;
     ObjectNode out = assertTimeoutPreemptively( Duration.ofSeconds( 50 ), () -> ReportPreviewTest.render( orders( 400, 2 ), null, 0 ) );
     String note = out.get( "notes" ).toString();
     int shown = Integer.parseInt( note.replaceAll( ".*shows the first (\\d+).*", "$1" ) );
@@ -82,6 +143,7 @@ class SparseCrosstabTest {
   @Test
   void anExportIsRefusedRatherThanStarted() throws Exception {
     CrosstabPaths.walksPaths = true;
+    CrosstabOrder.misplaces = false;
     byte[] prpt = orders( 200, 2 );
     String why = assertTimeoutPreemptively( Duration.ofSeconds( 50 ), () -> assertThrows( DocumentApplier.Refused.class, () -> CrosstabTest.export( prpt ) ).getMessage() );
     assertTrue( why.contains( "200 columns" ) && why.contains( "empty cells" ), why );
