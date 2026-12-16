@@ -15,6 +15,8 @@ import org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry;
 import org.pentaho.reporting.engine.classic.core.metadata.MetaData;
 import org.pentaho.reporting.engine.classic.core.metadata.StyleMetaData;
 import org.pentaho.reporting.engine.classic.core.style.StyleKey;
+import org.pentaho.reporting.engine.classic.core.util.beans.BeanException;
+import org.pentaho.reporting.engine.classic.core.util.beans.BeanUtility;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -126,6 +128,7 @@ public final class DesignerMetadata {
       n.put( "resultType", x.getResultType() == null ? null : x.getResultType().getName() );
       restrict( n, x.getExpressionType().getName() );
       ChartSources.describe( n, x.getExpressionType() );
+      BeanUtility defaults = n.path( "restricted" ).asBoolean() ? null : safe( () -> bean( x ), null );
       ArrayNode props = n.putArray( "properties" );
       for ( ExpressionPropertyMetaData p : x.getPropertyDescriptions() ) {
         ObjectNode pn = common( p, locale );
@@ -142,6 +145,13 @@ public final class DesignerMetadata {
         format( pn, p.getPropertyType(), editor );
         if ( ChartSources.secondName( x.getExpressionType(), p.getName() ) ) {
           pn.put( "hidden", true );
+        }
+        // CWBA-441: what a yes/no property is when it isn't set (a chart's legend and gridlines are on)
+        if ( defaults != null && ( p.getPropertyType() == boolean.class || p.getPropertyType() == Boolean.class ) ) {
+          Object v = safe( () -> value( defaults, p.getName() ), null );
+          if ( v != null ) {
+            pn.put( "default", String.valueOf( v ) );
+          }
         }
         props.add( pn );
       }
@@ -160,6 +170,22 @@ public final class DesignerMetadata {
       sources.add( n );
     }
     return out;
+  }
+
+  private static BeanUtility bean( ExpressionMetaData x ) {
+    try {
+      return new BeanUtility( x.create() );
+    } catch ( Exception | LinkageError e ) {
+      return null;
+    }
+  }
+
+  private static Object value( BeanUtility bean, String name ) {
+    try {
+      return bean.getProperty( name );
+    } catch ( BeanException e ) {
+      return null;
+    }
   }
 
   /** Report Designer's default size for an inserted element (AbstractReportElementDragHandler), in points. */

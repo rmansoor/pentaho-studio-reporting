@@ -29,7 +29,7 @@ export function ExpressionProperty({ p, value, put, fields, groups, id }: {
   const editor = editorOf(p, value);
   switch (editor) {
     case 'boolean':
-      return <label title={title} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={text === 'true'} onChange={(e) => put(e.target.checked ? 'true' : 'false')} /> {p.label}</label>;
+      return <label title={title} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={(text || p.default) === 'true'} onChange={(e) => put(e.target.checked ? 'true' : 'false')} /> {p.label}</label>;
     case 'field':
     case 'group':
       return (

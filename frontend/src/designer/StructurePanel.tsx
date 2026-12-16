@@ -231,7 +231,8 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
                 className="flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 hover:bg-sunken">
                 <span aria-hidden="true" className="text-ink-faint">{ICON[elementTypeFor(f.type)]}</span>
                 <span className="min-w-0 flex-1 truncate">{f.label ? `${f.label}` : f.name}</span>
-                {f.label && <span className="truncate text-[11px] text-ink-faint">{f.name}</span>}
+                {/* a column's id is in the tooltip (CWBA-432): a Metadata column's is long and leaves no room for its name */}
+                {f.label && f.source !== 'table' && <span className="truncate text-[11px] text-ink-faint">{f.name}</span>}
               </li>
             ))}
           </ul>

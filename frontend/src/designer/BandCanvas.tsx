@@ -439,11 +439,15 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
   const [drag, setDrag] = useState<number | null>(null);
   const start = useRef<{ y: number; h: number } | null>(null);
   const hidden = el.styles.visible === 'false';
+  // the band's own background, so that text made for it can be read here too (CWBA-432)
+  const paper = typeof el.styles['background-color'] === 'string' ? el.styles['background-color'] : undefined;
   const shownPt = drag ?? heightPt;
   // what is hidden in the designer (RD-1.8: Report Designer's hideInLayoutGUI) isn't drawn, nor what is inside it
   const elements = descendants(el).filter((d) => ctx.placed.has(d.id) && !hiddenWithin(el, d.id));
   const hiddenBand = isHiddenInDesigner(el);
   const selected = selection.includes(el.id);
+  // a second line needs the room of a second line, or it runs into the next band's name
+  const roomy = !collapsed && !hiddenBand && shownPt * scale >= 28;
   const yGuides = useMemo(() => guidesOf(el, Y_GUIDES), [el]);
 
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -470,8 +474,8 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
         <button aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`} aria-expanded={!collapsed} className="ml-auto mt-0.5 text-ink-faint hover:text-ink" onClick={onToggle}>
           {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
         </button>
-        <button className={cx('text-right leading-tight hover:text-accent', selected && 'text-accent')} onClick={() => ctx.select([el.id])}>
-          {label}{group && <span className="block font-normal">{group}</span>}{hidden && <span className="block font-normal italic">hidden</span>}
+        <button className={cx('min-w-0 text-right leading-tight hover:text-accent', selected && 'text-accent')} title={group ? `${label}: ${group}` : undefined} onClick={() => ctx.select([el.id])}>
+          {label}{group && roomy && <span className="block truncate font-normal">{group}</span>}{hidden && <span className="block font-normal italic">hidden</span>}
         </button>
       </div>
       {ctx.settings.rulers && !collapsed && !hiddenBand && (
@@ -486,8 +490,8 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
       ) : collapsed ? (
         <div className="h-4 bg-sunken" />
       ) : (
-        <div className={cx('relative', ctx.moving ? 'overflow-visible' : 'overflow-hidden', selected && 'bg-accent-soft/40', over && 'bg-accent-soft/60 outline-2 outline-dashed outline-accent')}
-          style={{ height: Math.max(shownPt * scale, MIN_BAND_PX), width, ...gridBackground(ctx.settings, scale) }} data-drop-band={el.id} data-root={el.id} {...drop}
+        <div className={cx('relative', ctx.moving ? 'overflow-visible' : 'overflow-hidden', selected && (paper ? 'outline outline-2 -outline-offset-2 outline-accent/60' : 'bg-accent-soft/40'), over && 'bg-accent-soft/60 outline-2 outline-dashed outline-accent')}
+          style={{ height: Math.max(shownPt * scale, MIN_BAND_PX), width, ...gridBackground(ctx.settings, scale), ...(paper ? { backgroundColor: paper } : {}) }} data-drop-band={el.id} data-root={el.id} {...drop}
           onPointerDown={(e) => { if (e.target === e.currentTarget) ctx.startRubber(el.id, e); }}>
           {ctx.settings.showGuides && ctx.xGuides.map((g, i) => <span key={`gx${i}`} aria-hidden="true" className={cx('pointer-events-none absolute inset-y-0 z-[5] border-l border-dashed border-[#0a84ff]', !g.active && 'opacity-30')} style={{ left: g.position * scale }} />)}
           {ctx.settings.showGuides && yGuides.map((g, i) => <span key={`gy${i}`} aria-hidden="true" className={cx('pointer-events-none absolute inset-x-0 z-[5] border-t border-dashed border-[#0a84ff]', !g.active && 'opacity-30')} style={{ top: g.position * scale }} />)}

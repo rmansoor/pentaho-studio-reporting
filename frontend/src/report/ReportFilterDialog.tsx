@@ -15,6 +15,7 @@ export function ReportFilterDialog({
   existing,
   asPrompt,
   others = [],
+  prompts = true,
   onSave,
 }: {
   open: boolean;
@@ -26,6 +27,8 @@ export function ReportFilterDialog({
   asPrompt?: boolean;
   /** The report's other filters (cascading prompts choose from their prompts). */
   others?: ReportFilter[];
+  /** Whether a filter can have a prompt of its own. The web Report Designer's read a report parameter instead (CWBA-430). */
+  prompts?: boolean;
   onSave: (f: ReportFilter) => void;
 }) {
   const [control, setControl] = useState<ReportPromptControl | ''>('');
@@ -89,7 +92,8 @@ export function ReportFilterDialog({
   const toggle = (v: string) => setValues((vs) => (vs.includes(v) ? vs.filter((x) => x !== v) : [...vs, v]));
 
   const finalValues = noValue ? [] : listOp ? values : op === 'BETWEEN' ? [v1, v2] : [v1];
-  const valid = !!column && (noValue || prompt || finalValues.every((v) => v !== '') && finalValues.length > 0);
+  // without prompts a filter may be left empty: its parameter is named beside it, and the editor asks for one or the other
+  const valid = !!column && (noValue || prompt || (!prompts && finalValues.every((v) => v === '')) || finalValues.every((v) => v !== '') && finalValues.length > 0);
 
   return (
     <Modal
@@ -178,7 +182,8 @@ export function ReportFilterDialog({
           )}
         </div>
       )}
-      <div className="mt-4 rounded-lg border border-line p-3">
+      {!prompts && <p className="mt-4 text-xs text-ink-soft">To ask for this value when the report is viewed, add a report parameter and type its name in the box beside this filter. The value here is then the parameter's default in the query, and may be left empty.</p>}
+      {prompts && <div className="mt-4 rounded-lg border border-line p-3">
         <Toggle checked={prompt} onChange={setPrompt} label="Ask for this value when the report is viewed (prompt)" />
         {prompt && (
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -213,7 +218,7 @@ export function ReportFilterDialog({
             </div>
           </div>
         )}
-      </div>
+      </div>}
     </Modal>
   );
 }
