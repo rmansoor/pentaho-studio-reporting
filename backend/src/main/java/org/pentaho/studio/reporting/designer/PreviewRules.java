@@ -175,7 +175,7 @@ final class PreviewRules {
   /**
    * Leaves in the report only the queries that may run, with their limits.
    *
-   * @param crosstabs limits how wide crosstabs get, or null for an export, which has every column
+   * @param crosstabs limits how wide crosstabs get
    * @return whether the row limit is the preview's own (the main report asked for more rows, or for all)
    */
   static boolean confine( MasterReport report, PreviewRun run, int maxRows, int maxSeconds, PreviewCrosstabs crosstabs ) {
@@ -240,9 +240,7 @@ final class PreviewRules {
     // a sub-report without data sources uses those around it
     CompoundDataFactory its = def.getDataFactory() != null ? usable : around;
     subReports( def, s -> definition( master, s, refusals, its, run, maxRows, maxSeconds, crosstabs ) );
-    if ( crosstabs != null ) {
-      crosstabs.limit( def, its );
-    }
+    crosstabs.limit( def, its );
   }
 
   /** The sub-reports directly in a report (not those inside them). */
