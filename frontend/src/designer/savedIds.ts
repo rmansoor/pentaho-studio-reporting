@@ -31,6 +31,8 @@ export class SavedIds {
   private ids = new Map<string, string>();
   /** Functions and data sources, whose ids are only unique in their report: "<report's old id> <old id>". */
   private lists = new Map<string, string>();
+  /** Properties a function has in the saved file and didn't have when it was sent (the engine's defaults, such as active), by the same key. */
+  private added = new Map<string, Record<string, unknown>>();
   /** The MQL the server wrote for the query builder's queries, by the same key: what "Edit as MQL" starts from. */
   private mql = new Map<string, Record<string, string>>();
   /** Elements that the saved file no longer has; an undo adds them as new ones. */
@@ -50,6 +52,10 @@ export class SavedIds {
     if (!fns || !sources) return false;
     for (const [x, y] of [...fns, ...sources] as [{ id?: string }, { id?: string }][]) {
       if (x.id && y.id) this.lists.set(`${a.id} ${x.id}`, y.id);
+    }
+    for (const [x, y] of fns) {
+      const more = Object.entries(y.properties ?? {}).filter(([k]) => !(k in (x.properties ?? {})));
+      if (x.id && more.length) this.added.set(`${a.id} ${x.id}`, Object.fromEntries(more));
     }
     for (const [x, y] of sources) if (x.id && y.mql) this.mql.set(`${a.id} ${x.id}`, y.mql.texts);
     return (['children', 'subreports'] as const).every((k) => {
@@ -75,6 +81,13 @@ export class SavedIds {
     });
   }
 
+  private functions<T extends { id?: string; properties?: Record<string, unknown> }>(report: string, items: T[]): T[] {
+    return this.list(report, items).map((f, i) => {
+      const more = this.added.get(`${report} ${items[i].id}`);
+      return more ? { ...f, properties: { ...more, ...f.properties } } : f;
+    });
+  }
+
   private sources(report: string, items: DataSource[]): DataSource[] {
     return this.list(report, items).map((s, i) => {
       const texts = this.mql.get(`${report} ${items[i].id}`);
@@ -88,7 +101,7 @@ export class SavedIds {
     ...e, id: this.id(e.id),
     ...(e.children ? { children: e.children.map(this.element) } : {}),
     ...(e.subreports ? { subreports: e.subreports.map(this.element) } : {}),
-    ...(e.expressions ? { expressions: this.list(e.id, e.expressions) } : {}),
+    ...(e.expressions ? { expressions: this.functions(e.id, e.expressions) } : {}),
     ...(e.dataSources ? { dataSources: this.sources(e.id, e.dataSources) } : {}),
   });
 
@@ -105,9 +118,9 @@ export class SavedIds {
       case 'data':
         return { ...op, id: this.id(op.id), dataSources: this.sources(op.id, op.dataSources) };
       case 'functions':
-        return { ...op, ...(op.report ? { report: this.id(op.report) } : {}), expressions: this.list(op.report ?? 'r', op.expressions) };
+        return { ...op, ...(op.report ? { report: this.id(op.report) } : {}), expressions: this.functions(op.report ?? 'r', op.expressions) };
       case 'addFunction':
-        return { ...op, ...(op.report ? { report: this.id(op.report) } : {}), expression: this.list(op.report ?? 'r', [op.expression as { id?: string }])[0] as typeof op.expression };
+        return { ...op, ...(op.report ? { report: this.id(op.report) } : {}), expression: this.functions(op.report ?? 'r', [op.expression as { id?: string }])[0] as typeof op.expression };
       case 'removeFunction':
         return op.report ? { ...op, report: this.id(op.report) } : op;
       case 'parameters':

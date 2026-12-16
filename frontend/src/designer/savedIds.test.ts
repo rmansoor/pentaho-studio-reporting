@@ -99,6 +99,8 @@ describe('ids after a save', () => {
     const r = SavedIds.between(sent, saved)!.element(sent.report);
     expect(r.expressions!.map((x) => `${x.id}=${x.name}`)).toEqual(['f2=Total', 'f1=A', 'f0=A']);
     expect(r.dataSources!.map((x) => `${x.id}=${x.queries[0]}`)).toEqual(['d2=one', 'd1=two', 'd0=three']);
+    // and takes what the engine added: without it the next save would look like an edit that takes it away
+    expect(r.expressions!.map((x) => x.properties)).toEqual([{ active: 'true' }, { field: 'P' }, { field: 'Q' }]);
     // two that can't be told apart aren't guessed at
     expect(SavedIds.between(of([f('f0', 'A', 'x', { a: 1 }), f('f1', 'A', 'x', { a: 2 })], []), of([f('f0', 'A', 'x', { a: 3 }), f('f1', 'A', 'x', { a: 4 })], []))).toBeNull();
   });
