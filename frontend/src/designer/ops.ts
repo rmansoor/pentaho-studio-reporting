@@ -356,6 +356,13 @@ export class History {
     return this.doc;
   }
 
+  /** The saved file's ids, in the document and in every step of the history. */
+  renumber(ids: { element: (e: DesignerElement) => DesignerElement; op: (op: Op) => Op }) {
+    this.doc = { ...this.doc, report: ids.element(this.doc.report) };
+    this.past = this.past.map(ids.op);
+    this.future = this.future.map(ids.op);
+  }
+
   /** After a save: this state is the saved one; the file's new version goes into the document. */
   saved(fileVersion: string | null, lastModified: number) {
     this.doc = { ...this.doc, fileVersion, lastModified };

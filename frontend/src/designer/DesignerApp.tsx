@@ -26,6 +26,7 @@ import { ExportMenu } from './ExportMenu';
 import { LinkDialog } from './LinkDialog';
 import { linkOf } from './links';
 import { numericField } from './quickFunctions';
+import { SavedIds } from './savedIds';
 import { pathTo, subReportLabel, viewOf } from './subreports';
 
 /**
@@ -162,21 +163,36 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   }, [addChart, place]);
   const undo = useCallback(() => setD(history.current.undo()), []);
   const redo = useCallback(() => setD(history.current.redo()), []);
+  const savingNow = useRef(false);
   const save = useCallback(async () => {
+    if (savingNow.current) return;
+    savingNow.current = true;
     setSaving(true);
     try {
-      const r = await designerApi.save(history.current.doc);
+      const sent = history.current.doc;
+      const r = await designerApi.save(sent);
       history.current.saved(r.fileVersion, r.lastModified);
       setD(history.current.doc);
       // the saved document's queries are now the stored ones (renamed queries keep their new names)
       if (r.saved) {
         const fresh = await designerApi.document(history.current.doc.path);
         setStoredSources(fresh.report.dataSources);
+        // and its elements have the ids of the saved file (edits made meanwhile included)
+        const ids = fresh.fileVersion === r.fileVersion ? SavedIds.between(sent, fresh) : null;
+        if (ids) {
+          history.current.renumber(ids);
+          setD(history.current.doc);
+          setSelection((old) => old.map(ids.id));
+          setFocus((old) => (old ? ids.id(old) : old));
+          setCharting((old) => (old ? ids.id(old) : old));
+          setQuickFor((old) => (old ? ids.id(old) : old));
+        }
       }
       toast(r.saved ? 'Saved' : 'Nothing to save');
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
+      savingNow.current = false;
       setSaving(false);
     }
   }, []);
