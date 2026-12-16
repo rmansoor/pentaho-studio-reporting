@@ -16,7 +16,7 @@ import java.util.Set;
  *   <li>a post-processing script: kept when a report has one, never set or changed on the web, like every script;</li>
  *   <li>a background image, which the server fetches: the same rules as any image ({@link ImageValues});</li>
  *   <li>formulas, also where the engine's metadata doesn't say that a property is one; a link's formula must start with
- *   text that decides its kind ({@link LinkTargets}).</li>
+ *   text that decides its kind ({@link LinkTargets}); one the engine can't run is refused (CWBA-435).</li>
  * </ul>
  * Only values that are set or changed come here: a report made in Report Designer keeps its own.
  */
@@ -36,12 +36,12 @@ final class ExpressionRules {
       ImageValues.toValue( report, TextNode.valueOf( value ), where + ": " + name );
     }
     if ( p != null && "Formula".equalsIgnoreCase( p.getPropertyRole() ) || name.toLowerCase( java.util.Locale.ROOT ).endsWith( "formula" ) ) {
-      String why = DesignerFormulas.refusal( value );
+      String why = DesignerFormulas.problem( value );
       if ( why == null && "urlFormula".equals( name ) && !value.isBlank() ) {
         why = LinkTargets.formulaReason( value );
       }
       if ( why != null ) {
-        throw new Refused( where + ": " + why );
+        throw new Refused( where + ": " + name + ": " + why );
       }
     }
   }

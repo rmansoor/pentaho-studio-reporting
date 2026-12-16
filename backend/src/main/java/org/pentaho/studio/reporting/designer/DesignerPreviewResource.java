@@ -78,7 +78,7 @@ public class DesignerPreviewResource {
       return Answer.error( 400, r.getMessage() );
     } catch ( Exception | StackOverflowError e ) {
       String id = UUID.randomUUID().toString().substring( 0, 8 );
-      LOG.error( "A report preview failed [" + id + "]" );
+      LOG.error( "A report preview failed [" + id + "]: " + PreviewRules.kinds( e ) );
       LOG.debug( "Previewing " + path + " failed [" + id + "]", e );
       boolean query = false;
       for ( Throwable t = e; t != null && !query; t = t.getCause() == t ? null : t.getCause() ) {
