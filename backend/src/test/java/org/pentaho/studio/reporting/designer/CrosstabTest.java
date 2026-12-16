@@ -496,15 +496,14 @@ class CrosstabTest {
     ObjectNode last = ReportPreviewTest.render( saved, null, 99 );
     assertTrue( ReportPreviewTest.text( last ).matches( ".*\\b3[,.]?000\\b.*" ), ReportPreviewTest.text( last ) );
     // an export has them all
-    MasterReport full = DocumentIO.parse( saved );
+    String csv = export( saved );
+    assertTrue( csv.contains( "2999" ) && csv.contains( "3000" ), "every column" );
+  }
+
+  static String export( byte[] prpt ) throws Exception {
     try ( PreviewRun run = PreviewRun.start( "suzy", "test", 0 ) ) {
-      PreviewRules.confine( full, run, ReportPreview.MAX_ROWS, 30, null );
+      return new String( ReportExport.export( prpt, null, ReportExport.Format.CSV, run ).bytes(), java.nio.charset.StandardCharsets.UTF_8 );
     }
-    PreviewRules.walk( full, e -> {
-      if ( e instanceof SubReport ) {
-        assertNull( ( (SubReport) e ).getDataFactory() );
-      }
-    } );
   }
 
   @Test
