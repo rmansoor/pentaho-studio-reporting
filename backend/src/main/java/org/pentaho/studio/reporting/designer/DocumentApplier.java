@@ -52,6 +52,10 @@ public final class DocumentApplier {
   private final Map<String, Element> byId = new HashMap<>();
   /** Bands whose children change, with their children in the new order (applied once the whole tree is checked). */
   private final Map<Band, java.util.List<Element>> newChildren = new java.util.LinkedHashMap<>();
+  /** RD-9.1: bands that gain or lose a crosstab, with their sub-reports in order. */
+  private final Map<org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand, java.util.List<SubReport>> newSubReports = new java.util.LinkedHashMap<>();
+  /** The report and sub-reports around the element being applied, innermost first. */
+  private final java.util.Deque<org.pentaho.reporting.engine.classic.core.AbstractReportDefinition> around = new java.util.ArrayDeque<>();
   private final java.util.Set<String> seen = new java.util.HashSet<>();
   private int changes;
   /** Each element the document names, with the id the document gives it (the designer's ids, new: ones included). */
@@ -106,6 +110,12 @@ public final class DocumentApplier {
         e.getKey().addElement( c );
       }
     }
+    a.newSubReports.forEach( ( band, reports ) -> {
+      for ( SubReport r : band.getSubReports() ) {
+        band.removeSubreport( r );
+      }
+      reports.forEach( band::addSubReport );
+    } );
     return a.changes;
   }
 
@@ -176,6 +186,10 @@ public final class DocumentApplier {
         morphed = true;
       }
       // RD-0.6: what the designer can't edit yet stays exactly as it was (it may still be moved or deleted whole)
+      if ( Crosstabs.TYPE.equals( before.path( "type" ).asText() ) ) {
+        crosstab( (SubReport) e, id, before, after );
+        return e;
+      }
       if ( WebEditable.elementReason( before.path( "type" ).asText() ) != null ) {
         if ( !same( before, after ) ) {
           throw new Refused( "Element " + id + " (" + before.path( "type" ).asText() + ") can't be edited on the web yet; edit it in Report Designer" );
@@ -204,15 +218,97 @@ public final class DocumentApplier {
     if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition && after.has( "expressions" ) ) {
       reportFunctions( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before.path( "expressions" ), after.path( "expressions" ) );
     }
-    children( storedNodes, e, id, before.path( "children" ), after.path( "children" ) );
-    if ( !ids( before.path( "subreports" ) ).equals( ids( after.path( "subreports" ) ) ) ) {
-      throw new Refused( "Element " + id + ": adding, removing or moving sub-reports isn't supported yet" );
+    boolean report = e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition;
+    if ( report ) {
+      around.push( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e );
     }
-    for ( JsonNode s : after.path( "subreports" ) ) {
-      element( storedNodes, s );
+    children( storedNodes, e, id, before.path( "children" ), after.path( "children" ) );
+    subReports( storedNodes, e, id, before.path( "subreports" ), after.path( "subreports" ) );
+    if ( report ) {
+      around.pop();
     }
     clientIds.put( e, id );
     return e;
+  }
+
+  /** RD-9.1: of a stored crosstab, its definition, query and name change; everything else stays as it was. */
+  private void crosstab( SubReport e, String id, JsonNode before, JsonNode after ) {
+    if ( !same( rest( before ), rest( after ) ) ) {
+      throw new Refused( "Element " + id + ": of a crosstab, only its fields, measures, totals, query and name change on the web; edit the rest in Report Designer" );
+    }
+    markSeen( after );
+    if ( !Objects.equals( text( before, "name" ), text( after, "name" ) ) ) {
+      e.setName( text( after, "name" ) );
+      changes++;
+    }
+    changes += Crosstabs.apply( e, before, after, "Element " + id, report, around.peek() );
+    clientIds.put( e, id );
+  }
+
+  private static JsonNode rest( JsonNode crosstab ) {
+    com.fasterxml.jackson.databind.node.ObjectNode n = ( (com.fasterxml.jackson.databind.node.ObjectNode) crosstab ).objectNode();
+    crosstab.fields().forEachRemaining( f -> {
+      if ( !java.util.Set.of( "crosstab", "query", "name" ).contains( f.getKey() ) ) {
+        n.set( f.getKey(), f.getValue() );
+      }
+    } );
+    return n;
+  }
+
+  /** The bands that can hold a crosstab: those the report's flow prints, once or repeated. */
+  private static final java.util.Set<String> CROSSTAB_BANDS =
+    java.util.Set.of( "report-header", "report-footer", "group-header", "group-footer", "itemband", "no-data-band" );
+  /** The most crosstabs one save may add. */
+  static final int MAX_NEW_CROSSTABS = 20;
+  private int newCrosstabs;
+
+  /**
+   * A band's sub-reports. They stay as they are and in their order, except crosstabs (RD-9.1), which can be added and
+   * removed: a new one is made here from its definition, so no other sub-report comes in this way.
+   */
+  private void subReports( Map<String, JsonNode> storedNodes, Element e, String id, JsonNode before, JsonNode after ) {
+    java.util.List<SubReport> reports = new java.util.ArrayList<>();
+    java.util.List<String> kept = new java.util.ArrayList<>();
+    for ( JsonNode s : after ) {
+      String sid = s.path( "id" ).asText();
+      if ( sid.startsWith( NEW ) && Crosstabs.TYPE.equals( s.path( "type" ).asText() ) ) {
+        if ( !( e instanceof org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand ) || !CROSSTAB_BANDS.contains( e.getElementTypeName() ) ) {
+          throw new Refused( "Element " + id + ": a crosstab goes into a report or group header or footer, the details or the no-data band" );
+        }
+        if ( !seen.add( sid ) ) {
+          throw new Refused( "Element " + sid + " appears twice in the document" );
+        }
+        if ( ++newCrosstabs > MAX_NEW_CROSSTABS ) {
+          throw new Refused( "At most " + MAX_NEW_CROSSTABS + " crosstabs can be added at once" );
+        }
+        SubReport made = Crosstabs.create( s, "Element " + sid, report, around.peek() );
+        clientIds.put( made, sid );
+        reports.add( made );
+      } else {
+        kept.add( sid );
+      }
+    }
+    java.util.List<String> expected = new java.util.ArrayList<>();
+    for ( JsonNode s : before ) {
+      String sid = s.path( "id" ).asText();
+      if ( kept.contains( sid ) || !Crosstabs.TYPE.equals( s.path( "type" ).asText() ) ) {
+        expected.add( sid );
+      }
+    }
+    if ( !expected.equals( kept ) ) {
+      throw new Refused( "Element " + id + ": adding, removing or moving sub-reports isn't supported yet" );
+    }
+    int at = 0;
+    for ( JsonNode s : after ) {
+      if ( kept.contains( s.path( "id" ).asText() ) ) {
+        reports.add( at, (SubReport) element( storedNodes, s ) );
+      }
+      at++;
+    }
+    if ( !ids( before ).equals( ids( after ) ) ) {
+      newSubReports.put( (org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand) e, reports );
+      changes++;
+    }
   }
 
   private void children( Map<String, JsonNode> storedNodes, Element e, String id, JsonNode before, JsonNode after ) {
@@ -341,6 +437,10 @@ public final class DocumentApplier {
     }
     if ( "sub-report".equals( type ) || type.isBlank() ) {
       throw new Refused( "Element " + id + ": a " + ( type.isBlank() ? "new element needs a type" : "sub-report can't be added yet" ) );
+    }
+    if ( !WebEditable.PALETTE.contains( type ) ) {
+      // a report, a band of a report... has its place in the report's structure
+      throw new Refused( "Element " + id + ": a " + type + " can't be added to a band" );
     }
     try {
       Element e = new Element();

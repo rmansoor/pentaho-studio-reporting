@@ -162,15 +162,17 @@ final class PreviewRules {
   /**
    * Leaves in the report only the queries that may run, with their limits.
    *
+   * @param crosstabs limits how wide crosstabs get, or null for an export, which has every column
    * @return whether the row limit is the preview's own (the main report asked for more rows, or for all)
    */
-  static boolean confine( MasterReport report, PreviewRun run, int maxRows, int maxSeconds ) {
+  static boolean confine( MasterReport report, PreviewRun run, int maxRows, int maxSeconds, PreviewCrosstabs crosstabs ) {
     boolean own = report.getQueryLimit() > 0 && report.getQueryLimit() <= maxRows;
-    definition( report, report, new HashMap<>(), run, maxRows, maxSeconds );
+    definition( report, report, new HashMap<>(), null, run, maxRows, maxSeconds, crosstabs );
     return !own;
   }
 
-  private static void definition( MasterReport master, AbstractReportDefinition def, Map<String, String> inherited, PreviewRun run, int maxRows, int maxSeconds ) {
+  private static void definition( MasterReport master, AbstractReportDefinition def, Map<String, String> inherited, CompoundDataFactory around, PreviewRun run, int maxRows, int maxSeconds,
+    PreviewCrosstabs crosstabs ) {
     Map<String, String> refusals = new HashMap<>( inherited );
     CompoundDataFactory usable = new CompoundDataFactory();
     String dropped = null;
@@ -222,7 +224,12 @@ final class PreviewRules {
     def.setAttributeExpression( AttributeNames.Internal.NAMESPACE, AttributeNames.Internal.QUERY_TIMEOUT, null );
     // the cache is shared by the whole server: a preview neither reads another run's rows nor leaves its own
     def.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.DATA_CACHE, Boolean.FALSE );
-    subReports( def, s -> definition( master, s, refusals, run, maxRows, maxSeconds ) );
+    // a sub-report without data sources uses those around it
+    CompoundDataFactory its = def.getDataFactory() != null ? usable : around;
+    subReports( def, s -> definition( master, s, refusals, its, run, maxRows, maxSeconds, crosstabs ) );
+    if ( crosstabs != null ) {
+      crosstabs.limit( def, its );
+    }
   }
 
   /** The sub-reports directly in a report (not those inside them). */

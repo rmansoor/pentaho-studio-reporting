@@ -110,6 +110,9 @@ public final class DesignerMetadata {
       styles.computeIfAbsent( k.getName(), name -> F.objectNode().put( "name", name ).put( "label", name )
         .put( "type", k.getValueType().getName() ).put( "inheritable", k.isInheritable() ) );
     }
+    // RD-9.1: what a crosstab's measure can be added up with
+    ArrayNode aggregations = out.putArray( "aggregations" );
+    Crosstabs.aggregations( locale ).forEach( ( cls, label ) -> aggregations.addObject().put( "class", cls ).put( "label", label ) );
     ArrayNode sa = out.putArray( "styles" );
     styles.values().stream().sorted( Comparator.comparing( o -> o.get( "name" ).asText() ) ).forEach( sa::add );
 
