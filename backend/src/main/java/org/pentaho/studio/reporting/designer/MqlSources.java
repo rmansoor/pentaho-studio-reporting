@@ -335,7 +335,8 @@ final class MqlSources {
   // ------------------------------------------------------------------------------------------ XML
 
   static Element xml( String s ) throws Exception {
-    DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+    // the JDK's own parser: the server also has Apache Xerces, which newInstance() finds and which refuses ACCESS_EXTERNAL_*
+    DocumentBuilderFactory f = DocumentBuilderFactory.newDefaultInstance();
     f.setFeature( "http://apache.org/xml/features/disallow-doctype-decl", true );
     f.setFeature( "http://xml.org/sax/features/external-general-entities", false );
     f.setFeature( "http://xml.org/sax/features/external-parameter-entities", false );
