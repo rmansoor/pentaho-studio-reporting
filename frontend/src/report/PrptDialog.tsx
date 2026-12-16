@@ -3,10 +3,9 @@ import { Button, Field, Modal, inputCls, toast } from '@studio/common/components
 import { pluginApi, postJson } from '@studio/common/lib/api';
 import { safeName } from '@studio/common/lib/export';
 import type { ReportSpec } from '@studio/common/lib/types';
+import { ConversionNotes } from './ConversionNotes';
+import { isPrptPath, prptPathFor } from './conversion';
 import { exportReport } from './render';
-
-/** Where the copy goes by default: next to the .xtable, same name. */
-export const prptPathFor = (xtablePath: string) => xtablePath.replace(/\.xtable$/i, '') + '.prpt';
 
 /**
  * CWBA-91: save the report as a Pentaho Report Designer file (.prpt). The copy is one-way: Studio keeps editing
@@ -31,7 +30,7 @@ export function PrptDialog({ open, onClose, path, dirty, run, params }: { open: 
       setBusy(false);
     }
   };
-  const invalid = !/^\/.+\.prpt$/i.test(target.trim());
+  const invalid = !isPrptPath(target);
 
   return (
     <Modal
@@ -59,6 +58,7 @@ export function PrptDialog({ open, onClose, path, dirty, run, params }: { open: 
             <input className={inputCls} value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Repository path of the .prpt copy" />
           </Field>
         )}
+        {open && path && !dirty && <ConversionNotes path={path} />}
         <p className="text-ink-faint">The copy uses the same metadata model and prompts, runs in the Pentaho report viewer, and opens in Report Designer 11.</p>
       </div>
     </Modal>
