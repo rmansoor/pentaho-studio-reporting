@@ -131,8 +131,10 @@ final class MqlSources {
       }
       ArrayNode sorts = q.putArray( "sorts" );
       for ( Element o : children( first( root, "orders" ), "order" ) ) {
-        Element sel = first( o, "selection" );
-        sorts.addObject().put( "category", text( sel, "view" ) ).put( "column", text( sel, "column" ) )
+        // the metadata library writes a sort's column as view_id, column_id and aggregation in the order itself
+        boolean nested = first( o, "selection" ) != null;
+        Element sel = nested ? first( o, "selection" ) : o;
+        sorts.addObject().put( "category", text( sel, nested ? "view" : "view_id" ) ).put( "column", text( sel, nested ? "column" : "column_id" ) )
           .put( "aggregation", or( text( sel, "aggregation" ), "NONE" ) ).put( "dir", "DESC".equalsIgnoreCase( text( o, "direction" ) ) ? "DESC" : "ASC" );
       }
       if ( q.get( "domain" ).asText().isEmpty() || q.get( "model" ).asText().isEmpty() || cols.isEmpty() ) {
