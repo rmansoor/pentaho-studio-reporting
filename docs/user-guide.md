@@ -169,6 +169,32 @@ a barcode is empty or unreadable, without a message.
 The element's **null value** is an image shown when there is no value. Like any image, it has to be a web address the
 server may use, and a formula can't work it out.
 
+### Crosstabs in the web Report Designer
+
+A crosstab adds up values where its rows and columns meet, such as sales by product line and year.
+
+**To add one**, select a report or group header or footer, the details or the no-data band, and click **Crosstab** in the
+palette. The crosstab prints below the elements of that band.
+
+![The crosstab dialog: the query's fields, rows, columns and measures on the left, the preview on the right](images/designer-crosstab.png)
+
+1. Choose the **query**. The crosstab needs one row for each value to add up; it sorts them itself.
+2. Put each field where it belongs with the buttons beside it:
+   - **Row** and **Column**: each value becomes a row or a column. With more than one field, the first is the outer level.
+   - **Measure**: what the cells show. Choose how it is added up (sum, count, maximum…) and its number format.
+   - **Each**: makes a separate crosstab for each value, such as one for each region.
+3. Set the **titles**, and switch **totals** on or off for each field. Totals on the first row field give a grand total.
+
+The preview beside the fields shows the report as it would be. **Add crosstab** puts it in the report as one undo step.
+
+**To change one**, double-click it below its band or in the structure tree, or select it and click **Edit crosstab…**. The
+headers and cells keep their look when you change fields, add totals, or move a field between rows and columns.
+
+- Use the query's own columns. Report functions aren't worked out inside a crosstab.
+- A field with very many values makes a very wide crosstab. The preview shows the first 100 columns, with a note.
+- A crosstab made in Report Designer can be changed here too, unless its cells are laid out in a special way. It is then
+  shown as read-only, with the reason.
+
 ### Images in the web Report Designer
 
 An image is either **embedded** (a PNG, JPEG or GIF of up to 5 MB and 40 megapixels, saved inside the report) or
