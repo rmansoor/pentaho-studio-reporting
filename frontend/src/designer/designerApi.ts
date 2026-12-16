@@ -76,6 +76,8 @@ export interface ExpressionPropertyInfo {
   values?: string[];
   /** Texts the engine's own editor offers; others are allowed. */
   suggestions?: string[];
+  /** What a yes/no property is when it isn't set (CWBA-441). */
+  default?: string;
   /** RD-8.1: a text that is a colour or a font (SansSerif-bold-12). */
   format?: 'color' | 'font';
 }
@@ -100,7 +102,7 @@ export interface DesignerDocument {
 }
 
 export const designerApi = {
-  document: (path: string) => getJson<DesignerDocument>(`${DESIGNER_API}/document?path=${encodeURIComponent(path)}`),
+  document: (path: string) => whenFree(() => getJson<DesignerDocument>(`${DESIGNER_API}/document?path=${encodeURIComponent(path)}`)),
   create: (path: string) => postJson<{ path: string }>(`${DESIGNER_API}/document/new`, { path }),
   /** RD-0.2: save the document to its file; 409 (ApiError) when the file changed since it was opened. */
   save: async (doc: DesignerDocument) => {
@@ -149,7 +151,26 @@ export interface DesignLayout {
   ms: number;
 }
 
-export async function sendJson<T>(method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+/**
+ * Asks again while the server is busy with this user's other requests (429, refused before it starts): it opens two
+ * reports at a time for each user, and after a save the document, the canvas and the fields are all read again (CWBA-429).
+ */
+async function whenFree<T>(ask: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  for (let wait = 200; ; wait *= 2) {
+    try {
+      return await ask();
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 429) || wait > 3200 || signal?.aborted) throw e;
+      await new Promise((r) => setTimeout(r, wait));
+      signal?.throwIfAborted();
+    }
+  }
+}
+
+export const sendJson = <T>(method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, signal?: AbortSignal): Promise<T> =>
+  whenFree(() => sendOnce<T>(method, url, body, signal), signal);
+
+async function sendOnce<T>(method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   // reads need no CSRF token; writes go through send(), which adds it
   const res = method === 'GET'
     ? await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal })

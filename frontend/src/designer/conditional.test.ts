@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CompiledRules, DesignerDocument, DesignerElement } from './designerApi';
-import { applyOps, scopes } from './conditional';
+import { appliedRules, applyOps, scopes } from './conditional';
 import { History, OpError, apply } from './ops';
 
 const el = (id: string, type: string, children?: DesignerElement[], extra: Partial<DesignerElement> = {}): DesignerElement => ({ id, type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, ...(children ? { children } : {}), ...extra });
@@ -55,5 +55,58 @@ describe('applying compiled rules', () => {
 
   it('refuses a function name the report already has', () => {
     expect(() => apply(doc(), { kind: 'addFunction', expression: { class: 'X', name: 'existing' } })).toThrow(OpError);
+  });
+});
+
+/** The formulas as ConditionalFormats.compile writes them. */
+describe('rules read back from their formulas (CWBA-431)', () => {
+  const R = 'IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))';
+  const when = (c: string) => `AND(ISNUMBER([AMOUNT]);${c})`;
+  const SCALE = `IF(ISNUMBER([AMOUNT]);IF(${R}<1/5;"#fde0dc";IF(${R}<2/5;"#f8e1d7";IF(${R}<3/5;"#f2e3d3";IF(${R}<4/5;"#ede4ce";"#c8e6c9"))));"")`;
+  const ARROW_COLOUR = `IF(ISNUMBER([AMOUNT]);IF(${R}>=2/3;"#2e7d32";IF(${R}<=1/3;"#c62828";"#b26a00"));NA())`;
+  const ARROWS = f(`=IF(NOT(ISNUMBER([AMOUNT]));"#,##0";IF(ISEXPORTTYPE("pageable/pdf");IF(${R}>=2/3;"^ #,##0";"v #,##0");IF(${R}>=2/3;"▲ #,##0";"▼ #,##0")))`);
+  const field = (styles: Record<string, string>, format?: typeof ARROWS) => el('x', 'number-field', undefined, {
+    attributes: { [CORE]: { field: 'AMOUNT' } }, styleExpressions: Object.fromEntries(Object.entries(styles).map(([k, v]) => [k, f(`=${v}`)])), attributeExpressions: format ? { [CORE]: { 'format-string': format } } : {},
+  });
+  const report = (group?: string) => el('r', 'master-report', [], { expressions: [{ class: 'Min', name: 'studio_cf_min_AMOUNT', properties: { field: 'AMOUNT', ...(group ? { group } : {}) } }] });
+
+  it('gives the rules in their order, with each rule\'s styles together', () => {
+    const x = field({
+      paint: `IF(${when('[AMOUNT]<-1.5')};"#c62828";IF(${when('AND([AMOUNT]>=10;[AMOUNT]<=20)')};"#00aa00";${ARROW_COLOUR}))`,
+      'background-color': `IF(${when('[AMOUNT]<>7')};"#ffffff";${SCALE})`,
+      'font-bold': `IF(${when('AND([AMOUNT]>=10;[AMOUNT]<=20)')};TRUE();NA())`,
+    }, ARROWS);
+    const r = appliedRules(report('byLine'), x);
+    expect(r.unread).toEqual([]);
+    expect(r.group).toBe('byLine');
+    expect(r.rules).toHaveLength(5);
+    expect(r.rules).toContainEqual({ kind: 'value', op: 'NEQ', values: [7], style: { background: '#ffffff' } });
+    expect(r.rules).toContainEqual({ kind: 'value', op: 'BETWEEN', values: [10, 20], style: { color: '#00aa00', bold: true } });
+    const order = r.rules.filter((v) => v.kind === 'value' && v.style.color).map((v) => v.kind === 'value' && v.op);
+    expect(order).toEqual(['LT', 'BETWEEN']);
+    expect(r.rules.slice(-2)).toEqual([{ kind: 'scale', scale: { low: '#fde0dc', high: '#c8e6c9' } }, { kind: 'icons', icons: 'arrows' }]);
+  });
+
+  it('a field without rules has none, and what can\'t be read is named', () => {
+    expect(appliedRules(report(), field({}))).toEqual({ rules: [], unread: [] });
+    const rank = `IF(${when('[AMOUNT]>=IF([LINE]="a";5;IF([LINE]="b";7;NA()))')};TRUE();NA())`;
+    expect(appliedRules(report(), field({ 'font-bold': rank, paint: 'IF([X]>1;"red";"blue")' })).unread).toEqual(['paint', 'font-bold']);
+  });
+
+  it('new rules clear what the earlier ones set, the arrows too, but not a formula written by hand', () => {
+    const x = field({ paint: ARROW_COLOUR, 'background-color': SCALE, 'font-bold': '[X]>1' }, ARROWS);
+    const ops = applyOps(report(), x, { styleExpressions: { paint: f('=1') }, attributeExpressions: {}, functions: [] } as unknown as CompiledRules);
+    expect(ops).toEqual([
+      { kind: 'styleExpression', id: 'x', name: 'background-color', value: undefined },
+      { kind: 'attributeExpression', id: 'x', ns: CORE, name: 'format-string', value: undefined },
+      { kind: 'styleExpression', id: 'x', name: 'paint', value: f('=1') },
+    ]);
+    // and they are gone from the document: an empty one would be refused when the report is saved
+    const d = doc();
+    const at = (n: DesignerElement): DesignerElement | undefined => (n.id === 'x' ? n : n.children?.map(at).find(Boolean));
+    Object.assign(at(d.report)!, { styleExpressions: x.styleExpressions, attributeExpressions: x.attributeExpressions });
+    const after = at(apply(d, { kind: 'batch', ops }).doc.report)!;
+    expect(Object.keys(after.styleExpressions).sort()).toEqual(['font-bold', 'paint']);
+    expect(after.attributeExpressions).toEqual({});
   });
 });

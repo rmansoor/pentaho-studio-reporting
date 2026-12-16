@@ -11,7 +11,7 @@ const look = [
   prop('titleText', 'Title'), prop('titleFont', 'Title', { format: 'font' }), prop('backgroundColor', 'General', { format: 'color' }),
   prop('dataSource', 'Required', { role: 'Field' }), prop('postProcessingScript', 'Scripting'), prop('title', 'Title', { hidden: true }),
 ];
-const legend = prop('showLegend', 'Legend', { type: 'boolean' });
+const legend = prop('showLegend', 'Legend', { type: 'boolean', default: 'true' });
 const value = prop('valueColumn', 'Common', { role: 'Field' });
 
 export const md: DesignerMetadata = {

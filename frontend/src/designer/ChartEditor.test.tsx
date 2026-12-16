@@ -88,6 +88,19 @@ describe('the chart dialog (RD-8.1)', () => {
     expect([edits.length, closed]).toEqual([0, 1]);
   });
 
+  it('ticks an option that is on by default, and one click turns it off (CWBA-441)', async () => {
+    const d = doc({ children: [header('r.0', chartElement())] });
+    delete chartOf(d.report.children![0].children![0])!.chart.properties!.showLegend;
+    await open(d, d.report.children![0].children![0]);
+    await act(async () => button('Look').click());
+    const box = () => [...document.querySelectorAll('label')].find((l) => l.textContent!.trim() === 'showLegend')!.querySelector('input')!;
+    expect(box().checked).toBe(true);
+    await act(async () => box().click());
+    expect(box().checked).toBe(false);
+    await act(async () => button('Apply').click());
+    expect(chartOf(apply(d, edits[0]).doc.report.children![0].children![0])!.chart.properties!.showLegend).toBe('false');
+  });
+
   it("shows the server's refusal before Apply", async () => {
     vi.mocked(previewApi.page).mockRejectedValue(new Error("r.0.0: chart: an image is a web address"));
     const d = doc({ children: [header('r.0', chartElement())] });

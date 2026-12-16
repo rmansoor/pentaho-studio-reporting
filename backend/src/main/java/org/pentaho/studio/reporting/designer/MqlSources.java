@@ -272,11 +272,15 @@ final class MqlSources {
     for ( String q : df.getQueryNames() ) {
       JsonNode b = after.path( "builder" ).get( q );
       String text = null;
-      if ( b != null && b.isObject() && !Objects.equals( before.path( "builder" ).get( q ), b ) ) {
+      boolean form = b != null && b.isObject();
+      if ( form && !Objects.equals( before.path( "builder" ).get( q ), b ) ) {
         text = built( where + ": query " + q, df, b );
       } else {
         JsonNode t = after.path( "texts" ).get( q );
-        if ( t != null && t.isTextual() && !t.asText().equals( df.getQuery( q ) ) ) {
+        // an empty text beside an unchanged form is a query made since the report was opened: the browser doesn't have
+        // its MQL yet, and the stored one stays (CWBA-425). A query emptied as MQL has no form
+        boolean unknown = form && t != null && t.asText().isBlank();
+        if ( t != null && t.isTextual() && !unknown && !t.asText().equals( df.getQuery( q ) ) ) {
           text = raw( where + ": query " + q, df, t.asText() );
         }
       }

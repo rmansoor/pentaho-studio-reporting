@@ -69,14 +69,21 @@ final class ReportPreview {
         return out; // the report runs once its parameters are valid
       }
     }
-    PreviewCrosstabs crosstabs = new PreviewCrosstabs();
+    PreviewCrosstabs crosstabs = new PreviewCrosstabs( false );
     boolean ownLimit = PreviewRules.confine( report, run, MAX_ROWS, DesignerFields.TIMEOUT_SECONDS, crosstabs );
     parameters( report, current );
     environment( report );
     PreviewImages images = new PreviewImages( run );
     report.getResourceManager().registerLoader( images ); // opened with the report's own files only (DocumentIO)
     PreviewBarcodes barcodes = PreviewBarcodes.watch( report );
-    PreviewHtml.Page shown = PreviewHtml.render( report, page, run );
+    PreviewHtml.Page shown;
+    try {
+      shown = PreviewHtml.render( report, page, run );
+    } catch ( Exception e ) {
+      run.check();
+      crosstabs.check();
+      throw e;
+    }
     out.put( "html", shown.html() ).put( "page", shown.page() ).put( "pages", shown.pages() );
     ArrayNode notes = (ArrayNode) out.get( "notes" );
     if ( ownLimit && shown.rowLimitReached() ) {
