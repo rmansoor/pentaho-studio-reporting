@@ -176,40 +176,56 @@ public class DesignerResource {
     } catch ( RuntimeException e ) {
       return Json.error( 400, "The request isn't valid JSON" );
     }
-    String path = Json.text( req, "path", null );
+    return response( createReport( () -> PentahoSystem.get( IUnifiedRepository.class ), Json.text( req, "path", null ), "Created in the web Report Designer", BlankReport::create ) );
+  }
+
+  /** A new report's bytes, given its title (the file's name). */
+  interface NewReport {
+    byte[] bytes( String title ) throws Exception;
+  }
+
+  /** Creates the report at {path}, or says why not; {@code content} is made only once nothing else stands in the way. */
+  static DesignerPreviewResource.Answer createReport( java.util.function.Supplier<IUnifiedRepository> repository, String path, String comment, NewReport content ) {
     int slash = path == null ? -1 : path.lastIndexOf( '/' );
     if ( path == null || slash < 0 || !path.toLowerCase().endsWith( ".prpt" ) || path.length() - slash <= 6 || path.contains( ".." ) ) {
-      return Json.error( 400, "path must be a repository path to a new .prpt file" );
+      return DesignerPreviewResource.Answer.error( 400, "path must be a repository path to a new .prpt file" );
     }
     try {
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      IUnifiedRepository repo = repository.get();
       String folderPath = slash == 0 ? "/" : path.substring( 0, slash );
       RepositoryFile folder = repo.getFile( folderPath );
       if ( folder == null || !folder.isFolder() ) {
-        return Json.error( 404, "No such folder: " + folderPath );
+        return DesignerPreviewResource.Answer.error( 404, "No such folder: " + folderPath );
       }
       if ( repo.getFile( path ) != null ) {
-        return Json.error( 409, "A file with that name is already there" );
+        return DesignerPreviewResource.Answer.error( 409, "A file with that name is already there" );
       }
       String name = path.substring( slash + 1 );
       String bad = reserved( name, repo.getReservedChars() );
       if ( bad != null ) {
-        return Json.error( 400, "A report name can't contain " + bad );
+        return DesignerPreviewResource.Answer.error( 400, "A report name can't contain " + bad );
       }
       String title = name.substring( 0, name.length() - ".prpt".length() );
       RepositoryFile created = repo.createFile( folder.getId(), new RepositoryFile.Builder( name ).title( title ).build(),
-        new SimpleRepositoryFileData( new ByteArrayInputStream( BlankReport.create( title ) ), "UTF-8", "application/zip" ),
-        "Created in the web Report Designer" );
+        new SimpleRepositoryFileData( new ByteArrayInputStream( content.bytes( title ) ), "UTF-8", "application/zip" ), comment );
       ObjectNode out = Json.MAPPER.createObjectNode();
       out.put( "path", created.getPath() );
-      return Json.ok( out );
+      return new DesignerPreviewResource.Answer( 200, out );
     } catch ( org.pentaho.platform.api.repository2.unified.UnifiedRepositoryAccessDeniedException e ) {
-      return Json.error( 403, "You don't have permission to create a report in that folder" );
+      return DesignerPreviewResource.Answer.error( 403, "You don't have permission to create a report in that folder" );
+    } catch ( Json.BadRequest e ) {
+      return DesignerPreviewResource.Answer.error( 400, e.getMessage() );
+    } catch ( SecurityException e ) {
+      return DesignerPreviewResource.Answer.error( 403, e.getMessage() );
     } catch ( Exception e ) {
       String id = UUID.randomUUID().toString().substring( 0, 8 );
       LOG.error( "Creating " + path + " in the designer failed [" + id + "]", e );
-      return Json.error( 500, "The report couldn't be created (error " + id + ")" );
+      return DesignerPreviewResource.Answer.error( 500, "The report couldn't be created (error " + id + ")" );
     }
+  }
+
+  static Response response( DesignerPreviewResource.Answer a ) {
+    return a.status() == 200 ? Json.ok( a.body() ) : Json.error( a.status(), a.body().get( "error" ).asText() );
   }
 
   /** The repository's reserved characters in a file name, quoted for the author, or null when there are none. */
