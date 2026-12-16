@@ -307,14 +307,15 @@ public class MetadataResource {
    * dropped, as on a scheduled run.
    */
   public Query buildQuery( JsonNode req, Map<String, Prompt> prompts ) {
-    return buildQuery( req, prompts, true );
+    return buildQuery( req, prompts, false );
   }
 
   /**
-   * @param tieBreak whether to sort the remaining columns too (see {@link #tieBreak}); the web Report Designer's
-   *                 Metadata editor (RD-3.3) keeps a query's own order, as Report Designer does
+   * @param designer whether this is the web Report Designer's Metadata editor (RD-3.3). It keeps the query's own order,
+   *                 as Report Designer does (others sort the remaining columns too, see {@link #tieBreak}), and every
+   *                 filter keeps its parameter or is refused, never quietly compared with the saved value instead
    */
-  public Query buildQuery( JsonNode req, Map<String, Prompt> prompts, boolean tieBreak ) {
+  public Query buildQuery( JsonNode req, Map<String, Prompt> prompts, boolean designer ) {
     Resolved rm = resolve( Json.required( req, "domain" ), Json.required( req, "model" ) );
     Query q = new Query( rm.domain, rm.model );
     q.setDisableDistinct( !req.path( "distinct" ).asBoolean( false ) );
@@ -343,11 +344,12 @@ public class MetadataResource {
       String fref = ref.formulaRef( fagg );
       String formula = null;
       if ( prompts != null ) {
-        if ( vals.isEmpty() && !"IS_NULL".equals( op ) && !"NOT_NULL".equals( op ) ) {
-          continue;
-        }
         String param = Json.text( f, "param", null );
-        if ( param != null && ( kind == MqlFormula.Kind.STRING || kind == MqlFormula.Kind.NUMERIC ) ) {
+        if ( designer && param != null ) {
+          formula = designerParameter( q, ref, fref, kind, op, param, vals );
+        } else if ( vals.isEmpty() && !"IS_NULL".equals( op ) && !"NOT_NULL".equals( op ) ) {
+          continue;
+        } else if ( param != null && ( kind == MqlFormula.Kind.STRING || kind == MqlFormula.Kind.NUMERIC ) ) {
           formula = MqlFormula.buildParam( fref, op, param );
           if ( formula != null ) {
             boolean multi = MqlFormula.multiValued( op );
@@ -375,10 +377,54 @@ public class MetadataResource {
       q.getOrders().add( new Order( sel, "DESC".equalsIgnoreCase( Json.text( s, "dir", "ASC" ) )
         ? Order.Type.DESC : Order.Type.ASC ) );
     }
-    if ( tieBreak ) {
+    if ( !designer ) {
       tieBreak( q );
     }
     return q;
+  }
+
+  /**
+   * CWBA-426: the condition of a designer's filter that reads a report parameter, and the query's parameter with the
+   * filter's values as its default (none: the report's parameter has to have a value). The engine binds the report's
+   * value as it is, so a date parameter compares as a date. A filter that can't read a parameter is refused.
+   */
+  static String designerParameter( Query q, ColumnRef ref, String fref, MqlFormula.Kind kind, String op, String param, List<String> vals ) {
+    String name = "The filter on " + ref.column.getId() + " can't read the parameter " + param + ": ";
+    if ( kind == MqlFormula.Kind.BOOLEAN ) {
+      throw new Json.BadRequest( name + "true/false columns don't take one. Choose a value instead" );
+    }
+    boolean date = kind == MqlFormula.Kind.DATE;
+    // one date compares with = or <>, which every database takes for a bound date
+    String formula = date && "EQUAL".equals( op ) ? fref + " = [param:" + param + "]" : date && "NOT_EQUAL".equals( op ) ? fref + " <> [param:" + param + "]"
+      : null;
+    String general = MqlFormula.buildParam( fref, op, param );
+    if ( general == null ) {
+      throw new Json.BadRequest( name + ( "BETWEEN".equals( op ) ? "'between' needs two. Add two filters, 'at least' and 'at most', each with its own parameter"
+        : "only equals, is one of, greater, less, at least and at most (and their opposites) take one, and its name is letters, digits, _ and -" ) );
+    }
+    vals.forEach( v -> MqlFormula.literal( v, kind ) ); // validates numbers and dates
+    List<String> defaults = date ? vals.stream().map( v -> v.substring( 0, 10 ) ).toList() : vals;
+    DataType type = date ? DataType.DATE : kind == MqlFormula.Kind.NUMERIC ? DataType.NUMERIC : DataType.STRING;
+    // a parameter several filters read is in the query once, with one type and one default
+    Parameter known = q.getParameters().stream().filter( p -> param.equals( p.getName() ) ).findFirst().orElse( null );
+    if ( known != null && known.getType() != type ) {
+      throw new Json.BadRequest( name + "another filter reads it as " + typeName( known.getType() ) + ", and this column is " + typeName( type )
+        + ". Use a parameter of its own" );
+    }
+    String value = csv( defaults );
+    String had = known == null ? "" : String.valueOf( known.getDefaultValue() );
+    if ( !value.isEmpty() && !had.isEmpty() && !value.equals( had ) ) {
+      throw new Json.BadRequest( name + "another filter reads it too, with another default value. Give both filters the same one, or a parameter each" );
+    }
+    if ( known == null || had.isEmpty() ) {
+      q.getParameters().remove( known );
+      q.getParameters().add( new Parameter( param, type, value ) );
+    }
+    return formula != null ? formula : general;
+  }
+
+  private static String typeName( DataType t ) {
+    return t == DataType.DATE ? "a date" : t == DataType.NUMERIC ? "a number" : "text";
   }
 
   /**
