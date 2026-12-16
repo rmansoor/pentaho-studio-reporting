@@ -76,6 +76,8 @@ export interface ExpressionPropertyInfo {
   values?: string[];
   /** Texts the engine's own editor offers; others are allowed. */
   suggestions?: string[];
+  /** What a yes/no property is when it isn't set (CWBA-441). */
+  default?: string;
   /** RD-8.1: a text that is a colour or a font (SansSerif-bold-12). */
   format?: 'color' | 'font';
 }

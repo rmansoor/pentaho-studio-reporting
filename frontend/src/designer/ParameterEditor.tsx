@@ -1,7 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
-import type { DesignerDocument, ReportParameter } from './designerApi';
+import { fieldsApi, type DesignerDocument, type ReportParameter } from './designerApi';
 import type { Op } from './ops';
 import { ParameterPreview } from './ParameterPreview';
 import { LIST, PLAIN, RENDER_TYPES, VALUE_TYPES, arrayType, attr, defaultFrom, defaultText, elementType, newParameter, parametersReason, withAttr } from './parameters';
@@ -28,6 +29,12 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
       setPreviewing(false);
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // CWBA-432: the columns of a list's query, offered for its value and label (a query not saved yet has none to offer)
+  const columnList = useId();
+  const listQuery = (open && ps[sel]?.class === LIST && ps[sel].query) || null;
+  const columns = useQuery({
+    queryKey: ['designerFields', doc.path, doc.fileVersion, listQuery, ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, listQuery), staleTime: Infinity, retry: false, enabled: !!listQuery,
+  });
   if (!open) return null;
   const queries = (doc.report.dataSources ?? []).flatMap((s) => s.queries);
   const p = ps[sel];
@@ -123,8 +130,9 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
                   </select>
                 </label>
                 <label className={label}>Visible items<input aria-label="Visible items" inputMode="numeric" className={input} value={fattr('parameter-visible-items')} onChange={(e) => set(withAttr(p, 'parameter-visible-items', e.target.value))} /></label>
-                <label className={label}>Value column<input aria-label="Value column" className={input} value={p.keyColumn ?? ''} onChange={(e) => set({ ...p, keyColumn: e.target.value })} /></label>
-                <label className={label}>Label column<input aria-label="Label column" className={input} value={p.textColumn ?? ''} onChange={(e) => set({ ...p, textColumn: e.target.value })} /></label>
+                <datalist id={columnList}>{(columns.data?.fields ?? []).filter((f) => f.source === 'table').map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}</datalist>
+                <label className={label}>Value column<input aria-label="Value column" list={columnList} className={input} value={p.keyColumn ?? ''} onChange={(e) => set({ ...p, keyColumn: e.target.value })} /></label>
+                <label className={label}>Label column<input aria-label="Label column" list={columnList} className={input} value={p.textColumn ?? ''} onChange={(e) => set({ ...p, textColumn: e.target.value })} /></label>
                 <div className="col-span-2 flex flex-wrap gap-4 text-sm">
                   <label className="flex items-center gap-1"><input type="checkbox" checked={p.strict !== false} onChange={(e) => set({ ...p, strict: e.target.checked })} /> Strict values</label>
                   <label className="flex items-center gap-1"><input type="checkbox" checked={fattr('re-evaluate-on-failed-values') === 'true'} onChange={(e) => set(withAttr(p, 're-evaluate-on-failed-values', e.target.checked ? 'true' : null))} /> Re-evaluate on failed values</label>
