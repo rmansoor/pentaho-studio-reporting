@@ -97,6 +97,19 @@ class MqlEditorTest {
     return (ObjectNode) doc.at( "/report/dataSources/0/mql" );
   }
 
+  /** The query text as QueryXmlHelper writes it (server 11.1): a sort names its column in the order element itself. */
+  @Test
+  void sortsAsTheServerWritesThemKeepTheirColumn() {
+    JsonNode q = MqlSources.parse( "<mql><domain_id>d</domain_id><model_id>m</model_id><options><disable_distinct>false</disable_distinct><limit>-1</limit></options>"
+      + "<selections><selection><view>CAT</view><column>COL</column><aggregation>SUM</aggregation></selection></selections><constraints/>"
+      + "<orders><order><direction>DESC</direction><view_id>CAT</view_id><column_id>COL</column_id><aggregation>SUM</aggregation></order></orders></mql>" );
+    JsonNode sort = q.path( "sorts" ).path( 0 );
+    assertEquals( "CAT", sort.path( "category" ).asText() );
+    assertEquals( "COL", sort.path( "column" ).asText() );
+    assertEquals( "SUM", sort.path( "aggregation" ).asText() );
+    assertEquals( "DESC", sort.path( "dir" ).asText() );
+  }
+
   /** On a server, DocumentBuilderFactory.newInstance() finds Xerces, not the JDK's parser; saved queries must still be read. */
   @Test
   void savedQueriesAreReadWithTheServersXmlParser() {
