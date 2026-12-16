@@ -69,4 +69,14 @@ describe('after a save on a server that keeps no versions (CWBA-429)', () => {
     expect(stored.mock.calls.length).toBe(before[0] + 1);
     expect(fields.mock.calls.length).toBeGreaterThan(before[1]);
   });
+
+  it('a read the server is too busy for is asked again', async () => {
+    const answers = [new Response('{"error":"busy"}', { status: 429 }), new Response('{"fields":[],"notes":[]}')];
+    const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => answers.shift()!);
+    await expect(fieldsApi.get('/a.prpt')).resolves.toEqual({ fields: [], notes: [] });
+    expect(fetched).toHaveBeenCalledTimes(2);
+    fetched.mockImplementation(async () => new Response('{"error":"no"}', { status: 400 }));
+    await expect(fieldsApi.get('/a.prpt')).rejects.toThrow('no');
+    expect(fetched).toHaveBeenCalledTimes(3);
+  });
 });

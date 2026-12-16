@@ -177,9 +177,6 @@ function Editor({ initial }: { initial: DesignerDocument }) {
       if (r.saved) queries.removeQueries({ queryKey: ['designerLayout', history.current.doc.path], type: 'inactive' });
       history.current.saved(r.fileVersion, r.lastModified);
       setD(history.current.doc);
-      if (r.saved) {
-        for (const k of ['designerFields', 'designerPreview', 'parameterPreview']) void queries.invalidateQueries({ queryKey: [k, history.current.doc.path] });
-      }
       // the saved document's queries are now the stored ones (renamed queries keep their new names)
       if (r.saved) {
         const fresh = await designerApi.document(history.current.doc.path);
@@ -194,6 +191,8 @@ function Editor({ initial }: { initial: DesignerDocument }) {
           setCharting((old) => (old ? ids.id(old) : old));
           setQuickFor((old) => (old ? ids.id(old) : old));
         }
+        // after the document, whose new ids the next save needs
+        for (const k of ['designerFields', 'designerPreview', 'parameterPreview']) void queries.invalidateQueries({ queryKey: [k, history.current.doc.path] });
       }
       toast(r.saved ? 'Saved' : 'Nothing to save');
     } catch (e) {
