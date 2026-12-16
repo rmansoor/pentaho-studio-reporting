@@ -412,10 +412,11 @@ public class MetadataResource {
         + ". Use a parameter of its own" );
     }
     String value = csv( defaults );
-    if ( known != null && !value.isEmpty() && !known.getDefaultValue().isEmpty() && !value.equals( known.getDefaultValue() ) ) {
+    String had = known == null ? "" : String.valueOf( known.getDefaultValue() );
+    if ( !value.isEmpty() && !had.isEmpty() && !value.equals( had ) ) {
       throw new Json.BadRequest( name + "another filter reads it too, with another default value. Give both filters the same one, or a parameter each" );
     }
-    if ( known == null || known.getDefaultValue().isEmpty() ) {
+    if ( known == null || had.isEmpty() ) {
       q.getParameters().remove( known );
       q.getParameters().add( new Parameter( param, type, value ) );
     }
