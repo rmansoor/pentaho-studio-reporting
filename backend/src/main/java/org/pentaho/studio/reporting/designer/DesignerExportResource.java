@@ -88,7 +88,7 @@ public class DesignerExportResource {
       return Json.error( 400, r.getMessage() );
     } catch ( Exception | StackOverflowError e ) {
       String id = UUID.randomUUID().toString().substring( 0, 8 );
-      LOG.error( "A report export failed [" + id + "]" );
+      LOG.error( "A report export failed [" + id + "]: " + PreviewRules.kinds( e ) );
       LOG.debug( "Exporting " + path + " failed [" + id + "]", e );
       boolean query = false;
       for ( Throwable t = e; t != null && !query; t = t.getCause() == t ? null : t.getCause() ) {
