@@ -145,6 +145,28 @@ file inside the other report. A message says what was left out.
 
 ![The chart dialog: the chart's look, with the report's preview beside it](images/designer-chart.png)
 
+### Barcodes, sparklines and survey scales in the web Report Designer
+
+Add them from the palette, like any other element, and set them up under **Attributes** in the properties. Each shows the
+value of its **field**. To work the value out instead, click **ƒ** next to **value** and write a formula.
+
+| Element | Its value | Main settings |
+|---|---|---|
+| **Barcode** | Text or digits that suit the barcode type. It can also be fixed text, typed into **value** | **type** (Code 128 at first), **checksum**; with **Expert** on, bar width and height, and whether the text shows |
+| **Bar sparkline**, **Line sparkline** | Several numbers: text such as `10,5,6,3`, or a formula that gives a list | **spacing**; the colours are under **Style** |
+| **Pie sparkline** | One number from 0 to 1, such as 0.75 for three quarters | The **low**, **medium** and **high** slices: where the colour changes; the start angle and direction |
+| **Survey scale** | One or more numbers, marked on the scale | **lowest** and **highest** (1 to 5 at first), and an optional range to shade |
+
+**If a barcode's value doesn't suit its type** (letters in an EAN-13, for example), the preview shows a message in the
+barcode's place, and a note above the page names the barcode and some of the values. The rest of the report shows as
+usual. Fix the values or choose another type before you run or schedule the report: in a finished report such
+a barcode is empty or unreadable, without a message.
+
+![The preview with a message in a barcode's place and a note above the page](images/designer-barcode-message.png)
+
+The element's **null value** is an image shown when there is no value. Like any image, it has to be a web address the
+server may use, and a formula can't work it out.
+
 ### Images in the web Report Designer
 
 An image is either **embedded** (a PNG, JPEG or GIF of up to 5 MB and 40 megapixels, saved inside the report) or

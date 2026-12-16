@@ -75,6 +75,11 @@ export function chartLabel(el: DesignerElement): string {
   return type ? `${type} chart` : 'chart';
 }
 
+const drawn = (el: DesignerElement, what: string, from: string | undefined) => {
+  const value = el.attributeExpressions[CORE]?.value ? 'formula' : from;
+  return value ? `${what}: ${value}` : what;
+};
+
 /** What an element shows in design mode. */
 export function designText(el: DesignerElement): string {
   const core = el.attributes[CORE] ?? {};
@@ -96,6 +101,14 @@ export function designText(el: DesignerElement): string {
       return 'image';
     case 'legacy-chart':
       return chartLabel(el);
+    // RD-8.3: what it is, and where its value comes from
+    case 'simple-barcodes':
+      return drawn(el, 'barcode', field ?? str(core.value));
+    case 'bar-sparkline':
+    case 'line-sparkline':
+    case 'pie-sparkline':
+    case 'survey-scale':
+      return drawn(el, el.type.replace('-', ' '), field);
     default:
       return field ?? str(core.value) ?? '';
   }

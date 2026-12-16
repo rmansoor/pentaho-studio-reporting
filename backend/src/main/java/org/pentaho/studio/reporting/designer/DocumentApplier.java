@@ -14,6 +14,8 @@ import org.pentaho.reporting.engine.classic.core.metadata.ElementMetaData;
 import org.pentaho.reporting.engine.classic.core.style.StyleKey;
 import org.pentaho.reporting.engine.classic.core.util.beans.BeanUtility;
 import org.pentaho.reporting.engine.classic.core.util.beans.ConverterRegistry;
+import org.pentaho.reporting.engine.classic.extensions.modules.sparklines.PieSparklineType;
+import org.pentaho.reporting.engine.classic.extensions.modules.sparklines.SparklineStyleKeys;
 
 import java.util.HashMap;
 import java.util.Iterator;
@@ -304,7 +306,7 @@ public final class DocumentApplier {
       // review of #52: a formula kept on what becomes a Resource attribute (a label's text turning into an image's
       // source) would be fetched unchecked
       for ( AttributeMetaData a : target.getAttributeDescriptions() ) {
-        if ( "Resource".equals( a.getValueRole() ) && e.getAttributeExpression( a.getNameSpace(), a.getName() ) != null ) {
+        if ( ImageValues.fetched( target, a.getNameSpace(), a.getName() ) && e.getAttributeExpression( a.getNameSpace(), a.getName() ) != null ) {
           throw new Refused( "Element " + id + ": its " + a.getName() + " formula would become an image source computed when the report runs; "
             + "remove the formula before changing it to a " + to );
         }
@@ -385,7 +387,7 @@ public final class DocumentApplier {
           }
           continue;
         }
-        boolean resource = am != null && ImageValues.ROLE.equals( am.getValueRole() );
+        boolean resource = ImageValues.fetched( md, ns, name );
         if ( same( bv, av ) && !( recheck && av != null && ( av.isTextual() || resource ) ) ) {
           continue;
         }
@@ -471,6 +473,21 @@ public final class DocumentApplier {
       }
       e.getStyle().setStyleProperty( key, av == null ? null : convert( av.asText(), key.getValueType(), id + ": " + name ) );
       changes++;
+    }
+    keepPieColors( e );
+  }
+
+  /**
+   * RD-8.3: the engine reads a sparkline's low and medium colours back from a report file only when the file also has a
+   * last colour (SparklineStylesReadHandler). A pie doesn't draw that one, so it gets one to keep the others.
+   */
+  private static void keepPieColors( Element e ) {
+    if ( e.getElementType() instanceof PieSparklineType && e.getStyle().getStyleProperty( SparklineStyleKeys.LAST_COLOR ) == null ) {
+      Object low = e.getStyle().getStyleProperty( SparklineStyleKeys.LOW_COLOR );
+      Object color = low != null ? low : e.getStyle().getStyleProperty( SparklineStyleKeys.MEDIUM_COLOR );
+      if ( color != null ) {
+        e.getStyle().setStyleProperty( SparklineStyleKeys.LAST_COLOR, color );
+      }
     }
   }
 
@@ -660,7 +677,7 @@ public final class DocumentApplier {
   private static void attributeExpressionAllowed( Element e, String id, String ns, String name ) {
     // review of #52: a Resource attribute (an image's source...) is fetched by the server when the report runs; a value
     // computed then can't go through ImageValues, so formulas on them wait for a fetch-time check (RD-7.1)
-    if ( resourceRole( e.getMetaData(), ns, name ) ) {
+    if ( ImageValues.fetched( e.getMetaData(), ns, name ) ) {
       throw new Refused( id + ": a formula can't compute " + name + ": the server fetches it when the report runs, and an address "
         + "computed then can't be checked; set a fixed image (web address or upload) instead" );
     }
@@ -675,11 +692,6 @@ public final class DocumentApplier {
     if ( CORE_NS.equals( ns ) && ( "value".equals( name ) || "null-value".equals( name ) ) && "text/html".equals( richType ) ) {
       throw new Refused( id + ": a formula can't compute the text of an HTML element; links in it couldn't be checked" );
     }
-  }
-
-  private static boolean resourceRole( ElementMetaData md, String ns, String name ) {
-    AttributeMetaData am = md == null ? null : md.getAttributeDescription( ns, name );
-    return am != null && "Resource".equals( am.getValueRole() );
   }
 
   private void styleExpressions( Element e, String id, JsonNode before, JsonNode after ) {

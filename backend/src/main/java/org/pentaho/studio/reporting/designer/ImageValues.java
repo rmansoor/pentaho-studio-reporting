@@ -1,5 +1,9 @@
 package org.pentaho.studio.reporting.designer;
 
+import org.pentaho.reporting.engine.classic.core.AttributeNames;
+import org.pentaho.reporting.engine.classic.core.filter.types.ContentType;
+import org.pentaho.reporting.engine.classic.core.metadata.AttributeMetaData;
+import org.pentaho.reporting.engine.classic.core.metadata.ElementMetaData;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.reporting.engine.classic.core.modules.parser.base.ClassicEngineFactoryParameters;
@@ -34,6 +38,29 @@ final class ImageValues {
   private static final Map<String, String> EXTENSIONS = Map.of( "image/png", ".png", "image/jpeg", ".jpg", "image/gif", ".gif" );
 
   private ImageValues() {
+  }
+
+  /**
+   * Whether the server may fetch an attribute's value when the report runs, so that it goes through the checks here and
+   * no formula computes it: the Resource role, and what the engine fetches without declaring it (RD-8.3): the null value
+   * of every element that draws content (a barcode's is declared as text), and the address others are relative to.
+   */
+  static boolean fetched( ElementMetaData md, String ns, String name ) {
+    AttributeMetaData am = md == null ? null : md.getAttributeDescription( ns, name );
+    if ( am != null && ROLE.equals( am.getValueRole() ) ) {
+      return true;
+    }
+    if ( !AttributeNames.Core.NAMESPACE.equals( ns ) ) {
+      return false;
+    }
+    if ( AttributeNames.Core.CONTENT_BASE.equals( name ) ) {
+      return true;
+    }
+    try {
+      return AttributeNames.Core.NULL_VALUE.equals( name ) && md != null && md.create() instanceof ContentType;
+    } catch ( InstantiationException e ) {
+      return true; // not known: checked
+    }
   }
 
   /** Whether the designer may set or replace this value as an image (a missing value counts). */

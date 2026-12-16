@@ -45,7 +45,15 @@ export interface Row {
   editor: EditorKind;
   /** Why it can't be changed here, when it can't. */
   readOnly?: string;
+  /** RD-8.3: what it shows when only a formula can set it. */
+  formulaOnly?: string;
 }
+
+/**
+ * RD-8.3: elements whose values are numbers, or lists of them. Like Report Designer, the sheet takes a formula for
+ * them, not typed text (a pie sparkline doesn't draw text).
+ */
+const COMPUTED_VALUE = new Set(['bar-sparkline', 'line-sparkline', 'pie-sparkline', 'survey-scale']);
 
 const NUMBER_TYPES = new Set(['java.lang.Float', 'java.lang.Double', 'java.lang.Integer', 'java.lang.Short', 'java.lang.Long', 'java.lang.Number', 'java.math.BigDecimal']);
 /** Positions and sizes: points, or a percentage of the band (the engine stores a percentage as a negative number). */
@@ -85,7 +93,10 @@ export function rows(md: DesignerMetadata & { styles?: StyleInfo[] }, selected: 
   }).sort(order);
 
   const attrs = common(meta.map((m) => m!.attributes ?? []), (a) => `${a.namespace}|${a.name}`);
-  const attributes: Row[] = attrs.flatMap((a) => {
+  const attributes: Row[] = attrs.flatMap((a): Row[] => {
+    if (a.computed && a.namespace === CORE && a.name === 'value' && types.every((t) => COMPUTED_VALUE.has(t))) {
+      return [{ kind: 'attribute' as const, key: `a:${a.namespace}|${a.name}`, name: a.name, namespace: a.namespace, info: { ...a, label: a.label ?? a.name }, editor: 'readonly' as const, formulaOnly: 'From the field, or a formula (ƒ)' }];
+    }
     if (!visible(a) || a.computed || INTERNAL_NS.test(a.namespace) || (a.namespace === CORE && (a.name === 'name' || a.name === 'element-type'))) return [];
     const info = { ...a, label: a.label ?? a.name };
     const editor = editorFor(info, a.name);

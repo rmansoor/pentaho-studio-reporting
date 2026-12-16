@@ -74,6 +74,7 @@ final class ReportPreview {
     environment( report );
     PreviewImages images = new PreviewImages( run );
     report.getResourceManager().registerLoader( images ); // opened with the report's own files only (DocumentIO)
+    PreviewBarcodes barcodes = PreviewBarcodes.watch( report );
     PreviewHtml.Page shown = PreviewHtml.render( report, page, run );
     out.put( "html", shown.html() ).put( "page", shown.page() ).put( "pages", shown.pages() );
     ArrayNode notes = (ArrayNode) out.get( "notes" );
@@ -82,6 +83,7 @@ final class ReportPreview {
         + " rows of the report's query; totals and charts cover only those" );
     }
     images.notes().forEach( notes::add );
+    barcodes.notes().forEach( notes::add );
     return out;
   }
 

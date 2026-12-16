@@ -159,7 +159,7 @@ function PropertyRow({ row, report, selected, disabled, onSet, onFormula }: {
   const [draft, setDraft] = useState(mixed ? '' : text(value));
   useEffect(() => setDraft(mixed ? '' : text(value)), [value, mixed, row.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const structured = value !== undefined && typeof value !== 'string';
-  const ro = disabled || !!row.readOnly || structured;
+  const ro = disabled || !!row.readOnly || !!row.formulaOnly || structured;
   const commit = (t: string) => {
     // leaving a box whose text wasn't changed edits nothing (34% shown for the stored -34.0 is the same value)
     if (t === (mixed ? '' : text(value))) return;
@@ -178,7 +178,7 @@ function PropertyRow({ row, report, selected, disabled, onSet, onFormula }: {
   const input = 'h-7 w-full min-w-0 rounded border border-line bg-surface px-1.5 text-xs text-ink disabled:bg-sunken disabled:text-ink-soft';
   let editor: React.ReactNode;
   if (ro) {
-    editor = <span className="truncate text-xs text-ink-soft" title={row.readOnly ?? (structured ? JSON.stringify(value) : undefined)}>{structured ? 'structured' : text(value) || placeholder || '—'}</span>;
+    editor = <span className="truncate text-xs text-ink-soft" title={row.readOnly ?? row.formulaOnly ?? (structured ? JSON.stringify(value) : undefined)}>{structured ? 'structured' : text(value) || placeholder || (anyExpr ? undefined : row.formulaOnly) || '—'}</span>;
   } else if (row.editor === 'boolean' || row.editor === 'choice') {
     const opts = row.editor === 'boolean' ? ['true', 'false'] : row.info.values!;
     editor = (

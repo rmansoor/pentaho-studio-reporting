@@ -84,6 +84,16 @@ describe('paste', () => {
     expect(pasteOps(sneaky, other, other.report.children![1]).refused).toHaveLength(1);
   });
 
+  it('pastes barcodes, sparklines and survey scales (RD-8.3)', () => {
+    const other = docOf('/b.prpt', []);
+    const types = ['simple-barcodes', 'bar-sparkline', 'line-sparkline', 'pie-sparkline', 'survey-scale'];
+    const clip: Clip = { kind: CLIP_KIND, version: 1, source: '/x', elements: types.map((t, i) => el(`z${i}`, t, undefined, { attributes: { [CORE]: { field: 'SKU' } } })) };
+    const p = pasteOps(clip, other, other.report.children![1]);
+    expect(p.refused).toEqual([]);
+    expect(p.ops).toHaveLength(5);
+    expect(p.missingFields).toEqual(['SKU']);
+  });
+
   it('duplicates beside the original', () => {
     const d = source();
     const r = pasteOps(clipOf(['r.0.0']), d, d.report.children![0], { x: 10, y: 10 });

@@ -58,7 +58,7 @@ class ReadOnlyFallbackTest {
   @Test
   void unsupportedPartsAreMarkedWithTheirReason() throws Exception {
     ObjectNode doc = DocumentSaveTest.doc( inventory );
-    for ( String type : new String[] { "toc", "index", "simple-barcodes" } ) {
+    for ( String type : new String[] { "toc", "index" } ) {
       List<ObjectNode> found = ofType( doc.get( "report" ), type, new ArrayList<>() );
       assertFalse( found.isEmpty(), type + " in Inventory" );
       assertTrue( found.get( 0 ).path( "readOnly" ).asText().contains( "later release" ), type );
@@ -77,7 +77,7 @@ class ReadOnlyFallbackTest {
     ObjectNode label = editable( edited.get( "report" ), n -> "label".equals( n.path( "type" ).asText() ) );
     label.put( "name", "editedNextToReadOnlyParts" );
     ObjectNode reopened = DocumentSaveTest.doc( DocumentSave.save( inventory, edited ) );
-    assertEquals( List.of(), DocumentSaveTest.diff( edited, reopened ), "TOC, index, barcode and the rest come back as they were" );
+    assertEquals( List.of(), DocumentSaveTest.diff( edited, reopened ), "TOC, index and the rest come back as they were" );
 
     ObjectNode s = DocumentSaveTest.doc( script );
     ObjectNode l2 = editable( s.get( "report" ), n -> "label".equals( n.path( "type" ).asText() ) );
@@ -99,7 +99,7 @@ class ReadOnlyFallbackTest {
     ( (ArrayNode) band.get( "children" ) ).addObject().put( "id", "new:t" ).put( "type", "toc" );
     assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( inventory, add ) );
 
-    // moving the barcode, unchanged, into another band is fine
+    // the barcode next to them (editable since RD-8.3) moves into another band
     ObjectNode move = DocumentSaveTest.doc( inventory );
     ObjectNode barcode = ofType( move.get( "report" ), "simple-barcodes", new ArrayList<>() ).get( 0 );
     String barcodeName = barcode.path( "name" ).asText( null );

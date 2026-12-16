@@ -48,4 +48,12 @@ describe('band canvas styles (RD-1.2)', () => {
       .toEqual(['XY Area Line chart', 'Bar Line chart', 'Waterfall chart', 'Extended XY Line chart']);
     expect(designText(el('legacy-chart'))).toBe('chart');
   });
+
+  it('names barcodes, sparklines and survey scales, and where their value comes from (RD-8.3)', () => {
+    expect(designText(el('simple-barcodes'))).toBe('barcode');
+    expect(designText(el('simple-barcodes', {}, { field: 'SKU', value: '123' }))).toBe('barcode: SKU');
+    expect(designText(el('simple-barcodes', {}, { value: '123' }))).toBe('barcode: 123');
+    expect(designText(el('pie-sparkline', {}, { field: 'SHARE' }))).toBe('pie sparkline: SHARE');
+    expect(designText({ ...el('survey-scale', {}, { field: 'A' }), attributeExpressions: { [CORE]: { value: { class: 'x.FormulaExpression' } } } })).toBe('survey scale: formula');
+  });
 });
