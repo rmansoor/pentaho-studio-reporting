@@ -23,6 +23,10 @@ save would refuse, nor with more rights than the caller's.
   a definition (fields, totals, measures), a query name and a name; the server makes its content, and a node with
   anything else is refused (`CrosstabTest.otherNewSubReportsAreStillRefused`). It has no data source of its own, so its
   query runs under the rules of the report's. Its aggregation is one of the engine's registered ones.
+- **Crosstabs with empty cells (CWBA-436).** An engine without that fix can keep a thread busy for hours putting about
+  100 columns in order, and nothing stops it. `CrosstabPaths` recognises such an engine and counts its steps
+  beforehand: a preview shows fewer columns, an export is refused. The viewer and schedules have no such check; they
+  need the fixed engine.
 - **Stopping a run** ends its report processor, database connections and downloads. It doesn't interrupt the thread:
   an interrupt during a repository read can close the repository's files for the whole server. A query that ignores
   both its time limit and a closed connection, and a Metadata or MDX query that ignores its time limit, keeps its
