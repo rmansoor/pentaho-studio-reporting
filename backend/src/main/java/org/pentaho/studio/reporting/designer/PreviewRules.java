@@ -46,6 +46,19 @@ import java.util.regex.Pattern;
  * </ul>
  */
 final class PreviewRules {
+  /** What failed, by exception type, for the log: the messages may have the report's data in them, so they are for DEBUG only. */
+  static String kinds( Throwable e ) {
+    StringBuilder b = new StringBuilder();
+    int n = 0;
+    for ( Throwable t = e; t != null && n++ < 10; t = t.getCause() == t ? null : t.getCause() ) {
+      b.append( n > 1 ? " < " : "" ).append( t.getClass().getName() );
+      if ( t.getStackTrace().length > 0 ) {
+        b.append( " at " ).append( t.getStackTrace()[ 0 ] );
+      }
+    }
+    return b.toString();
+  }
+
   private static final Pattern PLACEHOLDER = Pattern.compile( "\\$\\{([^},]+)" );
   private static final Pattern MDX_PARAMETER = Pattern.compile( "(?i)Parameter\\s*\\(\\s*\"([^\"]*)\"" );
 

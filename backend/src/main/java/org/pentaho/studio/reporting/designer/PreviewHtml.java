@@ -8,32 +8,18 @@ import org.pentaho.reporting.engine.classic.core.modules.output.pageable.base.Si
 import org.pentaho.reporting.engine.classic.core.modules.output.table.html.AllItemsHtmlPrinter;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.html.HtmlTableModule;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.html.PageableHtmlOutputProcessor;
-import org.pentaho.reporting.engine.classic.core.modules.output.table.html.URLRewriteException;
-import org.pentaho.reporting.libraries.repository.ContentIOException;
-import org.pentaho.reporting.libraries.repository.ContentItem;
 import org.pentaho.reporting.libraries.repository.ContentLocation;
 import org.pentaho.reporting.libraries.repository.DefaultNameGenerator;
 import org.pentaho.reporting.libraries.repository.stream.StreamRepository;
-import org.pentaho.reporting.libraries.repository.zip.ZipRepository;
 
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Base64;
-import java.util.List;
-import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * One page of a report as a self-contained HTML document (RD-7.1, CWBA-259), as the server's viewer paginates it.
  * <p>
- * Everything stays in memory: the engine writes the page's images to an in-memory repository, and they are put into
- * the finished page as data: addresses. (Not while it is written: the engine's HTML writer may leave out data: links,
- * CWBA-297.) The stream stops at {@link ReportPreview#MAX_HTML}.
+ * Everything stays in memory, the page's images too ({@link HtmlPictures}). The stream stops at {@link ReportPreview#MAX_HTML}.
  */
 final class PreviewHtml {
   /** The result: the page shown (the last one when {@code page} is past it), and how many there are. */
@@ -45,27 +31,16 @@ final class PreviewHtml {
 
   static Page render( MasterReport report, int page, PreviewRun run ) throws Exception {
     var config = report.getReportConfiguration();
-    // styles in the page itself, and linked images fetched here (PreviewImages) rather than by the browser
     config.setConfigProperty( HtmlTableModule.INLINE_STYLE, "false" );
-    config.setConfigProperty( HtmlTableModule.EXTERNALIZE_STYLE, "false" );
-    config.setConfigProperty( HtmlTableModule.COPY_EXTERNAL_IMAGES, "true" );
+    HtmlPictures.configure( report );
 
     Bounded out = new Bounded( run );
-    String token = "img-" + UUID.randomUUID() + "-";
-    List<ContentItem> images = new ArrayList<>();
+    HtmlPictures pictures = new HtmlPictures();
     PageableHtmlOutputProcessor output = new PageableHtmlOutputProcessor( report.getConfiguration() );
     ContentLocation root = new StreamRepository( out ).getRoot();
-    ContentLocation data = new ZipRepository().getRoot();
     AllItemsHtmlPrinter printer = new AllItemsHtmlPrinter( report.getResourceManager() );
     printer.setContentWriter( root, new DefaultNameGenerator( root, "index", "html" ) );
-    printer.setDataWriter( data, new DefaultNameGenerator( data, "image" ) );
-    printer.setUrlRewriter( ( document, item ) -> {
-      if ( !( item instanceof ContentItem ) ) {
-        throw new URLRewriteException( "Not a content item" );
-      }
-      images.add( (ContentItem) item );
-      return token + ( images.size() - 1 ) + ".x";
-    } );
+    pictures.collect( printer );
     output.setPrinter( printer );
 
     PageableReportProcessor processor = new PageableReportProcessor( report, output );
@@ -84,30 +59,10 @@ final class PreviewHtml {
         processor.processReport();
       }
       run.check();
-      return new Page( inline( out.toString( StandardCharsets.UTF_8 ), token, images, run ), shown, count, processor.isQueryLimitReached() );
+      return new Page( pictures.inline( out.toString( StandardCharsets.UTF_8 ), ReportPreview.MAX_HTML, run ), shown, count, processor.isQueryLimitReached() );
     } finally {
       processor.close();
     }
-  }
-
-  private static String inline( String html, String token, List<ContentItem> images, PreviewRun run ) throws IOException, ContentIOException {
-    Matcher m = Pattern.compile( Pattern.quote( token ) + "(\\d{1,6})\\.x" ).matcher( html );
-    StringBuilder b = new StringBuilder();
-    while ( m.find() ) {
-      ContentItem item = images.get( Integer.parseInt( m.group( 1 ) ) );
-      byte[] bytes;
-      try ( InputStream in = item.getInputStream() ) {
-        bytes = in.readAllBytes();
-      }
-      if ( b.length() + bytes.length / 3L * 4 > ReportPreview.MAX_HTML ) {
-        run.stop( PreviewRun.Reason.SIZE );
-        run.check();
-      }
-      String mime = item.getMimeType();
-      m.appendReplacement( b, Matcher.quoteReplacement( "data:" + ( mime == null ? "application/octet-stream" : mime ) + ";base64,"
-        + Base64.getEncoder().encodeToString( bytes ) ) );
-    }
-    return m.appendTail( b ).toString();
   }
 
   /** Stops a report with too many pages while it is paginated. */
