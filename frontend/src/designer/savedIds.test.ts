@@ -117,3 +117,5 @@ describe('ids after a save', () => {
     expect([now.id, now.mql!.texts]).toEqual(['d0', { a: '<mql/>', b: 'typed' }]);
   });
 });
+
+const ids = (h: History) => h.doc.report.children![0].children![0].id;
