@@ -124,6 +124,8 @@
             <additionalClasspathElement>${pentaho.lib}/bsh-2.1.1.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/rhino-1.7.15.1.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/jaxen-1.1.6.jar</additionalClasspathElement>
+            <!-- the XML parser the web app finds first; it refuses some settings the JDK's own parser takes -->
+            <additionalClasspathElement>${pentaho.lib}/xercesImpl-2.12.2.jar</additionalClasspathElement>
           </additionalClasspathElements>
         </configuration>
       </plugin>

@@ -97,6 +97,14 @@ class MqlEditorTest {
     return (ObjectNode) doc.at( "/report/dataSources/0/mql" );
   }
 
+  /** On a server, DocumentBuilderFactory.newInstance() finds Xerces, not the JDK's parser; saved queries must still be read. */
+  @Test
+  void savedQueriesAreReadWithTheServersXmlParser() {
+    assertEquals( "org.apache.xerces.jaxp.DocumentBuilderFactoryImpl", javax.xml.parsers.DocumentBuilderFactory.newInstance().getClass().getName() );
+    assertNotNull( MqlSources.parse( queries.get( "Query 1" ) ) );
+    MqlSources.raw( "q", pmdOf( report() ), queries.get( "Query 1" ) );
+  }
+
   @Test
   void orderStatusOpensInTheBuilder() throws Exception {
     ObjectNode doc = doc( report() );
