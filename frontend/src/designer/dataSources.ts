@@ -227,6 +227,8 @@ export function mqlReason(q: MqlQuery | null, text: string): string | null {
         return f.op === 'BETWEEN' ? `The filter on ${f.column}: 'between' can't read one parameter; add two filters, 'at least' and 'at most', each with its own`
           : `The filter on ${f.column} can't read a parameter: choose equals, is one of, greater, less, at least or at most`;
       }
+      const twin = f.param && f.values.length ? q.filters.find((o) => o !== f && o.param === f.param && o.values.length && o.values.join('\n') !== f.values.join('\n')) : undefined;
+      if (twin) return `Two filters read the parameter ${f.param} with different default values: give both the same one, or a parameter each`;
       if (!['IS_NULL', 'NOT_NULL'].includes(f.op) && !f.values.length && !f.param) return `The filter on ${f.column} needs a value`;
     }
     return null;

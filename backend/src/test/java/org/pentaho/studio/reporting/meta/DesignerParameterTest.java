@@ -29,7 +29,14 @@ class DesignerParameterTest {
     return new MetadataResource.ColumnRef( cat, c );
   }
 
+  /** A filter in a query of its own. */
   private String filter( DataType t, String op, String... values ) {
+    q.getParameters().clear();
+    return another( t, op, values );
+  }
+
+  /** One more filter in the same query, with the same parameter. */
+  private String another( DataType t, String op, String... values ) {
     MetadataResource.ColumnRef ref = col( t );
     return MetadataResource.designerParameter( q, ref, ref.formulaRef(), MetadataResource.kind( ref.column ), op, "From", List.of( values ) );
   }
@@ -76,5 +83,25 @@ class DesignerParameterTest {
       assertTrue( assertThrows( Json.BadRequest.class, () -> filter( DataType.STRING, op, "x" ) ).getMessage().contains( "COL can't read the parameter From" ), op );
     }
     assertTrue( q.getParameters().isEmpty() );
+  }
+
+  /** The parameter is in the query once, so it has one type and one default. */
+  @Test
+  void severalFiltersReadOneParameter() {
+    // one day for 'at least' and 'at most'
+    assertEquals( "[CAT.COL] >= [param:From]", another( DataType.DATE, "GTE", "2026-10-01" ) );
+    assertEquals( "[CAT.COL] <= [param:From]", another( DataType.DATE, "LTE", "2026-10-01" ) );
+    assertEquals( 1, q.getParameters().size() );
+    // the same region in two conditions; whichever filter has the default gives it
+    q.getParameters().clear();
+    another( DataType.STRING, "EQUAL" );
+    another( DataType.STRING, "EQUAL", "EMEA" );
+    another( DataType.STRING, "NOT_EQUAL" );
+    assertEquals( 1, q.getParameters().size() );
+    assertEquals( "\"EMEA\"", last().getDefaultValue() );
+    assertTrue( assertThrows( Json.BadRequest.class, () -> another( DataType.STRING, "EQUAL", "APAC" ) ).getMessage().contains( "another default value" ) );
+    String why = assertThrows( Json.BadRequest.class, () -> another( DataType.DATE, "GTE", "2026-10-01" ) ).getMessage();
+    assertTrue( why.contains( "reads it as text, and this column is a date" ), why );
+    assertEquals( 1, q.getParameters().size() );
   }
 }

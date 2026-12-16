@@ -404,8 +404,26 @@ public class MetadataResource {
     }
     vals.forEach( v -> MqlFormula.literal( v, kind ) ); // validates numbers and dates
     List<String> defaults = date ? vals.stream().map( v -> v.substring( 0, 10 ) ).toList() : vals;
-    q.getParameters().add( new Parameter( param, date ? DataType.DATE : kind == MqlFormula.Kind.NUMERIC ? DataType.NUMERIC : DataType.STRING, csv( defaults ) ) );
+    DataType type = date ? DataType.DATE : kind == MqlFormula.Kind.NUMERIC ? DataType.NUMERIC : DataType.STRING;
+    // a parameter several filters read is in the query once, with one type and one default
+    Parameter known = q.getParameters().stream().filter( p -> param.equals( p.getName() ) ).findFirst().orElse( null );
+    if ( known != null && known.getType() != type ) {
+      throw new Json.BadRequest( name + "another filter reads it as " + typeName( known.getType() ) + ", and this column is " + typeName( type )
+        + ". Use a parameter of its own" );
+    }
+    String value = csv( defaults );
+    if ( known != null && !value.isEmpty() && !known.getDefaultValue().isEmpty() && !value.equals( known.getDefaultValue() ) ) {
+      throw new Json.BadRequest( name + "another filter reads it too, with another default value. Give both filters the same one, or a parameter each" );
+    }
+    if ( known == null || known.getDefaultValue().isEmpty() ) {
+      q.getParameters().remove( known );
+      q.getParameters().add( new Parameter( param, type, value ) );
+    }
     return formula != null ? formula : general;
+  }
+
+  private static String typeName( DataType t ) {
+    return t == DataType.DATE ? "a date" : t == DataType.NUMERIC ? "a number" : "text";
   }
 
   /**
