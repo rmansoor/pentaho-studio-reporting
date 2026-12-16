@@ -1,6 +1,6 @@
 import { Check, Database, Eye, FileCode2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { fieldsApi, type DataSource, type DesignerDocument } from './designerApi';
 import type { Op } from './ops';
@@ -23,6 +23,8 @@ export function DataSourcesPanel({ doc, stored, edit }: {
   edit: (op: Op) => boolean | void;
 }) {
   const r = doc.report;
+  /** Radio buttons with one name are one group, also across the open reports. */
+  const group = useId();
   const [renaming, setRenaming] = useState<{ source: string; query: string; text: string } | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   /** RD-3.2: the SQL editor's source ('new' for a new one). */
@@ -95,7 +97,7 @@ export function DataSourcesPanel({ doc, stored, edit }: {
               const canPreview = isStored(s, q, stored);
               return (
                 <li key={q} className={cx('group flex items-center gap-1 rounded py-0.5 pl-2 pr-1 text-xs', active ? 'bg-accent-soft' : 'hover:bg-sunken')} data-query={q}>
-                  <input type="radio" name={`active-${s.id}`} aria-label={`Use ${q}`} title="The query the report uses" checked={active} onChange={() => run(() => setActive(r, q))} />
+                  <input type="radio" name={`active-${group}-${s.id}`} aria-label={`Use ${q}`} title="The query the report uses" checked={active} onChange={() => run(() => setActive(r, q))} />
                   {editing ? (
                     <span className="flex min-w-0 flex-1 items-center gap-1">
                       <input autoFocus aria-label="Query name" aria-invalid={!!why} className={cx('h-6 min-w-0 flex-1 rounded border px-1 text-xs', why ? 'border-danger' : 'border-line')} value={renaming.text}

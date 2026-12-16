@@ -84,6 +84,8 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   const own = shown.current?.doc === doc && l?.v !== versionOf(doc) ? shown.current.boxes : undefined;
   const placed = useMemo(() => placements(doc.report, l, own, pageWidth(doc.report)), [doc.report, l, own]);
 
+  /** This report's canvas: the ones of other open reports are on the page too, hidden, with the same element ids. */
+  const canvasRef = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const xGuides = useMemo(() => guidesOf(doc.report, X_GUIDES), [doc.report]);
   const live = useRef({ doc, placed, selection, scale, edit, onSelect, own, settings, xGuides, layout: l });
@@ -188,7 +190,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
       .map((n) => (n as HTMLElement).dataset?.dropBand)
       .find((id) => id && !g.ids.includes(id) && !moving.some((m) => within(m, id)));
     const target = hit ? targetFor(doc.report, placed, hit) : null;
-    const rootRect = (root: string) => document.querySelector(`[data-root="${CSS.escape(root)}"]`)?.getBoundingClientRect();
+    const rootRect = (root: string) => canvasRef.current?.querySelector(`[data-root="${CSS.escape(root)}"]`)?.getBoundingClientRect();
     const to = target ? rootRect(target.root) : undefined;
     // sub-reports stay in their band (moving one to another band isn't supported yet)
     const into = (p: Placed) => (target && target.band.id !== p.parent.id && p.el.type !== 'sub-report' ? target : null);
@@ -294,7 +296,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   if (layout.error && !l) return <ErrorBox error={layout.error} />;
   return (
     // the canvas is a drawing: dragging on it moves or selects elements, never page text
-    <div className="inline-block min-w-full select-none pb-10" style={{ paddingLeft: TITLE_W }}>
+    <div ref={canvasRef} className="inline-block min-w-full select-none pb-10" style={{ paddingLeft: TITLE_W }}>
       {layout.error && <div role="alert" className="mb-2 text-xs text-danger">The layout couldn't be updated: {(layout.error as Error).message}</div>}
       {settings.rulers && (
         <Ruler orientation="h" label="Horizontal ruler" lengthPt={pageWidth(doc.report)} scale={scale} unit={settings.unit}
