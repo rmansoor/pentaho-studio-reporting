@@ -388,7 +388,8 @@ function useLayout(doc: DesignerDocument, edited: boolean) {
   // every edit makes a new document object (ops.apply never mutates), so its identity is its version: a small key
   // instead of hashing the whole document on every render
   return useQuery({
-    queryKey: ['designerLayout', doc.path, doc.focus ?? '', edited ? versionOf(debounced) : 'stored'],
+    // the stored one too: a save changes the file, so the layout read when the report was opened no longer fits it
+    queryKey: ['designerLayout', doc.path, doc.focus ?? '', edited ? versionOf(debounced) : `stored-${versionOf(doc.whole ?? doc)}`],
     // the version of the document the layout is for, so the canvas knows when its own boxes are out of date
     queryFn: async ({ signal }) => ({ ...(await (edited ? layoutApi.edited(debounced, signal) : layoutApi.stored(doc.path, signal, doc.focus))), v: edited ? versionOf(debounced) : -1 }),
     placeholderData: (prev) => prev,
