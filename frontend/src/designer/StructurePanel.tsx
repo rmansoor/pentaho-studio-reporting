@@ -82,12 +82,13 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
     return s;
   });
   const primary = selection[selection.length - 1];
+  const treeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!primary) return;
     const way = pathTo(doc.report, primary).slice(0, -1).map((e) => e.id);
     setOpen((o) => (way.every((id) => o.has(id)) ? o : new Set([...o, ...way])));
     // the selected row into view, once it is rendered
-    requestAnimationFrame(() => document.querySelector(`[data-tree-row="${CSS.escape(primary)}"]`)?.scrollIntoView({ block: 'nearest' }));
+    requestAnimationFrame(() => treeRef.current?.querySelector(`[data-tree-row="${CSS.escape(primary)}"]`)?.scrollIntoView({ block: 'nearest' }));
   }, [primary, doc.report]);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; el: DesignerElement } | null>(null);
   const [drop, setDrop] = useState<{ id: string; where: Where } | null>(null);
@@ -186,7 +187,7 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
   };
 
   return (
-    <div role="tree" aria-label="Report structure" aria-multiselectable="true" className="pb-2">
+    <div ref={treeRef} role="tree" aria-label="Report structure" aria-multiselectable="true" className="pb-2">
       {row(doc.report, 0)}
       <PointMenu at={menu?.at ?? null} items={menu ? menuItems(menu.el) : []} onClose={() => setMenu(null)} />
     </div>

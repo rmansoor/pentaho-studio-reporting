@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Eye, FilePlus2, FileText, FolderOpen, Link2, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
-import { Button, ErrorBox, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
+import { Button, ErrorBox, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
 import { BAND_LABEL, designerApi, designerUrl, downloadUrl, fieldsApi, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
 import { CONTAINERS, History, OpError, inCrosstab, lockedBy, type Op } from './ops';
 import { BandCanvas, type CanvasApi } from './BandCanvas';
@@ -53,7 +53,22 @@ export function DesignerApp() {
     setPaths((ps) => (ps.includes(p) ? ps : [...ps, p]));
     setActive(p);
   };
+  // each open report stays mounted behind the others, with its changes; here only which ones have any
+  const [changed, setUnsaved] = useState<string[]>([]);
+  const unsaved = useMemo(() => changed.filter((p) => paths.includes(p)), [changed, paths]);
+  const onDirty = useCallback((p: string, dirty: boolean) => setUnsaved((l) => (l.includes(p) === dirty ? l : dirty ? [...l, p] : l.filter((x) => x !== p))), []);
+  /** A report with unsaved changes whose tab was closed: ask first. */
+  const [closing, setClosing] = useState<string | null>(null);
+  // leaving with unsaved changes asks first, whichever report is in front
+  useEffect(() => {
+    if (!unsaved.length) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsaved]);
   const close = (p: string) => {
+    setClosing(null);
+    onDirty(p, false);
     const rest = paths.filter((x) => x !== p);
     setPaths(rest);
     if (active === p) setActive(rest[Math.max(0, paths.indexOf(p) - 1)] ?? null);
@@ -71,15 +86,23 @@ export function DesignerApp() {
         <div role="tablist" aria-label="Open reports" className="flex min-w-0 flex-1 items-end gap-1 self-stretch overflow-x-auto">
           {paths.map((p) => (
             <div key={p} className={cx('group flex h-full items-center gap-1 border-b-2 px-2 text-sm', p === active ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
-              <button role="tab" aria-selected={p === active} title={p} className="max-w-48 truncate" onClick={() => setActive(p)}>{fileName(p)}</button>
-              <button aria-label={`Close ${fileName(p)}`} className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => close(p)}><X size={13} /></button>
+              <button role="tab" aria-selected={p === active} title={unsaved.includes(p) ? `${p} (unsaved changes)` : p} className="flex max-w-48 items-center gap-1" onClick={() => setActive(p)}>
+                <span className="truncate">{fileName(p)}</span>{unsaved.includes(p) && <span role="img" aria-label="Unsaved changes" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}
+              </button>
+              <button aria-label={`Close ${fileName(p)}`} className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => (unsaved.includes(p) ? setClosing(p) : close(p))}><X size={13} /></button>
             </div>
           ))}
         </div>
         <Button size="sm" variant="ghost" onClick={() => setNewDlg(true)}><FilePlus2 size={15} /> New</Button>
         <Button size="sm" variant="ghost" onClick={() => setOpenDlg(true)}><FolderOpen size={15} /> Open</Button>
       </header>
-      {active ? <DocumentView key={active} path={active} /> : <Welcome onNew={() => setNewDlg(true)} onOpen={() => setOpenDlg(true)} />}
+      {paths.map((p) => <Activity key={p} mode={p === active ? 'visible' : 'hidden'}><DocumentView path={p} onDirty={onDirty} /></Activity>)}
+      {!active && <Welcome onNew={() => setNewDlg(true)} onOpen={() => setOpenDlg(true)} />}
+      <Modal open={!!closing} onOpenChange={(o) => { if (!o) setClosing(null); }} title="Close without saving?" width={420}
+        description={closing ? `${fileName(closing)} has changes that aren't saved. Closing it drops them.` : undefined}
+        footer={<><Button variant="ghost" onClick={() => setClosing(null)}>Keep it open</Button><Button onClick={() => closing && close(closing)}>Close without saving</Button></>}>
+        <p className="text-sm text-ink-soft">To keep the changes, go back to the report and save it first.</p>
+      </Modal>
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['prpt']} title="Open a report" onChoose={(p) => { setOpenDlg(false); open(p); }} />
       <FileDialog open={newDlg} onOpenChange={setNewDlg} mode="save" extensions={['prpt']} title="New report" defaultName="New report.prpt" onChoose={create} />
     </div>
@@ -101,15 +124,18 @@ function Welcome({ onNew, onOpen }: { onNew: () => void; onOpen: () => void }) {
   );
 }
 
-function DocumentView({ path }: { path: string }) {
+function DocumentView({ path, onDirty }: { path: string; onDirty: (path: string, dirty: boolean) => void }) {
   const doc = useQuery({ queryKey: ['designerDocument', path], queryFn: () => designerApi.document(path), staleTime: Infinity, gcTime: 0 });
-  if (doc.isLoading) return <div className="flex flex-1 items-center justify-center"><Spinner label="Opening report…" /></div>;
+  // read once: while the tab is behind another, the query may drop its data, and reading again must not replace the editor
+  const [opened, setOpened] = useState<DesignerDocument | null>(null);
+  if (!opened && doc.data) setOpened(doc.data);
+  if (opened) return <Editor initial={opened} onDirty={onDirty} />;
   if (doc.error) return <div className="p-6"><ErrorBox error={doc.error} /></div>;
-  return <Editor initial={doc.data!} />;
+  return <div className="flex flex-1 items-center justify-center"><Spinner label="Opening report…" /></div>;
 }
 
 /** One open report: its edit history (RD-0.5), save, and the views over the document. */
-function Editor({ initial }: { initial: DesignerDocument }) {
+function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (path: string, dirty: boolean) => void }) {
   const history = useRef(new History(initial));
   const [d, setD] = useState(initial);
   /** RD-6.1: the sub-report open in its own tab, if any; `v` is what the canvas and panels show. */
@@ -214,8 +240,10 @@ function Editor({ initial }: { initial: DesignerDocument }) {
     } finally {
       savingNow.current = false;
       setSaving(false);
+      // also when the save ended behind another tab, where effects don't run
+      onDirty(initial.path, history.current.dirty);
     }
-  }, []);
+  }, [initial.path, onDirty]);
   // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z (or Ctrl+Y), Ctrl/Cmd+S; typing in a field keeps the field's own undo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -230,13 +258,8 @@ function Editor({ initial }: { initial: DesignerDocument }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo, save]);
-  // leaving with unsaved changes asks first
-  useEffect(() => {
-    if (!h.dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [d, h]);
+  // the tab shows whether there are unsaved changes, and closing it or leaving the page asks first
+  useEffect(() => onDirty(initial.path, h.dirty), [d, h, initial.path, onDirty]);
   /** A chart or crosstab opens in its dialog, a sub-report in its own tab. */
   const open = (id: string) => {
     setSelection([id]);

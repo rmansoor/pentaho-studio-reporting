@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Lock, RotateCcw } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Button, cx, toast } from '@studio/common/components/ui';
 import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
 import type { Op } from './ops';
@@ -178,7 +178,8 @@ function PropertyRow({ row, report, selected, disabled, onSet, onFormula }: {
     if (r.value !== (typeof value === 'string' ? value : undefined) || mixed) onSet(r.value);
   };
   const placeholder = mixed ? '(mixed)' : inh ? `${text(inh.value)} (inherited)` : '';
-  const id = `prop-${row.key}`;
+  // unique on the page, which also has the other open reports
+  const id = `prop-${useId()}`;
   const listId = row.info.suggestions?.length ? `${id}-list` : undefined;
   const input = 'h-7 w-full min-w-0 rounded border border-line bg-surface px-1.5 text-xs text-ink disabled:bg-sunken disabled:text-ink-soft';
   let editor: React.ReactNode;
