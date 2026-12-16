@@ -111,7 +111,6 @@ class SparseCrosstabTest {
         assertThrows( Throwable.class, () -> right( CrosstabTest.export( prpt ), rows ), () -> "refused without need: " + Arrays.deepToString( rows ) );
       }
     }
-    System.out.println( "CrosstabOrder: " + refused + " of 60 refused, engine misplaces: " + misplaces );
     assertEquals( misplaces, refused > 0 );
   }
 
@@ -120,7 +119,8 @@ class SparseCrosstabTest {
     String[] columns = null;
     int values = 0;
     for ( String line : csv.split( "\r?\n" ) ) {
-      String[] cells = line.replace( "\"", "" ).split( ",", -1 );
+      // a value too wide for its cell wraps, "20 2" for 202: which ones depends on the machine's fonts
+      String[] cells = line.replaceAll( "[\" ]", "" ).split( ",", -1 );
       if ( Arrays.stream( cells ).filter( c -> c.matches( "C\\d+" ) ).count() > 1 ) {
         columns = cells;
       }
