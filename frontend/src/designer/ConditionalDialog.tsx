@@ -2,7 +2,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { conditionalApi, type ConditionalRule, type DesignerElement, type RuleStyle } from './designerApi';
-import { applyOps, scopes } from './conditional';
+import { appliedRules, applyOps, scopes } from './conditional';
 import type { Op } from './ops';
 
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
@@ -19,7 +19,15 @@ export function ConditionalDialog({ open, el, report, path, edit, onClose }: {
   const options = scopes(report, el.id);
   const [scope, setScope] = useState(options[options.length - 1].group ?? '');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) { setRules([{ kind: 'value', op: 'LT', values: [0], style: { color: '#c62828' } }]); setScope(options[options.length - 1].group ?? ''); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** What the field has already: shown when the dialog opens, and cleared when the new rules don't set it. */
+  const [before, setBefore] = useState<ReturnType<typeof appliedRules>>({ rules: [], unread: [] });
+  useEffect(() => {
+    if (!open) return;
+    const b = appliedRules(report, el);
+    setBefore(b);
+    setRules(b.rules.length || b.unread.length ? b.rules : [{ kind: 'value', op: 'LT', values: [0], style: { color: '#c62828' } }]);
+    setScope(b.group === undefined ? options[options.length - 1].group ?? '' : b.group ?? '');
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const field = el.attributes[CORE]?.field;
   const set = (i: number, r: ConditionalRule) => setRules(rules.map((x, j) => (j === i ? r : x)));
   const apply = async () => {
@@ -52,13 +60,14 @@ export function ConditionalDialog({ open, el, report, path, edit, onClose }: {
       description="The same rules as Quick report. For each style, the first rule that matches wins."
       footer={<>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button disabled={busy || !rules.length || typeof field !== 'string'} onClick={() => void apply()}>{busy ? 'Applying…' : 'Apply'}</Button>
+        <Button disabled={busy || (!rules.length && !before.rules.length && !before.unread.length) || typeof field !== 'string'} onClick={() => void apply()}>{busy ? 'Applying…' : 'Apply'}</Button>
       </>}>
       <label className="mb-3 flex items-center gap-2 text-xs">Compare values across
         <select aria-label="Scope" className="h-7 rounded-md border border-line px-1" value={scope} onChange={(e) => setScope(e.target.value)}>
           {options.map((o) => <option key={o.group ?? ''} value={o.group ?? ''}>{o.label}</option>)}
         </select>
       </label>
+      {before.unread.length > 0 && <p role="status" className="mb-3 rounded-md bg-[#fdf3d8] px-2 py-1 text-xs text-[#7a5300]">Formulas on {before.unread.join(', ')} can't be shown as rules (a top/bottom rule per group, or a formula written by hand). A rule that sets the same style replaces them; the others stay, and can be removed with their ƒ button.</p>}
       <ol className="flex flex-col gap-2">
         {rules.map((r, i) => (
           <li key={i} className="flex flex-wrap items-center gap-2 rounded-md border border-line p-2 text-xs" data-rule={i}>
