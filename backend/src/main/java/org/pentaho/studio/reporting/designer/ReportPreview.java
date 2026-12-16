@@ -69,7 +69,8 @@ final class ReportPreview {
         return out; // the report runs once its parameters are valid
       }
     }
-    boolean ownLimit = PreviewRules.confine( report, run, MAX_ROWS, DesignerFields.TIMEOUT_SECONDS );
+    PreviewCrosstabs crosstabs = new PreviewCrosstabs();
+    boolean ownLimit = PreviewRules.confine( report, run, MAX_ROWS, DesignerFields.TIMEOUT_SECONDS, crosstabs );
     parameters( report, current );
     environment( report );
     PreviewImages images = new PreviewImages( run );
@@ -84,6 +85,7 @@ final class ReportPreview {
     }
     images.notes().forEach( notes::add );
     barcodes.notes().forEach( notes::add );
+    crosstabs.notes().forEach( notes::add );
     return out;
   }
 

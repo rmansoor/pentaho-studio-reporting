@@ -155,7 +155,7 @@ final class ReportExport {
         return new Result( null, panel );
       }
     }
-    boolean ownLimit = PreviewRules.confine( report, run, MAX_ROWS, DesignerFields.TIMEOUT_SECONDS );
+    boolean ownLimit = PreviewRules.confine( report, run, MAX_ROWS, DesignerFields.TIMEOUT_SECONDS, null );
     ReportPreview.parameters( report, current );
     ReportPreview.environment( report );
     report.getResourceManager().registerLoader( new PreviewImages( run ) ); // the report's own files only (DocumentIO)

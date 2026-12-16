@@ -101,6 +101,8 @@ again shortly after each change, and **Run again** runs it with fresh data.
 - **Limits:** each query returns at most 10,000 rows, and a note says when the report's main query was cut (totals and
   charts then cover only those rows; a sub-report's cut isn't noted). A preview stops after 60 seconds or at more than
   500 pages. You can have two previews running at once, and a newer one replaces the older one of the same report tab.
+- **Wide crosstabs:** the preview shows the first 100 columns of a crosstab, with a note that says how many there are. The
+  finished report has them all.
 - **Links** aren't active in the preview. It is drawn as the server's HTML output, so a **watermark**, and elements that
   **overlap** others, may be missing from it; they print in the PDF. In a long report, a page can also end a few rows
   earlier or later than in the PDF.

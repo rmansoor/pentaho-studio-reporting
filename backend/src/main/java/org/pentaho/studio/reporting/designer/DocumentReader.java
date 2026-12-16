@@ -96,6 +96,9 @@ public final class DocumentReader {
     n.put( "queryTimeout", report.getQueryTimeout() );
     n.set( "dataSources", dataSources( report.getDataFactory() ) );
     n.set( "expressions", expressions( report.getExpressions() ) );
+    if ( Crosstabs.TYPE.equals( report.getElementTypeName() ) ) {
+      n.set( "crosstab", Crosstabs.read( (SubReport) report ) ); // RD-9.1: what its groups and cells are made from
+    }
     if ( report instanceof SubReport ) {
       SubReport s = (SubReport) report;
       n.set( "inputMappings", mappings( s.getInputMappings() ) );
