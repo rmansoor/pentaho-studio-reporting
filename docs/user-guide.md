@@ -71,6 +71,7 @@ people who know MQL.
 - **CSV (data)**;
 - **Print (browser)**;
 - **Save a copy for Report Designer (.prpt)…**, a copy you can keep refining in Pentaho Report Designer.
+- **Open in Report Designer…**, which converts the report and opens it in the web Report Designer (see below).
 
 **Import Interactive Reports…** turns an existing Interactive Report (`.prpti`) into a Studio Report.
 
@@ -86,6 +87,35 @@ Studio Report and the web Report Designer (coming in a later release) both work 
 (`.prpt`) files. Files the server saves are stamped with the server's reporting version (11.1), as Report Designer stamps
 the files it saves. **Report Designer 11.0 can't open them**; use Report Designer 11.1 or later. This applies to
 **Save a copy for Report Designer** today, and to every save from the web Report Designer.
+
+### Opening a Quick report in the web Report Designer
+
+**Export → Open in Report Designer…** makes a new Report Designer report (`.prpt`) from a saved Quick report
+(`.xtable`) and opens it. Use it when a report needs something the Quick report editor can't do.
+
+- **It is one-way.** A Report Designer report can't be turned back into a Quick report.
+- **The Quick report stays as it is.** Dashboards, links and schedules keep using it.
+- **Nothing is replaced.** If a file with that name is there already, choose another name.
+
+The new report prints the same as the Quick report did when it was converted. Some things can't carry over, and the
+dialog lists the ones in your report before you convert:
+
+| In the Quick report | In the new report |
+|---|---|
+| A prompt's list of choices, its checks, and prompts that depend on each other | A plain box for the value |
+| A prompt whose default is a formula | The value it had when you converted |
+| A prompt without a saved value | No prompt and no filter. Save a value first to keep it |
+| A prompt on a date, or with *contains*, *between* and similar | A fixed filter with the saved value |
+| The date, the user and the filters in page headers and footers | Fixed text |
+| Top/bottom formatting, and colour scales or icons on calculated columns | Limits from the data on that day |
+| Sub-reports and the logo | Copies that don't follow the originals |
+| Studio's read-only connection, row limit and timeout for SQL | The plain connection; its database account must be read-only |
+
+Two things are different to edit:
+
+- A **crosstab** prints as before, but the web Report Designer can't change it. It can change the rest of the report.
+- With a title or a chart at the top, the **column headings** are there twice: in the report header for page 1, and in
+  the page header for later pages. Change both.
 
 ### Previewing a report in the web Report Designer
 
