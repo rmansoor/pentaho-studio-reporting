@@ -285,7 +285,7 @@ final class ParameterSources {
         if ( v.length() > DesignerFormulas.MAX_LENGTH ) {
           throw new DocumentApplier.Refused( where + ": a formula is at most " + DesignerFormulas.MAX_LENGTH + " characters" );
         }
-        String why = v.isBlank() ? null : DesignerFormulas.refusal( v );
+        String why = DesignerFormulas.problem( v );
         if ( why != null ) {
           throw new DocumentApplier.Refused( where + ": " + a + ": " + why );
         }
