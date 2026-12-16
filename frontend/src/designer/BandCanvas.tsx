@@ -441,6 +441,8 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
   const elements = descendants(el).filter((d) => ctx.placed.has(d.id) && !hiddenWithin(el, d.id));
   const hiddenBand = isHiddenInDesigner(el);
   const selected = selection.includes(el.id);
+  // a second line needs the room of a second line, or it runs into the next band's name
+  const roomy = !collapsed && !hiddenBand && shownPt * scale >= 28;
   const yGuides = useMemo(() => guidesOf(el, Y_GUIDES), [el]);
 
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -467,8 +469,8 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
         <button aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`} aria-expanded={!collapsed} className="ml-auto mt-0.5 text-ink-faint hover:text-ink" onClick={onToggle}>
           {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
         </button>
-        <button className={cx('min-w-0 text-right leading-tight hover:text-accent', selected && 'text-accent')} onClick={() => ctx.select([el.id])}>
-          {label}{group && <span className="block truncate font-normal" title={group}>{group}</span>}{hidden && <span className="block font-normal italic">hidden</span>}
+        <button className={cx('min-w-0 text-right leading-tight hover:text-accent', selected && 'text-accent')} title={group ? `${label}: ${group}` : undefined} onClick={() => ctx.select([el.id])}>
+          {label}{group && roomy && <span className="block truncate font-normal">{group}</span>}{hidden && <span className="block font-normal italic">hidden</span>}
         </button>
       </div>
       {ctx.settings.rulers && !collapsed && !hiddenBand && (
