@@ -90,6 +90,25 @@ class DesignerMetadataTest {
     assertTrue( visible >= 40, "visible expressions: " + visible );
   }
 
+  /** CWBA-441: the chart dialog shows what an option is when it isn't set, as the engine's own chart has it. */
+  @Test
+  void yesNoPropertiesSayWhatTheyAreByDefault() {
+    var bar = new org.pentaho.plugin.jfreereport.reportcharts.BarChartExpression();
+    Map<String, String> defaults = new HashMap<>();
+    for ( JsonNode x : md.get( "expressions" ) ) {
+      if ( bar.getClass().getName().equals( x.get( "class" ).asText() ) ) {
+        x.get( "properties" ).forEach( p -> defaults.put( p.get( "name" ).asText(), p.path( "default" ).asText( null ) ) );
+      }
+      for ( JsonNode p : x.get( "properties" ) ) {
+        assertTrue( !p.has( "default" ) || p.get( "type" ).asText().toLowerCase().endsWith( "boolean" ), p.toString() );
+      }
+    }
+    assertEquals( String.valueOf( bar.isShowLegend() ), defaults.get( "showLegend" ) );
+    assertEquals( "true", defaults.get( "drawLegendBorder" ) );
+    assertEquals( String.valueOf( bar.isStacked() ), defaults.get( "stacked" ) );
+    assertNull( defaults.get( "titleText" ) );
+  }
+
   @Test
   void dataSources() {
     Map<String, JsonNode> ds = new HashMap<>();
