@@ -107,6 +107,13 @@ describe('ids after a save', () => {
     const h = start();
     expect(SavedIds.between(h.doc, doc(el('r', 'master-report', [])))).toBeNull();
   });
-});
 
-const ids = (h: History) => h.doc.report.children![0].children![0].id;
+  it('takes the MQL the server wrote for a new query of the builder', () => {
+    const source = (id: string, texts: object, builder: object) => ({ id, class: 'pmd', queries: ['a', 'b'], mql: { domain: 'd', texts, builder, scripts: {}, globalScript: null } });
+    const of = (s: object) => doc(el('r', 'master-report', [], { dataSources: [s] } as never));
+    const sent = of(source('new:1', { a: '', b: 'typed' }, { a: { model: 'm' }, b: null }));
+    const ids = SavedIds.between(sent, of(source('d0', { a: '<mql/>', b: 'typed' }, { a: { model: 'm' }, b: null })))!;
+    const now = ids.element(sent.report).dataSources![0];
+    expect([now.id, now.mql!.texts]).toEqual(['d0', { a: '<mql/>', b: 'typed' }]);
+  });
+});

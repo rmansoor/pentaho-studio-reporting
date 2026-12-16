@@ -1,4 +1,4 @@
-import type { DesignerDocument, DesignerElement } from './designerApi';
+import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import { newId, type Op } from './ops';
 
 /**
@@ -31,6 +31,8 @@ export class SavedIds {
   private ids = new Map<string, string>();
   /** Functions and data sources, whose ids are only unique in their report: "<report's old id> <old id>". */
   private lists = new Map<string, string>();
+  /** The MQL the server wrote for the query builder's queries, by the same key: what "Edit as MQL" starts from. */
+  private mql = new Map<string, Record<string, string>>();
   /** Elements that the saved file no longer has; an undo adds them as new ones. */
   private gone = new Map<string, string>();
 
@@ -49,6 +51,7 @@ export class SavedIds {
     for (const [x, y] of [...fns, ...sources] as [{ id?: string }, { id?: string }][]) {
       if (x.id && y.id) this.lists.set(`${a.id} ${x.id}`, y.id);
     }
+    for (const [x, y] of sources) if (x.id && y.mql) this.mql.set(`${a.id} ${x.id}`, y.mql.texts);
     return (['children', 'subreports'] as const).every((k) => {
       const x = a[k] ?? [];
       const y = b[k] ?? [];
@@ -72,12 +75,21 @@ export class SavedIds {
     });
   }
 
+  private sources(report: string, items: DataSource[]): DataSource[] {
+    return this.list(report, items).map((s, i) => {
+      const texts = this.mql.get(`${report} ${items[i].id}`);
+      if (!s.mql || !texts) return s;
+      const now = Object.fromEntries(Object.entries(s.mql.texts).map(([q, t]) => [q, s.mql!.builder[q] ? texts[q] ?? t : t]));
+      return { ...s, mql: { ...s.mql, texts: now } };
+    });
+  }
+
   element = (e: DesignerElement): DesignerElement => ({
     ...e, id: this.id(e.id),
     ...(e.children ? { children: e.children.map(this.element) } : {}),
     ...(e.subreports ? { subreports: e.subreports.map(this.element) } : {}),
     ...(e.expressions ? { expressions: this.list(e.id, e.expressions) } : {}),
-    ...(e.dataSources ? { dataSources: this.list(e.id, e.dataSources) } : {}),
+    ...(e.dataSources ? { dataSources: this.sources(e.id, e.dataSources) } : {}),
   });
 
   op = (op: Op): Op => {
@@ -91,7 +103,7 @@ export class SavedIds {
       case 'groups':
         return { ...op, report: this.id(op.report), rootGroup: this.element(op.rootGroup) };
       case 'data':
-        return { ...op, id: this.id(op.id), dataSources: this.list(op.id, op.dataSources) };
+        return { ...op, id: this.id(op.id), dataSources: this.sources(op.id, op.dataSources) };
       case 'functions':
         return { ...op, ...(op.report ? { report: this.id(op.report) } : {}), expressions: this.list(op.report ?? 'r', op.expressions) };
       case 'addFunction':

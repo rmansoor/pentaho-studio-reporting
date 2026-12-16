@@ -272,8 +272,11 @@ final class MqlSources {
     for ( String q : df.getQueryNames() ) {
       JsonNode b = after.path( "builder" ).get( q );
       String text = null;
-      if ( b != null && b.isObject() && !Objects.equals( before.path( "builder" ).get( q ), b ) ) {
-        text = built( where + ": query " + q, df, b );
+      if ( b != null && b.isObject() ) {
+        // the form decides, not the text beside it: that is empty for a query made since the report was opened (CWBA-425)
+        if ( !Objects.equals( before.path( "builder" ).get( q ), b ) ) {
+          text = built( where + ": query " + q, df, b );
+        }
       } else {
         JsonNode t = after.path( "texts" ).get( q );
         if ( t != null && t.isTextual() && !t.asText().equals( df.getQuery( q ) ) ) {

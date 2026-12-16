@@ -164,6 +164,21 @@ class MqlEditorTest {
     assertTrue( refusal( report(), doc ).contains( "Unknown column NOPE" ) );
   }
 
+  /**
+   * CWBA-425: a query made in the builder has no text in the browser until the report is opened again. The next save
+   * sends the same form with an empty text, and must not empty the stored query.
+   */
+  @Test
+  void aBuiltQuerySavedAgainKeepsItsText() throws Exception {
+    MasterReport r = report();
+    ObjectNode doc = doc( r );
+    ( (ObjectNode) mql( doc ).get( "texts" ) ).put( "Query 1", "" );
+    assertEquals( queries.get( "Query 1" ), pmdOf( saved( r, doc ) ).getQuery( "Query 1" ) );
+    // edited as MQL (no form) and emptied: that is what was asked
+    ( (ObjectNode) mql( doc ).get( "builder" ) ).putNull( "Query 1" );
+    assertEquals( "", pmdOf( saved( r, doc ) ).getQuery( "Query 1" ) );
+  }
+
   @Test
   void rawMqlIsChecked() throws Exception {
     String ok = "<mql><domain_id>steel-wheels</domain_id><model_id>BV_ORDERS</model_id><selections><selection><view>CAT_ORDERS</view>"
