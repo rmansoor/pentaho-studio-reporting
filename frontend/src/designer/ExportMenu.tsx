@@ -2,7 +2,7 @@ import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { Button, PointMenu, toast } from '@studio/common/components/ui';
 import type { DesignerDocument } from './designerApi';
-import { EXPORT_FORMATS, exportReport } from './exportApi';
+import { EXPORT_FORMATS, FORMAT_HINT, exportReport } from './exportApi';
 
 /** RD-7.2 (CWBA-260): Export the unsaved document as PDF, Excel, CSV, RTF, HTML, text or XML. */
 export function ExportMenu({ doc }: { doc: DesignerDocument }) {
@@ -24,7 +24,7 @@ export function ExportMenu({ doc }: { doc: DesignerDocument }) {
         onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setAt({ x: r.left, y: r.bottom }); }}>
         <Download size={15} /> {busy ? 'Exporting…' : 'Export'}
       </Button>
-      <PointMenu at={at} onClose={() => setAt(null)} items={EXPORT_FORMATS.map(([f, label]) => ({ label, onSelect: () => void run(f) }))} />
+      <PointMenu at={at} onClose={() => setAt(null)} items={EXPORT_FORMATS.map(([f, label]) => ({ label, hint: FORMAT_HINT[f], onSelect: () => void run(f) }))} />
     </>
   );
 }
