@@ -92,6 +92,12 @@ function guard(root: DesignerElement, op: Op) {
     const l = lockedBy(root, id);
     if (l) throw new OpError(`${l.type} can't be edited on the web yet: ${l.readOnly}. Edit it in Report Designer.`);
   };
+  // RD-9.1: the server makes a crosstab's headers and cells, so there they only change how they look
+  const part = (id: string) => {
+    if (inCrosstab(root, id)) throw new OpError("A crosstab's headers and cells are made from its fields: change them with Edit crosstab…");
+  };
+  if (op.kind === 'retype' || op.kind === 'delete' || op.kind === 'move') part(op.id);
+  if (op.kind === 'insert' || op.kind === 'move') part(op.parent);
   switch (op.kind) {
     case 'attribute':
     case 'style':
@@ -122,6 +128,19 @@ function guard(root: DesignerElement, op: Op) {
     case 'parameters':
       return;
   }
+}
+
+/** Whether an element is a part of a crosstab (not the crosstab itself). */
+export function inCrosstab(root: DesignerElement, id: string): boolean {
+  const walk = (e: DesignerElement, inside: boolean): boolean | undefined => {
+    if (e.id === id) return inside;
+    for (const c of [...(e.children ?? []), ...(e.subreports ?? [])]) {
+      const r = walk(c, inside || !!e.crosstab);
+      if (r !== undefined) return r;
+    }
+    return undefined;
+  };
+  return walk(root, false) ?? false;
 }
 
 function isInside(root: DesignerElement, ancestorId: string, id: string): boolean {
@@ -370,6 +389,7 @@ export class History {
     this.merge = null;
     const inv = this.past.pop();
     if (!inv) return this.doc;
+    // a step that can't be undone any more (its part of a crosstab was made anew by a save) is dropped with an OpError
     const r = apply(this.doc, inv);
     this.doc = r.doc;
     this.future.push(r.inverse);

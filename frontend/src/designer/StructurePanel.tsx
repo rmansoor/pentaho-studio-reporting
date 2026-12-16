@@ -12,7 +12,7 @@ import { specsOf } from './groups';
 import { isStored } from './dataSources';
 import { FIELD_MIME, elementTypeFor } from './fieldsModel';
 import { layerOps } from './arrange';
-import { CONTAINERS, lockedBy, type Op } from './ops';
+import { CONTAINERS, inCrosstab, lockedBy, type Op } from './ops';
 import { hideOp, isHiddenInDesigner, parentOf, pathTo, treeDrop, whereOnRow, type Where } from './structure';
 
 /**
@@ -38,8 +38,10 @@ export function label(e: DesignerElement): string {
   return e.name && !e.name.startsWith('anonymous') ? `${base}  ${e.name}` : base;
 }
 
-export function StructurePanel({ doc, stored, selection, onSelect, edit, actions, onOpen }: {
+export function StructurePanel({ doc, stored, selection, onSelect, edit, actions, onOpen, onLook }: {
   doc: DesignerDocument;
+  /** RD-9.1: open a crosstab's headers and cells in its own tab. */
+  onLook?: (id: string) => void;
   /** RD-6.1: open a sub-report in its own tab. */
   onOpen?: (id: string) => void;
   /** RD-3.1: the master report's data sources as last saved. */
@@ -49,25 +51,29 @@ export function StructurePanel({ doc, stored, selection, onSelect, edit, actions
   edit: (op: Op) => boolean | void;
   actions: TreeActions;
 }) {
-  const [tab, setTab] = useState<'report' | 'data'>('report');
+  const [chosen, setTab] = useState<'report' | 'data'>('report');
+  // a crosstab has no data of its own here: its query and fields are chosen in its dialog
+  const tabs = doc.report.crosstab ? (['report'] as const) : (['report', 'data'] as const);
+  const tab = doc.report.crosstab ? 'report' : chosen;
   return (
     <div className="flex min-h-0 flex-col">
       <div role="tablist" aria-label="Structure" className="flex gap-1 px-3 pb-1">
-        {(['report', 'data'] as const).map((t) => (
+        {tabs.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
             className={cx('flex items-center gap-1 border-b-2 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide', tab === t ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
             {t === 'report' ? <ListTree size={12} /> : <Database size={12} />} {t === 'report' ? 'Report' : 'Data'}
           </button>
         ))}
       </div>
-      {tab === 'report' ? <ReportTree doc={doc} selection={selection} onSelect={onSelect} edit={edit} actions={actions} onOpen={onOpen} /> : <DataTab doc={doc} stored={stored} edit={edit} />}
+      {tab === 'report' ? <ReportTree doc={doc} selection={selection} onSelect={onSelect} edit={edit} actions={actions} onOpen={onOpen} onLook={onLook} /> : <DataTab doc={doc} stored={stored} edit={edit} />}
     </div>
   );
 }
 
-function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
+function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }: {
   doc: DesignerDocument; selection: string[]; onSelect: (ids: string[]) => void; edit: (op: Op) => boolean | void; actions: TreeActions;
   onOpen?: (id: string) => void;
+  onLook?: (id: string) => void;
 }) {
   // open: the first two levels, and always the way to what is selected (on the canvas too)
   const [open, setOpen] = useState<Set<string>>(() => {
@@ -96,7 +102,7 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
   };
   const menuItems = (el: DesignerElement): MenuItem[] => {
     const parent = parentOf(doc.report, el.id);
-    const element = !!parent && CONTAINERS.has(parent.type);
+    const element = !!parent && CONTAINERS.has(parent.type) && !inCrosstab(doc.report, el.id);
     const lock = lockedBy(doc.report, el.id);
     const band = !!BAND_LABEL[el.type] || el.type === 'band';
     const hidden = isHiddenInDesigner(el);
@@ -105,7 +111,9 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
       // RD-6.1: a sub-report opens in its own tab (its data, groups, functions and bands)
       ...(el.type === 'sub-report' && el.id !== doc.report.id && onOpen ? [{ label: 'Open sub-report', onSelect: () => onOpen(el.id) }, { separator: true } as MenuItem] : []),
       // RD-9.1: a crosstab is changed in its dialog
-      ...(el.type === CROSSTAB && onOpen ? [{ label: 'Edit crosstab…', disabled: !!lock, onSelect: () => onOpen(el.id) }, { separator: true } as MenuItem] : []),
+      ...(el.type === CROSSTAB && onOpen ? [{ label: 'Edit crosstab…', disabled: !!lock, onSelect: () => onOpen(el.id) }] : []),
+      ...(el.type === CROSSTAB && onLook && el.id !== doc.report.id ? [{ label: 'Headers and cells…', disabled: !!lock, onSelect: () => onLook(el.id) }] : []),
+      ...(el.type === CROSSTAB ? [{ separator: true } as MenuItem] : []),
       { label: 'Cut', disabled: !element, onSelect: actions.cut },
       { label: 'Copy', disabled: !element, onSelect: actions.copy },
       { label: 'Paste', disabled: !band && !element, onSelect: actions.paste },

@@ -16,7 +16,7 @@ import { expressionOf, formulasOf, formulaOp, setFormulaOps, type FormulaRef } f
  * lengths in points or percent, true/false, numbers, text. Inherited values are shown where an element sets none;
  * an edit applies to every selected element, as one undo step.
  */
-export function PropertySheet({ md, report, selected, edit, locked, path, fileVersion }: {
+export function PropertySheet({ md, report, selected, edit, locked, path, fileVersion, fixed }: {
   md: DesignerMetadata | undefined;
   report: DesignerElement;
   /** The report (the formula editor's fields and data, RD-2.2). */
@@ -26,6 +26,8 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   edit: (op: Op) => boolean | void;
   /** Why the selection can't be changed (a read-only part), if it can't. */
   locked?: string;
+  /** Why a property of the selection can't be changed here, if it can't (RD-9.1: a crosstab's fields and titles). */
+  fixed?: (selected: DesignerElement[], namespace: string | undefined, name: string) => string | undefined;
 }) {
   const [tab, setTab] = useState<'style' | 'attributes' | 'expressions'>('style');
   const [editing, setEditing] = useState<FormulaRef | null>(null);
@@ -42,7 +44,10 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   const [expert, setExpert] = useState(false);
   const [filter, setFilter] = useState('');
   const all = useMemo(() => (md ? rows(md, selected, expert) : { styles: [], attributes: [] }), [md, selected, expert]);
-  const list = (tab === 'style' ? all.styles : all.attributes).filter((r) => !filter || `${r.info.label} ${r.name} ${r.info.group ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
+  const list = (tab === 'style' ? all.styles : all.attributes).map((r) => {
+    const why = fixed && r.kind === 'attribute' ? fixed(selected, r.namespace, r.name) : undefined;
+    return why ? { ...r, readOnly: why } : r;
+  }).filter((r) => !filter || `${r.info.label} ${r.name} ${r.info.group ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
   const groups = useMemo(() => {
     const g = new Map<string, Row[]>();
     for (const r of list) g.set(r.info.group ?? 'Other', [...(g.get(r.info.group ?? 'Other') ?? []), r]);

@@ -1,4 +1,5 @@
 import type { CrosstabColumn, CrosstabDefinition, CrosstabMeasure, DesignerDocument, DesignerElement, DesignerMetadata, ReportField } from './designerApi';
+import { CORE } from './canvasStyle';
 import { newId, type Op } from './ops';
 
 /**
@@ -128,6 +129,57 @@ export function crosstabQueries(doc: DesignerDocument): string[] {
     if (names.length) return [...new Set(names)];
   }
   return [];
+}
+
+export const XT = 'http://reporting.pentaho.org/namespaces/engine/attributes/crosstab';
+
+export interface CrosstabPart {
+  field: string;
+  group: DesignerElement;
+  title?: DesignerElement;
+  header?: DesignerElement;
+  summary?: DesignerElement;
+  totals: boolean;
+}
+
+/** A crosstab's headers and cells, as the server made them; null when there are none yet. */
+export function crosstabParts(e: DesignerElement): { others: CrosstabPart[]; rows: CrosstabPart[]; columns: CrosstabPart[]; details?: DesignerElement; cell: (row: string | null, column: string | null) => DesignerElement | undefined } | null {
+  const out = { others: [] as CrosstabPart[], rows: [] as CrosstabPart[], columns: [] as CrosstabPart[] };
+  const on = (f: string) => [...(e.crosstab?.rows ?? []), ...(e.crosstab?.columns ?? [])].some((x) => x.field === f && x.totals);
+  const child = (p: DesignerElement | undefined, type: RegExp) => (p?.children ?? []).find((c) => type.test(c.type));
+  let body = child(child(e, /^crosstab$/), /-body$/);
+  while (body && body.type !== 'crosstab-cell-body') {
+    const g: DesignerElement | undefined = child(body, /^crosstab-(other|row|column)-group$/);
+    if (!g) return null;
+    const field = String(g.attributes[CORE]?.field ?? g.fields?.[0] ?? '');
+    const part: CrosstabPart = { field, group: g, title: child(g, /title-header$/), header: child(g, /^(crosstab|group)-header$/), summary: child(g, /summary-header$/), totals: on(field) };
+    (g.type === 'crosstab-other-group' ? out.others : g.type === 'crosstab-row-group' ? out.rows : out.columns).push(part);
+    body = child(g, /-body$/);
+  }
+  if (!body || !out.rows.length || !out.columns.length) return null;
+  const cells = (body.children ?? []).filter((c) => c.type === 'crosstab-cell');
+  const key = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  return { ...out, details: child(body, /^details-header$/), cell: (row, column) => cells.find((c) => key(c.attributes[XT]?.['row-field']) === row && key(c.attributes[XT]?.['column-field']) === column) };
+}
+
+export const WIZARD = 'http://reporting.pentaho.org/namespaces/engine/attributes/wizard';
+
+/** What the property sheet doesn't change inside a crosstab (Crosstabs.looks on the server), because it comes from the definition; or undefined. */
+export function fixedInCrosstab(selected: DesignerElement[], namespace: string | undefined, name: string): string | undefined {
+  const fixed = namespace === XT || (namespace === CORE && name === 'field') || (namespace === WIZARD && (name === 'aggregation-type' || name === 'label-for'))
+    || (namespace === CORE && name === 'value' && selected.some((e) => e.attributes[WIZARD]?.['label-for'] !== undefined));
+  return fixed ? 'This comes from the crosstab: change it with Edit crosstab…' : undefined;
+}
+
+/** Whether the headers and cells still are those of an earlier definition: the server makes them again at the next save. */
+export function partsOutdated(e: DesignerElement): boolean {
+  const p = crosstabParts(e);
+  const d = e.crosstab;
+  if (!p || !d) return true;
+  const cells = (p.cell(null, null)?.children ?? []).map((c) => c.attributes[CORE]?.field).filter(Boolean);
+  const list = (x: unknown[]) => JSON.stringify(x);
+  return list(p.others.map((x) => x.field)) !== list(d.others) || list(p.rows.map((x) => x.field)) !== list(d.rows.map((x) => x.field))
+    || list(p.columns.map((x) => x.field)) !== list(d.columns.map((x) => x.field)) || list(cells) !== list(d.measures.map((x) => x.field));
 }
 
 /** A crosstab in a few words: "Crosstab: Line by Year". */
