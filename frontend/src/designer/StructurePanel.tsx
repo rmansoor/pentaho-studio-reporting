@@ -1,3 +1,4 @@
+import { CROSSTAB, crosstabLabel } from './crosstab';
 import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, FunctionSquare, Hash, ListTree, Rows3, SlidersHorizontal, Type as TextIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
@@ -32,6 +33,7 @@ export interface TreeActions {
 
 export function label(e: DesignerElement): string {
   const base = BAND_LABEL[e.type] ?? e.type;
+  if (e.type === CROSSTAB) return crosstabLabel(e);
   if (e.type === 'relational-group') return `Group: ${(e.fields ?? []).join(', ') || e.name || '(no fields)'}`;
   return e.name && !e.name.startsWith('anonymous') ? `${base}  ${e.name}` : base;
 }
@@ -103,6 +105,8 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
     return [
       // RD-6.1: a sub-report opens in its own tab (its data, groups, functions and bands)
       ...(el.type === 'sub-report' && el.id !== doc.report.id && onOpen ? [{ label: 'Open sub-report', onSelect: () => onOpen(el.id) }, { separator: true } as MenuItem] : []),
+      // RD-9.1: a crosstab is changed in its dialog
+      ...(el.type === CROSSTAB && onOpen ? [{ label: 'Edit crosstab…', disabled: !!lock, onSelect: () => onOpen(el.id) }, { separator: true } as MenuItem] : []),
       { label: 'Cut', disabled: !element, onSelect: actions.cut },
       { label: 'Copy', disabled: !element, onSelect: actions.copy },
       { label: 'Paste', disabled: !band && !element, onSelect: actions.paste },
@@ -114,7 +118,7 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
       { label: hidden ? 'Show in the designer' : 'Hide in the designer', icon: <EyeOff size={14} />, disabled: el.id === 'r' || (!!lock && lock.id !== el.id) || !(band || element),
         hint: 'still printed', onSelect: () => run(hideOp(el, !hidden)) },
       { separator: true },
-      { label: 'Delete', danger: true, disabled: !element || (!!lock && lock.id !== el.id), onSelect: actions.del },
+      { label: 'Delete', danger: true, disabled: !(element || el.type === CROSSTAB) || (!!lock && lock.id !== el.id), onSelect: actions.del },
     ];
   };
 
@@ -166,7 +170,7 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
             <button aria-label={isOpen ? 'Collapse' : 'Expand'} className="text-ink-faint" onClick={() => toggle(el.id)}>{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
           ) : <span className="w-[13px]" />}
           <button className="min-w-0 flex-1 truncate text-left" onClick={(e) => click(e, el.id)}
-            onDoubleClick={() => { if (el.type === 'sub-report' && el.id !== doc.report.id) onOpen?.(el.id); }}>{label(el)}</button>
+            onDoubleClick={() => { if ((el.type === 'sub-report' && el.id !== doc.report.id) || (el.type === CROSSTAB && !lockedBy(doc.report, el.id))) onOpen?.(el.id); }}>{label(el)}</button>
           {hidden && <EyeOff size={12} aria-label="hidden in the designer" className="shrink-0" />}
         </div>
         {isOpen && kids.map((k) => row(k, depth + 1))}

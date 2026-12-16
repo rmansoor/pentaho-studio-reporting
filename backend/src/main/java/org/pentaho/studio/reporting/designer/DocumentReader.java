@@ -97,7 +97,15 @@ public final class DocumentReader {
     n.set( "dataSources", dataSources( report.getDataFactory() ) );
     n.set( "expressions", expressions( report.getExpressions() ) );
     if ( Crosstabs.TYPE.equals( report.getElementTypeName() ) ) {
-      n.set( "crosstab", Crosstabs.read( (SubReport) report ) ); // RD-9.1: what its groups and cells are made from
+      // RD-9.1: what its groups and cells are made from, which the web changes; not yet what it is made of
+      ObjectNode definition = Crosstabs.read( (SubReport) report );
+      n.set( "crosstab", definition );
+      if ( definition.has( "readOnly" ) ) {
+        n.set( "readOnly", definition.get( "readOnly" ) );
+      } else {
+        n.remove( "readOnly" );
+        n.path( "children" ).forEach( c -> ( (ObjectNode) c ).put( "readOnly", "A crosstab's headers and cells are made from its fields; edit how they look in Report Designer" ) );
+      }
     }
     if ( report instanceof SubReport ) {
       SubReport s = (SubReport) report;
