@@ -137,7 +137,11 @@ Changing the **chart type** keeps the settings both types have. If the new type 
 switches the collector too, so check the fields it reads.
 
 A chart's script is kept but can't be edited on the web, and a report with one can't be previewed. Properties worked
-out by a formula are kept too, and are edited in Report Designer. Charts can't be copied on the web yet.
+out by a formula are kept too, and are edited in Report Designer.
+
+Charts can be copied, pasted and duplicated like other elements, also into another report; check the fields it reads
+there. A copy doesn't take along the chart's script, properties worked out by a formula, or a background image that is a
+file inside the other report. A message says what was left out.
 
 ![The chart dialog: the chart's look, with the report's preview beside it](images/designer-chart.png)
 

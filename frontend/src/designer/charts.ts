@@ -70,6 +70,10 @@ export function collectorTypes(md: DesignerMetadata | undefined, chart: string):
 /** Properties the dialog doesn't show: names the engine gives itself, and scripts. */
 const NOT_SHOWN = new Set(['dataSource', 'secondaryDataSet', 'expressionMap', 'postProcessingScript', 'postProcessingLanguage']);
 
+/** Texts the engine reads only these values of, without saying so in its metadata. */
+const POSITIONS = ['top', 'bottom', 'left', 'right'];
+const withSuggestions = (p: ExpressionPropertyInfo): ExpressionPropertyInfo => (p.name === 'titlePositionText' && !p.suggestions ? { ...p, suggestions: POSITIONS } : p);
+
 /** A part's properties by the engine's groups; a search looks in labels and names. */
 export function partRows(info: ExpressionInfo | undefined, expert: boolean, search = ''): [string, ExpressionPropertyInfo[]][] {
   const q = search.trim().toLowerCase();
@@ -77,7 +81,7 @@ export function partRows(info: ExpressionInfo | undefined, expert: boolean, sear
   for (const p of propertyRows(info, expert)) {
     if (NOT_SHOWN.has(p.name) || (q && !`${p.label} ${p.name} ${p.group ?? ''}`.toLowerCase().includes(q))) continue;
     const g = p.group ?? 'Other';
-    out.set(g, [...(out.get(g) ?? []), p]);
+    out.set(g, [...(out.get(g) ?? []), withSuggestions(p)]);
   }
   const order = ['Required', 'Common', 'Title', 'General', 'Options'];
   const at = (g: string) => (order.includes(g) ? order.indexOf(g) : order.length);
@@ -256,6 +260,38 @@ export function leftBehind(from: ChartDraft, to: ChartDraft): string[] {
 const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object'
   ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v);
 const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a ?? null)) === JSON.stringify(sorted(b ?? null));
+
+const label = (el: DesignerElement) => (el.name && !el.name.startsWith('anonymous') ? `The chart "${el.name}"` : 'The chart');
+
+/** The fields a chart reads, for a paste into a report that may not have them. */
+export function chartUses(el: DesignerElement): string[] {
+  const d = el.type === CHART ? chartOf(el) : null;
+  if (!d) return [];
+  const read = (part: ChartPart | null) => Object.entries(part?.properties ?? {}).filter(([k]) => /Column$/.test(k)).flatMap(([, v]) => listOf(v));
+  const title = d.chart.properties?.titleField;
+  return [...new Set([...read(d.primary), ...read(d.secondary), ...(typeof title === 'string' && title ? [title] : [])])];
+}
+
+/**
+ * RD-8.2: a chart as it can be pasted. A copy is a new chart, so what only its own report may keep is left out, and
+ * said: its script, properties worked out by formulas, and a background image that is a file of another report. (The
+ * server refuses these in a new chart, whoever sends them.)
+ */
+export function pasteableChart(el: DesignerElement, sameReport: boolean): { el: DesignerElement; notes: string[] } {
+  const chart = el.attributeExpressions[CORE]?.value as ChartPart | undefined;
+  if (el.type !== CHART || !chart?.properties) return { el, notes: [] };
+  const { postProcessingScript: script, postProcessingLanguage: _language, expressionMap: map, ...properties } = chart.properties;
+  const notes: string[] = [];
+  if (script) notes.push(`${label(el)} was pasted without its script`);
+  const formulas = Object.keys((map as { $map?: Record<string, unknown> } | undefined)?.$map ?? {});
+  if (formulas.length) notes.push(`${label(el)} was pasted without the formulas on ${formulas.join(', ')}`);
+  const image = properties.backgroundImage;
+  if (image !== undefined && !sameReport && !(typeof image === 'string' && /^https?:\/\//i.test(image))) {
+    delete properties.backgroundImage;
+    notes.push(`${label(el)} was pasted without its background image, a file inside the other report`);
+  }
+  return { el: { ...el, attributeExpressions: { ...el.attributeExpressions, [CORE]: { ...el.attributeExpressions[CORE], value: { ...chart, properties } } } }, notes };
+}
 
 /** The draft as one undo step on the element; null when nothing differs. */
 export function chartOp(el: DesignerElement, d: ChartDraft): Op | null {

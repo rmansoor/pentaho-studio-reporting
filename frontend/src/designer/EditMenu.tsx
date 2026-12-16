@@ -53,6 +53,7 @@ export function useClipboard({ doc, selection, setSelection, edit, md, duplicate
     if (r.refused.length) toast(`Not pasted: ${r.refused.join('; ')}`, 'error');
     if (!r.ops.length) return;
     if (edit({ kind: 'batch', ops: r.ops }) === false) return;
+    if (r.notes.length) toast(`${r.notes.join('. ')}.`);
     setSelection(r.ids);
     if (r.missingFields.length) {
       toast(`${r.missingFields.join(', ')} ${r.missingFields.length === 1 ? "isn't" : "aren't"} used in this report yet: check that its query has ${r.missingFields.length === 1 ? 'it' : 'them'}`, 'error');
