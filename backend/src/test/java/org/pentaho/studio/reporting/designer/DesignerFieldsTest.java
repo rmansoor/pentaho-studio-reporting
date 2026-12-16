@@ -94,6 +94,49 @@ class DesignerFieldsTest {
     assertFalse( out.has( "error" ) );
   }
 
+  /** Columns described as a Metadata query's are: the id is the field's name, the model has the name people read. */
+  private static final class DescribedTable extends DefaultTableModel implements org.pentaho.reporting.engine.classic.core.MetaTableModel {
+    private DescribedTable() {
+      super( new Object[] { "LC_ENCOUNTER_TOTAL_CHARGES_SUM", "PLAIN" }, 0 );
+    }
+
+    @Override
+    public org.pentaho.reporting.engine.classic.core.wizard.DataAttributes getColumnAttributes( int column ) {
+      var a = new org.pentaho.reporting.engine.classic.core.wizard.DefaultDataAttributes();
+      if ( column == 0 ) {
+        a.setMetaAttribute( org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactoryModule.META_DOMAIN, "name",
+          org.pentaho.reporting.engine.classic.extensions.datasources.pmd.types.LocalizedStringConceptMapper.INSTANCE,
+          new org.pentaho.metadata.model.concept.types.LocalizedString( java.util.Locale.getDefault().toString(), "Total Charges" ) );
+      }
+      return a;
+    }
+
+    @Override
+    public org.pentaho.reporting.engine.classic.core.wizard.DataAttributes getCellDataAttributes( int row, int column ) {
+      return getColumnAttributes( column );
+    }
+
+    @Override
+    public boolean isCellDataAttributesSupported() {
+      return false;
+    }
+
+    @Override
+    public org.pentaho.reporting.engine.classic.core.wizard.DataAttributes getTableAttributes() {
+      return org.pentaho.reporting.engine.classic.core.wizard.EmptyDataAttributes.INSTANCE;
+    }
+  }
+
+  /** CWBA-432: the field list and a dropped field's header show the model's name, not its id. */
+  @Test
+  void metadataColumnsHaveTheModelsNames() throws Exception {
+    MasterReport r = report( new TableDataFactory() );
+    r.setDataFactory( new TableDataFactory( "q", new DescribedTable() ) );
+    Map<String, JsonNode> f = byName( DesignerFields.fields( r ) );
+    assertEquals( "Total Charges", f.get( "LC_ENCOUNTER_TOTAL_CHARGES_SUM" ).path( "label" ).asText(), f.toString() );
+    assertFalse( f.get( "PLAIN" ).has( "label" ) );
+  }
+
   /** A data source the designer must not run: a scripting type (the name is what marks it restricted). */
   public static class ScriptableTestDataFactory extends TableDataFactory {
     @Override
