@@ -13,6 +13,8 @@ export class SavedIds {
   /** Elements that the saved file no longer has; an undo adds them as new ones. */
   private gone = new Map<string, string>();
 
+  private crosstabs = new Map<string, { sent: DesignerElement; saved: DesignerElement }>();
+
   /** The ids of the document that was sent, as the saved file now gives them; null when the two don't have the same shape. */
   static between(sent: DesignerDocument, saved: DesignerDocument): SavedIds | null {
     const m = new SavedIds();
@@ -22,6 +24,11 @@ export class SavedIds {
   private pair(a: DesignerElement, b: DesignerElement): boolean {
     if (a.type !== b.type) return false;
     this.ids.set(a.id, b.id);
+    if (a.crosstab) {
+      // RD-9.1: the server made its headers and cells again from the definition that was sent
+      this.crosstabs.set(a.id, { sent: a, saved: b });
+      return true;
+    }
     for (const k of ['expressions', 'dataSources'] as const) {
       const x: { id?: string }[] = a[k] ?? [];
       const y: { id?: string }[] = b[k] ?? [];
@@ -51,7 +58,17 @@ export class SavedIds {
     });
   }
 
-  element = (e: DesignerElement): DesignerElement => ({
+  element = (e: DesignerElement): DesignerElement => {
+    const x = this.crosstabs.get(e.id);
+    if (x && e.crosstab) {
+      // as it is in the file; a change made during the save stays on top of it
+      const same = JSON.stringify(e.crosstab) === JSON.stringify(x.sent.crosstab);
+      return { ...x.saved, ...(e.name === x.sent.name ? {} : { name: e.name }), query: e.query, ...(same ? {} : { crosstab: e.crosstab }) };
+    }
+    return this.renamed(e);
+  };
+
+  private renamed = (e: DesignerElement): DesignerElement => ({
     ...e, id: this.id(e.id),
     ...(e.children ? { children: e.children.map(this.element) } : {}),
     ...(e.subreports ? { subreports: e.subreports.map(this.element) } : {}),

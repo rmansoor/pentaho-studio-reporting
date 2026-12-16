@@ -170,6 +170,8 @@ class CrosstabTest {
     assertEquals( sorted( want ), sorted( x.get( "crosstab" ) ) );
     assertEquals( "q", x.get( "query" ).asText() );
     assertNull( DocumentSave.save( saved, DocumentSaveTest.doc( saved ) ), "nothing to save" );
+    assertFalse( x.has( "readOnly" ), "its definition is changed on the web" );
+    x.get( "children" ).forEach( c -> assertTrue( c.get( "readOnly" ).asText().contains( "Report Designer" ), "what it is made of isn't yet" ) );
   }
 
   /** An object's fields in one order, for comparing. */

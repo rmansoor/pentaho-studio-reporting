@@ -1,3 +1,4 @@
+import { CROSSTAB } from './crosstab';
 import type { DesignerElement, DesignerMetadata, DocValue, ElementTypeInfo } from './designerApi';
 import { CONTAINERS, lockedBy, newElement, type Op } from './ops';
 
@@ -15,7 +16,9 @@ export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif'];
 
 export function paletteOf(md: DesignerMetadata): ElementTypeInfo[] {
-  return md.elements.filter((e) => e.insertable && e.defaults).sort((a, b) => (a.paletteOrder ?? 0) - (b.paletteOrder ?? 0));
+  const types = md.elements.filter((e) => e.insertable && e.defaults).sort((a, b) => (a.paletteOrder ?? 0) - (b.paletteOrder ?? 0));
+  // RD-9.1: a crosstab goes below a band's elements, not among them, so it has no defaults of its own
+  return md.aggregations ? [...types, { name: CROSSTAB, label: 'crosstab', description: 'Rows and columns with what is added up where they meet', hidden: false, container: false }] : types;
 }
 
 /** A new element of a palette type with its defaults, at a position in its band (points), with an optional value. */

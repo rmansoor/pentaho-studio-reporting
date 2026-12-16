@@ -1,3 +1,4 @@
+import { sendable } from './crosstab';
 import { ApiError, CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
 import { pathId } from '@studio/common/lib/repo';
 
@@ -27,6 +28,36 @@ export interface DesignerElement {
   /** A report's functions and expressions (shown in the Data tab, RD-1.8; edited with the function editor, RD-5.2). */
   expressions?: ReportFunction[];
   dataSources?: DataSource[];
+  /** RD-9.1: a crosstab's definition; its children are what the server made from it. */
+  crosstab?: CrosstabDefinition;
+}
+
+/** RD-9.1: a row or column field of a crosstab. kind: what it holds, for the elements a new one gets. */
+export interface CrosstabColumn {
+  field: string;
+  title?: string;
+  totals: boolean;
+  totalsTitle?: string;
+  kind?: 'text' | 'number' | 'date';
+}
+
+export interface CrosstabMeasure {
+  field: string;
+  title?: string;
+  /** The engine's aggregation class (DesignerMetadata.aggregations); none shows the last value. */
+  aggregation?: string;
+  format?: string;
+  kind?: 'text' | 'number' | 'date';
+}
+
+export interface CrosstabDefinition {
+  rows: CrosstabColumn[];
+  columns: CrosstabColumn[];
+  /** Fields that make a crosstab for each of their values. */
+  others: string[];
+  measures: CrosstabMeasure[];
+  /** Why the web designer can't change it. */
+  readOnly?: string;
 }
 
 /** RD-5.2: a report function or expression. A stored one has its place as id (f0, f1...); a new one has none or new:. */
@@ -105,7 +136,7 @@ export const designerApi = {
   /** RD-0.2: save the document to its file; 409 (ApiError) when the file changed since it was opened. */
   save: async (doc: DesignerDocument) => {
     const res = await send('PUT', `${DESIGNER_API}/document`, {
-      body: JSON.stringify({ path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, document: doc }),
+      body: JSON.stringify({ path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, document: sendable(doc) }),
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     });
     const text = await res.text();
@@ -135,6 +166,7 @@ export function readOnlyParts(root: DesignerElement): DesignerElement[] {
       out.push(e);
       return;
     }
+    if (e.crosstab) return; // changed by its definition (RD-9.1)
     (e.children ?? []).forEach(walk);
     (e.subreports ?? []).forEach(walk);
   };
@@ -181,7 +213,7 @@ export const layoutApi = {
     sendJson<DesignLayout>('GET', `${DESIGNER_API}/layout?path=${encodeURIComponent(path)}${focus ? `&focus=${encodeURIComponent(focus)}` : ''}`, undefined, signal),
   /** The layout of the current, unsaved document (RD-1.2); of one sub-report of it in that sub-report's tab (RD-6.1). */
   edited: (doc: DesignerDocument, signal?: AbortSignal) =>
-    sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, doc.focus ? { path: doc.path, document: strip(doc.whole!), focus: doc.focus } : { path: doc.path, document: strip(doc) }, signal),
+    sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, doc.focus ? { path: doc.path, document: strip(sendable(doc.whole!)), focus: doc.focus } : { path: doc.path, document: strip(sendable(doc)) }, signal),
 };
 
 /** An element type as the engine describes it (RD-0.3); palette types carry Report Designer's insert defaults (RD-1.3). */
@@ -208,6 +240,8 @@ export interface DesignerMetadata {
   styles?: import('./properties').StyleInfo[];
   /** RD-5.2: the engine's expression types (functions and expressions) with their properties. */
   expressions?: ExpressionInfo[];
+  /** RD-9.1: what a crosstab's measure can be added up with. */
+  aggregations?: { class: string; label: string }[];
 }
 
 /** A field of the report (RD-1.9): a query column, a function or expression, or a parameter. */

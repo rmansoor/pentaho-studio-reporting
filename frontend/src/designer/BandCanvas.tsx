@@ -1,3 +1,5 @@
+import { crosstabLabel } from './crosstab';
+import { subReportLabel } from './subreports';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
@@ -492,6 +494,16 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
           {elements.filter((d) => ctx.handlesFor.has(d.id)).map((d) => <Handles key={`h-${d.id}`} box={ctx.preview.get(d.id) ?? ctx.placed.get(d.id)!.box} ctx={ctx} />)}
           {rubber && <div aria-hidden="true" className="pointer-events-none absolute z-40 border border-accent bg-accent/10"
             style={{ left: rubber.x * scale, top: rubber.y * scale, width: rubber.width * scale, height: rubber.height * scale }} />}
+        </div>
+      )}
+      {!collapsed && !hiddenBand && !!el.subreports?.length && (
+        // what prints below the band's elements: sub-reports and crosstabs (RD-9.1)
+        <div className="flex flex-wrap gap-1 bg-sunken px-1 py-0.5" style={{ width }}>
+          {el.subreports.map((s) => (
+            <button key={s.id} type="button" data-subreport={s.id} aria-pressed={selection.includes(s.id)} title={`Prints below this band's elements. Double-click to ${s.crosstab ? 'edit it' : 'open it'}.`}
+              className={cx('max-w-full truncate rounded border bg-surface px-1.5 py-0.5 text-[11px] text-ink-soft hover:border-accent', selection.includes(s.id) ? 'border-accent text-accent-strong' : 'border-line')}
+              onClick={() => ctx.select([s.id])} onDoubleClick={() => { if (s.crosstab || s.type === 'sub-report') ctx.open?.(s.id); }}>{s.crosstab ? crosstabLabel(s) : s.type === 'sub-report' ? subReportLabel(s) : s.type}</button>
+          ))}
         </div>
       )}
       {!collapsed && !hiddenBand && (
