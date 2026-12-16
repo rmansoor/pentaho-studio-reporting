@@ -2,6 +2,27 @@ import type { DesignerDocument, DesignerElement } from './designerApi';
 import { newId, type Op } from './ops';
 
 /**
+ * Each item of a list with the one it became in the saved file, which may list them in another order (CWBA-425): the
+ * same by `exact`, else the only one left by `loose`; null when that leaves any without one.
+ */
+function matched<T>(sent: T[], saved: T[], exact: (t: T) => unknown, loose: (t: T) => unknown): [T, T][] | null {
+  if (sent.length !== saved.length) return null;
+  const left = [...saved];
+  const pairs: [T, T][] = [];
+  const rest = sent.filter((x) => {
+    const i = left.findIndex((y) => JSON.stringify(exact(y)) === JSON.stringify(exact(x)));
+    if (i >= 0) pairs.push([x, left.splice(i, 1)[0]]);
+    return i < 0;
+  });
+  for (const x of rest) {
+    const same = (y: T) => JSON.stringify(loose(y)) === JSON.stringify(loose(x));
+    if (rest.filter(same).length !== 1 || left.filter(same).length !== 1) return null;
+    pairs.push([x, left.find(same)!]);
+  }
+  return pairs;
+}
+
+/**
  * An element's id is its place in the saved file (r.0.2; a new element has a new: id until it is saved), and so are
  * the ids of a report's functions (f0) and data sources (d0). A save changes those places: after one, the browser's
  * document and its undo history take the ids of the saved file, so that the next save names the right elements.
@@ -22,11 +43,11 @@ export class SavedIds {
   private pair(a: DesignerElement, b: DesignerElement): boolean {
     if (a.type !== b.type) return false;
     this.ids.set(a.id, b.id);
-    for (const k of ['expressions', 'dataSources'] as const) {
-      const x: { id?: string }[] = a[k] ?? [];
-      const y: { id?: string }[] = b[k] ?? [];
-      if (x.length !== y.length) return false;
-      x.forEach((e, i) => { if (e.id && y[i].id) this.lists.set(`${a.id} ${e.id}`, y[i].id!); });
+    const fns = matched(a.expressions ?? [], b.expressions ?? [], (f) => [f.class, f.name ?? '', f.properties ?? {}], (f) => [f.class, f.name ?? '']);
+    const sources = matched(a.dataSources ?? [], b.dataSources ?? [], (s) => [s.class, [...(s.queries ?? [])].sort()], (s) => [s.class]);
+    if (!fns || !sources) return false;
+    for (const [x, y] of [...fns, ...sources] as [{ id?: string }, { id?: string }][]) {
+      if (x.id && y.id) this.lists.set(`${a.id} ${x.id}`, y.id);
     }
     return (['children', 'subreports'] as const).every((k) => {
       const x = a[k] ?? [];

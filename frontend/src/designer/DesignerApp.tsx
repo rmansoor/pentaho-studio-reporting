@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, FilePlus2, FileText, FolderOpen, Link2, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
@@ -164,6 +164,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   const undo = useCallback(() => setD(history.current.undo()), []);
   const redo = useCallback(() => setD(history.current.redo()), []);
   const savingNow = useRef(false);
+  const queries = useQueryClient();
   const save = useCallback(async () => {
     if (savingNow.current) return;
     savingNow.current = true;
@@ -171,8 +172,14 @@ function Editor({ initial }: { initial: DesignerDocument }) {
     try {
       const sent = history.current.doc;
       const r = await designerApi.save(sent);
+      // CWBA-429: what was read from the file before this save is out of date, and a server that keeps no versions gives
+      // the file the same version as before. The canvas goes back to the stored layout now, so it must not find the old one.
+      if (r.saved) queries.removeQueries({ queryKey: ['designerLayout', history.current.doc.path], type: 'inactive' });
       history.current.saved(r.fileVersion, r.lastModified);
       setD(history.current.doc);
+      if (r.saved) {
+        for (const k of ['designerFields', 'designerPreview', 'parameterPreview']) void queries.invalidateQueries({ queryKey: [k, history.current.doc.path] });
+      }
       // the saved document's queries are now the stored ones (renamed queries keep their new names)
       if (r.saved) {
         const fresh = await designerApi.document(history.current.doc.path);

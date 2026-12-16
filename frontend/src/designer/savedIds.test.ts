@@ -90,6 +90,19 @@ describe('ids after a save', () => {
     expect(band(h)).toEqual(['r.0.0=A', 'r.0.0=B', 'r.0.1=C'].map((x, i) => (i ? x : `${ids(h)}=A`)));
   });
 
+  it('functions and data sources are found again when the saved file lists them in another order (CWBA-425)', () => {
+    const f = (id: string, name: string, cls = 'x', properties = {}) => ({ id, class: cls, name, properties });
+    const s = (id: string, cls: string, ...queries: string[]) => ({ id, class: cls, queries });
+    const of = (expressions: unknown[], dataSources: unknown[]) => doc(el('r', 'master-report', [], { expressions, dataSources } as never));
+    const sent = of([f('f0', 'Total'), f('new:1', 'A', 'y', { field: 'P' }), f('new:2', 'A', 'y', { field: 'Q' })], [s('d0', 'sql', 'one'), s('new:3', 'mql', 'two'), s('new:4', 'mql', 'three')]);
+    const saved = of([f('f0', 'A', 'y', { field: 'Q' }), f('f1', 'A', 'y', { field: 'P' }), f('f2', 'Total', 'x', { active: 'true' })], [s('d0', 'mql', 'three'), s('d1', 'mql', 'two'), s('d2', 'sql', 'one')]);
+    const r = SavedIds.between(sent, saved)!.element(sent.report);
+    expect(r.expressions!.map((x) => `${x.id}=${x.name}`)).toEqual(['f2=Total', 'f1=A', 'f0=A']);
+    expect(r.dataSources!.map((x) => `${x.id}=${x.queries[0]}`)).toEqual(['d2=one', 'd1=two', 'd0=three']);
+    // two that can't be told apart aren't guessed at
+    expect(SavedIds.between(of([f('f0', 'A', 'x', { a: 1 }), f('f1', 'A', 'x', { a: 2 })], []), of([f('f0', 'A', 'x', { a: 3 }), f('f1', 'A', 'x', { a: 4 })], []))).toBeNull();
+  });
+
   it('gives up when the saved file has another shape', () => {
     const h = start();
     expect(SavedIds.between(h.doc, doc(el('r', 'master-report', [])))).toBeNull();
