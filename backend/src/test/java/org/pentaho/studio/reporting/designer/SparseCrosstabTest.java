@@ -72,17 +72,51 @@ class SparseCrosstabTest {
             assertTrue( why.contains( "wrong column" ) && why.contains( "every combination" ), why );
           }
         } else {
-          right( CrosstabTest.export( prpt ) );
+          right( CrosstabTest.export( prpt ), rows );
         }
       }
     }
     // the way around it, and empty cells that go well
-    right( CrosstabTest.export( placed( new int[][] { { 4, 6 }, { 3, 5, 6 }, { 0, 1, 2, 4 }, { 0, 1, 2, 3, 4, 5, 6 } }, PLACED ) ) );
-    right( CrosstabTest.export( placed( new int[][] { { 0, 2 }, { 1, 2 }, { 0, 3 } }, PLACED ) ) );
+    for ( int[][] rows : new int[][][] { { { 4, 6 }, { 3, 5, 6 }, { 0, 1, 2, 4 }, { 0, 1, 2, 3, 4, 5, 6 } }, { { 0, 2 }, { 1, 2 }, { 0, 3 } } } ) {
+      right( CrosstabTest.export( placed( rows, PLACED ) ), rows );
+    }
+  }
+
+  /** Whatever the engine: what isn't refused is right, and what is refused would have been wrong or failed. */
+  @Test
+  void exactlyTheWrongOnesAreRefused() throws Exception {
+    boolean misplaces = CrosstabOrder.misplaces();
+    Random random = new Random( 11 );
+    int refused = 0;
+    for ( int n = 0; n < 60; n++ ) {
+      int columns = 6 + random.nextInt( 15 );
+      int[][] rows = new int[ 3 + random.nextInt( 6 ) ][];
+      for ( int r = 0; r < rows.length; r++ ) {
+        int always = random.nextInt( columns );
+        rows[ r ] = java.util.stream.IntStream.range( 0, columns ).filter( c -> c == always || random.nextInt( 3 ) == 0 ).toArray();
+      }
+      byte[] prpt = placed( rows, PLACED );
+      String csv = null;
+      CrosstabOrder.misplaces = misplaces;
+      try {
+        csv = CrosstabTest.export( prpt );
+      } catch ( DocumentApplier.Refused e ) {
+        assertTrue( e.getMessage().contains( "wrong column" ), e.getMessage() );
+      }
+      if ( csv != null ) {
+        right( csv, rows );
+      } else {
+        refused++;
+        CrosstabOrder.misplaces = false;
+        assertThrows( Throwable.class, () -> right( CrosstabTest.export( prpt ), rows ), () -> "refused without need: " + Arrays.deepToString( rows ) );
+      }
+    }
+    System.out.println( "CrosstabOrder: " + refused + " of 60 refused, engine misplaces: " + misplaces );
+    assertEquals( misplaces, refused > 0 );
   }
 
   /** Each value in the CSV is under the column it was made for. */
-  private static void right( String csv ) {
+  private static void right( String csv, int[][] rows ) {
     String[] columns = null;
     int values = 0;
     for ( String line : csv.split( "\r?\n" ) ) {
@@ -97,7 +131,7 @@ class SparseCrosstabTest {
         }
       }
     }
-    assertTrue( values > 4, csv );
+    assertEquals( Arrays.stream( rows ).mapToInt( x -> x.length ).sum(), values, csv );
   }
 
   /** Orders with some of 7 product lines each, over 3 years: the case this was found with. */
@@ -118,12 +152,13 @@ class SparseCrosstabTest {
   void aPreviewOfManyEmptyCellsEnds() throws Exception {
     for ( int oneIn : new int[] { 2, 3 } ) {
       byte[] prpt = orders( 400, oneIn );
-      if ( CrosstabOrder.misplaces() ) {
-        String why = assertTimeoutPreemptively( Duration.ofSeconds( 50 ), () -> assertThrows( DocumentApplier.Refused.class, () -> ReportPreviewTest.render( prpt, null, 0 ) ) ).getMessage();
-        assertTrue( why.contains( "wrong column" ), why );
+      ObjectNode out;
+      try {
+        out = assertTimeoutPreemptively( Duration.ofSeconds( 50 ), () -> ReportPreviewTest.render( prpt, null, 0 ) );
+      } catch ( DocumentApplier.Refused refused ) {
+        assertTrue( CrosstabOrder.misplaces() && refused.getMessage().contains( "wrong column" ), refused.getMessage() );
         continue;
       }
-      ObjectNode out = assertTimeoutPreemptively( Duration.ofSeconds( 50 ), () -> ReportPreviewTest.render( prpt, null, 0 ) );
       assertTrue( out.get( "notes" ).toString().contains( "400 columns" ), out.get( "notes" ).toString() );
       List<String> table = CrosstabTest.rows( out );
       assertTrue( table.get( table.size() - 2 ).startsWith( "Line6|" ), table.get( table.size() - 2 ) );
