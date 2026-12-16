@@ -49,7 +49,7 @@ final class MqlSources {
   /** The builder form to MQL for the signed-in user (the platform's metadata); replaceable in tests. */
   static Function<JsonNode, String> build = q -> {
     org.pentaho.metadata.query.model.Query query = new org.pentaho.studio.reporting.meta.MetadataResource()
-      .buildQuery( q, new LinkedHashMap<>(), false );
+      .buildQuery( q, new LinkedHashMap<>(), true );
     return new org.pentaho.metadata.query.model.util.QueryXmlHelper().toXML( query );
   };
   /** Why raw MQL can't be used (the platform's metadata reads it for the user), or null; replaceable in tests. */
@@ -303,7 +303,11 @@ final class MqlSources {
       throw new DocumentApplier.Refused( where + ": the query is too large" );
     }
     try {
-      return build.apply( b );
+      String text = build.apply( b );
+      if ( text == null || text.isBlank() ) {
+        throw new IllegalStateException(); // the metadata's writer answers null when it can't write a query; never save that as an empty one
+      }
+      return text;
     } catch ( RuntimeException e ) {
       String m = e.getMessage();
       throw new DocumentApplier.Refused( where + ": " + ( e instanceof org.pentaho.studio.util.Json.BadRequest && m != null ? m : "the query couldn't be built" ) );

@@ -162,6 +162,9 @@ class MqlEditorTest {
       throw new org.pentaho.studio.util.Json.BadRequest( "Unknown column NOPE" );
     };
     assertTrue( refusal( report(), doc ).contains( "Unknown column NOPE" ) );
+    // the metadata couldn't write the query: refused, not saved as it was or empty
+    MqlSources.build = q2 -> null;
+    assertTrue( refusal( report(), doc ).contains( "the query couldn't be built" ) );
   }
 
   /**
