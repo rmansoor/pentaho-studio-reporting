@@ -32,6 +32,7 @@ import org.pentaho.reporting.engine.classic.core.elementfactory.CrosstabDimensio
 import org.pentaho.reporting.engine.classic.core.filter.types.LabelType;
 import org.pentaho.reporting.engine.classic.core.filter.types.NumberFieldType;
 import org.pentaho.reporting.engine.classic.core.function.AggregationFunction;
+import org.pentaho.reporting.engine.classic.core.function.Expression;
 import org.pentaho.reporting.engine.classic.core.function.FormulaExpression;
 import org.pentaho.reporting.engine.classic.core.metadata.ExpressionMetaData;
 import org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry;
@@ -559,6 +560,15 @@ final class Crosstabs {
    */
   static final String BREAK_NUMBERS = "=AND(ISEXPORTTYPE(\"table\");NOT(ISEXPORTTYPE(\"table/html\")))";
 
+  /**
+   * The least width of a cell, on pages and in HTML. Not in files that are read as data: there a server spreads a
+   * crosstab's columns evenly over the page whatever its cells need (AssumeOverflowX in classic-engine.properties), and
+   * leaves out the first value of the next column when a wider cell reaches into it.
+   */
+  static String least( float width ) {
+    return "=IF(" + BREAK_NUMBERS.substring( 1 ) + ";0;" + Math.round( width ) + ")";
+  }
+
   /** An amount that a column with several measures always has room for: sums into the millions. */
   private static final double SAMPLE = 1234567.89;
 
@@ -822,6 +832,8 @@ final class Crosstabs {
           made.clear();
           like.forEach( e -> made.addElement( (Element) e.derive( false ) ) );
           made.getStyle().setStyleProperty( ElementStyleKeys.MIN_WIDTH, model.getStyle().getStyleProperty( ElementStyleKeys.MIN_WIDTH, null ) );
+          Expression least = model.getStyleExpression( ElementStyleKeys.MIN_WIDTH );
+          made.setStyleExpression( ElementStyleKeys.MIN_WIDTH, least == null ? null : least.getInstance() );
         }
       }
       return made;
@@ -830,10 +842,18 @@ final class Crosstabs {
     /** Several measures share a column that has room for all of them; one gets what its texts need from the engine. */
     private void widen( Band cell, boolean changed ) {
       ElementStyleSheet style = cell.getStyle();
-      boolean set = style.isLocalKey( ElementStyleKeys.MIN_WIDTH ) && style.getStyleProperty( ElementStyleKeys.MIN_WIDTH ) != null;
-      boolean ours = set && was.measures().size() > 1 && same( style.getStyleProperty( ElementStyleKeys.MIN_WIDTH ), total( was ) );
-      if ( ours || changed && !set ) {
-        style.setStyleProperty( ElementStyleKeys.MIN_WIDTH, now.measures().size() > 1 ? (Float) total( now ) : null );
+      Object width = style.isLocalKey( ElementStyleKeys.MIN_WIDTH ) ? style.getStyleProperty( ElementStyleKeys.MIN_WIDTH ) : null;
+      Expression formula = cell.getStyleExpression( ElementStyleKeys.MIN_WIDTH );
+      boolean ours = was.measures().size() > 1 && same( width, total( was ) ) && formula instanceof FormulaExpression
+        && least( total( was ) ).equals( ( (FormulaExpression) formula ).getFormula() );
+      if ( ours || changed && width == null && formula == null ) {
+        FormulaExpression least = null;
+        if ( now.measures().size() > 1 ) {
+          least = new FormulaExpression();
+          least.setFormula( least( total( now ) ) );
+        }
+        style.setStyleProperty( ElementStyleKeys.MIN_WIDTH, least == null ? null : (Float) total( now ) );
+        cell.setStyleExpression( ElementStyleKeys.MIN_WIDTH, least );
       }
     }
 

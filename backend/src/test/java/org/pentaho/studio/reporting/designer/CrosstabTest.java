@@ -629,6 +629,34 @@ class CrosstabTest {
     assertTrue( page.replaceAll( "\\s+", "" ).matches( "(?s).*12345\\d*\\.\\.174.*" ) && !page.contains( ".00" ), page );
   }
 
+  /**
+   * As the server is set up (classic-engine.properties): an export spreads the columns evenly over the page. A cell wider
+   * than its column would reach into the next one, whose first value the export then leaves out.
+   */
+  @Test
+  void aServersExcelAndCsvHaveAllMeasures() throws Exception {
+    for ( int columns : new int[] { 3, 4, 8 } ) {
+      MasterReport r = DocumentIO.parse( with( sales( columns, 25974 ), SALES ) );
+      for ( String type : List.of( "csv", "xls" ) ) {
+        r.getReportConfiguration().setConfigProperty( "org.pentaho.reporting.engine.classic.core.modules.output.table." + type + ".AssumeOverflowX", "true" );
+      }
+      byte[] saved = DocumentWriter.write( r );
+      assertTrue( export( saved ).contains( "Cars" + ",25974.00,174".repeat( columns ) ), columns + " columns: " + export( saved ) );
+      try ( PreviewRun run = PreviewRun.start( "suzy", "test", 0 );
+        org.apache.poi.ss.usermodel.Workbook book = org.apache.poi.ss.usermodel.WorkbookFactory.create(
+          new java.io.ByteArrayInputStream( ReportExport.export( saved, null, ReportExport.Format.XLSX, run ).bytes() ) ) ) {
+        List<String> numbers = new ArrayList<>();
+        book.getSheetAt( 0 ).forEach( row -> row.forEach( cell -> {
+          if ( cell.getCellType() == org.apache.poi.ss.usermodel.CellType.NUMERIC ) {
+            numbers.add( String.valueOf( (long) cell.getNumericCellValue() ) );
+          }
+        } ) );
+        assertEquals( columns, numbers.stream().filter( "25974"::equals ).count(), columns + " columns: " + numbers );
+        assertEquals( columns, numbers.stream().filter( "174"::equals ).count(), columns + " columns: " + numbers );
+      }
+    }
+  }
+
   private static String pdf( byte[] prpt ) throws Exception {
     try ( PreviewRun run = PreviewRun.start( "suzy", "test", 0 ) ) {
       byte[] pdf = ReportExport.export( prpt, null, ReportExport.Format.PDF, run ).bytes();
