@@ -1,3 +1,4 @@
+import { sendable } from './crosstab';
 import { ApiError, send } from '@studio/common/lib/api';
 import { DESIGNER_API, strip, type DesignerDocument } from './designerApi';
 import type { PreviewValues } from './previewApi';
@@ -39,7 +40,7 @@ export function fileName(disposition: string | null, fallback: string): string {
 export async function exportReport(doc: DesignerDocument, format: ExportFormat): Promise<string> {
   const whole = strip(doc.whole ?? doc);
   const res = await send('POST', `${DESIGNER_API}/export`, {
-    body: JSON.stringify({ path: whole.path, fileVersion: whole.fileVersion, lastModified: whole.lastModified, document: whole, format, values: lastValues.get(whole.path) ?? {} }),
+    body: JSON.stringify({ path: whole.path, fileVersion: whole.fileVersion, lastModified: whole.lastModified, document: sendable(whole), format, values: lastValues.get(whole.path) ?? {} }),
     headers: { 'Content-Type': 'application/json' },
   });
   if (!res.ok) {
