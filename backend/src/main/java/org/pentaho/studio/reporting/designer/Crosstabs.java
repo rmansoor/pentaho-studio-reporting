@@ -36,15 +36,19 @@ import org.pentaho.reporting.engine.classic.core.function.FormulaExpression;
 import org.pentaho.reporting.engine.classic.core.metadata.ExpressionMetaData;
 import org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry;
 import org.pentaho.reporting.engine.classic.core.style.ElementStyleKeys;
+import org.pentaho.reporting.engine.classic.core.style.ElementStyleSheet;
 import org.pentaho.reporting.engine.classic.core.style.TextStyleKeys;
 
 import javax.swing.table.DefaultTableModel;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -555,11 +559,57 @@ final class Crosstabs {
    */
   static final String BREAK_NUMBERS = "=AND(ISEXPORTTYPE(\"table\");NOT(ISEXPORTTYPE(\"table/html\")))";
 
-  /** Keeps a measure's value (or label) apart from its neighbours; what the author set stays. */
-  private static Element apart( Element e ) {
+  /** An amount that a column with several measures always has room for: sums into the millions. */
+  private static final double SAMPLE = 1234567.89;
+
+  /** The width each measure needs for {@link #SAMPLE} in its own format, in the default font, with the gap before it. */
+  private static Map<String, Float> room( Definition d ) {
+    Map<String, Float> out = new LinkedHashMap<>();
+    for ( Measure m : d.measures() ) {
+      int length = 10;
+      if ( m.format() != null && m.format().matches( "(?s).*[0#].*" ) ) {
+        try {
+          length = new DecimalFormat( m.format(), DecimalFormatSymbols.getInstance( Locale.ROOT ) ).format( SAMPLE ).length();
+        } catch ( IllegalArgumentException notAFormat ) {
+          // as without one
+        }
+      }
+      out.put( m.field(), 5f * Math.max( 4, Math.min( 24, length ) ) + GAP ); // a digit is 5 pt wide
+    }
+    return out;
+  }
+
+  private static float total( Definition d ) {
+    float sum = 0;
+    for ( float width : room( d ).values() ) {
+      sum += width;
+    }
+    return sum;
+  }
+
+  /** How much of its column each measure gets, in percent (negative, as the engine takes it). */
+  static Map<String, Float> shares( Definition d ) {
+    Map<String, Float> out = room( d );
+    float sum = total( d );
+    out.replaceAll( ( field, width ) -> -100f * width / sum );
+    return out;
+  }
+
+  private static boolean same( Object width, Float share ) {
+    return width instanceof Float && share != null && Math.abs( (Float) width - share ) < 0.1f; // a file keeps few decimals
+  }
+
+  /** Space before a value or label; what the author set stays. */
+  private static Element gap( Element e ) {
     if ( !e.getStyle().isLocalKey( ElementStyleKeys.PADDING_LEFT ) && e.getStyleExpression( ElementStyleKeys.PADDING_LEFT ) == null ) {
       e.getStyle().setStyleProperty( ElementStyleKeys.PADDING_LEFT, GAP );
     }
+    return e;
+  }
+
+  /** Keeps a measure's value (or label) apart from its neighbours. */
+  private static Element apart( Element e ) {
+    gap( e );
     if ( e.getElementType() instanceof NumberFieldType && !e.getStyle().isLocalKey( TextStyleKeys.WORDBREAK )
       && e.getStyleExpression( TextStyleKeys.WORDBREAK ) == null ) {
       FormulaExpression f = new FormulaExpression();
@@ -741,7 +791,9 @@ final class Crosstabs {
     @Override
     protected CrosstabCellBody createCellBody() {
       if ( body == null ) {
-        return super.createCellBody();
+        CrosstabCellBody made = super.createCellBody();
+        widen( made.getHeader(), true );
+        return made;
       }
       reconcile( body.getHeader(), true );
       body.addElement( createDetailsCell( "details-cell", null, null ) );
@@ -762,15 +814,27 @@ final class Crosstabs {
       CrosstabCell made = super.createDetailsCell( name, row, column );
       // Report Designer's builder leaves the row field out; without it the engine prints no total row
       made.setRowField( row );
+      widen( made, model == null );
       if ( model != null && model != made ) {
         // a new total looks like the cells it adds up
         List<Element> like = elements( model );
         if ( model.getParentSection() != null ) {
           made.clear();
           like.forEach( e -> made.addElement( (Element) e.derive( false ) ) );
+          made.getStyle().setStyleProperty( ElementStyleKeys.MIN_WIDTH, model.getStyle().getStyleProperty( ElementStyleKeys.MIN_WIDTH, null ) );
         }
       }
       return made;
+    }
+
+    /** Several measures share a column that has room for all of them; one gets what its texts need from the engine. */
+    private void widen( Band cell, boolean changed ) {
+      ElementStyleSheet style = cell.getStyle();
+      boolean set = style.isLocalKey( ElementStyleKeys.MIN_WIDTH ) && style.getStyleProperty( ElementStyleKeys.MIN_WIDTH ) != null;
+      boolean ours = set && was.measures().size() > 1 && same( style.getStyleProperty( ElementStyleKeys.MIN_WIDTH ), total( was ) );
+      if ( ours || changed && !set ) {
+        style.setStyleProperty( ElementStyleKeys.MIN_WIDTH, now.measures().size() > 1 ? (Float) total( now ) : null );
+      }
     }
 
     /** The elements of the measures in a cell (or their labels in the header): kept, added, left out and put in order. */
@@ -802,19 +866,23 @@ final class Crosstabs {
             have.put( m.field(), e );
           }
           all.add( apart( e ) );
-          // cells share their column evenly until someone sizes them
-          Object width = e.getStyle().getStyleProperty( ElementStyleKeys.MIN_WIDTH );
-          if ( width instanceof Float && Math.abs( (Float) width + 100f / was.size() ) < 0.01f ) {
-            e.getStyle().setStyleProperty( ElementStyleKeys.MIN_WIDTH, -100f / fields.size() );
+          // evenly is how Report Designer shares a column
+          if ( same( e.getStyle().getStyleProperty( ElementStyleKeys.MIN_WIDTH ), -100f / was.size() ) ) {
+            e.getStyle().setStyleProperty( ElementStyleKeys.MIN_WIDTH, shares( now ).get( m.field() ) );
           }
         }
         all.addAll( after );
         band.clear();
         all.forEach( band::addElement );
       }
+      widen( band, !was.equals( fields ) );
       for ( Measure m : now.measures() ) {
         Element e = have.get( m.field() );
         if ( e != null ) {
+          // a share of ours follows the measures and their formats, a width someone chose stays
+          if ( same( e.getStyle().getStyleProperty( ElementStyleKeys.MIN_WIDTH ), shares( this.was ).get( m.field() ) ) ) {
+            e.getStyle().setStyleProperty( ElementStyleKeys.MIN_WIDTH, shares( now ).get( m.field() ) );
+          }
           change( e, m, header );
         }
       }
@@ -828,6 +896,7 @@ final class Crosstabs {
           e.setAttribute( CORE, AttributeNames.Core.FORMAT_STRING, m.format() );
         }
       }
+      e.getStyle().setStyleProperty( ElementStyleKeys.MIN_WIDTH, shares( now ).get( d.getField() ) );
       return apart( e );
     }
 
@@ -838,7 +907,7 @@ final class Crosstabs {
       if ( e.getElementType() instanceof NumberFieldType ) {
         e.setAttribute( CORE, AttributeNames.Core.FORMAT_STRING, "0.###" );
       }
-      return e;
+      return gap( e );
     }
 
     /** A label with a text of its own keeps it; the engine replaces the others' with the field's label from the data. */
@@ -848,7 +917,10 @@ final class Crosstabs {
       if ( !Objects.equals( text, field ) ) {
         e.setAttribute( WIZARD, AttributeNames.Wizard.ALLOW_METADATA_ATTRIBUTES, Boolean.FALSE );
       }
-      return split ? apart( e ) : e; // split: the label of a measure
+      if ( split ) { // the label of a measure
+        e.getStyle().setStyleProperty( ElementStyleKeys.MIN_WIDTH, shares( now ).get( field ) );
+      }
+      return gap( e );
     }
 
     private CrosstabDetail detail( Measure m ) {

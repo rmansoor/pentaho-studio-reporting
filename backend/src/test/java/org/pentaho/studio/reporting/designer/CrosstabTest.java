@@ -308,7 +308,7 @@ class CrosstabTest {
     List<String> rows = previewed( two );
     assertEquals( "All areas|4|43|3|84|7|127|", rows.get( rows.size() - 1 ), String.join( "\n", rows ) );
     ObjectNode cell = ReadOnlyFallbackTest.ofType( crosstab( DocumentSaveTest.doc( two ) ), "crosstab-cell", new ArrayList<>() ).get( 0 );
-    assertEquals( -50.0, cell.at( "/children/1/styles/min-width" ).asDouble(), "two measures share the column" );
+    assertEquals( -100.0, cell.at( "/children/0/styles/min-width" ).asDouble() + cell.at( "/children/1/styles/min-width" ).asDouble(), 0.1, "two measures share the column" );
     byte[] back = edit( two, x -> ( (ArrayNode) x.at( "/crosstab/measures" ) ).remove( 0 ) );
     assertEquals( previewed( one ), previewed( back ) );
     assertEquals( crosstab( DocumentSaveTest.doc( one ) ).get( "crosstab" ), crosstab( DocumentSaveTest.doc( back ) ).get( "crosstab" ) );
@@ -615,18 +615,72 @@ class CrosstabTest {
   /** On a page a number that doesn't fit ends with "..", it isn't broken into two; a file read as data has all of it. */
   @Test
   void aNumberThatDoesntFitIsRecognisable() throws Exception {
-    byte[] fits = with( sales( 3, 25974 ), SALES );
-    assertTrue( previewed( fits ).contains( "Cars|25974.00|174|25974.00|174|25974.00|174|" ), previewed( fits ).toString() );
-    byte[] narrow = with( sales( 8, 1234567 ), SALES );
-    String row = previewed( narrow ).stream().filter( x -> x.startsWith( "Cars|" ) ).findFirst().orElse( "" );
-    assertTrue( row.matches( "Cars\\|(1234\\d*\\.\\.\\|174\\|){8}" ), previewed( narrow ).toString() );
-    String csv = export( narrow );
-    assertTrue( csv.contains( "Cars" + ",1234567.00,174".repeat( 8 ) ), csv );
-    try ( PreviewRun run = PreviewRun.start( "suzy", "test", 0 ) ) {
-      byte[] pdf = ReportExport.export( narrow, null, ReportExport.Format.PDF, run ).bytes();
-      String text = new com.lowagie.text.pdf.parser.PdfTextExtractor( new com.lowagie.text.pdf.PdfReader( pdf ) ).getTextFromPage( 1 );
-      assertTrue( text.replaceAll( "\\s+", "" ).matches( "(?s).*1234\\d*\\.\\.174.*" ) && !text.contains( "7.00" ), text );
+    for ( int columns : new int[] { 3, 8 } ) {
+      String all = "Cars|" + "25974.00|174|".repeat( columns );
+      assertTrue( previewed( with( sales( columns, 25974 ), SALES ) ).contains( all ), "ordinary amounts fit in " + columns + " columns" );
     }
+    assertTrue( pdf( with( sales( 8, 1234567 ), SALES ) ).contains( "1234567.00" ), "and so do millions" );
+    byte[] narrow = with( sales( 8, 12345678901d ), SALES );
+    String row = previewed( narrow ).stream().filter( x -> x.startsWith( "Cars|" ) ).findFirst().orElse( "" );
+    assertTrue( row.matches( "Cars\\|(12345\\d*\\.\\.\\|174\\|){8}" ), previewed( narrow ).toString() );
+    String csv = export( narrow );
+    assertTrue( csv.contains( "Cars" + ",12345678901.00,174".repeat( 8 ) ), csv );
+    String page = pdf( narrow );
+    assertTrue( page.replaceAll( "\\s+", "" ).matches( "(?s).*12345\\d*\\.\\.174.*" ) && !page.contains( ".00" ), page );
+  }
+
+  private static String pdf( byte[] prpt ) throws Exception {
+    try ( PreviewRun run = PreviewRun.start( "suzy", "test", 0 ) ) {
+      byte[] pdf = ReportExport.export( prpt, null, ReportExport.Format.PDF, run ).bytes();
+      return new com.lowagie.text.pdf.parser.PdfTextExtractor( new com.lowagie.text.pdf.PdfReader( pdf ) ).getTextFromPage( 1 );
+    }
+  }
+
+  static List<Double> widths( byte[] prpt ) throws Exception {
+    List<Double> out = new ArrayList<>();
+    crosstabWidths( crosstab( DocumentSaveTest.doc( prpt ) ), out );
+    return out;
+  }
+
+  /** The least width of the labels' cell and the values' cells. */
+  static List<Double> cells( byte[] prpt ) throws Exception {
+    List<Double> out = new ArrayList<>();
+    for ( String type : List.of( "details-header", "crosstab-cell" ) ) {
+      ReadOnlyFallbackTest.ofType( crosstab( DocumentSaveTest.doc( prpt ) ), type, new ArrayList<>() ).forEach( b -> out.add( b.at( "/styles/min-width" ).asDouble() ) );
+    }
+    return out;
+  }
+
+  private static void crosstabWidths( ObjectNode x, List<Double> out ) {
+    for ( String type : List.of( "details-header", "crosstab-cell" ) ) {
+      ReadOnlyFallbackTest.ofType( x, type, new ArrayList<>() ).forEach( b -> b.get( "children" ).forEach( e -> out.add( e.at( "/styles/min-width" ).asDouble() ) ) );
+    }
+  }
+
+  /** A long number format gets more of the column than a short one; a width the author chose stays. */
+  @Test
+  void aMeasuresShareFollowsItsFormat() throws Exception {
+    byte[] saved = with( sales( 3, 25974 ), SALES );
+    List<Double> w = widths( saved );
+    assertEquals( 4, w.size(), "labels and values: " + w );
+    assertEquals( w.subList( 0, 2 ), w.subList( 2, 4 ), "a label is above its value" );
+    assertEquals( -58.1, w.get( 0 ), 0.1 );
+    assertEquals( -41.9, w.get( 1 ), 0.1 );
+    assertEquals( List.of( 93.0, 93.0 ), cells( saved ), "the column has room for millions and a count" );
+    Consumer<ObjectNode> shorter = x -> ( (ObjectNode) x.at( "/crosstab/measures/0" ) ).put( "format", "0" );
+    for ( double d : widths( edit( saved, shorter ) ) ) {
+      assertEquals( -50, d, 0.1 );
+    }
+    assertEquals( List.of( 78.0, 78.0 ), cells( edit( saved, shorter ) ) );
+    byte[] one = edit( saved, x -> ( (ArrayNode) x.at( "/crosstab/measures" ) ).remove( 1 ) );
+    assertEquals( List.of( 0.0, 0.0 ), cells( one ), "one measure needs no minimum" );
+    MasterReport r = DocumentIO.parse( saved );
+    PreviewRules.walk( r, e -> {
+      if ( "SALES".equals( e.getAttribute( CORE, "field" ) ) ) {
+        e.getStyle().setStyleProperty( org.pentaho.reporting.engine.classic.core.style.ElementStyleKeys.MIN_WIDTH, -70f );
+      }
+    } );
+    assertTrue( widths( edit( DocumentWriter.write( r ), shorter ) ).contains( -70.0 ) );
   }
 
   @Test
@@ -638,9 +692,11 @@ class CrosstabTest {
       assertEquals( 2, cell.get( "children" ).size() );
       cell.get( "children" ).forEach( e -> assertEquals( Crosstabs.GAP, e.at( "/styles/padding-left" ).asDouble(), e.toString() ) );
     }
+    assertEquals( List.of( 93.0, 93.0 ), cells( two ) );
     // one made in Report Designer keeps its look while its measures stay the same
     byte[] theirs = edit( made, x -> ( (ObjectNode) x.at( "/crosstab/rows/0" ) ).put( "title", "Year" ) );
     assertFalse( crosstab( DocumentSaveTest.doc( theirs ) ).toString().contains( "padding-left" ) );
+    assertEquals( cells( made ), cells( theirs ) );
   }
 
   @Test
