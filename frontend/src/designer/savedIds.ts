@@ -1,4 +1,6 @@
 import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
+import { CORE } from './canvasStyle';
+import { WIZARD, XT } from './crosstab';
 import { newId, type Op } from './ops';
 
 /**
@@ -27,6 +29,26 @@ function matched<T>(sent: T[], saved: T[], exact: (t: T) => unknown, loose: (t: 
  * the ids of a report's functions (f0) and data sources (d0). A save changes those places: after one, the browser's
  * document and its undo history take the ids of the saved file, so that the next save names the right elements.
  */
+/** Whether two nodes are the same part of a crosstab: the header, label or cell for the same fields. */
+function samePart(a: DesignerElement, b: DesignerElement): boolean {
+  const what = (e: DesignerElement) => JSON.stringify([e.type, e.fields ?? [], e.attributes[CORE]?.field, e.attributes[WIZARD]?.['label-for'], e.attributes[XT]?.['row-field'], e.attributes[XT]?.['column-field']]);
+  return what(a) === what(b);
+}
+
+/** A crosstab's node as the file has it, except where it was changed while the save ran. */
+function merged(now: DesignerElement, sent: DesignerElement, saved: DesignerElement): DesignerElement {
+  const own = (e: DesignerElement) => JSON.stringify({ ...e, children: undefined, crosstab: undefined, query: undefined, name: undefined });
+  const n = now.children ?? [];
+  const s = sent.children ?? [];
+  const f = saved.children ?? [];
+  const pairs = n.length === s.length && s.length === f.length && s.every((e, i) => samePart(e, f[i]));
+  const changed = now.name !== sent.name || own(now) !== own(sent);
+  return {
+    ...(changed && !now.crosstab ? { ...now, id: saved.id } : saved),
+    ...(saved.children ? { children: pairs ? n.map((e, i) => merged(e, s[i], f[i])) : saved.children } : {}),
+  };
+}
+
 export class SavedIds {
   private ids = new Map<string, string>();
   /** Functions and data sources, whose ids are only unique in their report: "<report's old id> <old id>". */
@@ -52,6 +74,7 @@ export class SavedIds {
     if (a.crosstab) {
       // RD-9.1: the server made its headers and cells again from the definition that was sent
       this.crosstabs.set(a.id, { sent: a, saved: b });
+      this.parts(a, b);
       return true;
     }
     const fns = matched(a.expressions ?? [], b.expressions ?? [], (f) => [f.class, f.name ?? '', f.properties ?? {}], (f) => [f.class, f.name ?? '']);
@@ -69,6 +92,18 @@ export class SavedIds {
       const x = a[k] ?? [];
       const y = b[k] ?? [];
       return x.length === y.length && x.every((e, i) => this.pair(e, y[i]));
+    });
+  }
+
+  /** The ids of a crosstab's headers and cells that are the same ones in the saved file. */
+  private parts(a: DesignerElement, b: DesignerElement) {
+    const x = a.children ?? [];
+    const y = b.children ?? [];
+    if (x.length !== y.length) return;
+    x.forEach((e, i) => {
+      if (!samePart(e, y[i])) return;
+      this.ids.set(e.id, y[i].id);
+      this.parts(e, y[i]);
     });
   }
 
@@ -109,7 +144,7 @@ export class SavedIds {
     if (x && e.crosstab) {
       // as it is in the file; a change made during the save stays on top of it
       const same = JSON.stringify(e.crosstab) === JSON.stringify(x.sent.crosstab);
-      return { ...x.saved, ...(e.name === x.sent.name ? {} : { name: e.name }), query: e.query, ...(same ? {} : { crosstab: e.crosstab }) };
+      return { ...merged(e, x.sent, x.saved), ...(e.name === x.sent.name ? {} : { name: e.name }), query: e.query, ...(same ? {} : { crosstab: e.crosstab }) };
     }
     return this.renamed(e);
   };

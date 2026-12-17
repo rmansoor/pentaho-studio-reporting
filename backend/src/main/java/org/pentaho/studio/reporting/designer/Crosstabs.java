@@ -380,6 +380,36 @@ final class Crosstabs {
     return new DocumentApplier.Refused( where + ": " + why );
   }
 
+  /**
+   * Checks an edit of a crosstab's headers and cells: how they look. What they are and what they show comes from the
+   * definition, so the parts stay in their places with their fields, aggregations and titles.
+   */
+  static void looks( JsonNode before, JsonNode after ) {
+    String where = "Element " + before.path( "id" ).asText();
+    JsonNode was = before.path( "children" );
+    JsonNode now = after.path( "children" );
+    boolean same = before.path( "id" ).equals( after.path( "id" ) ) && before.path( "type" ).equals( after.path( "type" ) ) && was.size() == now.size()
+      && before.path( "fields" ).equals( after.path( "fields" ) ) && !after.has( "subreports" );
+    for ( String[] fixed : new String[][] { { CORE, AttributeNames.Core.FIELD }, { WIZARD, AttributeNames.Wizard.AGGREGATION_TYPE }, { WIZARD, AttributeNames.Wizard.LABEL_FOR }, { AttributeNames.Crosstab.NAMESPACE, null } } ) {
+      for ( String kind : new String[] { "attributes", "attributeExpressions" } ) {
+        JsonNode b = before.path( kind ).path( fixed[ 0 ] );
+        JsonNode a = after.path( kind ).path( fixed[ 0 ] );
+        same &= fixed[ 1 ] == null ? b.equals( a ) : b.path( fixed[ 1 ] ).equals( a.path( fixed[ 1 ] ) );
+      }
+    }
+    if ( !before.path( "attributes" ).path( WIZARD ).path( AttributeNames.Wizard.LABEL_FOR ).isMissingNode() ) {
+      for ( String kind : new String[] { "attributes", "attributeExpressions" } ) {
+        same &= before.path( kind ).path( CORE ).path( AttributeNames.Core.VALUE ).equals( after.path( kind ).path( CORE ).path( AttributeNames.Core.VALUE ) );
+      }
+    }
+    if ( !same ) {
+      throw refused( where, "a crosstab's fields, aggregations, titles and parts are changed in its definition" );
+    }
+    for ( int i = 0; i < was.size(); i++ ) {
+      looks( was.get( i ), now.get( i ) );
+    }
+  }
+
   // ---------- writing ----------
 
   /**
@@ -426,7 +456,8 @@ final class Crosstabs {
       if ( p.reason != null ) {
         throw refused( where, p.reason );
       }
-      Definition was = definition( p );
+      // as the document had it: the edits of its headers and cells are already in the report, and stay
+      Definition was = parse( before.get( "crosstab" ), where, definition( p ) );
       CrosstabGroup root = (CrosstabGroup) report.getRootGroup();
       build( parse( after.get( "crosstab" ), where, was ), was, p, where, root );
       changes++;

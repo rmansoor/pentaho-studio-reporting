@@ -171,7 +171,8 @@ class CrosstabTest {
     assertEquals( "q", x.get( "query" ).asText() );
     assertNull( DocumentSave.save( saved, DocumentSaveTest.doc( saved ) ), "nothing to save" );
     assertFalse( x.has( "readOnly" ), "its definition is changed on the web" );
-    x.get( "children" ).forEach( c -> assertTrue( c.get( "readOnly" ).asText().contains( "Report Designer" ), "what it is made of isn't yet" ) );
+    x.get( "children" ).forEach( c -> assertEquals( !"crosstab".equals( c.get( "type" ).asText() ), c.has( "readOnly" ), "its headers and cells are styled; the bands it doesn't print aren't: " + c.get( "type" ) ) );
+    assertFalse( x.get( "children" ).findParents( "crosstab" ).stream().anyMatch( n -> n.has( "readOnly" ) ) );
   }
 
   /** An object's fields in one order, for comparing. */
@@ -390,7 +391,7 @@ class CrosstabTest {
   void onlyTheDefinitionOfAStoredCrosstabChanges() throws Exception {
     byte[] stored = with( data(), SIMPLE );
     String[] why = {
-      refused( stored, d -> ( (ObjectNode) ReadOnlyFallbackTest.ofType( crosstab( d ), "label", new ArrayList<>() ).get( 0 ) ).put( "name", "x" ) ),
+      refused( stored, d -> part( crosstab( d ), "page-header" ).put( "name", "x" ) ),
       refused( stored, d -> crosstab( d ).putArray( "dataSources" ).addObject().put( "id", "new:d" ) ),
       refused( stored, d -> crosstab( d ).withObject( "/attributes" ).putObject( "x" ).put( "y", "z" ) ),
     };
@@ -406,6 +407,79 @@ class CrosstabTest {
       ObjectNode f = band( d, "report-footer" );
       ( f.has( "subreports" ) ? (ArrayNode) f.get( "subreports" ) : f.putArray( "subreports" ) ).add( x );
     } );
+  }
+
+  static ObjectNode part( ObjectNode crosstab, String type ) {
+    return ReadOnlyFallbackTest.ofType( crosstab, type, new ArrayList<>() ).get( 0 );
+  }
+
+  /** The elements of a crosstab's headers and cells that show a field, or are the label made for it. */
+  static List<ObjectNode> showing( ObjectNode crosstab, String key, String field ) {
+    List<ObjectNode> out = new ArrayList<>();
+    for ( String type : new String[] { "label", "number-field", "text-field" } ) {
+      for ( ObjectNode n : ReadOnlyFallbackTest.ofType( crosstab, type, new ArrayList<>() ) ) {
+        if ( n.path( "attributes" ).findValuesAsText( key ).contains( field ) ) {
+          out.add( n );
+        }
+      }
+    }
+    return out;
+  }
+
+  @Test
+  void headersAndCellsChangeHowTheyLook() throws Exception {
+    for ( byte[] stored : new byte[][] { with( data(), FULL ), made } ) {
+      String row = crosstab( DocumentSaveTest.doc( stored ) ).at( "/crosstab/rows/0/field" ).asText();
+      String measure = crosstab( DocumentSaveTest.doc( stored ) ).at( "/crosstab/measures/0/field" ).asText();
+      byte[] saved = edit( stored, x -> {
+        showing( x, "label-for", row ).forEach( n -> n.withObject( "/styles" ).put( "paint", "#112233" ) );
+        part( x, "crosstab-cell" ).withObject( "/styles" ).put( "background-color", "#ffeedd" );
+        showing( x, "field", measure ).get( 0 ).put( "name", "amount" ).withObject( "/styles" ).put( "font-bold", "true" );
+        // together with the definition: what was styled stays, with its new title
+        ( (ObjectNode) x.at( "/crosstab/rows/0" ) ).put( "title", "Where" );
+      } );
+      ObjectNode x = crosstab( DocumentSaveTest.doc( saved ) );
+      assertEquals( "Where", x.at( "/crosstab/rows/0/title" ).asText() );
+      assertFalse( showing( x, "label-for", row ).isEmpty() );
+      showing( x, "label-for", row ).forEach( n -> assertEquals( "#112233", n.at( "/styles/paint" ).asText() ) );
+      assertEquals( "#ffeedd", part( x, "crosstab-cell" ).at( "/styles/background-color" ).asText() );
+      assertEquals( "amount", showing( x, "field", measure ).get( 0 ).get( "name" ).asText() );
+      assertEquals( "true", showing( x, "field", measure ).get( 0 ).at( "/styles/font-bold" ).asText() );
+      String html = ReportPreviewTest.render( saved, null, 0 ).path( "html" ).asText();
+      assertTrue( html.contains( "#112233" ) && html.contains( "#ffeedd" ), "the colours are printed" );
+      assertTrue( html.contains( "Where" ) );
+    }
+  }
+
+  /** Only how they look: everything else in them comes from the definition. */
+  @Test
+  void whatHeadersAndCellsShowIsntChangedInThem() throws Exception {
+    byte[] stored = with( data(), FULL );
+    String wizard = "http://reporting.pentaho.org/namespaces/engine/attributes/wizard";
+    String xt = "http://reporting.pentaho.org/namespaces/engine/attributes/crosstab";
+    List<Consumer<ObjectNode>> edits = List.of(
+      x -> ( (ObjectNode) showing( x, "field", "V" ).get( 0 ).get( "attributes" ).get( CORE ) ).put( "field", "PLACE" ),
+      x -> showing( x, "field", "V" ).get( 0 ).withObject( "/attributeExpressions" ).putObject( CORE ).putObject( "field" ).put( "formula", "=\"V\"" ),
+      x -> ( (ObjectNode) showing( x, "field", "V" ).get( 0 ).get( "attributes" ).get( wizard ) ).put( "aggregation-type", "java.lang.Runtime" ),
+      x -> ( (ObjectNode) showing( x, "label-for", "AREA" ).get( 0 ).get( "attributes" ).get( CORE ) ).put( "value", "x" ),
+      x -> ( (ObjectNode) showing( x, "label-for", "AREA" ).get( 0 ).get( "attributes" ).get( wizard ) ).remove( "label-for" ),
+      x -> showing( x, "field", "V" ).get( 0 ).put( "type", "label" ),
+      x -> part( x, "crosstab-cell" ).withObject( "/attributes" ).putObject( xt ).put( "row-field", "AREA" ),
+      x -> part( x, "crosstab-cell" ).withArray( "children" ).remove( 0 ),
+      x -> part( x, "crosstab-cell" ).withArray( "children" ).addObject().put( "id", "new:1" ).put( "type", "label" ),
+      x -> part( x, "crosstab-cell" ).putArray( "subreports" ).addObject().put( "id", "new:1" ).put( "type", Crosstabs.TYPE ),
+      x -> {
+        ArrayNode cells = (ArrayNode) part( x, "crosstab-cell-body" ).get( "children" );
+        cells.add( cells.remove( 1 ) );
+      } );
+    for ( int i = 0; i < edits.size(); i++ ) {
+      int n = i;
+      ObjectNode doc = DocumentSaveTest.doc( stored );
+      edits.get( i ).accept( crosstab( doc ) );
+      assertTrue( assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( stored, doc ), "edit " + n ).getMessage().contains( "definition" ), "edit " + n );
+    }
+    // the rules for properties are those of every other element
+    refused( stored, d -> showing( crosstab( d ), "field", "V" ).get( 0 ).withObject( "/attributeExpressions" ).putObject( CORE ).putObject( "value" ).put( "class", "java.lang.Runtime" ) );
   }
 
   @Test

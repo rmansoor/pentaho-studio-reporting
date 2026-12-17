@@ -224,6 +224,18 @@ The preview beside the fields shows the report as it would be. **Add crosstab** 
 **To change one**, double-click it below its band or in the structure tree, or select it and click **Edit crosstab…**. The
 headers and cells keep their look when you change fields, add totals, or move a field between rows and columns.
 
+**To change how its headers and cells look**, save the report, select the crosstab and click **Headers and cells…**. The
+crosstab opens in its own tab as a table that shows each header and cell once. Select a text, a value or a whole cell and
+set its font, colours, borders and number format in the properties on the right, with a formula if you like.
+
+![A crosstab's headers and cells, with the properties of the selected one](images/designer-crosstab-look.png)
+
+- Fields, totals and titles are changed with **Edit crosstab…**, so the properties show them as read-only here.
+- After you add a field or a total, save the report to see its new headers and cells in the table.
+- If you delete a crosstab, save, and then undo the deletion, it comes back without the look you gave it.
+
+Good to know:
+
 - Use the query's own columns. Report functions aren't worked out inside a crosstab.
 - A field with very many values makes a very wide crosstab. The preview shows the first 100 columns, with a note.
 - A crosstab made in Report Designer can be changed here too, unless its cells are laid out in a special way. It is then

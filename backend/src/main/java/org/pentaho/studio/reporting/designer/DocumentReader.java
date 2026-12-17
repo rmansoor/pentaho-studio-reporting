@@ -1,5 +1,6 @@
 package org.pentaho.studio.reporting.designer;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -104,7 +105,14 @@ public final class DocumentReader {
         n.set( "readOnly", definition.get( "readOnly" ) );
       } else {
         n.remove( "readOnly" );
-        n.path( "children" ).forEach( c -> ( (ObjectNode) c ).put( "readOnly", "A crosstab's headers and cells are made from its fields; edit how they look in Report Designer" ) );
+        // its headers and cells are styled on the web; the bands of a report around them aren't printed
+        n.path( "children" ).forEach( c -> {
+          if ( "crosstab".equals( c.path( "type" ).asText() ) ) {
+            unlocked( c );
+          } else {
+            ( (ObjectNode) c ).put( "readOnly", "A crosstab doesn't print this band" );
+          }
+        } );
       }
     }
     if ( report instanceof SubReport ) {
@@ -113,6 +121,11 @@ public final class DocumentReader {
       n.set( "exportMappings", mappings( s.getExportMappings() ) );
     }
     return n;
+  }
+
+  private static void unlocked( JsonNode n ) {
+    ( (ObjectNode) n ).remove( "readOnly" );
+    n.path( "children" ).forEach( DocumentReader::unlocked );
   }
 
   private ObjectNode element( Element e, String id ) {

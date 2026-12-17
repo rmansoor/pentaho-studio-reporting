@@ -4,13 +4,14 @@ import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
 import { BAND_LABEL, designerApi, designerUrl, downloadUrl, fieldsApi, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
-import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
+import { CONTAINERS, History, OpError, inCrosstab, lockedBy, type Op } from './ops';
 import { BandCanvas, type CanvasApi } from './BandCanvas';
 import { StructurePanel, label } from './StructurePanel';
 import { PropertySheet } from './PropertySheet';
 import { ChartEditor } from './ChartEditor';
 import { CHART } from './charts';
-import { CROSSTAB, crosstabBand } from './crosstab';
+import { CROSSTAB, crosstabBand, fixedInCrosstab } from './crosstab';
+import { CrosstabCanvas } from './CrosstabCanvas';
 import { CrosstabEditor } from './CrosstabEditor';
 import { useAddChart } from './useAddChart';
 import { ReportPreview } from './ReportPreview';
@@ -196,8 +197,17 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
     }
     else place(t, band, at);
   }, [addChart, place, v.report]);
-  const undo = useCallback(() => setD(history.current.undo()), []);
-  const redo = useCallback(() => setD(history.current.redo()), []);
+  const step = useCallback((run: () => DesignerDocument) => {
+    try {
+      setD(run());
+    } catch (e) {
+      // RD-9.1: a save made that part of a crosstab anew
+      setD(history.current.doc);
+      toast(e instanceof OpError ? 'That change belongs to a part of a crosstab that was made anew, so this step was left out' : String(e), 'error');
+    }
+  }, []);
+  const undo = useCallback(() => step(() => history.current.undo()), [step]);
+  const redo = useCallback(() => step(() => history.current.redo()), [step]);
   const savingNow = useRef(false);
   const queries = useQueryClient();
   const save = useCallback(async () => {
@@ -264,6 +274,12 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
     else if (type !== CROSSTAB) setFocus(id);
     else if (!lockedBy(v.report, id)) setCrosstab({ id });
   };
+  /** RD-9.1: a crosstab's headers and cells in its own tab. */
+  const look = (id: string) => { setFocus(id); setSelection([id]); };
+  const trail = pathTo(d, focus);
+  const inner = !!v.report.crosstab;
+  /** The report around an open crosstab, whose queries and fields the crosstab uses. */
+  const around = inner ? viewOf(d, trail[trail.length - 2]?.id ?? null) : v;
   const sel = find(v.report, selected) ?? v.report;
   const parent = parentOf(v.report, sel.id);
   const locked = readOnlyParts(v.report);
@@ -274,7 +290,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
       {focus && v.focus && (
         <nav aria-label="Sub-report" className="flex items-center gap-1 border-b border-line bg-accent-soft/40 px-3 py-1 text-[13px]">
           <button className="text-accent hover:underline" onClick={() => { setFocus(null); setSelection(['r']); }}>{label(d.report)}</button>
-          {pathTo(d, focus).map((s, i, all) => (
+          {trail.map((s, i, all) => (
             <span key={s.id} className="flex items-center gap-1">
               <span aria-hidden="true" className="text-ink-faint">›</span>
               {i === all.length - 1 ? <strong>{subReportLabel(s)}</strong>
@@ -282,7 +298,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
             </span>
           ))}
           <span className="ml-2 text-xs text-ink-soft">Saving saves the whole report.</span>
-          <button aria-label="Close the sub-report" className="ml-auto rounded p-1 text-ink-faint hover:bg-sunken" onClick={() => { setFocus(null); setSelection(['r']); }}><X size={14} /></button>
+          <button aria-label={inner ? 'Close the crosstab' : 'Close the sub-report'} className="ml-auto rounded p-1 text-ink-faint hover:bg-sunken" onClick={() => { setFocus(null); setSelection(['r']); }}><X size={14} /></button>
         </nav>
       )}
       <div className="flex items-center gap-1 border-b border-line bg-surface px-3 py-1">
@@ -303,25 +319,25 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
         <Button size="sm" variant="ghost" aria-pressed={preview !== 'off'} onClick={() => setPreview((p) => (p === 'off' ? 'split' : 'off'))}><Eye size={15} /> Preview</Button>
         <ExportMenu doc={d} />
         <ArrangeMenu api={canvas} report={v.report} md={md.data} edit={edit}
-          selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e && !e.crosstab && !lockedBy(v.report, e.id) && CONTAINERS.has(parentOf(v.report, e.id)?.type ?? ''))} />
+          selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e && !inner && !e.crosstab && !lockedBy(v.report, e.id) && CONTAINERS.has(parentOf(v.report, e.id)?.type ?? ''))} />
         <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge.</span>
       </div>
       <div className="flex min-h-0 flex-1">
         <aside aria-label="Structure" className={cx('w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2', preview === 'full' && 'hidden')}>
-          <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Insert</div>
-          {md.error ? <div className="px-3 pb-2 text-xs text-danger">The palette couldn't be loaded: {(md.error as Error).message}</div>
+          {!inner && <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Insert</div>}
+          {inner ? null : md.error ? <div className="px-3 pb-2 text-xs text-danger">The palette couldn't be loaded: {(md.error as Error).message}</div>
             : <Palette types={types} onInsert={(t) => {
               const band = insertTarget(v.report, selected);
               if (band) insert(t, band);
               else toast(`Select a band (or an element in one) to add a ${typeLabel(t).toLowerCase()} to it, or drag it onto a band`, 'error');
             }} />}
           <div className="mt-3 border-t border-line pt-2">
-            <StructurePanel doc={v} onOpen={open} stored={storedSources} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit} actions={clip} />
+            <StructurePanel doc={v} onOpen={open} onLook={look} stored={storedSources} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit} actions={clip} />
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
         <main className={cx('min-h-0 flex-1 overflow-auto bg-canvas p-6', preview === 'full' && 'hidden')}>
-          <BandCanvas doc={v} edited={h.dirty} onOpen={open} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
+          {inner ? <CrosstabCanvas report={v.report} zoom={zoom} selection={selection} onSelect={setSelection} onEdit={() => setCrosstab({ id: v.report.id })} /> : <BandCanvas doc={v} edited={h.dirty} onOpen={open} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
             onMenu={(el, at) => setCanvasMenu({ el, at })}
             onDrop={(what, band, at) => {
               if ('palette' in what) {
@@ -332,7 +348,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
                 const r = fieldDropOps(what.field, v, band, at, types);
                 if (r && edit({ kind: 'batch', ops: r.ops })) setSelected(r.id);
               }
-            }} />
+            }} />}
         </main>
         {preview !== 'off' && <ReportPreview doc={d} full={preview === 'full'} onFull={(f) => setPreview(f ? 'full' : 'split')} onClose={() => setPreview('off')} />}
         </div>
@@ -340,18 +356,23 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
           {selection.length > 1 && <div className="mb-3 rounded-md bg-sunken px-2 py-1.5 text-xs text-ink-soft">{selection.length} elements selected; the last one selected is shown.</div>}
           <Details doc={v} el={sel} parent={parent} lock={lockedBy(v.report, sel.id)} edit={edit} onDeleted={() => setSelected(parent?.id ?? v.report.id)} />
           {sel.type === CHART && !lockedBy(v.report, sel.id) && <Button size="sm" className="mt-3" onClick={() => setCharting(sel.id)}>Edit chart…</Button>}
-          {sel.type === CROSSTAB && !lockedBy(v.report, sel.id) && <Button size="sm" className="mt-3" onClick={() => setCrosstab({ id: sel.id })}>Edit crosstab…</Button>}
+          {sel.type === CROSSTAB && !lockedBy(v.report, sel.id) && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => setCrosstab({ id: sel.id })}>Edit crosstab…</Button>
+              {!inner && <Button size="sm" variant="ghost" onClick={() => look(sel.id)}>Headers and cells…</Button>}
+            </div>
+          )}
           <div className="mt-4 border-t border-line pt-3">
-            <PropertySheet md={md.data} report={v.report} edit={edit} path={v.path} fileVersion={d.fileVersion}
+            <PropertySheet md={md.data} report={v.report} edit={edit} path={v.path} fileVersion={d.fileVersion} fixed={selection.some((id) => inCrosstab(v.report, id)) ? fixedInCrosstab : undefined}
               selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e)}
               locked={selection.map((id) => lockedBy(v.report, id)).find(Boolean) ? 'Part of the selection is read-only on the web: its properties are shown for reference.'
-                : selection.some((id) => find(v.report, id)?.crosstab) ? 'A crosstab is changed with Edit crosstab…; its properties are shown for reference.' : undefined} />
+                : selection.some((id) => find(v.report, id)?.crosstab) ? 'A crosstab is changed with Edit crosstab… and Headers and cells…; its own properties are shown for reference.' : undefined} />
           </div>
         </aside>
       </div>
       {charting && find(v.report, charting) && <ChartEditor key={charting} doc={v} el={find(v.report, charting)!} md={md.data} edit={edit} onClose={() => setCharting(null)} />}
       {crosstab && (crosstab.id ? find(v.report, crosstab.id)?.crosstab : find(v.report, crosstab.band!)) && (
-        <CrosstabEditor key={crosstab.id ?? 'new'} doc={v} el={crosstab.id ? find(v.report, crosstab.id) : null} band={crosstab.band ? find(v.report, crosstab.band) : null} md={md.data} edit={edit}
+        <CrosstabEditor key={crosstab.id ?? 'new'} doc={around} el={crosstab.id ? find(v.report, crosstab.id) : null} band={crosstab.band ? find(v.report, crosstab.band) : null} md={md.data} edit={edit}
           onClose={(added) => { setCrosstab(null); if (added) setSelected(added); }} />
       )}
       {/* RD-5.3: a canvas element's menu; a number field offers quick functions */}
@@ -431,7 +452,7 @@ function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocu
     enabled: linking, staleTime: Infinity, retry: false });
   const fieldNames = (fieldList.data?.fields ?? []).map((f) => f.name);
   // a read-only part may still be deleted whole; what is inside one can't change
-  const deletable = !!parent && CONTAINERS.has(parent.type) && (!lock || lock.id === el.id);
+  const deletable = !!parent && CONTAINERS.has(parent.type) && !inCrosstab(doc.report, el.id) && (!lock || lock.id === el.id);
   const exprs = Object.keys(el.styleExpressions).length + Object.values(el.attributeExpressions).reduce((n, a) => n + Object.keys(a).length, 0);
   return (
     <div className="flex flex-col gap-4">

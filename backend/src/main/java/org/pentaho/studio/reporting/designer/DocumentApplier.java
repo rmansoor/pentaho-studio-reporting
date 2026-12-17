@@ -187,10 +187,10 @@ public final class DocumentApplier {
       }
       // RD-0.6: what the designer can't edit yet stays exactly as it was (it may still be moved or deleted whole)
       if ( Crosstabs.TYPE.equals( before.path( "type" ).asText() ) ) {
-        crosstab( (SubReport) e, id, before, after );
+        crosstab( storedNodes, (SubReport) e, id, before, after );
         return e;
       }
-      if ( WebEditable.elementReason( before.path( "type" ).asText() ) != null ) {
+      if ( !inCrosstab && WebEditable.elementReason( before.path( "type" ).asText() ) != null ) {
         if ( !same( before, after ) ) {
           throw new Refused( "Element " + id + " (" + before.path( "type" ).asText() + ") can't be edited on the web yet; edit it in Report Designer" );
         }
@@ -232,11 +232,29 @@ public final class DocumentApplier {
   }
 
   /** RD-9.1: of a stored crosstab, its definition, query and name change; everything else stays as it was. */
-  private void crosstab( SubReport e, String id, JsonNode before, JsonNode after ) {
+  private void crosstab( Map<String, JsonNode> storedNodes, SubReport e, String id, JsonNode before, JsonNode after ) {
     if ( !same( rest( before ), rest( after ) ) ) {
-      throw new Refused( "Element " + id + ": of a crosstab, only its fields, measures, totals, query and name change on the web; edit the rest in Report Designer" );
+      throw new Refused( "Element " + id + ": of a crosstab, only its fields, measures, totals, query, name and how its headers and cells look change on the web; edit the rest in Report Designer" );
     }
-    markSeen( after );
+    // first how its headers and cells look, by their stored places; then the definition, which takes them along
+    JsonNode was = before.path( "children" );
+    JsonNode now = after.path( "children" );
+    if ( now.size() != was.size() ) {
+      throw new Refused( "Element " + id + ": a crosstab's parts are made from its definition" );
+    }
+    for ( int i = 0; i < now.size(); i++ ) {
+      if ( same( was.get( i ), now.get( i ) ) ) {
+        markSeen( now.get( i ) );
+      } else {
+        if ( !"crosstab".equals( was.get( i ).path( "type" ).asText() ) || before.path( "crosstab" ).has( "readOnly" ) ) {
+          throw new Refused( "Element " + was.get( i ).path( "id" ).asText() + " is a part of a crosstab that can't be edited on the web; edit it in Report Designer" );
+        }
+        Crosstabs.looks( was.get( i ), now.get( i ) );
+        inCrosstab = true;
+        element( storedNodes, now.get( i ) );
+        inCrosstab = false;
+      }
+    }
     if ( !Objects.equals( text( before, "name" ), text( after, "name" ) ) ) {
       e.setName( text( after, "name" ) );
       changes++;
@@ -248,7 +266,7 @@ public final class DocumentApplier {
   private static JsonNode rest( JsonNode crosstab ) {
     com.fasterxml.jackson.databind.node.ObjectNode n = ( (com.fasterxml.jackson.databind.node.ObjectNode) crosstab ).objectNode();
     crosstab.fields().forEachRemaining( f -> {
-      if ( !java.util.Set.of( "crosstab", "query", "name" ).contains( f.getKey() ) ) {
+      if ( !java.util.Set.of( "crosstab", "query", "name", "children" ).contains( f.getKey() ) ) {
         n.set( f.getKey(), f.getValue() );
       }
     } );
@@ -261,6 +279,8 @@ public final class DocumentApplier {
   /** The most crosstabs one save may add. */
   static final int MAX_NEW_CROSSTABS = 20;
   private int newCrosstabs;
+  /** Inside a stored crosstab, whose headers and cells are edited though such parts can't be elsewhere. */
+  private boolean inCrosstab;
 
   /**
    * A band's sub-reports. They stay as they are and in their order, except crosstabs (RD-9.1), which can be added and
