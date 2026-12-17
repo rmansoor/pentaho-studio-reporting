@@ -218,7 +218,8 @@ class CrosstabTest {
     } );
     // its own place and zoom in Report Designer, its own copy of the data source; "Summary" isn't replaced by the field's name
     differences.removeIf( d -> d.matches( "/(dataSources|query|styles/(x|y)).*" ) || d.contains( "allow-metadata-attributes: web false" )
-      || d.contains( "/core/source/$resource" ) || d.contains( "/report-designer/2.0/zoom" ) || d.contains( "visual-height" ) );
+      || d.contains( "/core/source/$resource" ) || d.contains( "/report-designer/2.0/zoom" ) || d.contains( "visual-height" )
+      || d.contains( "padding-left: web 4" ) || d.contains( "word-break" ) ); // numbers stay apart (CWBA-470)
     assertEquals( List.of(), differences );
   }
 
@@ -587,6 +588,59 @@ class CrosstabTest {
     String two = SIMPLE.replace( "'measures': [", "'measures': [{'field': 'AREA2', 'kind': 'text'}, " );
     ObjectNode out = ReportPreviewTest.render( with( wide( 60 ), two ), null, 0 );
     assertTrue( out.get( "notes" ).toString().contains( "120 columns" ), out.get( "notes" ).toString() );
+  }
+
+  static MasterReport sales( int columns, double amount ) {
+    Object[][] rows = new Object[ columns ][];
+    for ( int i = 0; i < columns; i++ ) {
+      rows[ i ] = new Object[] { "Cars", 2000 + i, amount, 174 };
+    }
+    return report( new String[] { "LINE", "YEAR", "SALES", "QTY" }, rows );
+  }
+
+  static final String SALES = "{'rows': [{'field': 'LINE'}], 'columns': [{'field': 'YEAR', 'kind': 'number'}],"
+    + " 'measures': [{'field': 'SALES', 'aggregation': 'SUM', 'format': '0.00'}, {'field': 'QTY', 'aggregation': 'SUM', 'format': '0'}]}";
+
+  /** CWBA-470: an amount of 25974.00 and a count of 174 beside it read as 25974.00174. */
+  @Test
+  void numbersBesideEachOtherStayApart() throws Exception {
+    for ( String definition : List.of( SALES, SALES.replaceAll( ", \\{'field': 'QTY'[^}]*}", "" ) ) ) {
+      byte[] saved = with( sales( 8, 25974 ), definition );
+      for ( ObjectNode cell : ReadOnlyFallbackTest.ofType( crosstab( DocumentSaveTest.doc( saved ) ), "crosstab-cell", new ArrayList<>() ) ) {
+        cell.get( "children" ).forEach( e -> assertEquals( Crosstabs.GAP, e.at( "/styles/padding-left" ).asDouble(), e.toString() ) );
+      }
+    }
+  }
+
+  /** On a page a number that doesn't fit ends with "..", it isn't broken into two; a file read as data has all of it. */
+  @Test
+  void aNumberThatDoesntFitIsRecognisable() throws Exception {
+    byte[] fits = with( sales( 3, 25974 ), SALES );
+    assertTrue( previewed( fits ).contains( "Cars|25974.00|174|25974.00|174|25974.00|174|" ), previewed( fits ).toString() );
+    byte[] narrow = with( sales( 8, 1234567 ), SALES );
+    String row = previewed( narrow ).stream().filter( x -> x.startsWith( "Cars|" ) ).findFirst().orElse( "" );
+    assertTrue( row.matches( "Cars\\|(1234\\d*\\.\\.\\|174\\|){8}" ), previewed( narrow ).toString() );
+    String csv = export( narrow );
+    assertTrue( csv.contains( "Cars" + ",1234567.00,174".repeat( 8 ) ), csv );
+    try ( PreviewRun run = PreviewRun.start( "suzy", "test", 0 ) ) {
+      byte[] pdf = ReportExport.export( narrow, null, ReportExport.Format.PDF, run ).bytes();
+      String text = new com.lowagie.text.pdf.parser.PdfTextExtractor( new com.lowagie.text.pdf.PdfReader( pdf ) ).getTextFromPage( 1 );
+      assertTrue( text.replaceAll( "\\s+", "" ).matches( "(?s).*1234\\d*\\.\\.174.*" ) && !text.contains( "7.00" ), text );
+    }
+  }
+
+  @Test
+  void changingTheMeasuresKeepsThemApartToo() throws Exception {
+    byte[] one = with( sales( 8, 25974 ), SALES.replaceAll( ", \\{'field': 'QTY'[^}]*}", "" ) );
+    byte[] two = edit( one, x -> x.set( "crosstab", json( SALES ) ) );
+    assertEquals( sorted( crosstab( DocumentSaveTest.doc( with( sales( 8, 25974 ), SALES ) ) ).at( "/crosstab" ) ), sorted( crosstab( DocumentSaveTest.doc( two ) ).at( "/crosstab" ) ) );
+    for ( ObjectNode cell : ReadOnlyFallbackTest.ofType( crosstab( DocumentSaveTest.doc( two ) ), "crosstab-cell", new ArrayList<>() ) ) {
+      assertEquals( 2, cell.get( "children" ).size() );
+      cell.get( "children" ).forEach( e -> assertEquals( Crosstabs.GAP, e.at( "/styles/padding-left" ).asDouble(), e.toString() ) );
+    }
+    // one made in Report Designer keeps its look while its measures stay the same
+    byte[] theirs = edit( made, x -> ( (ObjectNode) x.at( "/crosstab/rows/0" ) ).put( "title", "Year" ) );
+    assertFalse( crosstab( DocumentSaveTest.doc( theirs ) ).toString().contains( "padding-left" ) );
   }
 
   @Test

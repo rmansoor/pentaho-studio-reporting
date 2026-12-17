@@ -32,9 +32,11 @@ import org.pentaho.reporting.engine.classic.core.elementfactory.CrosstabDimensio
 import org.pentaho.reporting.engine.classic.core.filter.types.LabelType;
 import org.pentaho.reporting.engine.classic.core.filter.types.NumberFieldType;
 import org.pentaho.reporting.engine.classic.core.function.AggregationFunction;
+import org.pentaho.reporting.engine.classic.core.function.FormulaExpression;
 import org.pentaho.reporting.engine.classic.core.metadata.ExpressionMetaData;
 import org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry;
 import org.pentaho.reporting.engine.classic.core.style.ElementStyleKeys;
+import org.pentaho.reporting.engine.classic.core.style.TextStyleKeys;
 
 import javax.swing.table.DefaultTableModel;
 import java.util.ArrayList;
@@ -544,6 +546,29 @@ final class Crosstabs {
     return root;
   }
 
+  /** The space before each value (CWBA-470): columns get only the room their texts need, so without it numbers run together. */
+  static final float GAP = 4f;
+
+  /**
+   * Whether a number too long for its place is broken over lines: only in files that are read as data, which need all its
+   * digits. On a page, half a number looks like a whole one; there the engine ends it with "..".
+   */
+  static final String BREAK_NUMBERS = "=AND(ISEXPORTTYPE(\"table\");NOT(ISEXPORTTYPE(\"table/html\")))";
+
+  /** Keeps a measure's value (or label) apart from its neighbours; what the author set stays. */
+  private static Element apart( Element e ) {
+    if ( !e.getStyle().isLocalKey( ElementStyleKeys.PADDING_LEFT ) && e.getStyleExpression( ElementStyleKeys.PADDING_LEFT ) == null ) {
+      e.getStyle().setStyleProperty( ElementStyleKeys.PADDING_LEFT, GAP );
+    }
+    if ( e.getElementType() instanceof NumberFieldType && !e.getStyle().isLocalKey( TextStyleKeys.WORDBREAK )
+      && e.getStyleExpression( TextStyleKeys.WORDBREAK ) == null ) {
+      FormulaExpression f = new FormulaExpression();
+      f.setFormula( BREAK_NUMBERS );
+      e.setStyleExpression( TextStyleKeys.WORDBREAK, f );
+    }
+    return e;
+  }
+
   private static final class Builder extends CrosstabBuilder {
     private final Definition now;
     private final Definition was;
@@ -776,7 +801,7 @@ final class Crosstabs {
             e = header ? createLabel( d.getTitle(), d.getField(), true ) : createDetailCellContent( d );
             have.put( m.field(), e );
           }
-          all.add( e );
+          all.add( apart( e ) );
           // cells share their column evenly until someone sizes them
           Object width = e.getStyle().getStyleProperty( ElementStyleKeys.MIN_WIDTH );
           if ( width instanceof Float && Math.abs( (Float) width + 100f / was.size() ) < 0.01f ) {
@@ -803,7 +828,7 @@ final class Crosstabs {
           e.setAttribute( CORE, AttributeNames.Core.FORMAT_STRING, m.format() );
         }
       }
-      return e;
+      return apart( e );
     }
 
     /** A number in a header is a name (a year, a code): shown as it is, not with two decimals. */
@@ -823,7 +848,7 @@ final class Crosstabs {
       if ( !Objects.equals( text, field ) ) {
         e.setAttribute( WIZARD, AttributeNames.Wizard.ALLOW_METADATA_ATTRIBUTES, Boolean.FALSE );
       }
-      return e;
+      return split ? apart( e ) : e; // split: the label of a measure
     }
 
     private CrosstabDetail detail( Measure m ) {

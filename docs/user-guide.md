@@ -238,6 +238,10 @@ Good to know:
 
 - Use the query's own columns. Report functions aren't worked out inside a crosstab.
 - A field with very many values makes a very wide crosstab. The preview shows the first 100 columns, with a note.
+- The measures of a column share its width evenly. A number too long for its share ends with `..` on screen and in PDF.
+  CSV, Excel and RTF files have the whole number. To make room, use fewer column values or measures, a shorter number
+  format, a smaller font or wider paper.
+- A PDF shows only the columns that fit on the page's width. Check wide crosstabs on screen or in Excel.
 - A crosstab made in Report Designer can be changed here too, unless its cells are laid out in a special way. It is then
   shown as read-only, with the reason.
 
