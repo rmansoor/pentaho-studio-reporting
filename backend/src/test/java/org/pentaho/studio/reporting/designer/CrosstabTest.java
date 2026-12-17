@@ -553,7 +553,7 @@ class CrosstabTest {
   void aPreviewLimitsHowWideACrosstabGets() throws Exception {
     String format = SIMPLE.replace( "'SUM'}", "'SUM', 'format': '0'}" );
     ObjectNode fits = ReportPreviewTest.render( with( wide( PreviewCrosstabs.MAX_COLUMNS ), format ), null, 0 );
-    assertEquals( "[]", fits.get( "notes" ).toString() );
+    assertFalse( fits.get( "notes" ).toString().contains( "first" ), fits.get( "notes" ).toString() );
     MasterReport r = wide( 3000 );
     r.setQuery( "q" );
     r.getReportFooter().addElement( ReportPreviewTest.element( new org.pentaho.reporting.engine.classic.core.filter.types.NumberFieldType(), "field", "COUNT" ) );
@@ -576,8 +576,20 @@ class CrosstabTest {
     assertTrue( csv.contains( "2999" ) && csv.contains( "3000" ), "every column" );
   }
 
+  /** CWBA-473: a PDF isn't continued to the right of the page, so the preview says which columns it won't have. */
+  @Test
+  void aCrosstabWiderThanThePageSaysSo() throws Exception {
+    String format = SIMPLE.replace( "'SUM'}", "'SUM', 'format': '0000000'}" );
+    assertEquals( "[]", ReportPreviewTest.render( with( wide( 5 ), format ), null, 0 ).get( "notes" ).toString() );
+    String notes = ReportPreviewTest.render( with( wide( 30 ), format ), null, 0 ).get( "notes" ).toString();
+    java.util.regex.Matcher m = java.util.regex.Pattern.compile( "about (\\d+) of its 31 columns" ).matcher( notes );
+    assertTrue( m.find(), notes );
+    int fit = Integer.parseInt( m.group( 1 ) );
+    assertTrue( fit > 5 && fit < 20, notes );
+  }
+
   static String export( byte[] prpt ) throws Exception {
-    try ( PreviewRun run = PreviewRun.start( "suzy", "test", 0 ) ) {
+    try ( PreviewRun run = PreviewRun.start( "suzy", "test", 0, ReportPreviewTest.PLENTY ) ) {
       return new String( ReportExport.export( prpt, null, ReportExport.Format.CSV, run ).bytes(), java.nio.charset.StandardCharsets.UTF_8 );
     }
   }

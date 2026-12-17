@@ -238,6 +238,9 @@ Good to know:
 
 - Use the query's own columns. Report functions aren't worked out inside a crosstab.
 - A field with very many values makes a very wide crosstab. The preview shows the first 100 columns, with a note.
+- A PDF prints only the columns that fit on the page and isn't continued on a page to the right. The preview says how many
+  fit, and the PDF itself says beside the crosstab how many columns are left out. Use wider paper, smaller text or fewer
+  columns, or export to Excel or CSV, which have all columns.
 - A crosstab made in Report Designer can be changed here too, unless its cells are laid out in a special way. It is then
   shown as read-only, with the reason.
 
