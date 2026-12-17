@@ -29,6 +29,7 @@ import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.plugin.action.pentahometadata.MetadataQueryComponent;
 import org.pentaho.platform.util.messages.LocaleHelper;
+import org.pentaho.studio.common.NoDataAccess;
 import org.pentaho.studio.util.Json;
 
 import java.math.BigDecimal;
@@ -577,17 +578,13 @@ public class MetadataResource {
     }
     IMetadataDomainRepository r = repo();
     Domain d = r.getDomain( domainId );
-    if ( d == null ) {
-      throw new Json.BadRequest( "Unknown domain " + domainId );
-    }
-    LogicalModel m = d.findLogicalModel( modelId );
-    if ( m == null ) {
-      throw new Json.BadRequest( "Unknown model " + modelId );
+    // the repository leaves out what the user may not use, so all of these look alike here, and must to the user too
+    LogicalModel m = d == null ? null : d.findLogicalModel( modelId );
+    if ( m == null || !r.hasAccess( IMetadataDomainRepository.ACCESS_TYPE_READ, m ) ) {
+      LOG.info( "Model " + modelId + " of " + domainId + " isn't there, or isn't open to the user" );
+      throw new NoDataAccess( modelId );
     }
     repairInlineSql( d );
-    if ( !r.hasAccess( IMetadataDomainRepository.ACCESS_TYPE_READ, m ) ) {
-      throw new SecurityException( "Access denied to model " + modelId );
-    }
     return new Resolved( d, m );
   }
 
