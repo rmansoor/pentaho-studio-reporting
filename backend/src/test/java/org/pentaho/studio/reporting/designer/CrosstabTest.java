@@ -642,17 +642,16 @@ class CrosstabTest {
       }
       byte[] saved = DocumentWriter.write( r );
       assertTrue( export( saved ).contains( "Cars" + ",25974.00,174".repeat( columns ) ), columns + " columns: " + export( saved ) );
-      try ( PreviewRun run = PreviewRun.start( "suzy", "test", 0 );
-        org.apache.poi.ss.usermodel.Workbook book = org.apache.poi.ss.usermodel.WorkbookFactory.create(
-          new java.io.ByteArrayInputStream( ReportExport.export( saved, null, ReportExport.Format.XLSX, run ).bytes() ) ) ) {
-        List<String> numbers = new ArrayList<>();
-        book.getSheetAt( 0 ).forEach( row -> row.forEach( cell -> {
-          if ( cell.getCellType() == org.apache.poi.ss.usermodel.CellType.NUMERIC ) {
-            numbers.add( String.valueOf( (long) cell.getNumericCellValue() ) );
-          }
-        } ) );
-        assertEquals( columns, numbers.stream().filter( "25974"::equals ).count(), columns + " columns: " + numbers );
-        assertEquals( columns, numbers.stream().filter( "174"::equals ).count(), columns + " columns: " + numbers );
+      File file = File.createTempFile( "crosstab", ".xlsx" );
+      try ( PreviewRun run = PreviewRun.start( "suzy", "test", 0 ) ) {
+        Files.write( file.toPath(), ReportExport.export( saved, null, ReportExport.Format.XLSX, run ).bytes() );
+      }
+      try ( java.util.zip.ZipFile z = new java.util.zip.ZipFile( file ) ) {
+        String sheet = new String( z.getInputStream( z.getEntry( "xl/worksheets/sheet1.xml" ) ).readAllBytes(), java.nio.charset.StandardCharsets.UTF_8 );
+        assertEquals( columns + 1, sheet.split( "<v>25974(\\.0)?</v>", -1 ).length, columns + " columns: " + sheet );
+        assertEquals( columns + 1, sheet.split( "<v>174(\\.0)?</v>", -1 ).length, columns + " columns: " + sheet );
+      } finally {
+        file.delete();
       }
     }
   }
