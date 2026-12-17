@@ -37,18 +37,38 @@ export function withAttr(p: ReportParameter, name: string, value: string | null 
   return { ...p, attributes: { ...(p.attributes ?? {}), [CORE]: core } };
 }
 
-/** The default values as the editor shows them: one per line for a multi-value parameter. */
-export function defaultText(p: ReportParameter): string {
+/** The default values themselves: one for a single-value parameter, any number for a multi-value one. */
+export function defaultValues(p: ReportParameter): (string | null)[] {
   const d = p.defaultValue;
-  if (d === null || d === undefined) return '';
-  if (typeof d === 'string') return d;
-  return d.$array.map((x) => x ?? '').join('\n');
+  if (d === null || d === undefined) return [];
+  return typeof d === 'string' ? [d] : d.$array;
 }
 
-/** The default value the document takes from the editor's text. */
-export function defaultFrom(text: string, multi: boolean): ReportParameter['defaultValue'] {
-  if (!text.trim()) return null;
-  return multi ? { $array: text.split('\n').map((s) => s.trim()).filter(Boolean) } : text;
+/** A value on a line of its own: a line break inside it and an empty value are shown as signs. */
+const shown = (v: string | null) => (v === null || !v.trim() ? '(empty)' : v.replace(/\r\n|\r|\n/g, '\u23ce'));
+
+/** The default values as the editor shows them: one per line for a multi-value parameter. */
+export function defaultText(p: ReportParameter): string {
+  if (typeof p.defaultValue === 'string') return p.defaultValue;
+  return defaultValues(p).map(shown).join('\n');
+}
+
+/** A single default value as the document takes it. */
+export const defaultFrom = (text: string): ReportParameter['defaultValue'] => (text.trim() ? text : null);
+
+/**
+ * Several default values from the editor's lines. A line that shows one of the values before the edit stays exactly that value
+ * (with its spaces, line breaks or emptiness); any other line is a new value, without the spaces around it.
+ */
+export function defaultsFrom(text: string, before: (string | null)[]): ReportParameter['defaultValue'] {
+  const left = [...before];
+  const values: (string | null)[] = [];
+  for (const line of text.split('\n')) {
+    const i = left.findIndex((v) => shown(v) === line);
+    if (i >= 0) values.push(...left.splice(i, 1));
+    else if (line.trim()) values.push(line.trim());
+  }
+  return values.length ? { $array: values } : null;
 }
 
 // eslint-disable-next-line no-control-regex
