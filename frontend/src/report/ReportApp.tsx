@@ -370,7 +370,7 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
             <IconButton label="Undo" disabled={!file.doc.canUndo} onClick={file.doc.undo}><Undo2 size={17} /></IconButton>
             <IconButton label="Redo" disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
             <Divider vertical />
-            {spec.source
+            {spec.queryHidden ? null : spec.source
               ? <Button size="sm" variant="ghost" onClick={() => setQueryDlg2(true)}><Code2 size={15} /> Query</Button>
               : <IconButton label="View query" onClick={() => setQueryDlg(true)}><Code2 size={17} /></IconButton>}
           </>

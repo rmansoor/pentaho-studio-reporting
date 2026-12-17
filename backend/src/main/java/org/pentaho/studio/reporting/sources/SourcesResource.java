@@ -128,20 +128,28 @@ public class SourcesResource {
 
   /**
    * The source to run: the request's own (with the Write Report Queries permission), else the one saved in the file
-   * at path (read permission is the repository's). Without the permission a request may not carry its own query.
+   * at path (read permission is the repository's). Without the permission a request may not carry its own query. A
+   * request whose query was left out, because its user can't change the file (CWBA-448), runs the saved one too.
    */
   public static JsonNode sourceFor( JsonNode requested, String path ) {
     return sourceFor( requested, path, Access.canWriteQueries() );
   }
 
   static JsonNode sourceFor( JsonNode requested, String path, boolean mayWrite ) {
-    if ( requested.isObject() && mayWrite ) {
+    return sourceFor( requested, path, mayWrite, ReportCompiler::readRepositoryJson );
+  }
+
+  static JsonNode sourceFor( JsonNode requested, String path, boolean mayWrite, java.util.function.Function<String, JsonNode> files ) {
+    if ( requested.isObject() && mayWrite && !Json.text( requested, "query", "" ).isBlank() ) {
       return requested;
     }
     if ( path == null || path.isBlank() ) {
+      if ( mayWrite ) {
+        throw new Json.BadRequest( "Missing required field 'query'" );
+      }
       throw new SecurityException( "Writing report queries needs the Write Report Queries permission; open the saved report instead" );
     }
-    JsonNode saved = ReportCompiler.readRepositoryJson( path ).path( "source" );
+    JsonNode saved = files.apply( path ).path( "source" );
     if ( !saved.isObject() ) {
       throw new Json.BadRequest( path + " has no query data source" );
     }
