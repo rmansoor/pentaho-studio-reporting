@@ -32,10 +32,10 @@ public class SourceRegistry {
    * pentaho-solutions/system/studio-reporting-settings (outside the plugin's folder, so redeploys keep it). Not in the
    * repository: the repository's create and publish permissions give write access to all of /etc (its "magic" ACEs),
    * so any author could have replaced an allow-list kept there and approved a connection for themselves. Only the
-   * administrators' API ({@link #write}) writes this file. Replaceable in tests.
+   * administrators' API ({@link #write}) writes this file. Where it is comes from studio-common, as Studio Models
+   * reads it too. Replaceable in tests.
    */
-  static java.util.function.Supplier<java.nio.file.Path> file = () -> java.nio.file.Paths.get(
-    PentahoSystem.getApplicationContext().getSolutionPath( "system/studio-reporting-settings/sources.json" ) );
+  static java.util.function.Supplier<java.nio.file.Path> file = org.pentaho.studio.common.ApprovedSources::file;
   /** The repository copy kept before RD-3.6, as {json, last author}, or null; replaceable in tests. */
   static java.util.function.Supplier<String[]> legacy = SourceRegistry::legacyCopy;
   /** Whether a user is an administrator (the server's administrator role); replaceable in tests. */
