@@ -314,7 +314,7 @@ public final class DocumentReader {
       n.put( "valueType", p.getValueType() == null ? null : p.getValueType().getName() );
       n.put( "mandatory", p.isMandatory() );
       if ( p instanceof AbstractParameter && ( (AbstractParameter) p ).getDefaultValue() != null ) {
-        n.set( "defaultValue", value( ( (AbstractParameter) p ).getDefaultValue() ) );
+        n.set( "defaultValue", defaultValue( ( (AbstractParameter) p ).getDefaultValue() ) );
       }
       if ( p instanceof DefaultListParameter ) {
         DefaultListParameter l = (DefaultListParameter) p;
@@ -336,6 +336,19 @@ public final class DocumentReader {
       a.add( n );
     }
     return a;
+  }
+
+  /** Several default values as a list: the engine's one text for an array (its CSV) would look like a single value in the editor. */
+  private com.fasterxml.jackson.databind.JsonNode defaultValue( Object v ) {
+    if ( !( v instanceof Object[] ) ) {
+      return value( v );
+    }
+    ObjectNode n = F.objectNode();
+    ArrayNode a = n.putArray( "$array" );
+    for ( Object o : (Object[]) v ) {
+      a.add( o == null ? F.nullNode() : value( o ) );
+    }
+    return n;
   }
 
   private static ArrayNode mappings( ParameterMapping[] ms ) {

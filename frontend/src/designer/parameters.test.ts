@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignerDocument, ReportParameter } from './designerApi';
 import { apply } from './ops';
-import { CORE, LIST, PLAIN, arrayType, attr, defaultFrom, defaultText, elementType, newParameter, parametersReason, withAttr } from './parameters';
+import { CORE, LIST, PLAIN, arrayType, attr, defaultFrom, defaultText, defaultsFrom, elementType, newParameter, parametersReason, withAttr } from './parameters';
 
 const line: ReportParameter = { name: 'line', class: LIST, valueType: '[Ljava.lang.String;', mandatory: false, defaultValue: 'Classic Cars,Planes', query: 'productlines', keyColumn: 'PRODUCTLINE', textColumn: 'PRODUCTLINE', multiSelect: true, strict: true, attributes: { [CORE]: { label: 'Line', 'parameter-render-type': 'togglebutton' } } };
 const start: ReportParameter = { name: 'startDate', class: PLAIN, valueType: 'java.util.Date', mandatory: false, defaultValue: '2003-01-01T00:00:00.000-0500', attributes: { [CORE]: { label: 'Start Date' } } };
@@ -12,8 +12,18 @@ describe('parameter editor model', () => {
     expect(elementType('java.util.Date')).toEqual({ type: 'java.util.Date', multi: false });
     expect(arrayType('java.lang.Integer')).toBe('[Ljava.lang.Integer;');
     expect(defaultText({ ...line, defaultValue: { $array: ['A', 'B'] } })).toBe('A\nB');
-    expect(defaultFrom('A\n B \n\n', true)).toEqual({ $array: ['A', 'B'] });
-    expect(defaultFrom('', false)).toBeNull();
+    expect(defaultFrom('a, b')).toBe('a, b');
+    expect(defaultFrom('')).toBeNull();
+  });
+
+  it('changes only the default values whose lines change', () => {
+    const before = ['Glucose, fasting', 'Hemoglobin A1c', ' two\nlines ', null, 'a "quoted" one'];
+    const text = defaultText({ ...line, defaultValue: { $array: before } });
+    expect(text.split('\n')).toEqual(['Glucose, fasting', 'Hemoglobin A1c', ' two\u23celines ', '(empty)', 'a "quoted" one']);
+    expect(defaultsFrom(text, before)).toEqual({ $array: before });
+    expect(defaultsFrom(`${text}\n Bilirubin, total \n\n`, before)).toEqual({ $array: [...before, 'Bilirubin, total'] });
+    expect(defaultsFrom(text.replace('Hemoglobin A1c\n', ''), before)).toEqual({ $array: before.filter((v) => v !== 'Hemoglobin A1c') });
+    expect(defaultsFrom('', before)).toBeNull();
   });
 
   it('sets and clears core attributes', () => {

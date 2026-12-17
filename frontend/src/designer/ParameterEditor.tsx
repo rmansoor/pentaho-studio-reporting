@@ -5,7 +5,7 @@ import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { fieldsApi, type DesignerDocument, type ReportParameter } from './designerApi';
 import type { Op } from './ops';
 import { ParameterPreview } from './ParameterPreview';
-import { LIST, PLAIN, RENDER_TYPES, VALUE_TYPES, arrayType, attr, defaultFrom, defaultText, elementType, newParameter, parametersReason, withAttr } from './parameters';
+import { LIST, PLAIN, RENDER_TYPES, VALUE_TYPES, arrayType, attr, defaultFrom, defaultText, defaultValues, defaultsFrom, elementType, newParameter, parametersReason, withAttr } from './parameters';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink disabled:bg-sunken disabled:text-ink-soft';
 const label = 'flex flex-col gap-1 text-xs text-ink-soft';
@@ -18,14 +18,23 @@ const label = 'flex flex-col gap-1 text-xs text-ink-soft';
  * checks every formula; one Apply is one undo step. Preview (RD-4.2) shows the panel a viewer will see for the list
  * being edited, with cascading lists.
  */
+/** Several default values, one per line. The text stays as typed (a new line, a space after a word); the values follow it. */
+function DefaultLines({ p, set }: { p: ReportParameter; set: (v: ReportParameter['defaultValue']) => void }) {
+  const [before] = useState(() => defaultValues(p));
+  const [text, setText] = useState(() => defaultText(p));
+  return <textarea aria-label="Default value" rows={3} className={cx(input, 'h-auto py-1')} value={text} onChange={(e) => { setText(e.target.value); set(defaultsFrom(e.target.value, before)); }} />;
+}
+
 export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => boolean | void; onClose: () => void }) {
   const [ps, setPs] = useState<ReportParameter[]>([]);
   const [sel, setSel] = useState(0);
+  const [opened, setOpened] = useState(0);
   const [previewing, setPreviewing] = useState(false);
   useEffect(() => {
     if (open) {
       setPs(structuredClone(doc.parameters));
       setSel(0);
+      setOpened((n) => n + 1);
       setPreviewing(false);
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -43,8 +52,8 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
   const et = p ? elementType(p.valueType) : { type: 'java.lang.String', multi: false };
   const setType = (type: string, multi: boolean) => {
     if (!p) return;
-    const text = defaultText(p);
-    set({ ...p, valueType: multi ? arrayType(type) : type, multiSelect: p.class === LIST ? multi : undefined, defaultValue: defaultFrom(multi ? text : text.split('\n')[0] ?? '', multi) });
+    const values = defaultValues(p);
+    set({ ...p, valueType: multi ? arrayType(type) : type, multiSelect: p.class === LIST ? multi : undefined, defaultValue: !values.length ? null : multi ? { $array: values } : values[0] });
   };
   const move = (d: number) => {
     const j = sel + d;
@@ -142,8 +151,8 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
             )}
             <label className={label}>Default value{et.multi ? ' (one per line)' : ''}
               {et.multi
-                ? <textarea aria-label="Default value" rows={3} className={cx(input, 'h-auto py-1')} value={defaultText(p)} onChange={(e) => set({ ...p, defaultValue: defaultFrom(e.target.value, true) })} />
-                : <input aria-label="Default value" className={input} value={defaultText(p)} placeholder={et.type.includes('Date') || et.type.includes('Timestamp') ? 'yyyy-MM-dd' : ''} onChange={(e) => set({ ...p, defaultValue: defaultFrom(e.target.value, false) })} />}
+                ? <DefaultLines key={`${opened}/${sel}/${ps.length}`} p={p} set={(defaultValue) => set({ ...p, defaultValue })} />
+                : <input aria-label="Default value" className={input} value={defaultText(p)} placeholder={et.type.includes('Date') || et.type.includes('Timestamp') ? 'yyyy-MM-dd' : ''} onChange={(e) => set({ ...p, defaultValue: defaultFrom(e.target.value) })} />}
             </label>
             <label className={label}>Data format<input aria-label="Data format" className={input} value={fattr('data-format')} placeholder={et.type.includes('Date') ? 'yyyy-MM-dd' : '#,##0.00'} onChange={(e) => set(withAttr(p, 'data-format', e.target.value))} /></label>
             <label className={label}>Default value formula<input aria-label="Default value formula" className={cx(input, 'font-mono text-xs')} value={fattr('default-value-formula')} placeholder="=TODAY()" onChange={(e) => set(withAttr(p, 'default-value-formula', e.target.value))} /></label>

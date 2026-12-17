@@ -123,6 +123,75 @@ class ParameterEditorTest {
     assertEquals( defs.length - 1, d2.length );
   }
 
+  private static byte[] withDefaults( byte[] prpt, String type, Object... values ) throws Exception {
+    ObjectNode doc = DocumentSaveTest.doc( prpt );
+    ObjectNode list = ( (ArrayNode) doc.get( "parameters" ) ).addObject().put( "name", "Several" ).put( "class", DefaultListParameter.class.getName() ).put( "valueType", type )
+      .put( "query", "TerritoryList" ).put( "keyColumn", "TERRITORY_NAME" ).put( "textColumn", "TERRITORY_NAME" ).put( "multiSelect", true ).put( "strict", true )
+      .put( "mandatory", false );
+    ArrayNode a = list.putObject( "defaultValue" ).putArray( "$array" );
+    for ( Object v : values ) {
+      a.add( (String) v );
+    }
+    list.putObject( "attributes" );
+    return DocumentSave.save( prpt, doc );
+  }
+
+  private static Object[] defaults( byte[] prpt ) throws Exception {
+    for ( ParameterDefinitionEntry p : DocumentIO.parse( prpt ).getParameterDefinition().getParameterDefinitions() ) {
+      if ( "Several".equals( p.getName() ) ) {
+        return (Object[]) ( (DefaultListParameter) p ).getDefaultValue();
+      }
+    }
+    return null;
+  }
+
+  /** CWBA-455: a reopened report gives several default values one by one, so that editing one leaves the others alone. */
+  @Test
+  void severalDefaultValuesStaySeparateWhenReopened() throws Exception {
+    byte[] prpt = Files.readAllBytes( new File( DocumentReaderTest.CORPUS, "Operational Reports/Sales Summary.prpt" ).toPath() );
+    String[] values = { "Glucose, fasting", "Hemoglobin A1c", "a \"quoted\" one", "two\nlines", "x;y|z", "Lactate" };
+    byte[] saved = withDefaults( prpt, "[Ljava.lang.String;", (Object[]) values );
+    ObjectNode doc = DocumentSaveTest.doc( saved );
+    List<String> read = new ArrayList<>();
+    param( doc, "Several" ).at( "/defaultValue/$array" ).forEach( v -> read.add( v.asText() ) );
+    assertEquals( List.of( values ), read );
+
+    // opened and saved without a change: nothing is written; with another change only: the values stay
+    assertNull( DocumentSave.save( saved, doc ) );
+    ObjectNode other = DocumentSaveTest.doc( saved );
+    ( (ObjectNode) param( other, "Several" ).with( "attributes" ).with( CORE ) ).put( "label", "Tests" );
+    assertArrayEquals( values, defaults( DocumentSave.save( saved, other ) ) );
+
+    // one more
+    ObjectNode more = DocumentSaveTest.doc( saved );
+    ( (ArrayNode) param( more, "Several" ).at( "/defaultValue/$array" ) ).add( "Bilirubin, total" );
+    List<String> added = new ArrayList<>( List.of( values ) );
+    added.add( "Bilirubin, total" );
+    assertArrayEquals( added.toArray(), defaults( DocumentSave.save( saved, more ) ) );
+
+    // one less
+    ObjectNode less = DocumentSaveTest.doc( saved );
+    ( (ArrayNode) param( less, "Several" ).at( "/defaultValue/$array" ) ).remove( 0 );
+    assertArrayEquals( List.of( values ).subList( 1, values.length ).toArray(), defaults( DocumentSave.save( saved, less ) ) );
+  }
+
+  /** CWBA-455: numbers and dates too. */
+  @Test
+  void severalDefaultsOfOtherTypesStaySeparate() throws Exception {
+    byte[] prpt = Files.readAllBytes( new File( DocumentReaderTest.CORPUS, "Operational Reports/Sales Summary.prpt" ).toPath() );
+    for ( String[] t : new String[][] { { "[Ljava.lang.Integer;", "1", "20", "300" }, { "[Ljava.util.Date;", "2026-10-01", "2026-10-31", "2026-11-30" } } ) {
+      byte[] saved = withDefaults( prpt, t[ 0 ], t[ 1 ], t[ 2 ] );
+      Object[] before = defaults( saved );
+      ObjectNode doc = DocumentSaveTest.doc( saved );
+      ArrayNode a = (ArrayNode) param( doc, "Several" ).at( "/defaultValue/$array" );
+      assertEquals( 2, a.size(), t[ 0 ] );
+      a.add( t[ 3 ] );
+      Object[] after = defaults( DocumentSave.save( saved, doc ) );
+      assertEquals( 3, after.length, t[ 0 ] );
+      assertArrayEquals( before, java.util.Arrays.copyOf( after, 2 ), t[ 0 ] );
+    }
+  }
+
   @Test
   void valuesAreConvertedToTheirDeclaredType() throws Exception {
     byte[] prpt = Files.readAllBytes( new File( DocumentReaderTest.CORPUS, "Operational Reports/Sales Summary.prpt" ).toPath() );
