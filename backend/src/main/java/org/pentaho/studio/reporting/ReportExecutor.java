@@ -145,7 +145,7 @@ public class ReportExecutor {
     List<String> total = new ArrayList<>();
     List<Object> totalRaw = new ArrayList<>();
     for ( int i = 0; i < cols.size(); i++ ) {
-      String s = Json.text( cols.get( i ), "summary", "NONE" );
+      String s = org.pentaho.studio.reporting.prd.ReportCompiler.shownSummary( cols.get( i ) );
       Object v = null;
       if ( "SUM".equals( s ) ) {
         v = sums[ i ];

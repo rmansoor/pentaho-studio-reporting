@@ -289,6 +289,81 @@ class ReportCompilerTest {
     assertFalse( out.contains( "Japan total" ), "Country has showSummary=false" );
   }
 
+  /**
+   * CWBA-511: health score (average) by segment, in two regions. A total that adds up or averages averages is left out
+   * in every format; the least and the most of them stay, in subtotals and the grand total.
+   */
+  @Test
+  void averagesAreNotAddedUp() throws Exception {
+    javax.swing.table.DefaultTableModel rows = new javax.swing.table.DefaultTableModel( new Object[] { "REGION", "SEGMENT", "HEALTH", "LOW", "HIGH" }, 0 ) {
+      @Override
+      public Class<?> getColumnClass( int c ) {
+        return c >= 2 ? Double.class : String.class;
+      }
+    };
+    rows.addRow( new Object[] { "East", "Enterprise", 63.2, 63.2, 63.2 } );
+    rows.addRow( new Object[] { "East", "Mid-market", 57.6, 57.6, 57.6 } );
+    rows.addRow( new Object[] { "West", "SMB", 48.6, 48.6, 48.6 } );
+    String column = "{\"column\":\"%s\",\"caption\":\"%s\",\"dataType\":\"NUMERIC\",\"aggregation\":\"%s\",\"summary\":\"%s\","
+      + "\"format\":{\"category\":\"number\",\"decimals\":1}}";
+    JsonNode spec = Json.parse( "{\"kind\":\"report\",\"title\":\"Health\","
+      + "\"groups\":[{\"id\":\"g1\",\"column\":\"REGION\",\"caption\":\"Region\",\"showSummary\":true}],\"columns\":["
+      + "{\"column\":\"SEGMENT\",\"caption\":\"Segment\",\"dataType\":\"STRING\",\"summary\":\"NONE\"},"
+      + String.format( column, "HEALTH", "Health", "AVERAGE", "SUM" ) + ","
+      + String.format( column, "LOW", "Lowest", "AVERAGE", "MINIMUM" ) + ","
+      + String.format( column, "HIGH", "Highest", "MAXIMUM", "MAXIMUM" ) + "],"
+      + "\"options\":{\"template\":\"clean\",\"showGrandTotal\":true,\"showRowNumbers\":false}}" );
+    assertEquals( "NONE", ReportCompiler.shownSummary( spec.at( "/columns/1" ) ) );
+    assertEquals( "MINIMUM", ReportCompiler.shownSummary( spec.at( "/columns/2" ) ) );
+    for ( String format : List.of( "csv", "xlsx", "pdf" ) ) {
+      MasterReport r = layout( spec );
+      r.setDataFactory( new org.pentaho.reporting.engine.classic.core.TableDataFactory( "default", rows ) );
+      r.setQuery( "default" );
+      java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+      ReportOutput.write( r, format, out );
+      String text = format.equals( "csv" ) ? out.toString( java.nio.charset.StandardCharsets.UTF_8 ) : format.equals( "pdf" ) ? pdfText( out.toByteArray() ) : xlsxText( out.toByteArray() );
+      for ( String wrong : List.of( "169.4", "120.8", "56.5", "60.4" ) ) {
+        assertFalse( text.contains( wrong ), format + ": " + wrong + " in " + text );
+      }
+      assertTrue( text.contains( "Grand total" ) && text.contains( "East total" ), format + ": " + text );
+      // three detail rows of three columns; Lowest: East 57.6, West 48.6, all 48.6; Highest: East 63.2, West 48.6, all 63.2
+      assertEquals( 6, count( text, "48.6" ), format + ": " + text );
+      assertEquals( 4, count( text, "57.6" ), format + ": " + text );
+      assertEquals( 5, count( text, "63.2" ), format + ": " + text );
+    }
+  }
+
+  private static int count( String text, String value ) {
+    return text.split( java.util.regex.Pattern.quote( value ), -1 ).length - 1;
+  }
+
+  private static String pdfText( byte[] pdf ) throws Exception {
+    com.lowagie.text.pdf.PdfReader reader = new com.lowagie.text.pdf.PdfReader( pdf );
+    StringBuilder text = new StringBuilder();
+    for ( int p = 1; p <= reader.getNumberOfPages(); p++ ) {
+      text.append( new com.lowagie.text.pdf.parser.PdfTextExtractor( reader ).getTextFromPage( p ) ).append( '\n' );
+    }
+    return text.toString();
+  }
+
+  private static String xlsxText( byte[] xlsx ) throws Exception {
+    java.io.File f = java.io.File.createTempFile( "health", ".xlsx" );
+    try {
+      java.nio.file.Files.write( f.toPath(), xlsx );
+      try ( java.util.zip.ZipFile z = new java.util.zip.ZipFile( f ) ) {
+        StringBuilder text = new StringBuilder();
+        for ( String e : List.of( "xl/sharedStrings.xml", "xl/worksheets/sheet1.xml" ) ) {
+          if ( z.getEntry( e ) != null ) {
+            text.append( new String( z.getInputStream( z.getEntry( e ) ).readAllBytes(), java.nio.charset.StandardCharsets.UTF_8 ) );
+          }
+        }
+        return text.toString().replaceAll( "<v>(\\d+\\.\\d)\\d*</v>", "<v>$1</v>" );
+      }
+    } finally {
+      f.delete();
+    }
+  }
+
   @Test
   void paramFormulas() {
     assertEquals( "IN([C.S];[param:f_1])", MqlFormula.buildParam( "[C.S]", "IN", "f_1" ) );

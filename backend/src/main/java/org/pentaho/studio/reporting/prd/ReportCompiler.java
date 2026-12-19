@@ -687,7 +687,7 @@ public class ReportCompiler {
   }
 
   static boolean hasSummaries( List<JsonNode> columns ) {
-    return columns.stream().anyMatch( c -> summaryFunction( Json.text( c, "summary", "NONE" ) ) != null || Sparklines.has( c ) );
+    return columns.stream().anyMatch( c -> summaryFunction( shownSummary( c ) ) != null || Sparklines.has( c ) );
   }
 
   /**
@@ -956,7 +956,7 @@ public class ReportCompiler {
     int colIdx = 0;
     for ( JsonNode c : columns ) {
       String column = Json.required( c, "column" );
-      Class<?> fnClass = summaryFunction( Json.text( c, "summary", "NONE" ) );
+      Class<?> fnClass = summaryFunction( shownSummary( c ) );
       Element cell;
       if ( Sparklines.has( c ) ) {
         cell = cell( Sparklines.cell( report, c, colIdx, grand ? "total" : group, keyFields, color( t.chartColors[ 0 ] ) ),
@@ -1074,6 +1074,19 @@ public class ReportCompiler {
         s.setStyleProperty( ElementStyleKeys.BORDER_BOTTOM_COLOR, color );
         s.setStyleProperty( ElementStyleKeys.BORDER_BOTTOM_STYLE, style );
     }
+  }
+
+  /**
+   * The total a column shows (CWBA-511): its summary, or none when adding up or averaging its values gives a wrong
+   * figure. That is so for averages, distinct counts, minimums and maximums: the health score's average over three
+   * segments isn't the sum of their averages, nor their average. Reports saved before this kept such a summary.
+   * Same rule as {@code shownSummary} in pentaho-studio-common's reportModel.ts.
+   */
+  public static String shownSummary( JsonNode c ) {
+    String summary = Json.text( c, "summary", "NONE" );
+    String aggregation = Json.text( c, "aggregation", "NONE" );
+    boolean adds = "SUM".equals( summary ) || "AVERAGE".equals( summary );
+    return !adds || List.of( "NONE", "SUM", "COUNT", "" ).contains( aggregation ) ? summary : "NONE";
   }
 
   static Class<?> summaryFunction( String summary ) {
