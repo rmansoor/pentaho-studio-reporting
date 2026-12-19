@@ -1,6 +1,7 @@
 package org.pentaho.studio.reporting.sources;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import org.pentaho.studio.common.ApprovedSources;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +55,9 @@ class SourceRegistryStorageTest {
     assertTrue( Files.exists( dir.resolve( "studio-reporting-settings/sources.json" ) ) );
     assertTrue( r.approved( "sql", "SampleData" ) );
     assertEquals( JdbcPolicy.Mode.JNDI_ONLY, r.jdbcPolicy().mode() );
+    // the other Studio plugins read the same file through studio-common
+    assertEquals( java.util.Set.of( "SampleData" ), ApprovedSources.names( SourceRegistry.file.get(), ApprovedSources.SQL ) );
+    assertTrue( Path.of( "/solutions", ApprovedSources.PATH ).endsWith( dir.relativize( SourceRegistry.file.get() ) ) );
   }
 
   @Test

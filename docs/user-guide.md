@@ -238,6 +238,9 @@ Good to know:
 
 - Use the query's own columns. Report functions aren't worked out inside a crosstab.
 - A field with very many values makes a very wide crosstab. The preview shows the first 100 columns, with a note.
+- With several measures, each has room for amounts into the millions (`1234567.89` in its own number format and the default
+  font). A number that doesn't fit ends with `..` on screen and in PDF; CSV, Excel and RTF files have the whole number. To
+  make room, use a shorter number format or a smaller font, or set the width of the cell in **Headers and cells…**.
 - A PDF prints only the columns that fit on the page and isn't continued on a page to the right. The preview says how many
   fit, and the PDF itself says beside the crosstab how many columns are left out. Use wider paper, smaller text or fewer
   columns, or export to Excel or CSV, which have all columns.

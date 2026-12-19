@@ -5,7 +5,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.pentaho.reporting.engine.classic.core.MasterReport;
+import org.pentaho.reporting.engine.classic.core.SimplePageDefinition;
 
+import java.awt.print.PageFormat;
+import java.awt.print.Paper;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -54,7 +58,17 @@ class SparseCrosstabTest {
         data.add( new Object[] { "A", "R" + r, "C" + c, c * 100 + r + 1 } );
       }
     }
-    return CrosstabTest.with( CrosstabTest.report( new String[] { "G", "R", "C", "V" }, data.toArray( new Object[ 0 ][] ) ), definition );
+    MasterReport report = CrosstabTest.report( new String[] { "G", "R", "C", "V" }, data.toArray( new Object[ 0 ][] ) );
+    // Wide paper. In a crosstab wider than the page the engine writes ".." for the texts of the column at the page's edge
+    // (CWBA-473); whether one of these gets that wide depends on the machine's fonts.
+    PageFormat page = report.getPageDefinition().getPageFormat( 0 );
+    Paper paper = new Paper();
+    paper.setSize( 3000, 792 );
+    paper.setImageableArea( 72, 72, 2856, 648 );
+    page.setPaper( paper );
+    page.setOrientation( PageFormat.PORTRAIT );
+    report.setPageDefinition( new SimplePageDefinition( page ) );
+    return CrosstabTest.with( report, definition );
   }
 
   static final String PLACED = "{'rows': [{'field': 'R'}], 'columns': [{'field': 'C'}], 'measures': [{'field': 'V', 'aggregation': 'SUM', 'format': '0'}]}";
