@@ -3,11 +3,20 @@ package org.pentaho.studio.reporting.designer;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.reporting.engine.classic.core.event.ReportProgressEvent;
 import org.pentaho.reporting.engine.classic.core.event.ReportProgressListener;
+import org.pentaho.reporting.engine.classic.core.layout.model.LogicalPageBox;
+import org.pentaho.reporting.engine.classic.core.layout.model.ParagraphRenderBox;
+import org.pentaho.reporting.engine.classic.core.layout.model.table.TableRenderBox;
+import org.pentaho.reporting.engine.classic.core.layout.model.table.columns.TableColumnModel;
+import org.pentaho.reporting.engine.classic.core.layout.output.ContentProcessingException;
+import org.pentaho.reporting.engine.classic.core.layout.output.LogicalPageKey;
+import org.pentaho.reporting.engine.classic.core.layout.process.IterateStructuralProcessStep;
 import org.pentaho.reporting.engine.classic.core.modules.output.pageable.base.PageableReportProcessor;
 import org.pentaho.reporting.engine.classic.core.modules.output.pageable.base.SinglePageFlowSelector;
+import org.pentaho.reporting.engine.classic.core.modules.output.table.base.TableContentProducer;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.html.AllItemsHtmlPrinter;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.html.HtmlTableModule;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.html.PageableHtmlOutputProcessor;
+import org.pentaho.reporting.engine.classic.core.util.geom.StrictGeomUtility;
 import org.pentaho.reporting.libraries.repository.ContentLocation;
 import org.pentaho.reporting.libraries.repository.DefaultNameGenerator;
 import org.pentaho.reporting.libraries.repository.stream.StreamRepository;
@@ -15,6 +24,9 @@ import org.pentaho.reporting.libraries.repository.stream.StreamRepository;
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 /**
  * One page of a report as a self-contained HTML document (RD-7.1, CWBA-259), as the server's viewer paginates it.
@@ -22,8 +34,8 @@ import java.nio.charset.StandardCharsets;
  * Everything stays in memory, the page's images too ({@link HtmlPictures}). The stream stops at {@link ReportPreview#MAX_HTML}.
  */
 final class PreviewHtml {
-  /** The result: the page shown (the last one when {@code page} is past it), and how many there are. */
-  record Page( String html, int page, int pages, boolean rowLimitReached ) {
+  /** The result: the page shown (the last one when {@code page} is past it), how many there are, and what a PDF of it leaves out. */
+  record Page( String html, int page, int pages, boolean rowLimitReached, List<String> notes ) {
   }
 
   private PreviewHtml() {
@@ -36,7 +48,14 @@ final class PreviewHtml {
 
     Bounded out = new Bounded( run );
     HtmlPictures pictures = new HtmlPictures();
-    PageableHtmlOutputProcessor output = new PageableHtmlOutputProcessor( report.getConfiguration() );
+    WideTables wide = new WideTables();
+    PageableHtmlOutputProcessor output = new PageableHtmlOutputProcessor( report.getConfiguration() ) {
+      @Override
+      protected void processTableContent( LogicalPageKey key, LogicalPageBox box, TableContentProducer content ) throws ContentProcessingException {
+        wide.page( box );
+        super.processTableContent( key, box, content );
+      }
+    };
     ContentLocation root = new StreamRepository( out ).getRoot();
     AllItemsHtmlPrinter printer = new AllItemsHtmlPrinter( report.getResourceManager() );
     printer.setContentWriter( root, new DefaultNameGenerator( root, "index", "html" ) );
@@ -59,9 +78,49 @@ final class PreviewHtml {
         processor.processReport();
       }
       run.check();
-      return new Page( pictures.inline( out.toString( StandardCharsets.UTF_8 ), ReportPreview.MAX_HTML, run ), shown, count, processor.isQueryLimitReached() );
+      return new Page( pictures.inline( out.toString( StandardCharsets.UTF_8 ), ReportPreview.MAX_HTML, run ), shown, count, processor.isQueryLimitReached(), wide.notes );
     } finally {
       processor.close();
+    }
+  }
+
+  /**
+   * Crosstabs (and other tables) wider than the page (CWBA-473). The preview shows all their columns, but a PDF isn't
+   * continued to the right of a page.
+   */
+  private static final class WideTables extends IterateStructuralProcessStep {
+    /** What the engine keeps free at the page's edge, to say on the PDF that columns are left out. */
+    private static final long EDGE = StrictGeomUtility.toInternalValue( 12 );
+    final List<String> notes = new ArrayList<>();
+    private long width;
+
+    void page( LogicalPageBox box ) {
+      width = box.getPageWidth();
+      startProcessing( box );
+    }
+
+    @Override
+    protected boolean startTableBox( TableRenderBox box ) {
+      TableColumnModel columns = box.getColumnModel();
+      int all = columns.getColumnCount();
+      if ( box.getX() + columns.getCachedSize() > width + StrictGeomUtility.toInternalValue( 1 ) ) {
+        int fit = 0;
+        while ( fit < all && box.getX() + columns.getCellPosition( fit ) + columns.getEffectiveColumnSize( fit ) <= width - EDGE ) {
+          fit++;
+        }
+        // the fonts of a PDF may differ a little from the browser's
+        String note = String.format( Locale.US, "A crosstab on this page is wider than the page: a PDF shows only about %,d of its %,d columns, row headers included. "
+          + "Use fewer columns, smaller text or wider paper; Excel and CSV have them all", fit, all );
+        if ( !notes.contains( note ) ) {
+          notes.add( note );
+        }
+      }
+      return true;
+    }
+
+    @Override
+    protected void processParagraphChilds( ParagraphRenderBox box ) {
+      // no tables in texts
     }
   }
 

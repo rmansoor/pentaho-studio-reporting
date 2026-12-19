@@ -241,7 +241,9 @@ Good to know:
 - With several measures, each has room for amounts into the millions (`1234567.89` in its own number format and the default
   font). A number that doesn't fit ends with `..` on screen and in PDF; CSV, Excel and RTF files have the whole number. To
   make room, use a shorter number format or a smaller font, or set the width of the cell in **Headers and cells…**.
-- A PDF shows only the columns that fit on the page's width. Check wide crosstabs on screen or in Excel.
+- A PDF prints only the columns that fit on the page and isn't continued on a page to the right. The preview says how many
+  fit, and the PDF itself says beside the crosstab how many columns are left out. Use wider paper, smaller text or fewer
+  columns, or export to Excel or CSV, which have all columns.
 - A crosstab made in Report Designer can be changed here too, unless its cells are laid out in a special way. It is then
   shown as read-only, with the reason.
 

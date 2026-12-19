@@ -93,6 +93,7 @@ final class ReportPreview {
     images.notes().forEach( notes::add );
     barcodes.notes().forEach( notes::add );
     crosstabs.notes().forEach( notes::add );
+    shown.notes().forEach( notes::add );
     return out;
   }
 

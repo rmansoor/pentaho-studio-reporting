@@ -102,8 +102,11 @@ class ReportPreviewTest {
     return r;
   }
 
+  /** Only against an endless run: the preview's own limit of 60 seconds can pass on a busy machine, or while it sleeps. */
+  static final long PLENTY = 15 * 60_000L;
+
   static ObjectNode render( byte[] prpt, JsonNode values, int page ) throws Exception {
-    try ( PreviewRun run = PreviewRun.start( "suzy", "test", 0 ) ) {
+    try ( PreviewRun run = PreviewRun.start( "suzy", "test", 0, PLENTY ) ) {
       return ReportPreview.render( prpt, values, page, run );
     }
   }
