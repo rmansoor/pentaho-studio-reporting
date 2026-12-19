@@ -56,7 +56,7 @@ import { PrptDialog } from './PrptDialog';
 import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, setSourcePath, type RenderFormat } from './render';
 import { SourceDialog, SourcesAdminDialog } from './SourceDialog';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
-import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, describeReportFilter, isNumeric, newReport, paginate, reportExec, sourcePrompts } from '@studio/common/report/reportModel';
+import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, summaryAllowed, describeReportFilter, isNumeric, newReport, paginate, reportExec, sourcePrompts } from '@studio/common/report/reportModel';
 
 export function ReportApp({ path, mode }: { path: string | null; mode: 'edit' | 'view' }) {
   const file = useFileDocument<ReportSpec>('report', path);
@@ -310,8 +310,9 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
       { label: 'Sort ascending', checked: c.sort === 'ASC', onSelect: () => patchCol(c.id, { sort: c.sort === 'ASC' ? null : 'ASC' }) },
       { label: 'Sort descending', checked: c.sort === 'DESC', onSelect: () => patchCol(c.id, { sort: c.sort === 'DESC' ? null : 'DESC' }) },
       { separator: true },
-      { label: 'Aggregation', children: aggs.map((a) => ({ label: AGG_LABEL[a] ?? a, checked: c.aggregation === a, onSelect: () => patchCol(c.id, { aggregation: a }) })) },
-      { label: 'Summary', children: (Object.keys(SUMMARY_LABEL) as SummaryType[]).filter((s) => isNumeric(c.dataType) || ['NONE', 'COUNT', 'COUNT_DISTINCT'].includes(s)).map((s) => ({ label: SUMMARY_LABEL[s], checked: c.summary === s, onSelect: () => patchCol(c.id, { summary: s }) })) },
+      // CWBA-511: a total that would add up averages, distinct counts, minimums or maximums is replaced, and not offered
+      { label: 'Aggregation', children: aggs.map((a) => ({ label: AGG_LABEL[a] ?? a, checked: c.aggregation === a, onSelect: () => patchCol(c.id, { aggregation: a, summary: summaryAllowed(a, c.summary) ? c.summary : defaultSummary({ ...meta, dataType: c.dataType, defaultAggregation: a } as MetaColumn) }) })) },
+      { label: 'Summary', children: (Object.keys(SUMMARY_LABEL) as SummaryType[]).filter((s) => (isNumeric(c.dataType) || ['NONE', 'COUNT', 'COUNT_DISTINCT'].includes(s)) && summaryAllowed(c.aggregation, s)).map((s) => ({ label: SUMMARY_LABEL[s], checked: c.summary === s, onSelect: () => patchCol(c.id, { summary: s }) })) },
       { separator: true },
       { label: 'Filter…', disabled: !meta || !!spec.source, onSelect: () => meta && setFilterDlg({ col: meta }) },
       { label: 'Prompt…', disabled: !meta || !!spec.source, onSelect: () => meta && setFilterDlg({ col: meta, prompt: true }) },
