@@ -32,6 +32,8 @@ export type Op =
   | { kind: 'move'; id: string; parent: string; index: number }
   /** RD-5.1: a report's groups as a whole (added, removed, reordered, nested, their fields and options): its root group replaced. */
   | { kind: 'groups'; report: string; rootGroup: DesignerElement }
+  /** RD-6.1: a root-level band's banded sub-reports as a whole (added, removed). */
+  | { kind: 'subreports'; band: string; subreports: DesignerElement[] }
   /** Several operations as one undo step (for example a paste or an alignment of many elements). */
   | { kind: 'batch'; ops: Op[] };
 
@@ -120,6 +122,8 @@ function guard(root: DesignerElement, op: Op) {
     }
     case 'groups':
       return editOf(op.report);
+    case 'subreports':
+      return editOf(op.band);
     case 'batch':
     case 'addFunction':
     case 'removeFunction':
@@ -285,6 +289,13 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(`${op.id} is part of the report's fixed structure`);
       loc.parent.children!.splice(loc.index, 1);
       return { doc: next, inverse: { kind: 'insert', parent: loc.parent.id, index: loc.index, element: loc.el } };
+    }
+    case 'subreports': {
+      const { el } = need(root, op.band);
+      const old = structuredClone(el.subreports ?? []);
+      if (op.subreports.length) el.subreports = structuredClone(op.subreports);
+      else delete el.subreports;
+      return { doc: next, inverse: { kind: 'subreports', band: op.band, subreports: old } };
     }
     case 'groups': {
       const { el } = need(root, op.report);

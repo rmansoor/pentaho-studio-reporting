@@ -167,6 +167,8 @@ export class SavedIds {
         return { ...op, id: this.id(op.id), parent: this.id(op.parent) };
       case 'groups':
         return { ...op, report: this.id(op.report), rootGroup: this.element(op.rootGroup) };
+      case 'subreports':
+        return { ...op, band: this.id(op.band), subreports: op.subreports.map(this.element) };
       case 'data':
         return { ...op, id: this.id(op.id), dataSources: this.sources(op.id, op.dataSources) };
       case 'functions':

@@ -499,17 +499,32 @@ class CrosstabTest {
     ObjectNode less = DocumentSaveTest.doc( three );
     ( (ArrayNode) band( less, "report-header" ).get( "subreports" ) ).remove( 1 );
     assertEquals( 2, ReadOnlyFallbackTest.ofType( DocumentSaveTest.doc( DocumentSave.save( three, less ) ).get( "report" ), Crosstabs.TYPE, new ArrayList<>() ).size() );
-    // an ordinary sub-report next to it can't be removed
+    // RD-6.1: ordinary sub-reports next to it can be removed too; putting them in another order is still refused
     MasterReport r = data();
     r.getReportHeader().addSubReport( new SubReport() );
+    r.getReportHeader().addSubReport( new SubReport() );
     byte[] sub = with( r, SIMPLE );
+    ObjectNode without = DocumentSaveTest.doc( sub );
+    ArrayNode s = (ArrayNode) band( without, "report-header" ).get( "subreports" );
+    for ( int i = s.size() - 1; i >= 0; i-- ) {
+      if ( "sub-report".equals( s.get( i ).get( "type" ).asText() ) ) {
+        s.remove( i );
+      }
+    }
+    ObjectNode saved = DocumentSaveTest.doc( DocumentSave.save( sub, without ) );
+    assertEquals( 0, ReadOnlyFallbackTest.ofType( saved.get( "report" ), "sub-report", new ArrayList<>() ).size() );
+    assertEquals( 1, ReadOnlyFallbackTest.ofType( saved.get( "report" ), Crosstabs.TYPE, new ArrayList<>() ).size() );
     refused( sub, d -> {
-      ArrayNode s = (ArrayNode) band( d, "report-header" ).get( "subreports" );
-      for ( int i = s.size() - 1; i >= 0; i-- ) {
-        if ( "sub-report".equals( s.get( i ).get( "type" ).asText() ) ) {
-          s.remove( i );
+      ArrayNode t = (ArrayNode) band( d, "report-header" ).get( "subreports" );
+      java.util.List<Integer> plain = new ArrayList<>();
+      for ( int i = 0; i < t.size(); i++ ) {
+        if ( "sub-report".equals( t.get( i ).get( "type" ).asText() ) ) {
+          plain.add( i );
         }
       }
+      JsonNode first = t.get( plain.get( 0 ) );
+      t.set( plain.get( 0 ), t.get( plain.get( 1 ) ) );
+      t.set( plain.get( 1 ), first );
     } );
   }
 
