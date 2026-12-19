@@ -1,3 +1,4 @@
+import { CROSSTAB, crosstabLabel } from './crosstab';
 import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, FunctionSquare, Hash, ListTree, Rows3, SlidersHorizontal, Type as TextIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
@@ -12,7 +13,7 @@ import { BANDED_IN, isUnsaved, newSubReport, newSubReportName } from './subrepor
 import { isStored } from './dataSources';
 import { FIELD_MIME, elementTypeFor } from './fieldsModel';
 import { layerOps } from './arrange';
-import { CONTAINERS, lockedBy, type Op } from './ops';
+import { CONTAINERS, inCrosstab, lockedBy, type Op } from './ops';
 import { hideOp, isHiddenInDesigner, parentOf, pathTo, treeDrop, whereOnRow, type Where } from './structure';
 
 /**
@@ -33,12 +34,15 @@ export interface TreeActions {
 
 export function label(e: DesignerElement): string {
   const base = BAND_LABEL[e.type] ?? e.type;
+  if (e.type === CROSSTAB) return crosstabLabel(e);
   if (e.type === 'relational-group') return `Group: ${(e.fields ?? []).join(', ') || e.name || '(no fields)'}`;
   return e.name && !e.name.startsWith('anonymous') ? `${base}  ${e.name}` : base;
 }
 
-export function StructurePanel({ doc, stored, selection, onSelect, edit, actions, onOpen }: {
+export function StructurePanel({ doc, stored, selection, onSelect, edit, actions, onOpen, onLook }: {
   doc: DesignerDocument;
+  /** RD-9.1: open a crosstab's headers and cells in its own tab. */
+  onLook?: (id: string) => void;
   /** RD-6.1: open a sub-report in its own tab. */
   onOpen?: (id: string) => void;
   /** RD-3.1: the master report's data sources as last saved. */
@@ -48,25 +52,29 @@ export function StructurePanel({ doc, stored, selection, onSelect, edit, actions
   edit: (op: Op) => boolean | void;
   actions: TreeActions;
 }) {
-  const [tab, setTab] = useState<'report' | 'data'>('report');
+  const [chosen, setTab] = useState<'report' | 'data'>('report');
+  // a crosstab has no data of its own here: its query and fields are chosen in its dialog
+  const tabs = doc.report.crosstab ? (['report'] as const) : (['report', 'data'] as const);
+  const tab = doc.report.crosstab ? 'report' : chosen;
   return (
     <div className="flex min-h-0 flex-col">
       <div role="tablist" aria-label="Structure" className="flex gap-1 px-3 pb-1">
-        {(['report', 'data'] as const).map((t) => (
+        {tabs.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
             className={cx('flex items-center gap-1 border-b-2 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide', tab === t ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
             {t === 'report' ? <ListTree size={12} /> : <Database size={12} />} {t === 'report' ? 'Report' : 'Data'}
           </button>
         ))}
       </div>
-      {tab === 'report' ? <ReportTree doc={doc} selection={selection} onSelect={onSelect} edit={edit} actions={actions} onOpen={onOpen} /> : <DataTab doc={doc} stored={stored} edit={edit} />}
+      {tab === 'report' ? <ReportTree doc={doc} selection={selection} onSelect={onSelect} edit={edit} actions={actions} onOpen={onOpen} onLook={onLook} /> : <DataTab doc={doc} stored={stored} edit={edit} />}
     </div>
   );
 }
 
-function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
+function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }: {
   doc: DesignerDocument; selection: string[]; onSelect: (ids: string[]) => void; edit: (op: Op) => boolean | void; actions: TreeActions;
   onOpen?: (id: string) => void;
+  onLook?: (id: string) => void;
 }) {
   // open: the first two levels, and always the way to what is selected (on the canvas too)
   const [open, setOpen] = useState<Set<string>>(() => {
@@ -75,12 +83,13 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
     return s;
   });
   const primary = selection[selection.length - 1];
+  const treeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!primary) return;
     const way = pathTo(doc.report, primary).slice(0, -1).map((e) => e.id);
     setOpen((o) => (way.every((id) => o.has(id)) ? o : new Set([...o, ...way])));
     // the selected row into view, once it is rendered
-    requestAnimationFrame(() => document.querySelector(`[data-tree-row="${CSS.escape(primary)}"]`)?.scrollIntoView({ block: 'nearest' }));
+    requestAnimationFrame(() => treeRef.current?.querySelector(`[data-tree-row="${CSS.escape(primary)}"]`)?.scrollIntoView({ block: 'nearest' }));
   }, [primary, doc.report]);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; el: DesignerElement } | null>(null);
   const [drop, setDrop] = useState<{ id: string; where: Where } | null>(null);
@@ -119,7 +128,7 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
 
   const menuItems = (el: DesignerElement): MenuItem[] => {
     const parent = parentOf(doc.report, el.id);
-    const element = !!parent && CONTAINERS.has(parent.type);
+    const element = !!parent && CONTAINERS.has(parent.type) && !inCrosstab(doc.report, el.id);
     const lock = lockedBy(doc.report, el.id);
     const band = !!BAND_LABEL[el.type] || el.type === 'band';
     const hidden = isHiddenInDesigner(el);
@@ -129,6 +138,10 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
       ...(el.type === 'sub-report' && el.id !== doc.report.id && onOpen ? [{ label: 'Open sub-report', onSelect: () => onOpen(el.id) }, { separator: true } as MenuItem] : []),
       // RD-6.1: adding one, inline in a band or banded after it; removing a banded one
       ...subReportItems(el),
+      // RD-9.1: a crosstab is changed in its dialog
+      ...(el.type === CROSSTAB && onOpen ? [{ label: 'Edit crosstab…', disabled: !!lock, onSelect: () => onOpen(el.id) }] : []),
+      ...(el.type === CROSSTAB && onLook && el.id !== doc.report.id ? [{ label: 'Headers and cells…', disabled: !!lock, onSelect: () => onLook(el.id) }] : []),
+      ...(el.type === CROSSTAB ? [{ separator: true } as MenuItem] : []),
       { label: 'Cut', disabled: !element, onSelect: actions.cut },
       { label: 'Copy', disabled: !element, onSelect: actions.copy },
       { label: 'Paste', disabled: !band && !element, onSelect: actions.paste },
@@ -140,7 +153,7 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
       { label: hidden ? 'Show in the designer' : 'Hide in the designer', icon: <EyeOff size={14} />, disabled: el.id === 'r' || (!!lock && lock.id !== el.id) || !(band || element),
         hint: 'still printed', onSelect: () => run(hideOp(el, !hidden)) },
       { separator: true },
-      { label: 'Delete', danger: true, disabled: !element || (!!lock && lock.id !== el.id), onSelect: actions.del },
+      { label: 'Delete', danger: true, disabled: !(element || el.type === CROSSTAB) || (!!lock && lock.id !== el.id), onSelect: actions.del },
     ];
   };
 
@@ -192,7 +205,7 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
             <button aria-label={isOpen ? 'Collapse' : 'Expand'} className="text-ink-faint" onClick={() => toggle(el.id)}>{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
           ) : <span className="w-[13px]" />}
           <button className="min-w-0 flex-1 truncate text-left" onClick={(e) => click(e, el.id)}
-            onDoubleClick={() => { if (el.type === 'sub-report' && el.id !== doc.report.id) onOpen?.(el.id); }}>{label(el)}</button>
+            onDoubleClick={() => { if ((el.type === 'sub-report' && el.id !== doc.report.id) || (el.type === CROSSTAB && !lockedBy(doc.report, el.id))) onOpen?.(el.id); }}>{label(el)}</button>
           {hidden && <EyeOff size={12} aria-label="hidden in the designer" className="shrink-0" />}
         </div>
         {isOpen && kids.map((k) => row(k, depth + 1))}
@@ -201,7 +214,7 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen }: {
   };
 
   return (
-    <div role="tree" aria-label="Report structure" aria-multiselectable="true" className="pb-2">
+    <div ref={treeRef} role="tree" aria-label="Report structure" aria-multiselectable="true" className="pb-2">
       {row(doc.report, 0)}
       <PointMenu at={menu?.at ?? null} items={menu ? menuItems(menu.el) : []} onClose={() => setMenu(null)} />
     </div>
@@ -246,7 +259,8 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
                 className="flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 hover:bg-sunken">
                 <span aria-hidden="true" className="text-ink-faint">{ICON[elementTypeFor(f.type)]}</span>
                 <span className="min-w-0 flex-1 truncate">{f.label ? `${f.label}` : f.name}</span>
-                {f.label && <span className="truncate text-[11px] text-ink-faint">{f.name}</span>}
+                {/* a column's id is in the tooltip (CWBA-432): a Metadata column's is long and leaves no room for its name */}
+                {f.label && f.source !== 'table' && <span className="truncate text-[11px] text-ink-faint">{f.name}</span>}
               </li>
             ))}
           </ul>

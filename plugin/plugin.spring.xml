@@ -42,6 +42,7 @@
   <!-- Web Report Designer metadata (RD-0.3, CWBA-225) -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerMetadataResource"/>
   <bean class="org.pentaho.studio.reporting.SystemResource"/>
+  <bean class="org.pentaho.studio.reporting.FileResource"/>
   <!-- Web Report Designer layout (RD-1.1, CWBA-230) -->
   <bean class="org.pentaho.studio.reporting.designer.layout.DesignerLayoutResource"/>
   <!-- Web Report Designer fields (RD-1.9, CWBA-238) -->
@@ -56,6 +57,8 @@
   <bean class="org.pentaho.studio.reporting.designer.DesignerExportResource"/>
   <!-- Web Report Designer (RD-0, CWBA-209): .prpt documents as JSON -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerResource"/>
+  <!-- A Quick report (.xtable) converted for the web Report Designer (RD-7.4, CWBA-262) -->
+  <bean class="org.pentaho.studio.reporting.designer.QuickReportResource"/>
 
   <!-- The "Write Report Queries" permission (CWBA-104 review): who may write SQL/MDX on approved sources.
        Administrators assign it to roles in Administration > Users & Roles. -->

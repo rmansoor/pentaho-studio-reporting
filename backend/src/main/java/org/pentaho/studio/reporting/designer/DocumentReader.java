@@ -1,5 +1,6 @@
 package org.pentaho.studio.reporting.designer;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -96,12 +97,35 @@ public final class DocumentReader {
     n.put( "queryTimeout", report.getQueryTimeout() );
     n.set( "dataSources", dataSources( report.getDataFactory() ) );
     n.set( "expressions", expressions( report.getExpressions() ) );
+    if ( Crosstabs.TYPE.equals( report.getElementTypeName() ) ) {
+      // RD-9.1: what its groups and cells are made from, which the web changes; not yet what it is made of
+      ObjectNode definition = Crosstabs.read( (SubReport) report );
+      n.set( "crosstab", definition );
+      if ( definition.has( "readOnly" ) ) {
+        n.set( "readOnly", definition.get( "readOnly" ) );
+      } else {
+        n.remove( "readOnly" );
+        // its headers and cells are styled on the web; the bands of a report around them aren't printed
+        n.path( "children" ).forEach( c -> {
+          if ( "crosstab".equals( c.path( "type" ).asText() ) ) {
+            unlocked( c );
+          } else {
+            ( (ObjectNode) c ).put( "readOnly", "A crosstab doesn't print this band" );
+          }
+        } );
+      }
+    }
     if ( report instanceof SubReport ) {
       SubReport s = (SubReport) report;
       n.set( "inputMappings", mappings( s.getInputMappings() ) );
       n.set( "exportMappings", mappings( s.getExportMappings() ) );
     }
     return n;
+  }
+
+  private static void unlocked( JsonNode n ) {
+    ( (ObjectNode) n ).remove( "readOnly" );
+    n.path( "children" ).forEach( DocumentReader::unlocked );
   }
 
   private ObjectNode element( Element e, String id ) {
@@ -311,7 +335,7 @@ public final class DocumentReader {
       n.put( "valueType", p.getValueType() == null ? null : p.getValueType().getName() );
       n.put( "mandatory", p.isMandatory() );
       if ( p instanceof AbstractParameter && ( (AbstractParameter) p ).getDefaultValue() != null ) {
-        n.set( "defaultValue", value( ( (AbstractParameter) p ).getDefaultValue() ) );
+        n.set( "defaultValue", defaultValue( ( (AbstractParameter) p ).getDefaultValue() ) );
       }
       if ( p instanceof DefaultListParameter ) {
         DefaultListParameter l = (DefaultListParameter) p;
@@ -333,6 +357,19 @@ public final class DocumentReader {
       a.add( n );
     }
     return a;
+  }
+
+  /** Several default values as a list: the engine's one text for an array (its CSV) would look like a single value in the editor. */
+  private com.fasterxml.jackson.databind.JsonNode defaultValue( Object v ) {
+    if ( !( v instanceof Object[] ) ) {
+      return value( v );
+    }
+    ObjectNode n = F.objectNode();
+    ArrayNode a = n.putArray( "$array" );
+    for ( Object o : (Object[]) v ) {
+      a.add( o == null ? F.nullNode() : value( o ) );
+    }
+    return n;
   }
 
   private static ArrayNode mappings( ParameterMapping[] ms ) {
@@ -359,15 +396,13 @@ public final class DocumentReader {
   /** Marks an image embedded in the report: {"$embedded": "<its original file name>"}. */
   static final String EMBEDDED = "$embedded";
 
-  /** A Resource-role attribute holding the bytes of an image embedded in the report (a key over bytes). */
+  /** An attribute the server fetches, holding the bytes of an image embedded in the report (a key over bytes). */
   private static boolean embeddedImage( Element e, String ns, String name, Object v ) {
     if ( !( v instanceof org.pentaho.reporting.libraries.resourceloader.ResourceKey )
       || ( (org.pentaho.reporting.libraries.resourceloader.ResourceKey) v ).getIdentifier() instanceof String ) {
       return false;
     }
-    org.pentaho.reporting.engine.classic.core.metadata.AttributeMetaData am =
-      e.getMetaData() == null ? null : e.getMetaData().getAttributeDescription( ns, name );
-    return am != null && "Resource".equals( am.getValueRole() );
+    return ImageValues.fetched( e.getMetaData(), ns, name );
   }
 
   /**

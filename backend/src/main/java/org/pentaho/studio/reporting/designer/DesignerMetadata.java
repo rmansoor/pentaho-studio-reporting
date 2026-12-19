@@ -15,6 +15,8 @@ import org.pentaho.reporting.engine.classic.core.metadata.ExpressionRegistry;
 import org.pentaho.reporting.engine.classic.core.metadata.MetaData;
 import org.pentaho.reporting.engine.classic.core.metadata.StyleMetaData;
 import org.pentaho.reporting.engine.classic.core.style.StyleKey;
+import org.pentaho.reporting.engine.classic.core.util.beans.BeanException;
+import org.pentaho.reporting.engine.classic.core.util.beans.BeanUtility;
 
 import java.util.Arrays;
 import java.util.Comparator;
@@ -80,7 +82,7 @@ public final class DesignerMetadata {
         ObjectNode an = common( a, locale );
         an.put( "namespace", a.getNameSpace() );
         an.put( "type", a.getTargetType() == null ? null : a.getTargetType().getName() );
-        an.put( "role", a.getValueRole() );
+        an.put( "role", ImageValues.fetched( e, a.getNameSpace(), a.getName() ) ? ImageValues.ROLE : a.getValueRole() );
         an.put( "mandatory", a.isMandatory() );
         an.put( "computed", a.isComputed() );
         an.put( "transient", a.isTransient() );
@@ -88,6 +90,9 @@ public final class DesignerMetadata {
         // RD-2.1: the choices of a type with a fixed set of values, and attributes the web doesn't change
         choices( an, a.getTargetType() );
         suggestions( an, safe( a::getEditor, null ) );
+        if ( PreviewBarcodes.type( a.getNameSpace(), a.getName() ) && an.has( "suggestions" ) ) {
+          an.set( "values", an.remove( "suggestions" ) ); // RD-8.3: the engine draws only these barcode types
+        }
         String why = WebEditable.attributeReason( a.getNameSpace(), a.getName() );
         if ( why != null ) {
           an.put( "restricted", true );
@@ -107,6 +112,9 @@ public final class DesignerMetadata {
       styles.computeIfAbsent( k.getName(), name -> F.objectNode().put( "name", name ).put( "label", name )
         .put( "type", k.getValueType().getName() ).put( "inheritable", k.isInheritable() ) );
     }
+    // RD-9.1: what a crosstab's measure can be added up with
+    ArrayNode aggregations = out.putArray( "aggregations" );
+    Crosstabs.aggregations( locale ).forEach( ( cls, label ) -> aggregations.addObject().put( "class", cls ).put( "label", label ) );
     ArrayNode sa = out.putArray( "styles" );
     styles.values().stream().sorted( Comparator.comparing( o -> o.get( "name" ).asText() ) ).forEach( sa::add );
 
@@ -120,6 +128,7 @@ public final class DesignerMetadata {
       n.put( "resultType", x.getResultType() == null ? null : x.getResultType().getName() );
       restrict( n, x.getExpressionType().getName() );
       ChartSources.describe( n, x.getExpressionType() );
+      BeanUtility defaults = n.path( "restricted" ).asBoolean() ? null : safe( () -> bean( x ), null );
       ArrayNode props = n.putArray( "properties" );
       for ( ExpressionPropertyMetaData p : x.getPropertyDescriptions() ) {
         ObjectNode pn = common( p, locale );
@@ -136,6 +145,13 @@ public final class DesignerMetadata {
         format( pn, p.getPropertyType(), editor );
         if ( ChartSources.secondName( x.getExpressionType(), p.getName() ) ) {
           pn.put( "hidden", true );
+        }
+        // CWBA-441: what a yes/no property is when it isn't set (a chart's legend and gridlines are on)
+        if ( defaults != null && ( p.getPropertyType() == boolean.class || p.getPropertyType() == Boolean.class ) ) {
+          Object v = safe( () -> value( defaults, p.getName() ), null );
+          if ( v != null ) {
+            pn.put( "default", String.valueOf( v ) );
+          }
         }
         props.add( pn );
       }
@@ -154,6 +170,22 @@ public final class DesignerMetadata {
       sources.add( n );
     }
     return out;
+  }
+
+  private static BeanUtility bean( ExpressionMetaData x ) {
+    try {
+      return new BeanUtility( x.create() );
+    } catch ( Exception | LinkageError e ) {
+      return null;
+    }
+  }
+
+  private static Object value( BeanUtility bean, String name ) {
+    try {
+      return bean.getProperty( name );
+    } catch ( BeanException e ) {
+      return null;
+    }
   }
 
   /** Report Designer's default size for an inserted element (AbstractReportElementDragHandler), in points. */
@@ -207,6 +239,13 @@ public final class DesignerMetadata {
    * engine's own types are looked at.
    */
   static void choices( ObjectNode n, Class<?> type ) {
+    if ( type != null && type.isEnum() ) {
+      ArrayNode a = n.putArray( "values" );
+      for ( Object c : type.getEnumConstants() ) {
+        a.add( ( (Enum<?>) c ).name() );
+      }
+      return;
+    }
     if ( type == null || !type.getName().startsWith( "org.pentaho.reporting.engine.classic.core." ) ) {
       return;
     }

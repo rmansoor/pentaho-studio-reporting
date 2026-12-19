@@ -51,6 +51,7 @@ import { urlFilters } from '@studio/common/report/drill';
 import { cascadeWhere, dependents, promptControl, validatePrompt } from '@studio/common/report/prompts';
 import { PrintPreview } from './PrintPreview';
 import { backLink, checkChoices, ignoredNote, readPromptHash, reportUrl, writePromptHash, type FromAddress } from './promptUrl';
+import { OpenInDesignerDialog } from './OpenInDesignerDialog';
 import { PrptDialog } from './PrptDialog';
 import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, setSourcePath, type RenderFormat } from './render';
 import { SourceDialog, SourcesAdminDialog } from './SourceDialog';
@@ -213,6 +214,7 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [printLayout, setPrintLayout] = useState(false);
   const [prptOpen, setPrptOpen] = useState(false);
+  const [designerOpen, setDesignerOpen] = useState(false);
   const [calcDlg, setCalcDlg] = useState<{ existing: ReportColumn | null } | null>(null);
   const withExec = useCallback((s: ReportSpec): ReportSpec => ({ ...s, exec: reportExec(s) }), []);
   // a query source's parameters are the report's prompts (CWBA-104)
@@ -360,7 +362,7 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
         right={<>
           <Button size="sm" variant="ghost" disabled={!file.path} onClick={copyLink} title={file.path ? 'Copy a link to this report with the current prompt values' : 'Save the report first'}><Link2 size={15} /> Copy link</Button>
           <Button size="sm" variant={printLayout ? 'primary' : 'ghost'} aria-pressed={printLayout} disabled={!spec.columns.length} onClick={() => setPrintLayout((v) => !v)} title="Show the report paginated by the Pentaho Reporting engine"><FileText size={15} /> Print layout</Button>
-          <Menu align="end" items={[...RENDER_FORMATS.map(({ format, label }) => ({ label, disabled: !spec.columns.length, onSelect: () => exportAs(format) })), { label: 'Save a copy for Report Designer (.prpt)…', disabled: !spec.columns.length, onSelect: () => setPrptOpen(true) }]} trigger={<Button size="sm" variant="ghost"><Download size={15} /> Export</Button>} />
+          <Menu align="end" items={[...RENDER_FORMATS.map(({ format, label }) => ({ label, disabled: !spec.columns.length, onSelect: () => exportAs(format) })), { label: 'Save a copy for Report Designer (.prpt)…', disabled: !spec.columns.length, onSelect: () => setPrptOpen(true) }, { label: 'Open in Report Designer…', disabled: !spec.columns.length, onSelect: () => setDesignerOpen(true) }]} trigger={<Button size="sm" variant="ghost"><Download size={15} /> Export</Button>} />
         </>}
       >
         {edit && (
@@ -368,7 +370,7 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
             <IconButton label="Undo" disabled={!file.doc.canUndo} onClick={file.doc.undo}><Undo2 size={17} /></IconButton>
             <IconButton label="Redo" disabled={!file.doc.canRedo} onClick={file.doc.redo}><Redo2 size={17} /></IconButton>
             <Divider vertical />
-            {spec.source
+            {spec.queryHidden ? null : spec.source
               ? <Button size="sm" variant="ghost" onClick={() => setQueryDlg2(true)}><Code2 size={15} /> Query</Button>
               : <IconButton label="View query" onClick={() => setQueryDlg(true)}><Code2 size={17} /></IconButton>}
           </>
@@ -572,6 +574,7 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
       <CalcDialog open={!!calcDlg} onClose={() => setCalcDlg(null)} spec={spec} model={cols} existing={calcDlg?.existing} onSave={upsertColumn} />
       {spec.source && <SourceDialog open={queryDlg2} onClose={() => setQueryDlg2(false)} source={spec.source} onSave={(source) => set((s) => ({ ...s, source }))} />}
       <PrptDialog open={prptOpen} onClose={() => setPrptOpen(false)} path={file.path} dirty={file.dirty} run={run} params={promptValues} />
+      <OpenInDesignerDialog open={designerOpen} onClose={() => setDesignerOpen(false)} path={file.path} dirty={file.dirty} />
       <ScheduleDialog
         open={scheduleOpen}
         onClose={() => setScheduleOpen(false)}

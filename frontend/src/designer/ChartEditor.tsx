@@ -1,15 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Button, ErrorBox, IconButton, Modal, Spinner, cx } from '@studio/common/components/ui';
-import { changeChart, changeType, chartOf, chartOp, chartTypes, collectorTypes, leftBehind, partRows, type ChartDraft, type Side } from './charts';
+import { Button, Modal, cx } from '@studio/common/components/ui';
+import { changeChart, changeCollector, chartFields, chartOf, chartOp, chartTypes, collectorTypes, leftBehind, partRows, type ChartDraft, type Side } from './charts';
+import { DialogPreview } from './DialogPreview';
 import { fieldsApi, type DesignerDocument, type DesignerElement, type DesignerMetadata } from './designerApi';
 import { ExpressionProperty } from './ExpressionProperty';
 import { infoOf, withProperty } from './functions';
 import { specsOf } from './groups';
 import { apply, type Op } from './ops';
-import { ParameterFields } from './ParameterPreview';
-import { framed, newView, useReportPreview, type PreviewValues } from './previewApi';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
 const label = 'flex flex-col gap-1 text-xs text-ink-soft';
@@ -35,6 +33,7 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
     ...(fields.data?.fields ?? []).filter((x) => x.source !== 'expression').map((x) => x.name),
     ...(doc.report.expressions ?? []).flatMap((x) => (x.name ? [x.name] : [])),
   ])], [fields.data, doc.report.expressions]);
+  const columns = useMemo(() => chartFields(fields.data?.fields ?? []), [fields.data]);
   const groupNames = useMemo(() => specsOf(doc.report).map((g) => g.name).filter(Boolean), [doc.report]);
   const op = useMemo(() => (draft ? chartOp(el, draft) : null), [el, draft]);
   const whole = doc.whole ?? doc;
@@ -62,7 +61,7 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
     return (
       <div key={side} className="flex flex-col gap-3">
         <label className={label}>{title}
-          <select aria-label={title} className={input} value={part?.class ?? ''} onChange={(e) => set(e.target.value ? changeType(part, e.target.value, md) : null)}>
+          <select aria-label={title} className={input} value={part?.class ?? ''} onChange={(e) => setDraft(changeCollector(draft, side, e.target.value || null, md, columns))}>
             <option value="">(none)</option>
             {part && !collectors.some((x) => x.class === part.class) && <option value={part.class}>{partInfo?.label ?? part.class.split('.').pop()}</option>}
             {collectors.map((x) => <option key={x.class} value={x.class}>{x.label}</option>)}
@@ -89,7 +88,7 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
       <div className="grid h-[62vh] grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-4">
         <div className="flex min-h-0 flex-col gap-3">
           <label className={label}>Chart type
-            <select aria-label="Chart type" className={input} value={draft.chart.class} onChange={(e) => setDraft(changeChart(draft, e.target.value, md))}>
+            <select aria-label="Chart type" className={input} value={draft.chart.class} onChange={(e) => setDraft(changeChart(draft, e.target.value, md, columns))}>
               {!info && <option value={draft.chart.class}>{draft.chart.class.split('.').pop()}</option>}
               {chartTypes(md).map((x) => <option key={x.class} value={x.class}>{x.label}</option>)}
             </select>
@@ -121,7 +120,7 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
             </>}
           </div>
         </div>
-        <ChartPreview doc={changed} />
+        <DialogPreview title="Chart preview" kind="chart" doc={changed} />
       </div>
     </Modal>
   );
@@ -133,39 +132,5 @@ function Group({ name, children }: { name: string; children: ReactNode }) {
       <legend className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{name}</legend>
       <div className="grid grid-cols-2 gap-3">{children}</div>
     </fieldset>
-  );
-}
-
-function ChartPreview({ doc }: { doc: DesignerDocument }) {
-  const [view] = useState(() => newView('chart'));
-  const [values, setValues] = useState<PreviewValues>({});
-  const [page, setPage] = useState(0);
-  const q = useReportPreview({ doc, values, page, view });
-  const data = q.data;
-  const pages = data?.pages ?? 0;
-  const shown = data?.page ?? page;
-  return (
-    <section aria-label="Chart preview" aria-busy={q.isFetching} className="flex min-h-0 flex-col rounded-lg border border-line">
-      <header className="flex items-center gap-1 border-b border-line px-2 py-1 text-xs text-ink-soft">
-        <span className="font-semibold text-ink">Preview</span>
-        <IconButton label="Previous page" disabled={shown <= 0} onClick={() => setPage(shown - 1)}><ChevronLeft size={14} /></IconButton>
-        Page {pages ? shown + 1 : 0} of {pages}
-        <IconButton label="Next page" disabled={shown >= pages - 1} onClick={() => setPage(shown + 1)}><ChevronRight size={14} /></IconButton>
-        {q.isFetching && <Spinner label="Running the report…" />}
-      </header>
-      {data && data.notes.length > 0 && <div role="status" className="max-h-16 overflow-auto bg-[#fdf3d8] px-2 py-1 text-xs text-[#7a5300]">{data.notes.map((n) => <p key={n}>{n}</p>)}</div>}
-      {data?.parameters.some((p) => !p.hidden) && (
-        <details open={data.html === undefined || undefined} className="max-h-48 overflow-auto border-b border-line px-2 py-1 text-xs">
-          <summary className="cursor-pointer text-ink-soft">Parameters</summary>
-          <ParameterFields panel={data} onChange={(name, v) => setValues((old) => ({ ...old, [name]: v }))} />
-        </details>
-      )}
-      <div className="relative min-h-0 flex-1 bg-[#e9ecf2]">
-        {q.error ? <div className="p-3"><ErrorBox error={q.error as Error} /></div>
-          : !data ? <div className="flex h-full items-center justify-center"><Spinner label="Running the report…" /></div>
-            : data.html === undefined ? <p className="p-3 text-sm text-ink-soft">Give the marked parameters a valid value to run the report.</p>
-              : <iframe title="Chart preview" sandbox="" srcDoc={framed(data.html, 0.75)} className={cx('h-full w-full border-0', q.isFetching && 'opacity-60')} />}
-      </div>
-    </section>
   );
 }

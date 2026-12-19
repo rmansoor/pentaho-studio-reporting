@@ -270,7 +270,7 @@ class ReportPreviewTest {
       try ( PreviewRun run = PreviewRun.start( "suzy", "corpus", 0 ) ) {
         MasterReport r = DocumentIO.parse( Files.readAllBytes( f.toPath() ) );
         PreviewRules.check( r );
-        PreviewRules.confine( r, run, ReportPreview.MAX_ROWS, 30 );
+        PreviewRules.confine( r, run, ReportPreview.MAX_ROWS, 30, new PreviewCrosstabs( false ) );
         assertTrue( r.getQueryLimit() > 0 && r.getQueryLimit() <= ReportPreview.MAX_ROWS && r.getQueryTimeout() > 0 && r.getQueryTimeout() <= 30 );
         for ( DataFactory df : DesignerFields.flatten( r.getDataFactory() ) ) {
           if ( df instanceof SQLReportDataFactory ) {

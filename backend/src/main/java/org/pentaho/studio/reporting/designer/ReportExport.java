@@ -25,7 +25,6 @@ import org.pentaho.reporting.engine.classic.core.modules.output.table.base.FlowR
 import org.pentaho.reporting.engine.classic.core.modules.output.table.base.StreamReportProcessor;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.csv.StreamCSVOutputProcessor;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.html.AllItemsHtmlPrinter;
-import org.pentaho.reporting.engine.classic.core.modules.output.table.html.FileSystemURLRewriter;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.html.StreamHtmlOutputProcessor;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.rtf.StreamRTFOutputProcessor;
 import org.pentaho.reporting.engine.classic.core.modules.output.table.xls.FlowExcelOutputProcessor;
@@ -38,6 +37,7 @@ import org.pentaho.reporting.libraries.repository.stream.StreamRepository;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -88,7 +88,7 @@ final class ReportExport {
      * The engine's processor for this format, writing to {@code out} (as the engine's ReportUtil classes make them,
      * built here so the run can cancel it and check its clock as it lays the report out).
      */
-    AbstractReportProcessor processor( MasterReport report, OutputStream out ) throws Exception {
+    AbstractReportProcessor processor( MasterReport report, OutputStream out, HtmlPictures pictures ) throws Exception {
       switch ( this ) {
         case PDF:
           return new PageableReportProcessor( report, new PdfOutputProcessor( report.getConfiguration(), out, report.getResourceManager() ) );
@@ -109,8 +109,7 @@ final class ReportExport {
           StreamHtmlOutputProcessor html = new StreamHtmlOutputProcessor( report.getConfiguration() );
           AllItemsHtmlPrinter printer = new AllItemsHtmlPrinter( report.getResourceManager() );
           printer.setContentWriter( root, new DefaultNameGenerator( root, "index", "html" ) );
-          printer.setDataWriter( null, null );
-          printer.setUrlRewriter( new FileSystemURLRewriter() );
+          pictures.collect( printer );
           html.setPrinter( printer );
           return new StreamReportProcessor( report, html );
         case TXT:
@@ -134,7 +133,10 @@ final class ReportExport {
   }
 
   /** The export's bytes, or the parameter panel ({parameters, notes}) when a parameter has no valid value. */
-  record Result( byte[] bytes, ObjectNode parameters ) {
+  record Result( byte[] bytes, ObjectNode parameters, boolean rowsCut ) {
+    Result( byte[] bytes, ObjectNode parameters ) {
+      this( bytes, parameters, false );
+    }
   }
 
   private ReportExport() {
@@ -152,12 +154,18 @@ final class ReportExport {
         return new Result( null, panel );
       }
     }
-    PreviewRules.confine( report, run, MAX_ROWS, DesignerFields.TIMEOUT_SECONDS );
+    PreviewCrosstabs crosstabs = new PreviewCrosstabs( true );
+    boolean ownLimit = PreviewRules.confine( report, run, MAX_ROWS, DesignerFields.TIMEOUT_SECONDS, crosstabs );
     ReportPreview.parameters( report, current );
     ReportPreview.environment( report );
     report.getResourceManager().registerLoader( new PreviewImages( run ) ); // the report's own files only (DocumentIO)
     Guarded out = new Guarded( run );
-    AbstractReportProcessor processor = format.processor( report, out );
+    // CWBA-442: the HTML export is one file, with its pictures in it
+    HtmlPictures pictures = new HtmlPictures();
+    if ( format == Format.HTML ) {
+      HtmlPictures.configure( report );
+    }
+    AbstractReportProcessor processor = format.processor( report, out, pictures );
     // review of #78: the run's clock stops the report itself (not just its next write: Excel writes once, at the end)
     run.onStop( processor::cancel );
     processor.addReportProgressListener( new Progress( run ) );
@@ -167,11 +175,18 @@ final class ReportExport {
       run.check();
     } catch ( Exception e ) {
       run.check(); // a stopped run fails with whatever stopping it broke: say why it stopped
+      crosstabs.check();
       throw e;
     } finally {
       processor.close();
     }
-    return new Result( out.bytes.toByteArray(), null );
+    // review of #78: say when a query was cut at the export's row limit (the file's totals then cover only those rows)
+    byte[] bytes = out.bytes.toByteArray();
+    if ( format == Format.HTML ) {
+      // one character a byte, so the page keeps the encoding it was written in
+      bytes = pictures.inline( new String( bytes, StandardCharsets.ISO_8859_1 ), maxBytes, run ).getBytes( StandardCharsets.ISO_8859_1 );
+    }
+    return new Result( bytes, null, ownLimit && processor.isQueryLimitReached() );
   }
 
   /** Checks the run (its clock, a stop) as the report is laid out, page by page or row by row. */

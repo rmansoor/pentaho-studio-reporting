@@ -252,7 +252,7 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
         </section>
       </div>
       {filterFor && q && (
-        <ReportFilterDialog open domain={q.domain} model={q.model} column={filterFor.column} onClose={() => setFilterFor(null)} onSave={saveFilter}
+        <ReportFilterDialog open prompts={false} domain={q.domain} model={q.model} column={filterFor.column} onClose={() => setFilterFor(null)} onSave={saveFilter}
           existing={filterFor.index === null ? null : (() => { const f = q.filters[filterFor.index!]; return { id: String(filterFor.index), column: f.column, category: f.category ?? filterFor.column.category, caption: label(f.column), dataType: filterFor.column.dataType, op: f.op as ReportFilter['op'], values: f.values, combine: f.combine, aggregation: f.aggregation }; })()} />
       )}
     </Modal>

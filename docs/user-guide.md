@@ -71,6 +71,7 @@ people who know MQL.
 - **CSV (data)**;
 - **Print (browser)**;
 - **Save a copy for Report Designer (.prpt)…**, a copy you can keep refining in Pentaho Report Designer.
+- **Open in Report Designer…**, which converts the report and opens it in the web Report Designer (see below).
 
 **Import Interactive Reports…** turns an existing Interactive Report (`.prpti`) into a Studio Report.
 
@@ -87,6 +88,35 @@ Studio Report and the web Report Designer (coming in a later release) both work 
 the files it saves. **Report Designer 11.0 can't open them**; use Report Designer 11.1 or later. This applies to
 **Save a copy for Report Designer** today, and to every save from the web Report Designer.
 
+### Opening a Quick report in the web Report Designer
+
+**Export → Open in Report Designer…** makes a new Report Designer report (`.prpt`) from a saved Quick report
+(`.xtable`) and opens it. Use it when a report needs something the Quick report editor can't do.
+
+- **It is one-way.** A Report Designer report can't be turned back into a Quick report.
+- **The Quick report stays as it is.** Dashboards, links and schedules keep using it.
+- **Nothing is replaced.** If a file with that name is there already, choose another name.
+
+The new report prints the same as the Quick report did when it was converted. Some things can't carry over, and the
+dialog lists the ones in your report before you convert:
+
+| In the Quick report | In the new report |
+|---|---|
+| A prompt's list of choices, its checks, and prompts that depend on each other | A plain box for the value |
+| A prompt whose default is a formula | The value it had when you converted |
+| A prompt without a saved value | No prompt and no filter. Save a value first to keep it |
+| A prompt on a date, or with *contains*, *between* and similar | A fixed filter with the saved value |
+| The date, the user and the filters in page headers and footers | Fixed text |
+| Top/bottom formatting, and colour scales or icons on calculated columns | Limits from the data on that day |
+| Sub-reports and the logo | Copies that don't follow the originals |
+| Studio's read-only connection, row limit and timeout for SQL | The plain connection; its database account must be read-only |
+
+Two things are different to edit:
+
+- A **crosstab** prints as before, but the web Report Designer can't change it. It can change the rest of the report.
+- With a title or a chart at the top, the **column headings** are there twice: in the report header for page 1, and in
+  the page header for later pages. Change both.
+
 ### Previewing a report in the web Report Designer
 
 **Preview** in the toolbar shows the report as it is now, with your unsaved changes, page by page.
@@ -101,6 +131,12 @@ again shortly after each change, and **Run again** runs it with fresh data.
 - **Limits:** each query returns at most 10,000 rows, and a note says when the report's main query was cut (totals and
   charts then cover only those rows; a sub-report's cut isn't noted). A preview stops after 60 seconds or at more than
   500 pages. You can have two previews running at once, and a newer one replaces the older one of the same report tab.
+- **Wide crosstabs:** the preview shows the first 100 columns of a crosstab, with a note that says how many there are. The
+  finished report has them all. With many empty cells it can show fewer, and an export can be refused, until the server
+  has the reporting engine that handles such crosstabs.
+- **Crosstabs with empty cells:** an older reporting engine can print values under the wrong column. On such a server the
+  preview and the export refuse a crosstab this would happen to. A query that returns a row for every combination of
+  its row and column fields, empty ones included, avoids it, also when the report runs in the viewer.
 - **Links** aren't active in the preview. It is drawn as the server's HTML output, so a **watermark**, and elements that
   **overlap** others, may be missing from it; they print in the PDF. In a long report, a page can also end a few rows
   earlier or later than in the PDF.
@@ -114,9 +150,17 @@ Linked images are fetched by the server and follow the rules below each time, fo
 including addresses that come from the data. One that isn't allowed, or can't be loaded, is left out with a note. The
 server fetches them directly, without a proxy.
 
-### Editing a chart in the web Report Designer
+### Charts in the web Report Designer
 
-Double-click a chart, or select it and choose **Edit chart…**. The dialog has two sides, with a preview of the report
+**To add a chart**, select a band and click **Chart** in the palette, or drag it onto a band. The report header or footer,
+or a group's, is the usual place: in the details band a chart is drawn for every row. A new chart is a bar chart of the
+report's first text and number fields, so it shows something at once, and its dialog opens. Choose another **chart
+type** there: all of the server's types are offered, each with fields it can draw. The fields come from the saved
+report, so save a new query first.
+
+![A new chart: a bar chart of the report's fields, in its dialog](images/designer-chart-new.png)
+
+**To edit a chart**, double-click it, or select it and choose **Edit chart…**. The dialog has two sides, with a preview of the report
 beside them that follows your changes. A change that can't be saved shows its reason there. **Apply** puts the
 changes in the report as one step you can undo; they are saved when you save the report.
 
@@ -129,9 +173,77 @@ Changing the **chart type** keeps the settings both types have. If the new type 
 switches the collector too, so check the fields it reads.
 
 A chart's script is kept but can't be edited on the web, and a report with one can't be previewed. Properties worked
-out by a formula are kept too, and are edited in Report Designer. Adding a new chart isn't possible on the web yet.
+out by a formula are kept too, and are edited in Report Designer.
+
+Charts can be copied, pasted and duplicated like other elements, also into another report; check the fields it reads
+there. A copy doesn't take along the chart's script, properties worked out by a formula, or a background image that is a
+file inside the other report. A message says what was left out.
 
 ![The chart dialog: the chart's look, with the report's preview beside it](images/designer-chart.png)
+
+### Barcodes, sparklines and survey scales in the web Report Designer
+
+Add them from the palette, like any other element, and set them up under **Attributes** in the properties. Each shows the
+value of its **field**. To work the value out instead, click **ƒ** next to **value** and write a formula.
+
+| Element | Its value | Main settings |
+|---|---|---|
+| **Barcode** | Text or digits that suit the barcode type. It can also be fixed text, typed into **value** | **type** (Code 128 at first), **checksum**; with **Expert** on, bar width and height, and whether the text shows |
+| **Bar sparkline**, **Line sparkline** | Several numbers: text such as `10,5,6,3`, or a formula that gives a list | **spacing**; the colours are under **Style** |
+| **Pie sparkline** | One number from 0 to 1, such as 0.75 for three quarters | The **low**, **medium** and **high** slices: where the colour changes; the start angle and direction |
+| **Survey scale** | One or more numbers, marked on the scale | **lowest** and **highest** (1 to 5 at first), and an optional range to shade |
+
+**If a barcode's value doesn't suit its type** (letters in an EAN-13, for example), the preview shows a message in the
+barcode's place, and a note above the page names the barcode and some of the values. The rest of the report shows as
+usual. Fix the values or choose another type before you run or schedule the report: in a finished report such
+a barcode is empty or unreadable, without a message.
+
+![The preview with a message in a barcode's place and a note above the page](images/designer-barcode-message.png)
+
+The element's **null value** is an image shown when there is no value. Like any image, it has to be a web address the
+server may use, and a formula can't work it out.
+
+### Crosstabs in the web Report Designer
+
+A crosstab adds up values where its rows and columns meet, such as sales by product line and year.
+
+**To add one**, select a report or group header or footer, the details or the no-data band, and click **Crosstab** in the
+palette. The crosstab prints below the elements of that band.
+
+![The crosstab dialog: the query's fields, rows, columns and measures on the left, the preview on the right](images/designer-crosstab.png)
+
+1. Choose the **query**. The crosstab needs one row for each value to add up; it sorts them itself.
+2. Put each field where it belongs with the buttons beside it:
+   - **Row** and **Column**: each value becomes a row or a column. With more than one field, the first is the outer level.
+   - **Measure**: what the cells show. Choose how it is added up (sum, count, maximum…) and its number format.
+   - **Each**: makes a separate crosstab for each value, such as one for each region.
+3. Set the **titles**, and switch **totals** on or off for each field. Totals on the first row field give a grand total.
+
+The preview beside the fields shows the report as it would be. **Add crosstab** puts it in the report as one undo step.
+
+**To change one**, double-click it below its band or in the structure tree, or select it and click **Edit crosstab…**. The
+headers and cells keep their look when you change fields, add totals, or move a field between rows and columns.
+
+**To change how its headers and cells look**, save the report, select the crosstab and click **Headers and cells…**. The
+crosstab opens in its own tab as a table that shows each header and cell once. Select a text, a value or a whole cell and
+set its font, colours, borders and number format in the properties on the right, with a formula if you like.
+
+![A crosstab's headers and cells, with the properties of the selected one](images/designer-crosstab-look.png)
+
+- Fields, totals and titles are changed with **Edit crosstab…**, so the properties show them as read-only here.
+- After you add a field or a total, save the report to see its new headers and cells in the table.
+- If you delete a crosstab, save, and then undo the deletion, it comes back without the look you gave it.
+
+Good to know:
+
+- Use the query's own columns. Report functions aren't worked out inside a crosstab.
+- A field with very many values makes a very wide crosstab. The preview shows the first 100 columns, with a note.
+- With several measures, each has room for amounts into the millions (`1234567.89` in its own number format and the default
+  font). A number that doesn't fit ends with `..` on screen and in PDF; CSV, Excel and RTF files have the whole number. To
+  make room, use a shorter number format or a smaller font, or set the width of the cell in **Headers and cells…**.
+- A PDF shows only the columns that fit on the page's width. Check wide crosstabs on screen or in Excel.
+- A crosstab made in Report Designer can be changed here too, unless its cells are laid out in a special way. It is then
+  shown as read-only, with the reason.
 
 ### Images in the web Report Designer
 

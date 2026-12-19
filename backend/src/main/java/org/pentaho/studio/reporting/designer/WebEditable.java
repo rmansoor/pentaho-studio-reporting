@@ -15,15 +15,17 @@ public final class WebEditable {
     "page-header", "page-footer", "report-header", "report-footer", "group-header", "group-footer",
     "details-header", "details-footer", "itemband", "no-data-band", "watermark", "band",
     "label", "text-field", "number-field", "date-field", "message", "content", "content-field",
-    "rectangle", "ellipse", "horizontal-line", "vertical-line", ChartSources.TYPE );
+    "rectangle", "ellipse", "horizontal-line", "vertical-line", ChartSources.TYPE,
+    "simple-barcodes", "bar-sparkline", "line-sparkline", "pie-sparkline", "survey-scale" );
 
   /**
    * The palette (RD-1.3, CWBA-232): the types a report can gain on the web, in Report Designer's palette order.
-   * Sub-reports, charts and the other read-only types come with their own stories.
+   * Sub-reports and the read-only types come with their own stories.
    */
   public static final java.util.List<String> PALETTE = java.util.List.of(
     "label", "text-field", "number-field", "date-field", "message", "content", "content-field",
-    "rectangle", "ellipse", "horizontal-line", "vertical-line", "band" );
+    "rectangle", "ellipse", "horizontal-line", "vertical-line", "band", ChartSources.TYPE,
+    "simple-barcodes", "bar-sparkline", "line-sparkline", "pie-sparkline", "survey-scale" );
 
   /** Types an element can be morphed between (RD-1.6): the palette's, except bands. */
   public static final java.util.Set<String> MORPHABLE = java.util.Set.of(
@@ -33,11 +35,6 @@ public final class WebEditable {
   /** Read-only element types and when they become editable. */
   static final Map<String, String> LATER = Map.ofEntries(
     Map.entry( "community-chart", "this kind of chart" ),
-    Map.entry( "bar-sparkline", "sparklines (RD-8.3)" ),
-    Map.entry( "line-sparkline", "sparklines (RD-8.3)" ),
-    Map.entry( "pie-sparkline", "sparklines (RD-8.3)" ),
-    Map.entry( "simple-barcodes", "barcodes (RD-8.3)" ),
-    Map.entry( "survey-scale", "survey scales (RD-8.3)" ),
     Map.entry( "toc", "table of contents (RD-11)" ),
     Map.entry( "index", "index (RD-11)" ),
     Map.entry( "resource-label", "localisation (RD-10.3)" ),
@@ -57,12 +54,6 @@ public final class WebEditable {
     }
     String later = LATER.get( type );
     return later != null ? "Editing " + later + " comes in a later release" : "This element type isn't edited on the web yet";
-  }
-
-  /** Why an element of this type can't be added on the web (from the palette or a paste), or null. */
-  static String insertReason( String type ) {
-    // RD-8.1 edits the charts a report has; new ones come with the chart types (RD-8.2)
-    return ChartSources.TYPE.equals( type ) ? "Adding charts comes in a later release" : elementReason( type );
   }
 
   /**

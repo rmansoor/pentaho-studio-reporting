@@ -4,6 +4,7 @@ import { Button, Menu, toast } from '@studio/common/components/ui';
 import { copyClip, copyable, parseClip, pasteFormatOps, pasteOps, recalled, remember, type Clip } from './clipboard';
 import type { DesignerDocument, DesignerElement, DesignerMetadata } from './designerApi';
 import { insertTarget } from './paletteModel';
+import { find } from './subreports';
 import type { Op } from './ops';
 
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
@@ -53,6 +54,7 @@ export function useClipboard({ doc, selection, setSelection, edit, md, duplicate
     if (r.refused.length) toast(`Not pasted: ${r.refused.join('; ')}`, 'error');
     if (!r.ops.length) return;
     if (edit({ kind: 'batch', ops: r.ops }) === false) return;
+    if (r.notes.length) toast(`${r.notes.join('. ')}.`);
     setSelection(r.ids);
     if (r.missingFields.length) {
       toast(`${r.missingFields.join(', ')} ${r.missingFields.length === 1 ? "isn't" : "aren't"} used in this report yet: check that its query has ${r.missingFields.length === 1 ? 'it' : 'them'}`, 'error');
@@ -95,6 +97,13 @@ export function useClipboard({ doc, selection, setSelection, edit, md, duplicate
     if (ops.length) edit({ kind: 'batch', ops });
   };
   const del = () => {
+    // RD-9.1: crosstabs are below a band's elements
+    const crosstabs = selection.filter((id) => find(doc.report, id)?.crosstab);
+    if (crosstabs.length) {
+      const ids = [...crosstabs, ...copyable(doc.report, selection).map((e) => e.id)];
+      if (edit({ kind: 'batch', ops: ids.map((id) => ({ kind: 'delete' as const, id })) }) !== false) setSelection([doc.report.id]);
+      return;
+    }
     if (!remove(copyable(doc.report, selection))) toast('Select elements in a band to delete them', 'error');
   };
 

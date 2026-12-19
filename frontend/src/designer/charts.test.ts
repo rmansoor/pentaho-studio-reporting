@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CHARTING, changeChart, chartOf, chartOp, collectorTypes, fontOf, fontText, leftBehind, partRows } from './charts';
+import { CHARTING, KIND, changeChart, changeCollector, changeData, chartFields, chartOf, chartOp, collectorTypes, firstType, fontOf, fontText, leftBehind, newChart, partRows, withChart } from './charts';
 import { chart as P, chartElement, md } from './charts.fixture';
 import { apply } from './ops';
-import type { DesignerDocument } from './designerApi';
+import type { DesignerDocument, ExpressionInfo } from './designerApi';
+
+const none = { labels: [], numbers: [], dates: [] };
 
 const doc = (): DesignerDocument => ({
   version: 1, path: '/x.prpt', fileVersion: '1', lastModified: 1, bundle: [], opaqueValues: 0, parameters: [],
@@ -40,29 +42,75 @@ describe('the chart dialog model (RD-8.1)', () => {
     expect(labels('SomeNewChartExpression')).toEqual(['Category data', 'Pie data']);
   });
 
-  it('changes the type and keeps what both types have', () => {
+  it('changes the type, keeps what both types have and moves the fields over', () => {
     const d = chartOf(chartElement())!;
-    const bars = changeChart(d, P('BarLineChartExpression'), md);
-    expect(bars.chart).toEqual({ class: P('BarLineChartExpression'), properties: { titleText: 'Sales' } });
-    // the pie's one value column is a list of one for categories
-    expect(bars.primary).toEqual({ class: P('collectors.CategorySetDataCollector'), properties: { valueColumn: 'Sales' } });
+    d.primary!.properties!.seriesColumn = 'Product';
+    const fields = { labels: ['Region'], numbers: ['Sales', 'Cost'], dates: [] };
+    const bars = changeChart(d, P('BarLineChartExpression'), md, fields);
+    expect(bars.chart).toEqual({ class: P('BarLineChartExpression'), properties: { titleText: 'Sales', rangeIncludesZero: 'true' } });
+    // the pie's slices are the categories; its value is a list of one
+    expect(bars.primary).toEqual({ class: P('collectors.CategorySetDataCollector'), properties: { categoryColumn: 'Product', valueColumn: 'Sales', seriesName: 'Sales' } });
+    // the second plot had no data: the next number
+    expect(bars.secondary!.properties).toEqual({ categoryColumn: 'Region', valueColumn: 'Cost', seriesName: 'Cost' });
     bars.primary!.properties!.valueColumn = '"Sales, net",Profit';
-    bars.secondary = { class: P('collectors.CategorySetDataCollector'), properties: { valueColumn: 'Profit' } };
-    const back = changeChart(bars, P('PieChartExpression'), md);
-    expect(back.primary).toEqual({ class: P('collectors.PieDataSetCollector'), properties: { valueColumn: 'Sales, net' } });
+    const back = changeChart(bars, P('PieChartExpression'), md, fields);
+    expect(back.primary).toEqual({ class: P('collectors.PieDataSetCollector'), properties: { seriesColumn: 'Product', valueColumn: 'Sales, net' } });
     expect(back.secondary).toBeNull();
     expect(leftBehind(bars, back)).toEqual([expect.stringMatching(/check the fields under Data/), 'This type of chart has one set of data; the second is removed.']);
-    expect(changeChart(d, d.chart.class, md)).toEqual(d);
+    expect(changeChart(d, d.chart.class, md, fields)).toEqual(d);
+    // a field the author chose isn't replaced
+    expect(changeData({ class: 'x.Other', properties: {} }, P('collectors.PieDataSetCollector'), md, none).properties).toEqual({});
   });
 
   it("says when a script or formulas don't come along", () => {
     const d = chartOf(chartElement())!;
     d.chart.properties!.postProcessingScript = 'return chart;';
     d.chart.properties!.expressionMap = { class: 'java.util.LinkedHashMap', $map: { titleText: { $expression: {} } } };
-    const ring = changeChart(d, P('BarLineChartExpression'), md);
-    expect(ring.chart.properties).not.toHaveProperty('postProcessingScript');
-    expect(leftBehind(d, ring)).toEqual([expect.stringMatching(/script/), expect.stringMatching(/formulas on titleText/), expect.stringMatching(/check the fields/)]);
+    const bars = changeChart(d, P('BarLineChartExpression'), md, none);
+    expect(bars.chart.properties).not.toHaveProperty('postProcessingScript');
+    expect(leftBehind(d, bars)).toEqual([expect.stringMatching(/script/), expect.stringMatching(/formulas on titleText/), expect.stringMatching(/check the fields/)]);
     expect(leftBehind(d, d)).toEqual([]);
+  });
+
+  it('reads the columns a chart can use: texts and dates name things, measures come before numbers that name a row', () => {
+    const f = (name: string, type: string, source = 'table') => ({ name, type, source });
+    expect(chartFields([f('YEAR_ID', 'java.lang.Integer'), f('ORDERNUMBER', 'java.lang.Integer'), f('SALES', 'java.math.BigDecimal'), f('ORDERDATE', 'java.util.Date'), f('LINE', 'java.lang.String'),
+      f('Region', 'java.lang.String', 'parameter'), f('Total', 'java.lang.Integer', 'expression')]))
+      .toEqual({ labels: ['LINE', 'ORDERDATE', 'YEAR_ID', 'ORDERNUMBER'], numbers: ['SALES', 'YEAR_ID', 'ORDERNUMBER'], dates: ['ORDERDATE'] });
+  });
+
+  // The server's test (ChartEditTest.everyTypeIsAddedAndDrawsItsData) saves and draws each chart in this file, so the
+  // defaults are known to draw. After a change here: npx vitest run -u charts.test
+  it('makes a new chart of every type, the same ones the server draws', async () => {
+    const type = (cls: string, extra: Partial<ExpressionInfo>) => ({ name: cls, label: cls, class: P(cls), function: false, resultType: null, hidden: false, deprecated: false, expert: false, properties: [], ...extra });
+    const all = { ...md, expressions: [
+      ...Object.keys(KIND).map((c) => type(c, { chart: 'chart', secondData: c === 'BarLineChartExpression' || c === 'XYAreaLineChartExpression' })),
+      ...['CategorySetDataCollector', 'PivotCategorySetCollector', 'PieDataSetCollector', 'XYSeriesCollector', 'TimeSeriesCollector', 'IntervalXYSeriesCollector', 'XYZSeriesCollector', 'ValueDataSetCollector'].map((c) => type(`collectors.${c}`, { chart: 'data' })),
+    ] };
+    expect(firstType(all)).toBe(P('BarChartExpression'));
+    const fields = chartFields([['LINE', 'lang.String'], ['YEAR', 'lang.Integer'], ['DAY', 'util.Date'], ['SALES', 'lang.Double'], ['COST', 'lang.Double'], ['QTY', 'lang.Integer']].map(([name, t]) => ({ name, type: `java.${t}`, source: 'table' })));
+    const types = Object.keys(KIND).sort((a, b) => Number(b === 'BarChartExpression') - Number(a === 'BarChartExpression') || a.localeCompare(b));
+    const make = (c: string, f: typeof fields, id = c) => withChart(
+      { id: `new:${id}`, type: 'legacy-chart', attributes: {}, styles: { 'min-width': '280.0', 'min-height': '190.0' }, attributeExpressions: {}, styleExpressions: {} }, newChart(P(c), all, f));
+    // bars along an axis read dates when there are some, and plain numbers when there are none
+    const charts = [...types.map((c) => make(c, fields)), make('XYBarChartExpression', { ...fields, dates: [] }, 'XYBarChartExpression-no-dates')];
+    await expect(`${JSON.stringify(charts, null, 2)}\n`).toMatchFileSnapshot('../../../backend/src/test/resources/new-charts.json');
+  });
+
+  it('gives bubbles a size and bars over plain numbers a width, also when the type or the collector changes', () => {
+    const fields = { labels: ['LINE'], numbers: ['SALES', 'COST'], dates: [] };
+    const bare = { chart: { class: P('BubbleChartExpression'), properties: { maxBubbleSize: '0.0', showLegend: 'true' } }, primary: null, secondary: null };
+    expect(changeCollector(bare, 'primary', P('collectors.XYZSeriesCollector'), md, fields)).toMatchObject({
+      chart: { properties: { maxBubbleSize: '30.0', showLegend: 'true' } }, primary: { properties: { XValueColumn: 'COST', YValueColumn: 'SALES', seriesColumn: 'LINE' } } });
+    const bars = { chart: { class: P('XYBarChartExpression'), properties: { stacked: 'false' } }, primary: null, secondary: null };
+    expect(changeCollector(bars, 'primary', P('collectors.XYSeriesCollector'), md, fields).chart.properties).toEqual({ stacked: 'true' });
+    expect(changeCollector(bars, 'primary', null, md, fields)).toEqual(bars);
+  });
+
+  it('still adds a chart when the report has no columns to read', () => {
+    const d = newChart(P('PieChartExpression'), md, none);
+    expect(d.primary).toEqual({ class: P('collectors.PieDataSetCollector'), properties: {} });
+    expect(chartOf(withChart({ ...chartElement(), attributes: {}, attributeExpressions: {} }, d))).toEqual(d);
   });
 
   it('groups the properties, finds them, and leaves out scripts and internal names', () => {

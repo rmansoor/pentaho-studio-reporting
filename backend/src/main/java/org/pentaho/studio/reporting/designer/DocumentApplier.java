@@ -14,6 +14,8 @@ import org.pentaho.reporting.engine.classic.core.metadata.ElementMetaData;
 import org.pentaho.reporting.engine.classic.core.style.StyleKey;
 import org.pentaho.reporting.engine.classic.core.util.beans.BeanUtility;
 import org.pentaho.reporting.engine.classic.core.util.beans.ConverterRegistry;
+import org.pentaho.reporting.engine.classic.extensions.modules.sparklines.PieSparklineType;
+import org.pentaho.reporting.engine.classic.extensions.modules.sparklines.SparklineStyleKeys;
 
 import java.util.HashMap;
 import java.util.Iterator;
@@ -51,8 +53,10 @@ public final class DocumentApplier {
   private final Map<String, Element> byId = new HashMap<>();
   /** Bands whose children change, with their children in the new order (applied once the whole tree is checked). */
   private final Map<Band, java.util.List<Element>> newChildren = new java.util.LinkedHashMap<>();
-  /** RD-6.1: root-level bands whose banded sub-reports change, with the new list (applied with the bands). */
+  /** RD-6.1, RD-9.1: bands that gain or lose a sub-report or crosstab, with their sub-reports in order. */
   private final Map<org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand, java.util.List<SubReport>> newSubReports = new java.util.LinkedHashMap<>();
+  /** The report and sub-reports around the element being applied, innermost first. */
+  private final java.util.Deque<org.pentaho.reporting.engine.classic.core.AbstractReportDefinition> around = new java.util.ArrayDeque<>();
   private final java.util.Set<String> seen = new java.util.HashSet<>();
   private int changes;
   /** Each element the document names, with the id the document gives it (the designer's ids, new: ones included). */
@@ -107,14 +111,12 @@ public final class DocumentApplier {
         e.getKey().addElement( c );
       }
     }
-    for ( Map.Entry<org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand, java.util.List<SubReport>> e : a.newSubReports.entrySet() ) {
-      for ( SubReport old : e.getKey().getSubReports() ) {
-        e.getKey().removeSubreport( old );
+    a.newSubReports.forEach( ( band, reports ) -> {
+      for ( SubReport r : band.getSubReports() ) {
+        band.removeSubreport( r );
       }
-      for ( SubReport sub : e.getValue() ) {
-        e.getKey().addSubReport( sub );
-      }
-    }
+      reports.forEach( band::addSubReport );
+    } );
     return a.changes;
   }
 
@@ -166,11 +168,12 @@ public final class DocumentApplier {
     JsonNode before;
     boolean morphed = false;
     if ( id.startsWith( NEW ) ) {
-      String readOnly = WebEditable.insertReason( after.path( "type" ).asText() );
+      String readOnly = WebEditable.elementReason( after.path( "type" ).asText() );
       if ( readOnly != null && !after.path( "type" ).asText().isBlank() ) {
         throw new Refused( "Element " + id + ": a " + after.path( "type" ).asText() + " can't be added on the web yet. " + readOnly );
       }
       e = create( after.path( "type" ).asText(), id );
+      ChartSources.checkNew( after, "Element " + id );
       before = EMPTY;
       changes++;
     } else {
@@ -184,7 +187,11 @@ public final class DocumentApplier {
         morphed = true;
       }
       // RD-0.6: what the designer can't edit yet stays exactly as it was (it may still be moved or deleted whole)
-      if ( WebEditable.elementReason( before.path( "type" ).asText() ) != null ) {
+      if ( Crosstabs.TYPE.equals( before.path( "type" ).asText() ) ) {
+        crosstab( storedNodes, (SubReport) e, id, before, after );
+        return e;
+      }
+      if ( !inCrosstab && WebEditable.elementReason( before.path( "type" ).asText() ) != null ) {
         if ( !same( before, after ) ) {
           throw new Refused( "Element " + id + " (" + before.path( "type" ).asText() + ") can't be edited on the web yet; edit it in Report Designer" );
         }
@@ -212,6 +219,10 @@ public final class DocumentApplier {
     if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition && after.has( "expressions" ) ) {
       reportFunctions( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before.path( "expressions" ), after.path( "expressions" ) );
     }
+    boolean report = e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition;
+    if ( report ) {
+      around.push( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e );
+    }
     if ( e instanceof SubReport && id.startsWith( NEW ) ) {
       // RD-6.1: a new sub-report comes with its skeleton (bands, its one group, the details); the engine's own
       // default parts take the skeleton's ids, and what the bands hold is added as in any band
@@ -223,29 +234,123 @@ public final class DocumentApplier {
     } else {
       children( storedNodes, e, id, before.path( "children" ), after.path( "children" ) );
     }
-    // RD-6.1: banded sub-reports added or removed (an existing one can't move here from elsewhere)
-    java.util.List<String> hadSubs = ids( before.path( "subreports" ) );
-    java.util.List<SubReport> subs = new java.util.ArrayList<>();
-    for ( JsonNode s : after.path( "subreports" ) ) {
-      String sid = s.path( "id" ).asText();
-      if ( !sid.startsWith( NEW ) && !hadSubs.contains( sid ) ) {
-        throw new Refused( "Element " + id + ": moving a sub-report to another band isn't supported yet" );
-      }
-      Element se = element( storedNodes, s );
-      if ( !( se instanceof SubReport ) ) {
-        throw new Refused( "Element " + sid + " isn't a sub-report" );
-      }
-      subs.add( (SubReport) se );
-    }
-    if ( !hadSubs.equals( ids( after.path( "subreports" ) ) ) ) {
-      if ( !( e instanceof org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand ) ) {
-        throw new Refused( "Element " + id + " can't hold banded sub-reports" );
-      }
-      newSubReports.put( (org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand) e, subs );
-      changes++;
+    subReports( storedNodes, e, id, before.path( "subreports" ), after.path( "subreports" ) );
+    if ( report ) {
+      around.pop();
     }
     clientIds.put( e, id );
     return e;
+  }
+
+  /** RD-9.1: of a stored crosstab, its definition, query and name change; everything else stays as it was. */
+  private void crosstab( Map<String, JsonNode> storedNodes, SubReport e, String id, JsonNode before, JsonNode after ) {
+    if ( !same( rest( before ), rest( after ) ) ) {
+      throw new Refused( "Element " + id + ": of a crosstab, only its fields, measures, totals, query, name and how its headers and cells look change on the web; edit the rest in Report Designer" );
+    }
+    // first how its headers and cells look, by their stored places; then the definition, which takes them along
+    JsonNode was = before.path( "children" );
+    JsonNode now = after.path( "children" );
+    if ( now.size() != was.size() ) {
+      throw new Refused( "Element " + id + ": a crosstab's parts are made from its definition" );
+    }
+    for ( int i = 0; i < now.size(); i++ ) {
+      if ( same( was.get( i ), now.get( i ) ) ) {
+        markSeen( now.get( i ) );
+      } else {
+        if ( !"crosstab".equals( was.get( i ).path( "type" ).asText() ) || before.path( "crosstab" ).has( "readOnly" ) ) {
+          throw new Refused( "Element " + was.get( i ).path( "id" ).asText() + " is a part of a crosstab that can't be edited on the web; edit it in Report Designer" );
+        }
+        Crosstabs.looks( was.get( i ), now.get( i ) );
+        inCrosstab = true;
+        element( storedNodes, now.get( i ) );
+        inCrosstab = false;
+      }
+    }
+    if ( !Objects.equals( text( before, "name" ), text( after, "name" ) ) ) {
+      e.setName( text( after, "name" ) );
+      changes++;
+    }
+    changes += Crosstabs.apply( e, before, after, "Element " + id, report, around.peek() );
+    clientIds.put( e, id );
+  }
+
+  private static JsonNode rest( JsonNode crosstab ) {
+    com.fasterxml.jackson.databind.node.ObjectNode n = ( (com.fasterxml.jackson.databind.node.ObjectNode) crosstab ).objectNode();
+    crosstab.fields().forEachRemaining( f -> {
+      if ( !java.util.Set.of( "crosstab", "query", "name", "children" ).contains( f.getKey() ) ) {
+        n.set( f.getKey(), f.getValue() );
+      }
+    } );
+    return n;
+  }
+
+  /** The bands that can hold a crosstab: those the report's flow prints, once or repeated. */
+  private static final java.util.Set<String> CROSSTAB_BANDS =
+    java.util.Set.of( "report-header", "report-footer", "group-header", "group-footer", "itemband", "no-data-band" );
+  /** The most crosstabs one save may add. */
+  static final int MAX_NEW_CROSSTABS = 20;
+  private int newCrosstabs;
+  /** Inside a stored crosstab, whose headers and cells are edited though such parts can't be elsewhere. */
+  private boolean inCrosstab;
+
+  /**
+   * A band's sub-reports. New ones are added: a crosstab (RD-9.1) made here from its definition, a plain banded
+   * sub-report (RD-6.1) made with its skeleton. Any stored one may be removed; the others keep their order, and none
+   * comes here from another band.
+   */
+  private void subReports( Map<String, JsonNode> storedNodes, Element e, String id, JsonNode before, JsonNode after ) {
+    java.util.List<SubReport> reports = new java.util.ArrayList<>();
+    java.util.List<String> kept = new java.util.ArrayList<>();
+    for ( JsonNode s : after ) {
+      String sid = s.path( "id" ).asText();
+      if ( sid.startsWith( NEW ) && Crosstabs.TYPE.equals( s.path( "type" ).asText() ) ) {
+        if ( !( e instanceof org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand ) || !CROSSTAB_BANDS.contains( e.getElementTypeName() ) ) {
+          throw new Refused( "Element " + id + ": a crosstab goes into a report or group header or footer, the details or the no-data band" );
+        }
+        if ( !seen.add( sid ) ) {
+          throw new Refused( "Element " + sid + " appears twice in the document" );
+        }
+        if ( ++newCrosstabs > MAX_NEW_CROSSTABS ) {
+          throw new Refused( "At most " + MAX_NEW_CROSSTABS + " crosstabs can be added at once" );
+        }
+        SubReport made = Crosstabs.create( s, "Element " + sid, report, around.peek() );
+        clientIds.put( made, sid );
+        reports.add( made );
+      } else if ( sid.startsWith( NEW ) ) {
+        // RD-6.1: a new banded sub-report, made with its skeleton by element()
+        if ( !( e instanceof org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand ) ) {
+          throw new Refused( "Element " + id + " can't hold banded sub-reports" );
+        }
+        Element made = element( storedNodes, s );
+        if ( !( made instanceof SubReport ) ) {
+          throw new Refused( "Element " + sid + " isn't a sub-report" );
+        }
+        reports.add( (SubReport) made );
+      } else {
+        kept.add( sid );
+      }
+    }
+    // the stored ones stay in their order; any of them may be removed (RD-6.1), none moved here from elsewhere
+    java.util.List<String> had = ids( before );
+    int from = 0;
+    for ( String k : kept ) {
+      int at = had.subList( from, had.size() ).indexOf( k );
+      if ( at < 0 ) {
+        throw new Refused( "Element " + id + ": moving a sub-report, or putting sub-reports in another order, isn't supported yet" );
+      }
+      from += at + 1;
+    }
+    int at = 0;
+    for ( JsonNode s : after ) {
+      if ( kept.contains( s.path( "id" ).asText() ) ) {
+        reports.add( at, (SubReport) element( storedNodes, s ) );
+      }
+      at++;
+    }
+    if ( !ids( before ).equals( ids( after ) ) ) {
+      newSubReports.put( (org.pentaho.reporting.engine.classic.core.AbstractRootLevelBand) e, reports );
+      changes++;
+    }
   }
 
   private void children( Map<String, JsonNode> storedNodes, Element e, String id, JsonNode before, JsonNode after ) {
@@ -401,7 +506,7 @@ public final class DocumentApplier {
       // review of #52: a formula kept on what becomes a Resource attribute (a label's text turning into an image's
       // source) would be fetched unchecked
       for ( AttributeMetaData a : target.getAttributeDescriptions() ) {
-        if ( "Resource".equals( a.getValueRole() ) && e.getAttributeExpression( a.getNameSpace(), a.getName() ) != null ) {
+        if ( ImageValues.fetched( target, a.getNameSpace(), a.getName() ) && e.getAttributeExpression( a.getNameSpace(), a.getName() ) != null ) {
           throw new Refused( "Element " + id + ": its " + a.getName() + " formula would become an image source computed when the report runs; "
             + "remove the formula before changing it to a " + to );
         }
@@ -439,6 +544,10 @@ public final class DocumentApplier {
     }
     if ( "sub-report".equals( type ) ) {
       return new SubReport(); // RD-6.1: its own data comes later; without a data source it uses its parent's
+    }
+    if ( !WebEditable.PALETTE.contains( type ) ) {
+      // a report, a band of a report... has its place in the report's structure
+      throw new Refused( "Element " + id + ": a " + type + " can't be added to a band" );
     }
     try {
       Element e = new Element();
@@ -485,7 +594,7 @@ public final class DocumentApplier {
           }
           continue;
         }
-        boolean resource = am != null && ImageValues.ROLE.equals( am.getValueRole() );
+        boolean resource = ImageValues.fetched( md, ns, name );
         if ( same( bv, av ) && !( recheck && av != null && ( av.isTextual() || resource ) ) ) {
           continue;
         }
@@ -571,6 +680,21 @@ public final class DocumentApplier {
       }
       e.getStyle().setStyleProperty( key, av == null ? null : convert( av.asText(), key.getValueType(), id + ": " + name ) );
       changes++;
+    }
+    keepPieColors( e );
+  }
+
+  /**
+   * RD-8.3: the engine reads a sparkline's low and medium colours back from a report file only when the file also has a
+   * last colour (SparklineStylesReadHandler). A pie doesn't draw that one, so it gets one to keep the others.
+   */
+  private static void keepPieColors( Element e ) {
+    if ( e.getElementType() instanceof PieSparklineType && e.getStyle().getStyleProperty( SparklineStyleKeys.LAST_COLOR ) == null ) {
+      Object low = e.getStyle().getStyleProperty( SparklineStyleKeys.LOW_COLOR );
+      Object color = low != null ? low : e.getStyle().getStyleProperty( SparklineStyleKeys.MEDIUM_COLOR );
+      if ( color != null ) {
+        e.getStyle().setStyleProperty( SparklineStyleKeys.LAST_COLOR, color );
+      }
     }
   }
 
@@ -760,7 +884,7 @@ public final class DocumentApplier {
   private static void attributeExpressionAllowed( Element e, String id, String ns, String name ) {
     // review of #52: a Resource attribute (an image's source...) is fetched by the server when the report runs; a value
     // computed then can't go through ImageValues, so formulas on them wait for a fetch-time check (RD-7.1)
-    if ( resourceRole( e.getMetaData(), ns, name ) ) {
+    if ( ImageValues.fetched( e.getMetaData(), ns, name ) ) {
       throw new Refused( id + ": a formula can't compute " + name + ": the server fetches it when the report runs, and an address "
         + "computed then can't be checked; set a fixed image (web address or upload) instead" );
     }
@@ -775,11 +899,6 @@ public final class DocumentApplier {
     if ( CORE_NS.equals( ns ) && ( "value".equals( name ) || "null-value".equals( name ) ) && "text/html".equals( richType ) ) {
       throw new Refused( id + ": a formula can't compute the text of an HTML element; links in it couldn't be checked" );
     }
-  }
-
-  private static boolean resourceRole( ElementMetaData md, String ns, String name ) {
-    AttributeMetaData am = md == null ? null : md.getAttributeDescription( ns, name );
-    return am != null && "Resource".equals( am.getValueRole() );
   }
 
   private void styleExpressions( Element e, String id, JsonNode before, JsonNode after ) {

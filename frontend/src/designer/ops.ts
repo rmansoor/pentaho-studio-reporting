@@ -25,6 +25,8 @@ export type Op =
   | { kind: 'property'; name: import('./reportSettings').PropertyKey; value: string | undefined }
   /** RD-1.6: morph, an element becoming another basic type in place (its values are separate operations). */
   | { kind: 'retype'; id: string; type: string }
+  /** RD-9.1: a crosstab's definition and query (the server makes its headers and cells from them). */
+  | { kind: 'crosstab'; id: string; query: string; definition: import('./designerApi').CrosstabDefinition }
   | { kind: 'insert'; parent: string; index: number; element: DesignerElement }
   | { kind: 'delete'; id: string }
   | { kind: 'move'; id: string; parent: string; index: number }
@@ -92,6 +94,12 @@ function guard(root: DesignerElement, op: Op) {
     const l = lockedBy(root, id);
     if (l) throw new OpError(`${l.type} can't be edited on the web yet: ${l.readOnly}. Edit it in Report Designer.`);
   };
+  // RD-9.1: the server makes a crosstab's headers and cells, so there they only change how they look
+  const part = (id: string) => {
+    if (inCrosstab(root, id)) throw new OpError("A crosstab's headers and cells are made from its fields: change them with Edit crosstab…");
+  };
+  if (op.kind === 'retype' || op.kind === 'delete' || op.kind === 'move') part(op.id);
+  if (op.kind === 'insert' || op.kind === 'move') part(op.parent);
   switch (op.kind) {
     case 'attribute':
     case 'style':
@@ -100,6 +108,7 @@ function guard(root: DesignerElement, op: Op) {
     case 'rename':
     case 'retype':
     case 'data':
+    case 'crosstab':
       return editOf(op.id);
     case 'insert':
       if (op.element.readOnly) throw new OpError(`A ${op.element.type} can't be added on the web yet`);
@@ -123,6 +132,19 @@ function guard(root: DesignerElement, op: Op) {
     case 'parameters':
       return;
   }
+}
+
+/** Whether an element is a part of a crosstab (not the crosstab itself). */
+export function inCrosstab(root: DesignerElement, id: string): boolean {
+  const walk = (e: DesignerElement, inside: boolean): boolean | undefined => {
+    if (e.id === id) return inside;
+    for (const c of [...(e.children ?? []), ...(e.subreports ?? [])]) {
+      const r = walk(c, inside || !!e.crosstab);
+      if (r !== undefined) return r;
+    }
+    return undefined;
+  };
+  return walk(root, false) ?? false;
 }
 
 function isInside(root: DesignerElement, ancestorId: string, id: string): boolean {
@@ -235,9 +257,21 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       el.type = op.type;
       return { doc: next, inverse: { kind: 'retype', id: op.id, type: old } };
     }
+    case 'crosstab': {
+      const { el } = need(root, op.id);
+      const old: Op = { kind: 'crosstab', id: op.id, query: el.query ?? '', definition: el.crosstab! };
+      el.query = op.query;
+      el.crosstab = structuredClone(op.definition);
+      return { doc: next, inverse: old };
+    }
     case 'insert': {
       const parent = container(root, op.parent);
       if (locate(root, op.element.id)) throw new OpError(`${op.element.id} is already in the report`);
+      if (op.element.crosstab) {
+        const list = (parent.subreports ??= []);
+        list.splice(clamp(op.index, list.length), 0, structuredClone(op.element));
+        return { doc: next, inverse: { kind: 'delete', id: op.element.id } };
+      }
       const kids = (parent.children ??= []);
       const at = clamp(op.index, kids.length);
       kids.splice(at, 0, structuredClone(op.element));
@@ -245,6 +279,13 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
     }
     case 'delete': {
       const loc = need(root, op.id);
+      if (loc.el.crosstab) {
+        const band = bandOf(root, op.id)!;
+        const index = band.subreports!.findIndex((s) => s.id === op.id);
+        band.subreports!.splice(index, 1);
+        if (!band.subreports!.length) delete band.subreports;
+        return { doc: next, inverse: { kind: 'insert', parent: band.id, index, element: loc.el } };
+      }
       if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(`${op.id} is part of the report's fixed structure`);
       loc.parent.children!.splice(loc.index, 1);
       return { doc: next, inverse: { kind: 'insert', parent: loc.parent.id, index: loc.index, element: loc.el } };
@@ -283,6 +324,16 @@ function need(root: DesignerElement, id: string): Located {
   const l = locate(root, id);
   if (!l) throw new OpError(`No element ${id}`);
   return l;
+}
+
+/** The band a sub-report or crosstab is below. */
+export function bandOf(root: DesignerElement, id: string): DesignerElement | null {
+  if (root.subreports?.some((s) => s.id === id)) return root;
+  for (const c of [...(root.children ?? []), ...(root.subreports ?? [])]) {
+    const b = bandOf(c, id);
+    if (b) return b;
+  }
+  return null;
 }
 
 function container(root: DesignerElement, id: string): DesignerElement {
@@ -349,6 +400,7 @@ export class History {
     this.merge = null;
     const inv = this.past.pop();
     if (!inv) return this.doc;
+    // a step that can't be undone any more (its part of a crosstab was made anew by a save) is dropped with an OpError
     const r = apply(this.doc, inv);
     this.doc = r.doc;
     this.future.push(r.inverse);
@@ -365,6 +417,13 @@ export class History {
     this.past.push(r.inverse);
     this.depth++;
     return this.doc;
+  }
+
+  /** The saved file's ids, in the document and in every step of the history. */
+  renumber(ids: { element: (e: DesignerElement) => DesignerElement; op: (op: Op) => Op }) {
+    this.doc = { ...this.doc, report: ids.element(this.doc.report) };
+    this.past = this.past.map(ids.op);
+    this.future = this.future.map(ids.op);
   }
 
   /** After a save: this state is the saved one; the file's new version goes into the document. */

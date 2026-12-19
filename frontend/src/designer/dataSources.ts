@@ -213,6 +213,9 @@ export function newMqlSource(domain: string, model: string, taken: string[]): Da
   };
 }
 
+/** The conditions that can read a report parameter (MqlFormula.buildParam on the server). */
+const PARAMETER_OPS = ['EQUAL', 'NOT_EQUAL', 'IN', 'NOT_IN', 'GT', 'GTE', 'LT', 'LTE'];
+
 /** Why a builder query can't be applied (the server checks again and builds the MQL), or null. */
 export function mqlReason(q: MqlQuery | null, text: string): string | null {
   if (q) {
@@ -220,6 +223,12 @@ export function mqlReason(q: MqlQuery | null, text: string): string | null {
     if (!q.columns.length) return 'Add at least one column';
     for (const f of q.filters) {
       if (f.param && !/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.test(f.param)) return `${f.param}: a parameter name is letters, digits, _ and -`;
+      if (f.param && !PARAMETER_OPS.includes(f.op)) {
+        return f.op === 'BETWEEN' ? `The filter on ${f.column}: 'between' can't read one parameter; add two filters, 'at least' and 'at most', each with its own`
+          : `The filter on ${f.column} can't read a parameter: choose equals, is one of, greater, less, at least or at most`;
+      }
+      const twin = f.param && f.values.length ? q.filters.find((o) => o !== f && o.param === f.param && o.values.length && o.values.join('\n') !== f.values.join('\n')) : undefined;
+      if (twin) return `Two filters read the parameter ${f.param} with different default values: give both the same one, or a parameter each`;
       if (!['IS_NULL', 'NOT_NULL'].includes(f.op) && !f.values.length && !f.param) return `The filter on ${f.column} needs a value`;
     }
     return null;

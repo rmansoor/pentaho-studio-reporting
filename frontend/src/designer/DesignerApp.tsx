@@ -1,15 +1,19 @@
-import { useQuery } from '@tanstack/react-query';
-import { Eye, FilePlus2, FileText, FolderOpen, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Eye, FilePlus2, FileText, FolderOpen, Link2, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
+import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
-import { Button, ErrorBox, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
-import { designerApi, designerUrl, downloadUrl, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
-import { CONTAINERS, History, OpError, lockedBy, type Op } from './ops';
+import { Button, ErrorBox, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
+import { BAND_LABEL, designerApi, designerUrl, downloadUrl, fieldsApi, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
+import { CONTAINERS, History, OpError, inCrosstab, lockedBy, type Op } from './ops';
 import { BandCanvas, type CanvasApi } from './BandCanvas';
 import { StructurePanel, label } from './StructurePanel';
 import { PropertySheet } from './PropertySheet';
 import { ChartEditor } from './ChartEditor';
 import { CHART } from './charts';
+import { CROSSTAB, crosstabBand, fixedInCrosstab } from './crosstab';
+import { CrosstabCanvas } from './CrosstabCanvas';
+import { CrosstabEditor } from './CrosstabEditor';
+import { useAddChart } from './useAddChart';
 import { ReportPreview } from './ReportPreview';
 import { ArrangeMenu } from './ArrangeMenu';
 import { EditMenu, useClipboard } from './EditMenu';
@@ -22,7 +26,10 @@ import { insertOp, insertTarget, needsImage, paletteElement, paletteOf } from '.
 import { fieldDropOps } from './fieldsModel';
 import { QuickFunctionDialog } from './QuickFunctionDialog';
 import { ExportMenu } from './ExportMenu';
+import { LinkDialog } from './LinkDialog';
+import { linkOf } from './links';
 import { numericField } from './quickFunctions';
+import { SavedIds } from './savedIds';
 import { pathTo, subReportLabel, viewOf } from './subreports';
 
 /**
@@ -46,7 +53,22 @@ export function DesignerApp() {
     setPaths((ps) => (ps.includes(p) ? ps : [...ps, p]));
     setActive(p);
   };
+  // each open report stays mounted behind the others, with its changes; here only which ones have any
+  const [changed, setUnsaved] = useState<string[]>([]);
+  const unsaved = useMemo(() => changed.filter((p) => paths.includes(p)), [changed, paths]);
+  const onDirty = useCallback((p: string, dirty: boolean) => setUnsaved((l) => (l.includes(p) === dirty ? l : dirty ? [...l, p] : l.filter((x) => x !== p))), []);
+  /** A report with unsaved changes whose tab was closed: ask first. */
+  const [closing, setClosing] = useState<string | null>(null);
+  // leaving with unsaved changes asks first, whichever report is in front
+  useEffect(() => {
+    if (!unsaved.length) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsaved]);
   const close = (p: string) => {
+    setClosing(null);
+    onDirty(p, false);
     const rest = paths.filter((x) => x !== p);
     setPaths(rest);
     if (active === p) setActive(rest[Math.max(0, paths.indexOf(p) - 1)] ?? null);
@@ -64,15 +86,23 @@ export function DesignerApp() {
         <div role="tablist" aria-label="Open reports" className="flex min-w-0 flex-1 items-end gap-1 self-stretch overflow-x-auto">
           {paths.map((p) => (
             <div key={p} className={cx('group flex h-full items-center gap-1 border-b-2 px-2 text-sm', p === active ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
-              <button role="tab" aria-selected={p === active} title={p} className="max-w-48 truncate" onClick={() => setActive(p)}>{fileName(p)}</button>
-              <button aria-label={`Close ${fileName(p)}`} className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => close(p)}><X size={13} /></button>
+              <button role="tab" aria-selected={p === active} title={unsaved.includes(p) ? `${p} (unsaved changes)` : p} className="flex max-w-48 items-center gap-1" onClick={() => setActive(p)}>
+                <span className="truncate">{fileName(p)}</span>{unsaved.includes(p) && <span role="img" aria-label="Unsaved changes" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />}
+              </button>
+              <button aria-label={`Close ${fileName(p)}`} className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => (unsaved.includes(p) ? setClosing(p) : close(p))}><X size={13} /></button>
             </div>
           ))}
         </div>
         <Button size="sm" variant="ghost" onClick={() => setNewDlg(true)}><FilePlus2 size={15} /> New</Button>
         <Button size="sm" variant="ghost" onClick={() => setOpenDlg(true)}><FolderOpen size={15} /> Open</Button>
       </header>
-      {active ? <DocumentView key={active} path={active} /> : <Welcome onNew={() => setNewDlg(true)} onOpen={() => setOpenDlg(true)} />}
+      {paths.map((p) => <Activity key={p} mode={p === active ? 'visible' : 'hidden'}><DocumentView path={p} onDirty={onDirty} /></Activity>)}
+      {!active && <Welcome onNew={() => setNewDlg(true)} onOpen={() => setOpenDlg(true)} />}
+      <Modal open={!!closing} onOpenChange={(o) => { if (!o) setClosing(null); }} title="Close without saving?" width={420}
+        description={closing ? `${fileName(closing)} has changes that aren't saved. Closing it drops them.` : undefined}
+        footer={<><Button variant="ghost" onClick={() => setClosing(null)}>Keep it open</Button><Button onClick={() => closing && close(closing)}>Close without saving</Button></>}>
+        <p className="text-sm text-ink-soft">To keep the changes, go back to the report and save it first.</p>
+      </Modal>
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['prpt']} title="Open a report" onChoose={(p) => { setOpenDlg(false); open(p); }} />
       <FileDialog open={newDlg} onOpenChange={setNewDlg} mode="save" extensions={['prpt']} title="New report" defaultName="New report.prpt" onChoose={create} />
     </div>
@@ -94,15 +124,18 @@ function Welcome({ onNew, onOpen }: { onNew: () => void; onOpen: () => void }) {
   );
 }
 
-function DocumentView({ path }: { path: string }) {
+function DocumentView({ path, onDirty }: { path: string; onDirty: (path: string, dirty: boolean) => void }) {
   const doc = useQuery({ queryKey: ['designerDocument', path], queryFn: () => designerApi.document(path), staleTime: Infinity, gcTime: 0 });
-  if (doc.isLoading) return <div className="flex flex-1 items-center justify-center"><Spinner label="Opening report…" /></div>;
+  // read once: while the tab is behind another, the query may drop its data, and reading again must not replace the editor
+  const [opened, setOpened] = useState<DesignerDocument | null>(null);
+  if (!opened && doc.data) setOpened(doc.data);
+  if (opened) return <Editor initial={opened} onDirty={onDirty} />;
   if (doc.error) return <div className="p-6"><ErrorBox error={doc.error} /></div>;
-  return <Editor initial={doc.data!} />;
+  return <div className="flex flex-1 items-center justify-center"><Spinner label="Opening report…" /></div>;
 }
 
 /** One open report: its edit history (RD-0.5), save, and the views over the document. */
-function Editor({ initial }: { initial: DesignerDocument }) {
+function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (path: string, dirty: boolean) => void }) {
   const history = useRef(new History(initial));
   const [d, setD] = useState(initial);
   /** RD-6.1: the sub-report open in its own tab, if any; `v` is what the canvas and panels show. */
@@ -120,6 +153,8 @@ function Editor({ initial }: { initial: DesignerDocument }) {
   const [preview, setPreview] = useState<'off' | 'split' | 'full'>('off');
   /** RD-8.1: the chart open in the chart dialog. */
   const [charting, setCharting] = useState<string | null>(null);
+  /** RD-9.1: the crosstab open in its dialog: one in the report, or a new one for a band. */
+  const [crosstab, setCrosstab] = useState<{ id?: string; band?: string } | null>(null);
   /** RD-3.1: the data sources as last saved (a preview and a field list read the stored file). */
   const [storedSources, setStoredSources] = useState(initial.report.dataSources);
   const h = history.current;
@@ -148,30 +183,73 @@ function Editor({ initial }: { initial: DesignerDocument }) {
     const el = paletteElement(t, at, value);
     if (edit(insertOp(band, el))) setSelected(el.id);
   }, [edit]);
+  // RD-8.2: a new chart reads the report's fields first, then its dialog opens
+  const current = useCallback(() => history.current.doc, []);
+  const added = useCallback((id: string) => { setSelected(id); setCharting(id); }, [setSelected]);
+  const { add: addChart, adding } = useAddChart({ doc: v, md: md.data, current, edit, onAdded: added });
   const insert = useCallback((t: ElementTypeInfo, band: DesignerElement, at?: { x: number; y: number }) => {
     if (needsImage(t.name)) setPendingImage({ t, band, at });
+    else if (t.name === CHART) void addChart(t, band, at);
+    else if (t.name === CROSSTAB) {
+      const into = crosstabBand(v.report, band.id);
+      if (into && !lockedBy(v.report, into.id)) setCrosstab({ band: into.id });
+      else toast('A crosstab goes into a report or group header or footer, the details or the no-data band', 'error');
+    }
     else place(t, band, at);
-  }, [place]);
-  const undo = useCallback(() => setD(history.current.undo()), []);
-  const redo = useCallback(() => setD(history.current.redo()), []);
+  }, [addChart, place, v.report]);
+  const step = useCallback((run: () => DesignerDocument) => {
+    try {
+      setD(run());
+    } catch (e) {
+      // RD-9.1: a save made that part of a crosstab anew
+      setD(history.current.doc);
+      toast(e instanceof OpError ? 'That change belongs to a part of a crosstab that was made anew, so this step was left out' : String(e), 'error');
+    }
+  }, []);
+  const undo = useCallback(() => step(() => history.current.undo()), [step]);
+  const redo = useCallback(() => step(() => history.current.redo()), [step]);
+  const savingNow = useRef(false);
+  const queries = useQueryClient();
   const save = useCallback(async () => {
+    if (savingNow.current) return;
+    savingNow.current = true;
     setSaving(true);
     try {
-      const r = await designerApi.save(history.current.doc);
+      const sent = history.current.doc;
+      const r = await designerApi.save(sent);
+      // CWBA-429: what was read from the file before this save is out of date, and a server that keeps no versions gives
+      // the file the same version as before. The canvas goes back to the stored layout now, so it must not find the old one.
+      if (r.saved) queries.removeQueries({ queryKey: ['designerLayout', history.current.doc.path], type: 'inactive' });
       history.current.saved(r.fileVersion, r.lastModified);
       setD(history.current.doc);
       // the saved document's queries are now the stored ones (renamed queries keep their new names)
       if (r.saved) {
         const fresh = await designerApi.document(history.current.doc.path);
         setStoredSources(fresh.report.dataSources);
+        // and its elements have the ids of the saved file (edits made meanwhile included)
+        const ids = fresh.fileVersion === r.fileVersion ? SavedIds.between(sent, fresh) : null;
+        if (ids) {
+          history.current.renumber(ids);
+          setD(history.current.doc);
+          setSelection((old) => old.map(ids.id));
+          setFocus((old) => (old ? ids.id(old) : old));
+          setCharting((old) => (old ? ids.id(old) : old));
+          setCrosstab((old) => (old ? { ...(old.id ? { id: ids.id(old.id) } : {}), ...(old.band ? { band: ids.id(old.band) } : {}) } : old));
+          setQuickFor((old) => (old ? ids.id(old) : old));
+        }
+        // after the document, whose new ids the next save needs
+        for (const k of ['designerFields', 'designerPreview', 'parameterPreview']) void queries.invalidateQueries({ queryKey: [k, history.current.doc.path] });
       }
       toast(r.saved ? 'Saved' : 'Nothing to save');
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
+      savingNow.current = false;
       setSaving(false);
+      // also when the save ended behind another tab, where effects don't run
+      onDirty(initial.path, history.current.dirty);
     }
-  }, []);
+  }, [initial.path, onDirty]);
   // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z (or Ctrl+Y), Ctrl/Cmd+S; typing in a field keeps the field's own undo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -186,13 +264,22 @@ function Editor({ initial }: { initial: DesignerDocument }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo, save]);
-  // leaving with unsaved changes asks first
-  useEffect(() => {
-    if (!h.dirty) return;
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [d, h]);
+  // the tab shows whether there are unsaved changes, and closing it or leaving the page asks first
+  useEffect(() => onDirty(initial.path, h.dirty), [d, h, initial.path, onDirty]);
+  /** A chart or crosstab opens in its dialog, a sub-report in its own tab. */
+  const open = (id: string) => {
+    setSelection([id]);
+    const type = find(v.report, id)?.type;
+    if (type === CHART) setCharting(id);
+    else if (type !== CROSSTAB) setFocus(id);
+    else if (!lockedBy(v.report, id)) setCrosstab({ id });
+  };
+  /** RD-9.1: a crosstab's headers and cells in its own tab. */
+  const look = (id: string) => { setFocus(id); setSelection([id]); };
+  const trail = pathTo(d, focus);
+  const inner = !!v.report.crosstab;
+  /** The report around an open crosstab, whose queries and fields the crosstab uses. */
+  const around = inner ? viewOf(d, trail[trail.length - 2]?.id ?? null) : v;
   const sel = find(v.report, selected) ?? v.report;
   const parent = parentOf(v.report, sel.id);
   const locked = readOnlyParts(v.report);
@@ -203,7 +290,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
       {focus && v.focus && (
         <nav aria-label="Sub-report" className="flex items-center gap-1 border-b border-line bg-accent-soft/40 px-3 py-1 text-[13px]">
           <button className="text-accent hover:underline" onClick={() => { setFocus(null); setSelection(['r']); }}>{label(d.report)}</button>
-          {pathTo(d, focus).map((s, i, all) => (
+          {trail.map((s, i, all) => (
             <span key={s.id} className="flex items-center gap-1">
               <span aria-hidden="true" className="text-ink-faint">›</span>
               {i === all.length - 1 ? <strong>{subReportLabel(s)}</strong>
@@ -211,7 +298,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
             </span>
           ))}
           <span className="ml-2 text-xs text-ink-soft">Saving saves the whole report.</span>
-          <button aria-label="Close the sub-report" className="ml-auto rounded p-1 text-ink-faint hover:bg-sunken" onClick={() => { setFocus(null); setSelection(['r']); }}><X size={14} /></button>
+          <button aria-label={inner ? 'Close the crosstab' : 'Close the sub-report'} className="ml-auto rounded p-1 text-ink-faint hover:bg-sunken" onClick={() => { setFocus(null); setSelection(['r']); }}><X size={14} /></button>
         </nav>
       )}
       <div className="flex items-center gap-1 border-b border-line bg-surface px-3 py-1">
@@ -219,6 +306,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
         <Button size="sm" variant="ghost" disabled={!h.canUndo} onClick={undo} aria-label="Undo"><Undo2 size={15} /></Button>
         <Button size="sm" variant="ghost" disabled={!h.canRedo} onClick={redo} aria-label="Redo"><Redo2 size={15} /></Button>
         <span className="ml-2 text-xs text-ink-soft">{h.dirty ? 'Unsaved changes' : 'Saved'}</span>
+        {adding && <span role="status" className="ml-2 text-xs text-ink-soft">Adding the chart…</span>}
         <label className="ml-4 flex items-center gap-1 text-xs text-ink-soft">Zoom
           <select aria-label="Zoom" className="h-7 rounded-md border border-line bg-surface px-1 text-xs text-ink" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
             {[0.5, 0.75, 1, 1.25, 1.5, 2].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
@@ -231,29 +319,25 @@ function Editor({ initial }: { initial: DesignerDocument }) {
         <Button size="sm" variant="ghost" aria-pressed={preview !== 'off'} onClick={() => setPreview((p) => (p === 'off' ? 'split' : 'off'))}><Eye size={15} /> Preview</Button>
         <ExportMenu doc={d} />
         <ArrangeMenu api={canvas} report={v.report} md={md.data} edit={edit}
-          selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e && !lockedBy(v.report, e.id) && CONTAINERS.has(parentOf(v.report, e.id)?.type ?? ''))} />
+          selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e && !inner && !e.crosstab && !lockedBy(v.report, e.id) && CONTAINERS.has(parentOf(v.report, e.id)?.type ?? ''))} />
         <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge.</span>
       </div>
       <div className="flex min-h-0 flex-1">
         <aside aria-label="Structure" className={cx('w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2', preview === 'full' && 'hidden')}>
-          <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Insert</div>
-          {md.error ? <div className="px-3 pb-2 text-xs text-danger">The palette couldn't be loaded: {(md.error as Error).message}</div>
+          {!inner && <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Insert</div>}
+          {inner ? null : md.error ? <div className="px-3 pb-2 text-xs text-danger">The palette couldn't be loaded: {(md.error as Error).message}</div>
             : <Palette types={types} onInsert={(t) => {
               const band = insertTarget(v.report, selected);
               if (band) insert(t, band);
               else toast(`Select a band (or an element in one) to add a ${typeLabel(t).toLowerCase()} to it, or drag it onto a band`, 'error');
             }} />}
           <div className="mt-3 border-t border-line pt-2">
-            <StructurePanel doc={v} onOpen={(id) => { setFocus(id); setSelection([id]); }} stored={storedSources} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit} actions={clip} />
+            <StructurePanel doc={v} onOpen={open} onLook={look} stored={storedSources} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit} actions={clip} />
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
         <main className={cx('min-h-0 flex-1 overflow-auto bg-canvas p-6', preview === 'full' && 'hidden')}>
-          <BandCanvas doc={v} edited={h.dirty} onOpen={(id) => {
-            setSelection([id]);
-            if (find(v.report, id)?.type === CHART) setCharting(id);
-            else setFocus(id);
-          }} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
+          {inner ? <CrosstabCanvas report={v.report} zoom={zoom} selection={selection} onSelect={setSelection} onEdit={() => setCrosstab({ id: v.report.id })} /> : <BandCanvas doc={v} edited={h.dirty} onOpen={open} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
             onMenu={(el, at) => setCanvasMenu({ el, at })}
             onDrop={(what, band, at) => {
               if ('palette' in what) {
@@ -264,7 +348,7 @@ function Editor({ initial }: { initial: DesignerDocument }) {
                 const r = fieldDropOps(what.field, v, band, at, types);
                 if (r && edit({ kind: 'batch', ops: r.ops })) setSelected(r.id);
               }
-            }} />
+            }} />}
         </main>
         {preview !== 'off' && <ReportPreview doc={d} full={preview === 'full'} onFull={(f) => setPreview(f ? 'full' : 'split')} onClose={() => setPreview('off')} />}
         </div>
@@ -272,14 +356,25 @@ function Editor({ initial }: { initial: DesignerDocument }) {
           {selection.length > 1 && <div className="mb-3 rounded-md bg-sunken px-2 py-1.5 text-xs text-ink-soft">{selection.length} elements selected; the last one selected is shown.</div>}
           <Details doc={v} el={sel} parent={parent} lock={lockedBy(v.report, sel.id)} edit={edit} onDeleted={() => setSelected(parent?.id ?? v.report.id)} />
           {sel.type === CHART && !lockedBy(v.report, sel.id) && <Button size="sm" className="mt-3" onClick={() => setCharting(sel.id)}>Edit chart…</Button>}
+          {sel.type === CROSSTAB && !lockedBy(v.report, sel.id) && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => setCrosstab({ id: sel.id })}>Edit crosstab…</Button>
+              {!inner && <Button size="sm" variant="ghost" onClick={() => look(sel.id)}>Headers and cells…</Button>}
+            </div>
+          )}
           <div className="mt-4 border-t border-line pt-3">
-            <PropertySheet md={md.data} report={v.report} edit={edit} path={v.path} fileVersion={d.fileVersion}
+            <PropertySheet md={md.data} report={v.report} edit={edit} path={v.path} fileVersion={d.fileVersion} fixed={selection.some((id) => inCrosstab(v.report, id)) ? fixedInCrosstab : undefined}
               selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e)}
-              locked={selection.map((id) => lockedBy(v.report, id)).find(Boolean) ? 'Part of the selection is read-only on the web: its properties are shown for reference.' : undefined} />
+              locked={selection.map((id) => lockedBy(v.report, id)).find(Boolean) ? 'Part of the selection is read-only on the web: its properties are shown for reference.'
+                : selection.some((id) => find(v.report, id)?.crosstab) ? 'A crosstab is changed with Edit crosstab… and Headers and cells…; its own properties are shown for reference.' : undefined} />
           </div>
         </aside>
       </div>
       {charting && find(v.report, charting) && <ChartEditor key={charting} doc={v} el={find(v.report, charting)!} md={md.data} edit={edit} onClose={() => setCharting(null)} />}
+      {crosstab && (crosstab.id ? find(v.report, crosstab.id)?.crosstab : find(v.report, crosstab.band!)) && (
+        <CrosstabEditor key={crosstab.id ?? 'new'} doc={around} el={crosstab.id ? find(v.report, crosstab.id) : null} band={crosstab.band ? find(v.report, crosstab.band) : null} md={md.data} edit={edit}
+          onClose={(added) => { setCrosstab(null); if (added) setSelected(added); }} />
+      )}
       {/* RD-5.3: a canvas element's menu; a number field offers quick functions */}
       <PointMenu at={canvasMenu?.at ?? null} onClose={() => setCanvasMenu(null)}
         items={canvasMenu ? [
@@ -326,6 +421,7 @@ function parentOf(root: DesignerElement, id: string): DesignerElement | null {
     if (p) return p;
   }
   for (const s of root.subreports ?? []) {
+    if (s.id === id && s.crosstab) return root;
     const p = parentOf(s, id);
     if (p) return p;
   }
@@ -341,11 +437,22 @@ function find(e: DesignerElement, id: string): DesignerElement | null {
   return null;
 }
 
+/** RD-7.3: an element's link in a few words. */
+function linkSummary(el: DesignerElement): string {
+  const l = linkOf(el);
+  return l.kind === 'report' ? `Opens ${l.path.split('/').pop()}` : l.kind === 'url' ? l.url : l.kind === 'formula' ? 'A computed link' : 'No link';
+}
+
 function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocument; el: DesignerElement; parent: DesignerElement | null; lock: DesignerElement | null; edit: (op: Op) => void; onDeleted: () => void }) {
   const [name, setName] = useState(el.name ?? '');
   useEffect(() => setName(el.name ?? ''), [el.id, el.name]);
+  const [linking, setLinking] = useState(false);
+  const active = doc.report.query ?? null;
+  const fieldList = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active, doc.focus),
+    enabled: linking, staleTime: Infinity, retry: false });
+  const fieldNames = (fieldList.data?.fields ?? []).map((f) => f.name);
   // a read-only part may still be deleted whole; what is inside one can't change
-  const deletable = !!parent && CONTAINERS.has(parent.type) && (!lock || lock.id === el.id);
+  const deletable = !!parent && CONTAINERS.has(parent.type) && !inCrosstab(doc.report, el.id) && (!lock || lock.id === el.id);
   const exprs = Object.keys(el.styleExpressions).length + Object.values(el.attributeExpressions).reduce((n, a) => n + Object.keys(a).length, 0);
   return (
     <div className="flex flex-col gap-4">
@@ -365,8 +472,16 @@ function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocu
           onBlur={() => { if (name !== (el.name ?? '')) edit({ kind: 'rename', id: el.id, name: name || undefined }); }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       </label>
+      {deletable && !BAND_LABEL[el.type] && el.type !== 'band' && !el.crosstab && (
+        // RD-7.3: where clicking it goes
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" disabled={!!lock} onClick={() => setLinking(true)}><Link2 size={14} /> Link…</Button>
+          <span className="truncate text-xs text-ink-soft">{linkSummary(el)}</span>
+          <LinkDialog el={el} fields={fieldNames} open={linking} edit={edit} onClose={() => setLinking(false)} />
+        </div>
+      )}
       {deletable && (
-        <Button size="sm" variant="ghost" onClick={() => { edit({ kind: 'delete', id: el.id }); onDeleted(); }}><Trash2 size={14} /> Delete element</Button>
+        <Button size="sm" variant="ghost" onClick={() => { edit({ kind: 'delete', id: el.id }); onDeleted(); }}><Trash2 size={14} /> {el.crosstab ? 'Delete crosstab' : 'Delete element'}</Button>
       )}
       {el.id === 'r' && (
         <div>

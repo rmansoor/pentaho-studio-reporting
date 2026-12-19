@@ -81,10 +81,24 @@ describe('the chart dialog (RD-8.1)', () => {
     await open(d, d.report.children![0].children![0]);
     await type('Chart type', P('BarLineChartExpression'));
     expect(field<HTMLSelectElement>('Data for the first plot').value).toBe(P('collectors.CategorySetDataCollector'));
-    expect(field<HTMLSelectElement>('Data for the second plot').value).toBe('');
+    expect(field<HTMLSelectElement>('Data for the second plot').value).toBe(P('collectors.CategorySetDataCollector'));
+    expect(document.querySelector('[aria-label="valueColumn"]')!.textContent).toContain('Sales');
     await type('Chart type', P('PieChartExpression'));
     await act(async () => button('Cancel').click());
     expect([edits.length, closed]).toEqual([0, 1]);
+  });
+
+  it('ticks an option that is on by default, and one click turns it off (CWBA-441)', async () => {
+    const d = doc({ children: [header('r.0', chartElement())] });
+    delete chartOf(d.report.children![0].children![0])!.chart.properties!.showLegend;
+    await open(d, d.report.children![0].children![0]);
+    await act(async () => button('Look').click());
+    const box = () => [...document.querySelectorAll('label')].find((l) => l.textContent!.trim() === 'showLegend')!.querySelector('input')!;
+    expect(box().checked).toBe(true);
+    await act(async () => box().click());
+    expect(box().checked).toBe(false);
+    await act(async () => button('Apply').click());
+    expect(chartOf(apply(d, edits[0]).doc.report.children![0].children![0])!.chart.properties!.showLegend).toBe('false');
   });
 
   it("shows the server's refusal before Apply", async () => {

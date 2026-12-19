@@ -1,3 +1,4 @@
+import { crosstabLabel } from './crosstab';
 import type { DesignerDocument, DesignerElement } from './designerApi';
 import { newElement } from './ops';
 
@@ -19,7 +20,7 @@ export function find(e: DesignerElement, id: string): DesignerElement | null {
 export function viewOf(doc: DesignerDocument, focus: string | null): DesignerDocument {
   if (!focus) return doc;
   const sub = find(doc.report, focus);
-  if (!sub || sub.type !== 'sub-report') return doc;
+  if (!sub || (sub.type !== 'sub-report' && !sub.crosstab)) return doc;
   return { ...doc, report: sub, focus, whole: doc };
 }
 
@@ -27,7 +28,7 @@ export function viewOf(doc: DesignerDocument, focus: string | null): DesignerDoc
 export function pathTo(doc: DesignerDocument, focus: string | null): DesignerElement[] {
   const out: DesignerElement[] = [];
   const walk = (e: DesignerElement, trail: DesignerElement[]): boolean => {
-    const here = e.type === 'sub-report' ? [...trail, e] : trail;
+    const here = e.type === 'sub-report' || e.crosstab ? [...trail, e] : trail;
     if (e.id === focus) {
       out.push(...here);
       return true;
@@ -40,6 +41,7 @@ export function pathTo(doc: DesignerDocument, focus: string | null): DesignerEle
 
 /** A sub-report's name for tabs and menus. */
 export function subReportLabel(el: DesignerElement): string {
+  if (el.crosstab) return crosstabLabel(el);
   return el.name && !el.name.startsWith('anonymous') ? el.name : el.query ? `Sub-report (${el.query})` : 'Sub-report';
 }
 

@@ -152,4 +152,38 @@ class TableEditorTest {
     t.withArray( "rows" ).addArray().add( "a" ).add( "b" );
     assertTrue( refusal( doc ).contains( "more values" ) );
   }
+
+  /**
+   * CWBA-440: a day is that day where the server is, as the report viewer reads it (its yyyy-MM-dd has the server's
+   * time zone) and as reports print it: west and east of UTC, and where a clock change skips midnight.
+   */
+  @Test
+  void aDayIsADayInTheServersTimeZone() throws Exception {
+    java.util.TimeZone before = java.util.TimeZone.getDefault();
+    try {
+      for ( String zone : new String[] { "America/Los_Angeles", "America/New_York", "UTC", "Asia/Kolkata", "Pacific/Auckland", "Pacific/Kiritimati" } ) {
+        java.util.TimeZone.setDefault( java.util.TimeZone.getTimeZone( zone ) );
+        for ( String day : new String[] { "2026-10-01", "2026-03-08", "2026-12-31", "1999-01-01" } ) {
+          java.util.Date viewer = new java.text.SimpleDateFormat( "yyyy-MM-dd" ).parse( day );
+          assertEquals( viewer, TableSources.convert( "", day, java.util.Date.class ), zone + " " + day );
+          assertEquals( new java.sql.Date( viewer.getTime() ), TableSources.convert( "", day, java.sql.Date.class ), zone );
+          assertEquals( new java.sql.Timestamp( viewer.getTime() ), TableSources.convert( "", day, java.sql.Timestamp.class ), zone );
+          // the document shows the same day, and reads its own text back to the same time
+          assertEquals( day + "T00:00:00.000", TableSources.text( viewer ), zone );
+          assertEquals( viewer, TableSources.convert( "", TableSources.text( viewer ), java.util.Date.class ), zone );
+          // a report prints it
+          assertEquals( day, java.text.MessageFormat.format( "{0,date,yyyy-MM-dd}", TableSources.convert( "", day, java.util.Date.class ) ), zone );
+        }
+        // a text with its own time zone keeps it
+        assertEquals( java.time.Instant.parse( "2026-10-01T04:00:00Z" ), ( (java.util.Date) TableSources.convert( "", "2026-10-01T00:00:00.000-0400", java.util.Date.class ) ).toInstant(), zone );
+        assertThrows( DocumentApplier.Refused.class, () -> TableSources.convert( "t", "2026-02-30", java.util.Date.class ) );
+        assertThrows( DocumentApplier.Refused.class, () -> TableSources.convert( "t", "2026-10-01x", java.util.Date.class ) );
+      }
+      // in 2018 the clocks in Sao Paulo went from 23:59 to 01:00 on this day
+      java.util.TimeZone.setDefault( java.util.TimeZone.getTimeZone( "America/Sao_Paulo" ) );
+      assertEquals( "2018-11-04T01:00:00.000", TableSources.text( TableSources.convert( "", "2018-11-04", java.util.Date.class ) ) );
+    } finally {
+      java.util.TimeZone.setDefault( before );
+    }
+  }
 }

@@ -1,6 +1,7 @@
-import { Calendar, Circle, Hash, Image, ImagePlus, Link, MessageSquareText, Minus, Rows3, SeparatorVertical, Shapes, Square, TextCursorInput, Type, Upload } from 'lucide-react';
+import { Barcode, Calendar, ChartColumn, ChartLine, ChartNoAxesColumn, ChartPie, Circle, Gauge, Hash, Image, ImagePlus, Link, MessageSquareText, Minus, Rows3, SeparatorVertical, Shapes, Square, Table2, TextCursorInput, Type, Upload } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Button, Field, Modal, inputCls } from '@studio/common/components/ui';
+import { CHART } from './charts';
 import type { DocValue, ElementTypeInfo } from './designerApi';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, PALETTE_MIME, embeddedImage, imageUrl } from './paletteModel';
 
@@ -17,11 +18,18 @@ const ICONS: Record<string, ReactNode> = {
   'horizontal-line': <Minus size={16} />,
   'vertical-line': <SeparatorVertical size={16} />,
   band: <Rows3 size={16} />,
+  'legacy-chart': <ChartColumn size={16} />,
+  'crosstab-report': <Table2 size={16} />,
+  'simple-barcodes': <Barcode size={16} />,
+  'bar-sparkline': <ChartNoAxesColumn size={16} />,
+  'line-sparkline': <ChartLine size={16} />,
+  'pie-sparkline': <ChartPie size={16} />,
+  'survey-scale': <Gauge size={16} />,
 };
 
 /** The engine's display name, readable (English names are the type names: "text-field"). */
 export const typeLabel = (t: ElementTypeInfo) => {
-  const l = t.label.replace(/-/g, ' ');
+  const l = t.name === CHART ? 'chart' : t.name === 'simple-barcodes' ? 'barcode' : t.label.replace(/-/g, ' ');
   return l.charAt(0).toUpperCase() + l.slice(1);
 };
 

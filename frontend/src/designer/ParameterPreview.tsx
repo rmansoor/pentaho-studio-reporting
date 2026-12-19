@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { cx } from '@studio/common/components/ui';
 import { parametersApi, type PanelParameter, type ParameterPanel, type ReportParameter } from './designerApi';
 import { controlFor, dayOf, fromText, pick, sent } from './parameterPanel';
@@ -58,7 +58,8 @@ export function ParameterFields({ panel, busy = false, onChange }: { panel: Para
 function Field({ p, onChange }: { p: PanelParameter; onChange: (v: string | string[]) => void }) {
   const control = controlFor(p);
   const choices = p.choices ?? [];
-  const id = `pp-${p.name}`;
+  // unique on the page, which also has the other open reports
+  const id = `pp-${useId()}`;
   const choose = (value: string) => onChange(sent(pick(p.value, value, p.multi), p.multi));
   const horizontal = p.layout === 'horizontal';
   let body;

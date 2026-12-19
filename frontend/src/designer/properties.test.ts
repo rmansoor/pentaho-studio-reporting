@@ -56,6 +56,18 @@ describe('the rows', () => {
     expect(editorFor({ name: 'stroke', label: 'stroke', type: 'java.awt.Stroke' }, 'stroke')).toBe('readonly');
     expect(row(rows(md, [el('b', 'text-field')], false).styles, 'stroke').readOnly).toBeTruthy();
   });
+
+  it('a sparkline takes its value from a formula, not typed text (RD-8.3)', () => {
+    const value = { namespace: CORE, name: 'value', label: 'value', type: 'java.lang.Object', role: 'Content', computed: true, expert: true };
+    const type = (name: string) => ({ name, label: name, hidden: false, container: false, styles: [], attributes: [value] });
+    const more = { ...md, elements: [type('pie-sparkline'), type('survey-scale'), type('legacy-chart')] } as unknown as DesignerMetadata;
+    const [r] = rows(more, [el('a', 'pie-sparkline'), el('b', 'survey-scale')], false).attributes;
+    expect(r).toMatchObject({ name: 'value', editor: 'readonly' });
+    expect(r.readOnly).toBeUndefined();
+    expect(r.formulaOnly).toContain('formula');
+    expect(rows(more, [el('c', 'legacy-chart')], true).attributes).toEqual([]);
+    expect(rows(more, [el('a', 'pie-sparkline'), el('c', 'legacy-chart')], true).attributes).toEqual([]);
+  });
 });
 
 describe('values', () => {

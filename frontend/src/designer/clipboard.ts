@@ -1,3 +1,4 @@
+import { CHART, chartUses, pasteableChart } from './charts';
 import type { DesignerDocument, DesignerElement, DesignerMetadata, DocValue } from './designerApi';
 import { messageFields } from './morph';
 import { CONTAINERS, newId, type Op } from './ops';
@@ -18,7 +19,7 @@ export const MAX_DEPTH = 8;
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
 
 /** Types that can be pasted: those the palette inserts (RD-1.3); others are read-only on the web. */
-export const PASTEABLE = new Set(['label', 'text-field', 'number-field', 'date-field', 'message', 'content', 'content-field', 'rectangle', 'ellipse', 'horizontal-line', 'vertical-line', 'band']);
+export const PASTEABLE = new Set(['label', 'text-field', 'number-field', 'date-field', 'message', 'content', 'content-field', 'rectangle', 'ellipse', 'horizontal-line', 'vertical-line', 'band', CHART, 'simple-barcodes', 'bar-sparkline', 'line-sparkline', 'pie-sparkline', 'survey-scale']);
 
 export interface Clip {
   kind: typeof CLIP_KIND;
@@ -136,12 +137,13 @@ export function knownFields(doc: DesignerDocument): Set<string> {
   return out;
 }
 
-/** The fields an element shows: its field, or the $(FIELD) references of a message. */
+/** The fields an element shows: its field, the $(FIELD) references of a message, or a chart's data. */
 function usedFields(e: DesignerElement): string[] {
   const core = e.attributes[CORE] ?? {};
   const out: string[] = [];
   if (typeof core.field === 'string' && core.field) out.push(core.field);
   if (e.type === 'message' && typeof core.value === 'string') out.push(...messageFields(core.value).map((f) => f.field));
+  out.push(...chartUses(e));
   return out;
 }
 
@@ -151,6 +153,8 @@ export interface Paste {
   ids: string[];
   /** Elements left out, and why. */
   refused: string[];
+  /** What pasted elements had to leave behind (a chart's script). */
+  notes: string[];
   /** Fields the pasted elements use that the report doesn't (check its query has them). */
   missingFields: string[];
 }
@@ -161,7 +165,7 @@ export interface Paste {
  * left out with the reason.
  */
 export function pasteOps(clip: Clip, doc: DesignerDocument, band: DesignerElement, offset = { x: 0, y: 0 }): Paste {
-  const out: Paste = { ops: [], ids: [], refused: [], missingFields: [] };
+  const out: Paste = { ops: [], ids: [], refused: [], notes: [], missingFields: [] };
   const known = knownFields(doc);
   const fields = new Set<string>();
   const label = (e: DesignerElement) => `${e.type}${e.name && !e.name.startsWith('anonymous') ? ` "${e.name}"` : ''}`;
@@ -179,7 +183,9 @@ export function pasteOps(clip: Clip, doc: DesignerDocument, band: DesignerElemen
     }
     return null;
   };
-  const renew = (e: DesignerElement, top: boolean): DesignerElement => {
+  const renew = (from: DesignerElement, top: boolean): DesignerElement => {
+    const { el: e, notes } = pasteableChart(from, clip.source === doc.path);
+    out.notes.push(...notes);
     usedFields(e).forEach((x) => fields.add(x));
     const styles = { ...e.styles };
     if (top) {

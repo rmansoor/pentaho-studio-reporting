@@ -116,4 +116,34 @@ class ReportExportTest {
       ReportExport.maxBytes = was;
     }
   }
+
+  @Test
+  void anExportCutAtTheRowLimitSaysSo() throws Exception {
+    // review of #78: the file's totals cover only the rows read
+    byte[] prpt = DocumentWriter.write( ReportPreviewTest.report( ReportExport.MAX_ROWS + 10 ) );
+    assertTrue( export( prpt, ReportExport.Format.CSV ).rowsCut() );
+    assertFalse( export( DocumentWriter.write( ReportPreviewTest.report( 5 ) ), ReportExport.Format.CSV ).rowsCut() );
+  }
+
+  /** CWBA-442: the one file of an HTML export has the report's pictures. (Rich text has only JPEGs: the engine drops others.) */
+  @Test
+  void htmlHasThePictures() throws Exception {
+    DrawnElementsTest.boot();
+    byte[] stored = DocumentWriter.write( DrawnElementsTest.data( "AB-1", "AB-2", "AB-3" ) );
+    com.fasterxml.jackson.databind.node.ObjectNode doc = DocumentSaveTest.doc( stored );
+    com.fasterxml.jackson.databind.node.ObjectNode n = PaletteInsertTest.insert(
+      (com.fasterxml.jackson.databind.node.ArrayNode) PaletteInsertTest.details( doc ).withArray( "children" ), "simple-barcodes", 0 );
+    ( (com.fasterxml.jackson.databind.node.ObjectNode) n.get( "styles" ) ).put( "x", "60" ).put( "y", "0" ).put( "min-width", "200" ).put( "min-height", "40" );
+    DrawnElementsTest.field( "V" ).accept( n );
+    byte[] prpt = ReportPreview.edited( stored, doc );
+
+    String html = new String( export( prpt, ReportExport.Format.HTML ).bytes(), StandardCharsets.UTF_8 );
+    java.util.List<String> images = DrawnElementsTest.images( JsonNodeFactory.instance.objectNode().put( "html", html ) );
+    assertEquals( 3, images.size(), html );
+    for ( String image : images ) {
+      assertTrue( DrawnElementsTest.ink( image ) > 100, "a barcode is drawn" );
+    }
+    assertFalse( html.contains( "img-" ), "every picture's place is filled" );
+    assertTrue( html.contains( "<style" ), "the styles are in the page" );
+  }
 }

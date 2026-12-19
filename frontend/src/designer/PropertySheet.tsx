@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Lock, RotateCcw } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Button, cx, toast } from '@studio/common/components/ui';
 import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
 import type { Op } from './ops';
@@ -16,7 +16,7 @@ import { expressionOf, formulasOf, formulaOp, setFormulaOps, type FormulaRef } f
  * lengths in points or percent, true/false, numbers, text. Inherited values are shown where an element sets none;
  * an edit applies to every selected element, as one undo step.
  */
-export function PropertySheet({ md, report, selected, edit, locked, path, fileVersion }: {
+export function PropertySheet({ md, report, selected, edit, locked, path, fileVersion, fixed }: {
   md: DesignerMetadata | undefined;
   report: DesignerElement;
   /** The report (the formula editor's fields and data, RD-2.2). */
@@ -26,6 +26,8 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   edit: (op: Op) => boolean | void;
   /** Why the selection can't be changed (a read-only part), if it can't. */
   locked?: string;
+  /** Why a property of the selection can't be changed here, if it can't (RD-9.1: a crosstab's fields and titles). */
+  fixed?: (selected: DesignerElement[], namespace: string | undefined, name: string) => string | undefined;
 }) {
   const [tab, setTab] = useState<'style' | 'attributes' | 'expressions'>('style');
   const [editing, setEditing] = useState<FormulaRef | null>(null);
@@ -42,7 +44,10 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   const [expert, setExpert] = useState(false);
   const [filter, setFilter] = useState('');
   const all = useMemo(() => (md ? rows(md, selected, expert) : { styles: [], attributes: [] }), [md, selected, expert]);
-  const list = (tab === 'style' ? all.styles : all.attributes).filter((r) => !filter || `${r.info.label} ${r.name} ${r.info.group ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
+  const list = (tab === 'style' ? all.styles : all.attributes).map((r) => {
+    const why = fixed && r.kind === 'attribute' ? fixed(selected, r.namespace, r.name) : undefined;
+    return why ? { ...r, readOnly: why } : r;
+  }).filter((r) => !filter || `${r.info.label} ${r.name} ${r.info.group ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
   const groups = useMemo(() => {
     const g = new Map<string, Row[]>();
     for (const r of list) g.set(r.info.group ?? 'Other', [...(g.get(r.info.group ?? 'Other') ?? []), r]);
@@ -159,7 +164,7 @@ function PropertyRow({ row, report, selected, disabled, onSet, onFormula }: {
   const [draft, setDraft] = useState(mixed ? '' : text(value));
   useEffect(() => setDraft(mixed ? '' : text(value)), [value, mixed, row.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const structured = value !== undefined && typeof value !== 'string';
-  const ro = disabled || !!row.readOnly || structured;
+  const ro = disabled || !!row.readOnly || !!row.formulaOnly || structured;
   const commit = (t: string) => {
     // leaving a box whose text wasn't changed edits nothing (34% shown for the stored -34.0 is the same value)
     if (t === (mixed ? '' : text(value))) return;
@@ -173,12 +178,13 @@ function PropertyRow({ row, report, selected, disabled, onSet, onFormula }: {
     if (r.value !== (typeof value === 'string' ? value : undefined) || mixed) onSet(r.value);
   };
   const placeholder = mixed ? '(mixed)' : inh ? `${text(inh.value)} (inherited)` : '';
-  const id = `prop-${row.key}`;
+  // unique on the page, which also has the other open reports
+  const id = `prop-${useId()}`;
   const listId = row.info.suggestions?.length ? `${id}-list` : undefined;
   const input = 'h-7 w-full min-w-0 rounded border border-line bg-surface px-1.5 text-xs text-ink disabled:bg-sunken disabled:text-ink-soft';
   let editor: React.ReactNode;
   if (ro) {
-    editor = <span className="truncate text-xs text-ink-soft" title={row.readOnly ?? (structured ? JSON.stringify(value) : undefined)}>{structured ? 'structured' : text(value) || placeholder || '—'}</span>;
+    editor = <span className="truncate text-xs text-ink-soft" title={row.readOnly ?? row.formulaOnly ?? (structured ? JSON.stringify(value) : undefined)}>{structured ? 'structured' : text(value) || placeholder || (anyExpr ? undefined : row.formulaOnly) || '—'}</span>;
   } else if (row.editor === 'boolean' || row.editor === 'choice') {
     const opts = row.editor === 'boolean' ? ['true', 'false'] : row.info.values!;
     editor = (

@@ -1,3 +1,4 @@
+import { sendable } from './crosstab';
 import { ApiError, CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
 import { pathId } from '@studio/common/lib/repo';
 
@@ -27,6 +28,36 @@ export interface DesignerElement {
   /** A report's functions and expressions (shown in the Data tab, RD-1.8; edited with the function editor, RD-5.2). */
   expressions?: ReportFunction[];
   dataSources?: DataSource[];
+  /** RD-9.1: a crosstab's definition; its children are what the server made from it. */
+  crosstab?: CrosstabDefinition;
+}
+
+/** RD-9.1: a row or column field of a crosstab. kind: what it holds, for the elements a new one gets. */
+export interface CrosstabColumn {
+  field: string;
+  title?: string;
+  totals: boolean;
+  totalsTitle?: string;
+  kind?: 'text' | 'number' | 'date';
+}
+
+export interface CrosstabMeasure {
+  field: string;
+  title?: string;
+  /** The engine's aggregation class (DesignerMetadata.aggregations); none shows the last value. */
+  aggregation?: string;
+  format?: string;
+  kind?: 'text' | 'number' | 'date';
+}
+
+export interface CrosstabDefinition {
+  rows: CrosstabColumn[];
+  columns: CrosstabColumn[];
+  /** Fields that make a crosstab for each of their values. */
+  others: string[];
+  measures: CrosstabMeasure[];
+  /** Why the web designer can't change it. */
+  readOnly?: string;
 }
 
 /** RD-5.2: a report function or expression. A stored one has its place as id (f0, f1...); a new one has none or new:. */
@@ -76,6 +107,8 @@ export interface ExpressionPropertyInfo {
   values?: string[];
   /** Texts the engine's own editor offers; others are allowed. */
   suggestions?: string[];
+  /** What a yes/no property is when it isn't set (CWBA-441). */
+  default?: string;
   /** RD-8.1: a text that is a colour or a font (SansSerif-bold-12). */
   format?: 'color' | 'font';
 }
@@ -100,12 +133,12 @@ export interface DesignerDocument {
 }
 
 export const designerApi = {
-  document: (path: string) => getJson<DesignerDocument>(`${DESIGNER_API}/document?path=${encodeURIComponent(path)}`),
+  document: (path: string) => whenFree(() => getJson<DesignerDocument>(`${DESIGNER_API}/document?path=${encodeURIComponent(path)}`)),
   create: (path: string) => postJson<{ path: string }>(`${DESIGNER_API}/document/new`, { path }),
   /** RD-0.2: save the document to its file; 409 (ApiError) when the file changed since it was opened. */
   save: async (doc: DesignerDocument) => {
     const res = await send('PUT', `${DESIGNER_API}/document`, {
-      body: JSON.stringify({ path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, document: doc }),
+      body: JSON.stringify({ path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, document: sendable(doc) }),
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     });
     const text = await res.text();
@@ -135,6 +168,7 @@ export function readOnlyParts(root: DesignerElement): DesignerElement[] {
       out.push(e);
       return;
     }
+    if (e.crosstab) return; // changed by its definition (RD-9.1)
     (e.children ?? []).forEach(walk);
     (e.subreports ?? []).forEach(walk);
   };
@@ -149,7 +183,26 @@ export interface DesignLayout {
   ms: number;
 }
 
-export async function sendJson<T>(method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+/**
+ * Asks again while the server is busy with this user's other requests (429, refused before it starts): it opens two
+ * reports at a time for each user, and after a save the document, the canvas and the fields are all read again (CWBA-429).
+ */
+async function whenFree<T>(ask: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  for (let wait = 200; ; wait *= 2) {
+    try {
+      return await ask();
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 429) || wait > 3200 || signal?.aborted) throw e;
+      await new Promise((r) => setTimeout(r, wait));
+      signal?.throwIfAborted();
+    }
+  }
+}
+
+export const sendJson = <T>(method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, signal?: AbortSignal): Promise<T> =>
+  whenFree(() => sendOnce<T>(method, url, body, signal), signal);
+
+async function sendOnce<T>(method: 'GET' | 'POST' | 'PUT', url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   // reads need no CSRF token; writes go through send(), which adds it
   const res = method === 'GET'
     ? await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' }, signal })
@@ -181,7 +234,7 @@ export const layoutApi = {
     sendJson<DesignLayout>('GET', `${DESIGNER_API}/layout?path=${encodeURIComponent(path)}${focus ? `&focus=${encodeURIComponent(focus)}` : ''}`, undefined, signal),
   /** The layout of the current, unsaved document (RD-1.2); of one sub-report of it in that sub-report's tab (RD-6.1). */
   edited: (doc: DesignerDocument, signal?: AbortSignal) =>
-    sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, doc.focus ? { path: doc.path, document: strip(doc.whole!), focus: doc.focus } : { path: doc.path, document: strip(doc) }, signal),
+    sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, doc.focus ? { path: doc.path, document: strip(sendable(doc.whole!)), focus: doc.focus } : { path: doc.path, document: strip(sendable(doc)) }, signal),
 };
 
 /** An element type as the engine describes it (RD-0.3); palette types carry Report Designer's insert defaults (RD-1.3). */
@@ -208,6 +261,8 @@ export interface DesignerMetadata {
   styles?: import('./properties').StyleInfo[];
   /** RD-5.2: the engine's expression types (functions and expressions) with their properties. */
   expressions?: ExpressionInfo[];
+  /** RD-9.1: what a crosstab's measure can be added up with. */
+  aggregations?: { class: string; label: string }[];
 }
 
 /** A field of the report (RD-1.9): a query column, a function or expression, or a parameter. */

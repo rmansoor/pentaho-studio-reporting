@@ -97,6 +97,27 @@ class MqlEditorTest {
     return (ObjectNode) doc.at( "/report/dataSources/0/mql" );
   }
 
+  /** The query text as QueryXmlHelper writes it (server 11.1): a sort names its column in the order element itself. */
+  @Test
+  void sortsAsTheServerWritesThemKeepTheirColumn() {
+    JsonNode q = MqlSources.parse( "<mql><domain_id>d</domain_id><model_id>m</model_id><options><disable_distinct>false</disable_distinct><limit>-1</limit></options>"
+      + "<selections><selection><view>CAT</view><column>COL</column><aggregation>SUM</aggregation></selection></selections><constraints/>"
+      + "<orders><order><direction>DESC</direction><view_id>CAT</view_id><column_id>COL</column_id><aggregation>SUM</aggregation></order></orders></mql>" );
+    JsonNode sort = q.path( "sorts" ).path( 0 );
+    assertEquals( "CAT", sort.path( "category" ).asText() );
+    assertEquals( "COL", sort.path( "column" ).asText() );
+    assertEquals( "SUM", sort.path( "aggregation" ).asText() );
+    assertEquals( "DESC", sort.path( "dir" ).asText() );
+  }
+
+  /** On a server, DocumentBuilderFactory.newInstance() finds Xerces, not the JDK's parser; saved queries must still be read. */
+  @Test
+  void savedQueriesAreReadWithTheServersXmlParser() {
+    assertEquals( "org.apache.xerces.jaxp.DocumentBuilderFactoryImpl", javax.xml.parsers.DocumentBuilderFactory.newInstance().getClass().getName() );
+    assertNotNull( MqlSources.parse( queries.get( "Query 1" ) ) );
+    MqlSources.raw( "q", pmdOf( report() ), queries.get( "Query 1" ) );
+  }
+
   @Test
   void orderStatusOpensInTheBuilder() throws Exception {
     ObjectNode doc = doc( report() );
@@ -141,6 +162,24 @@ class MqlEditorTest {
       throw new org.pentaho.studio.util.Json.BadRequest( "Unknown column NOPE" );
     };
     assertTrue( refusal( report(), doc ).contains( "Unknown column NOPE" ) );
+    // the metadata couldn't write the query: refused, not saved as it was or empty
+    MqlSources.build = q2 -> null;
+    assertTrue( refusal( report(), doc ).contains( "the query couldn't be built" ) );
+  }
+
+  /**
+   * CWBA-425: a query made in the builder has no text in the browser until the report is opened again. The next save
+   * sends the same form with an empty text, and must not empty the stored query.
+   */
+  @Test
+  void aBuiltQuerySavedAgainKeepsItsText() throws Exception {
+    MasterReport r = report();
+    ObjectNode doc = doc( r );
+    ( (ObjectNode) mql( doc ).get( "texts" ) ).put( "Query 1", "" );
+    assertEquals( queries.get( "Query 1" ), pmdOf( saved( r, doc ) ).getQuery( "Query 1" ) );
+    // edited as MQL (no form) and emptied: that is what was asked
+    ( (ObjectNode) mql( doc ).get( "builder" ) ).putNull( "Query 1" );
+    assertEquals( "", pmdOf( saved( r, doc ) ).getQuery( "Query 1" ) );
   }
 
   @Test

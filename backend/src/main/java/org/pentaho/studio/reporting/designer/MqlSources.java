@@ -49,7 +49,7 @@ final class MqlSources {
   /** The builder form to MQL for the signed-in user (the platform's metadata); replaceable in tests. */
   static Function<JsonNode, String> build = q -> {
     org.pentaho.metadata.query.model.Query query = new org.pentaho.studio.reporting.meta.MetadataResource()
-      .buildQuery( q, new LinkedHashMap<>(), false );
+      .buildQuery( q, new LinkedHashMap<>(), true );
     return new org.pentaho.metadata.query.model.util.QueryXmlHelper().toXML( query );
   };
   /** Why raw MQL can't be used (the platform's metadata reads it for the user), or null; replaceable in tests. */
@@ -131,8 +131,10 @@ final class MqlSources {
       }
       ArrayNode sorts = q.putArray( "sorts" );
       for ( Element o : children( first( root, "orders" ), "order" ) ) {
-        Element sel = first( o, "selection" );
-        sorts.addObject().put( "category", text( sel, "view" ) ).put( "column", text( sel, "column" ) )
+        // the metadata library writes a sort's column as view_id, column_id and aggregation in the order itself
+        boolean nested = first( o, "selection" ) != null;
+        Element sel = nested ? first( o, "selection" ) : o;
+        sorts.addObject().put( "category", text( sel, nested ? "view" : "view_id" ) ).put( "column", text( sel, nested ? "column" : "column_id" ) )
           .put( "aggregation", or( text( sel, "aggregation" ), "NONE" ) ).put( "dir", "DESC".equalsIgnoreCase( text( o, "direction" ) ) ? "DESC" : "ASC" );
       }
       if ( q.get( "domain" ).asText().isEmpty() || q.get( "model" ).asText().isEmpty() || cols.isEmpty() ) {
@@ -270,11 +272,15 @@ final class MqlSources {
     for ( String q : df.getQueryNames() ) {
       JsonNode b = after.path( "builder" ).get( q );
       String text = null;
-      if ( b != null && b.isObject() && !Objects.equals( before.path( "builder" ).get( q ), b ) ) {
+      boolean form = b != null && b.isObject();
+      if ( form && !Objects.equals( before.path( "builder" ).get( q ), b ) ) {
         text = built( where + ": query " + q, df, b );
       } else {
         JsonNode t = after.path( "texts" ).get( q );
-        if ( t != null && t.isTextual() && !t.asText().equals( df.getQuery( q ) ) ) {
+        // an empty text beside an unchanged form is a query made since the report was opened: the browser doesn't have
+        // its MQL yet, and the stored one stays (CWBA-425). A query emptied as MQL has no form
+        boolean unknown = form && t != null && t.asText().isBlank();
+        if ( t != null && t.isTextual() && !unknown && !t.asText().equals( df.getQuery( q ) ) ) {
           text = raw( where + ": query " + q, df, t.asText() );
         }
       }
@@ -297,7 +303,11 @@ final class MqlSources {
       throw new DocumentApplier.Refused( where + ": the query is too large" );
     }
     try {
-      return build.apply( b );
+      String text = build.apply( b );
+      if ( text == null || text.isBlank() ) {
+        throw new IllegalStateException(); // the metadata's writer answers null when it can't write a query; never save that as an empty one
+      }
+      return text;
     } catch ( RuntimeException e ) {
       String m = e.getMessage();
       throw new DocumentApplier.Refused( where + ": " + ( e instanceof org.pentaho.studio.util.Json.BadRequest && m != null ? m : "the query couldn't be built" ) );
@@ -335,7 +345,8 @@ final class MqlSources {
   // ------------------------------------------------------------------------------------------ XML
 
   static Element xml( String s ) throws Exception {
-    DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+    // the JDK's own parser: the server also has Apache Xerces, which newInstance() finds and which refuses ACCESS_EXTERNAL_*
+    DocumentBuilderFactory f = DocumentBuilderFactory.newDefaultInstance();
     f.setFeature( "http://apache.org/xml/features/disallow-doctype-decl", true );
     f.setFeature( "http://xml.org/sax/features/external-general-entities", false );
     f.setFeature( "http://xml.org/sax/features/external-parameter-entities", false );
