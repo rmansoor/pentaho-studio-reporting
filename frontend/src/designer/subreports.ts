@@ -1,5 +1,6 @@
 import { crosstabLabel } from './crosstab';
 import type { DesignerDocument, DesignerElement } from './designerApi';
+import { newElement } from './ops';
 
 /**
  * RD-6.1 (CWBA-257): a sub-report opened in its own tab is a view of the document: the same document with the
@@ -43,3 +44,38 @@ export function subReportLabel(el: DesignerElement): string {
   if (el.crosstab) return crosstabLabel(el);
   return el.name && !el.name.startsWith('anonymous') ? el.name : el.query ? `Sub-report (${el.query})` : 'Sub-report';
 }
+
+/** Root-level bands a banded sub-report can follow (Report Designer's choices). */
+export const BANDED_IN = new Set(['report-header', 'report-footer', 'group-header', 'group-footer', 'details-header', 'itemband', 'details-footer', 'no-data-band']);
+
+/**
+ * RD-6.1 part 2: a new sub-report with its skeleton, in the engine's order: page header, report header, its one group
+ * (header, the details: details header, details, no data, details footer; footer), report footer, page footer,
+ * watermark. The server lays these onto the engine's own default parts; more groups come after the first save.
+ */
+export function newSubReport(name: string, inline: boolean): DesignerElement {
+  const band = (type: string) => newElement(type, { children: [] });
+  const details = newElement('group-data-body', { children: [band('details-header'), band('itemband'), band('no-data-band'), band('details-footer')] });
+  const group = newElement('relational-group', { children: [band('group-header'), details, band('group-footer')], fields: [] });
+  return newElement('sub-report', {
+    name,
+    children: [band('page-header'), band('report-header'), group, band('report-footer'), band('page-footer'), band('watermark')],
+    ...(inline ? { styles: { x: '0.0', y: '0.0', 'min-width': '300.0', 'min-height': '60.0' } } : {}),
+  });
+}
+
+/** A name for a new sub-report, not yet taken in the report. */
+export function newSubReportName(report: DesignerElement): string {
+  const taken = new Set<string>();
+  const walk = (e: DesignerElement) => {
+    if (e.type === 'sub-report' && e.name) taken.add(e.name);
+    [...(e.children ?? []), ...(e.subreports ?? [])].forEach(walk);
+  };
+  walk(report);
+  let n = 1;
+  while (taken.has(`Sub-report ${n}`)) n++;
+  return `Sub-report ${n}`;
+}
+
+/** Whether a sub-report is new (not saved yet): its fields and groups wait for the first save. */
+export const isUnsaved = (id: string | undefined) => !!id && id.startsWith('new:');
