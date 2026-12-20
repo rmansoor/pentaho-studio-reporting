@@ -1,3 +1,4 @@
+import type { FormatPreview, FormatPreviewRequest } from '@studio/common/report/FormatEditor';
 import { sendable } from './crosstab';
 import { ApiError, CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
 import { pathId } from '@studio/common/lib/repo';
@@ -485,17 +486,8 @@ export const formulaApi = {
 };
 
 /** RD-2.4: a pattern applied to a sample the way the engine applies it when the report runs. */
-export interface FormatPreview {
-  ok: boolean;
-  text?: string;
-  /** The sample was empty, so the null text shows. */
-  null?: boolean;
-  /** The engine can't use the pattern (the report shows the null text). */
-  patternError?: string;
-  error?: string;
-}
 export const formatApi = {
-  preview: (req: { kind: 'number' | 'date' | 'message'; pattern: string; sample?: string; values?: Record<string, string>; nullText?: string }, signal?: AbortSignal) =>
+  preview: (req: FormatPreviewRequest, signal?: AbortSignal) =>
     sendJson<FormatPreview>('POST', `${DESIGNER_API}/format/preview`, req, signal),
 };
 
