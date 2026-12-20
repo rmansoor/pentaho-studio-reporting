@@ -1,3 +1,4 @@
+import { mdxParameter as commonMdxParameter } from '@studio/common/report/QueryPanel';
 import type { DataSource, DesignerElement, MdxSource, MqlQuery, SqlConnection, SqlSource, StaticTable } from './designerApi';
 import { newId } from './ops';
 import type { Op } from './ops';
@@ -276,8 +277,7 @@ export function approvedCatalog(name: string | null | undefined, approved: strin
 
 /** A Mondrian Parameter() for a report parameter, as the MDX guard accepts. */
 export function mdxParameter(name: string, valueType: string | null): string {
-  const numeric = /Integer|Long|Double|Float|BigDecimal|Number|Short/.test(valueType ?? '');
-  return `Parameter("${name}", ${numeric ? 'NUMERIC' : 'STRING'}, ${numeric ? '0' : '""'})`;
+  return commonMdxParameter(name, /Integer|Long|Double|Float|BigDecimal|Number|Short/.test(valueType ?? ''));
 }
 
 /** RD-3.5: the column types the table editor offers (the server's TableSources.TYPES), with labels. */

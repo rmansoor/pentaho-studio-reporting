@@ -2,6 +2,7 @@ import { Check, Database, Eye, FileCode2, Pencil, Plus, Trash2, X } from 'lucide
 import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
+import { QueryRows } from '@studio/common/report/QueryPanel';
 import { fieldsApi, type DataSource, type DesignerDocument } from './designerApi';
 import type { Op } from './ops';
 import { addQuery, deleteQuery, deleteSource, isStored, nameReason, renameQuery, setActive } from './dataSources';
@@ -140,34 +141,13 @@ function PreviewDialog({ path, fileVersion, query, report, onClose }: { path: st
     queryFn: ({ signal }) => fieldsApi.preview(path, query!, signal, report),
     enabled: !!query, retry: false, staleTime: 30_000,
   });
-  const p = q.data;
   return (
     <Modal open={!!query} onOpenChange={(o) => { if (!o) onClose(); }} title={`Preview: ${query ?? ''}`} width={900}
       description="The first rows of the saved query, run as you with the report's parameter defaults."
       footer={<Button variant="ghost" onClick={onClose}>Close</Button>}>
       {q.isLoading && <p className="text-sm text-ink-soft">Running the query…</p>}
       {q.error && <p role="alert" className="text-sm text-danger">{(q.error as Error).message}</p>}
-      {p?.error && <p role="alert" className="text-sm text-danger">{p.error}</p>}
-      {p?.notes.map((n) => <p key={n} className="mb-1 text-xs text-[#7a5300]">{n}</p>)}
-      {p?.columns && (
-        <>
-          <div className="max-h-[55vh] overflow-auto rounded border border-line">
-            <table className="w-full border-collapse text-xs" aria-label="Preview rows">
-              <thead className="sticky top-0 bg-sunken">
-                <tr>{p.columns.map((c) => <th key={c.name} className="border-b border-line px-2 py-1 text-left font-semibold" title={c.type}>{c.name}</th>)}</tr>
-              </thead>
-              <tbody>
-                {p.rows!.map((row, i) => (
-                  <tr key={i} className="odd:bg-surface even:bg-sunken/40">
-                    {row.map((v, j) => <td key={j} className={cx('max-w-[18rem] truncate border-b border-line px-2 py-0.5', v === null && 'text-ink-faint')} title={v ?? 'null'}>{v ?? 'null'}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-2 text-xs text-ink-faint">{p.rows!.length} row{p.rows!.length === 1 ? '' : 's'}{p.more ? ' shown; the query returns more' : ''}.</p>
-        </>
-      )}
+      <QueryRows result={q.data} maxHeight="max-h-[55vh]" />
     </Modal>
   );
 }

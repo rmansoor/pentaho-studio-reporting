@@ -1,8 +1,9 @@
-import { ArrowDown, ArrowUp, Lock, Play, Plus, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Lock, Plus, Trash2, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { metaApi, sourcesApi } from '@studio/common/lib/api';
+import { QueryRows, QueryRun } from '@studio/common/report/QueryPanel';
 import type { MetaColumn, ReportFilter } from '@studio/common/lib/types';
 import { ReportFilterDialog } from '../report/ReportFilterDialog';
 import { fieldsApi, type DataSource, type DesignerDocument, type MqlQuery, type QueryPreview } from './designerApi';
@@ -234,20 +235,9 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
                 value={m.texts[active] ?? ''} onChange={(e) => setText(e.target.value)} />
             </>
           )}
-          <div className="flex items-center gap-2">
-            <Button size="sm" disabled={!mayWrite || testing || !!scripted || !src.id.startsWith('d')} onClick={() => void test()}><Play size={13} /> {testing ? 'Running…' : 'Test'}</Button>
-            <span className="text-xs text-ink-faint">{src.id.startsWith('d') ? 'Builds and runs this query as you, with the parameters’ defaults (first 100 rows).' : 'Save the report to test a new data source.'}</span>
-          </div>
-          {result?.error && <p role="alert" className="text-xs text-danger">{result.error}</p>}
-          {result?.columns && (
-            <div className="max-h-56 overflow-auto rounded border border-line">
-              <table aria-label="Test rows" className="w-full border-collapse text-xs">
-                <thead className="sticky top-0 bg-sunken"><tr>{result.columns.map((c) => <th key={c.name} className="border-b border-line px-2 py-1 text-left">{c.name}</th>)}</tr></thead>
-                <tbody>{result.rows!.map((row, i) => <tr key={i}>{row.map((v, j) => <td key={j} className={cx('max-w-[14rem] truncate border-b border-line px-2 py-0.5', v === null && 'text-ink-faint')}>{v ?? 'null'}</td>)}</tr>)}</tbody>
-              </table>
-              <p className="px-2 py-1 text-[11px] text-ink-faint">{result.rows!.length} row{result.rows!.length === 1 ? '' : 's'}{result.more ? '; the query returns more' : ''}.</p>
-            </div>
-          )}
+          <QueryRun onRun={() => void test()} running={testing} canRun={mayWrite && !scripted && src.id.startsWith('d')}
+            hint={src.id.startsWith('d') ? 'Builds and runs this query as you, with the parameters’ defaults (first 100 rows).' : 'Save the report to run the query on a new data source.'} />
+          <QueryRows result={result} />
           {result?.mql && <details className="text-xs"><summary className="cursor-pointer text-ink-soft">The MQL the server built</summary><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-sunken p-2 text-[11px]">{result.mql}</pre></details>}
         </section>
       </div>
