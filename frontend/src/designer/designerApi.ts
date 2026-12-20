@@ -125,6 +125,8 @@ export interface DesignerDocument {
   parameters: ReportParameter[];
   bundle: { path: string; mimeType: string }[];
   opaqueValues: number;
+  /** What in the stored report keeps it from running until it's changed (names of system values). */
+  problems?: string[];
   /** RD-2.6: the report's properties and encodings (ReportSettings on the server). */
   properties?: import('./reportSettings').ReportProperties;
   path: string;

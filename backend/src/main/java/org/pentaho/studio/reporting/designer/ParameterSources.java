@@ -96,7 +96,9 @@ final class ParameterSources {
     }
     Set<String> seen = new LinkedHashSet<>();
     int changes = 0;
+    int at = -1;
     for ( JsonNode p : after ) {
+      at++;
       String name = p.path( "name" ).asText( "" );
       String where = "Parameter " + name;
       ReportData.name( name, "A parameter" );
@@ -108,6 +110,10 @@ final class ParameterSources {
         def.addParameterDefinition( old ); // unchanged: kept exactly
         continue;
       }
+      SystemValues.free( name, where );
+      if ( old == null && after.size() == stored.length && renamed( stored[ at ].getName(), before.get( at ), after, p ) ) {
+        old = stored[ at ];
+      }
       def.addParameterDefinition( build( where, p, old, queries ) );
       changes++;
     }
@@ -117,6 +123,30 @@ final class ParameterSources {
     }
     // reordering alone is a change too
     return changes > 0 || !new ArrayList<>( seen ).equals( new ArrayList<>( byName.keySet() ) ) ? Math.max( changes, 1 ) : 0;
+  }
+
+  /**
+   * Whether a parameter with a new name is the stored one of its place renamed: that name is gone from the list, and
+   * what the editor doesn't offer (Report Designer's role, say) is all still there.
+   */
+  private static boolean renamed( String oldName, JsonNode was, JsonNode after, JsonNode now ) {
+    for ( JsonNode p : after ) {
+      if ( oldName.equals( p.path( "name" ).asText() ) ) {
+        return false;
+      }
+    }
+    return was.path( "class" ).equals( now.path( "class" ) ) && others( was ).equals( others( now ) );
+  }
+
+  /** A parameter's attributes that the editor doesn't offer. */
+  private static Map<String, JsonNode> others( JsonNode p ) {
+    Map<String, JsonNode> out = new LinkedHashMap<>();
+    p.path( "attributes" ).fields().forEachRemaining( ns -> ns.getValue().fields().forEachRemaining( a -> {
+      if ( !CORE.equals( ns.getKey() ) || !ATTRIBUTES.containsKey( a.getKey() ) ) {
+        out.put( ns.getKey() + " " + a.getKey(), a.getValue() );
+      }
+    } ) );
+    return out;
   }
 
   private static ParameterDefinitionEntry build( String where, JsonNode p, ParameterDefinitionEntry old, Set<String> queries ) {

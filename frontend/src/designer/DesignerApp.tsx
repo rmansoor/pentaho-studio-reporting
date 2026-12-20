@@ -286,6 +286,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   const lockedSources = (v.report.dataSources ?? []).filter((s) => s.restricted);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {v.problems?.length ? <ProblemsBanner problems={v.problems} /> : null}
       {(locked.length > 0 || lockedSources.length > 0) && <ReadOnlyBanner path={v.path} parts={locked} restrictedSources={lockedSources.map((s) => s.label)} onSelect={setSelected} />}
       {focus && v.focus && (
         <nav aria-label="Sub-report" className="flex items-center gap-1 border-b border-line bg-accent-soft/40 px-3 py-1 text-[13px]">
@@ -385,6 +386,16 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
       <QuickFunctionDialog doc={v} elementId={quickFor} onClose={() => setQuickFor(null)} edit={edit} onAdded={(name) => toast(`Added ${name}`)} />
       <ImageDialog open={!!pendingImage} onCancel={() => setPendingImage(null)}
         onChoose={(value) => { if (pendingImage) place(pendingImage.t, pendingImage.band, pendingImage.at, value); setPendingImage(null); }} />
+    </div>
+  );
+}
+
+/** What keeps the stored report from running; it goes away once the repaired report is saved. */
+function ProblemsBanner({ problems }: { problems: string[] }) {
+  return (
+    <div role="status" className="border-b border-[#f0dfaa] bg-[#fdf3d8] px-4 py-2 text-[13px] text-[#7a5300]">
+      <b>This report can't be previewed or exported here yet</b>
+      <ul className="list-disc pl-5">{problems.map((p) => <li key={p}>{p}.</li>)}</ul>
     </div>
   );
 }

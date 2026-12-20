@@ -83,6 +83,7 @@ final class PreviewRules {
   }
 
   static void check( MasterReport report ) {
+    SystemValues.check( report );
     walk( report, e -> {
       String where = e instanceof MasterReport ? "The report" : e.getName() == null || e.getName().isBlank() ? "A " + e.getElementTypeName() : e.getName();
       for ( String ns : e.getAttributeExpressionNamespaces() ) {
