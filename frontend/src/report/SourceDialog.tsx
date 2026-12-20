@@ -51,7 +51,7 @@ export function SourceDialog({ open, onClose, source, onSave }: { open: boolean;
       </>}>
       {info.isLoading && <Spinner label="Loading approved sources…" />}
       {info.error && <ErrorBox error={info.error} />}
-      {info.data && !info.data.author && <CantWriteQueries />}
+      {readOnly && <CantWriteQueries />}
       <div className="grid grid-cols-[140px_1fr] gap-2">
         <Field label="Kind"><Select value={s.type} onChange={(type) => { setS({ ...s, type: type as ReportSource['type'], name: '' }); setTested(null); }} options={[{ value: 'sql', label: 'SQL' }, { value: 'olap', label: 'OLAP (MDX)' }]} /></Field>
         <ApprovedSourceSelect label={s.type === 'sql' ? 'Connection' : 'Catalog'} what={s.type === 'sql' ? 'connections' : 'catalogs'} value={s.name} approved={approved} loading={info.isLoading} disabled={readOnly} onChange={(name) => { setS({ ...s, name }); setTested(null); }} />
@@ -62,21 +62,21 @@ export function SourceDialog({ open, onClose, source, onSave }: { open: boolean;
           placeholder={s.type === 'sql' ? 'SELECT CUSTOMERNAME, TERRITORY, CREDITLIMIT FROM CUSTOMER_W_TER WHERE TERRITORY = ${region} ORDER BY TERRITORY, CUSTOMERNAME' : 'SELECT [Measures].[Sales] ON COLUMNS, [Product].[Line].Members ON ROWS FROM [SteelWheelsSales]'}
           onRun={() => void run()} running={busy} canRun={!readOnly && !!s.name && !!s.query.trim()} runHint="One SELECT, run as you with the parameters’ defaults (first 20 rows)."
           result={error ? { error } : tested?.rows.length ? { columns: tested.columns.map((c) => ({ name: c.name, type: c.dataType })), rows: tested.rows as (string | number | boolean | null)[][], more: tested.truncated } : null}>
-          <div>
-      <span className="mb-1 block text-xs font-medium text-ink-soft">Parameters (become prompts)</span>
-      {s.params.map((p, i) => (
-        <div key={i} className="mb-1 grid grid-cols-[120px_1fr_110px_1fr_auto_auto] items-center gap-1">
-          <input className={inputCls} aria-label="Name" placeholder="name" value={p.name} onChange={(e) => setParam(i, { name: e.target.value.replace(/[^A-Za-z0-9_]/g, '') })} />
-          <input className={inputCls} aria-label="Label" placeholder="Label" value={p.label} onChange={(e) => setParam(i, { label: e.target.value })} />
-          <Select value={p.type} onChange={(type) => setParam(i, { type: type as Param['type'] })} options={[{ value: 'STRING', label: 'Text' }, { value: 'NUMERIC', label: 'Number' }, { value: 'DATE', label: 'Date' }]} />
-          <input className={inputCls} aria-label="Default" placeholder={p.multi ? 'Defaults, comma-separated' : 'Default'} type={p.type === 'DATE' && !p.multi ? 'date' : 'text'} value={p.default.join(', ')}
-            onChange={(e) => setParam(i, { default: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
-          <Toggle label="Several" checked={!!p.multi} onChange={(multi) => setParam(i, { multi })} />
-          <IconButton label="Remove parameter" onClick={() => setS({ ...s, params: s.params.filter((_, j) => j !== i) })}><Trash2 size={13} /></IconButton>
-        </div>
-      ))}
+          <fieldset disabled={readOnly}>
+            <span className="mb-1 block text-xs font-medium text-ink-soft">Parameters (become prompts)</span>
+            {s.params.map((p, i) => (
+              <div key={i} className="mb-1 grid grid-cols-[120px_1fr_110px_1fr_auto_auto] items-center gap-1">
+                <input className={inputCls} aria-label="Name" placeholder="name" value={p.name} onChange={(e) => setParam(i, { name: e.target.value.replace(/[^A-Za-z0-9_]/g, '') })} />
+                <input className={inputCls} aria-label="Label" placeholder="Label" value={p.label} onChange={(e) => setParam(i, { label: e.target.value })} />
+                <Select value={p.type} onChange={(type) => setParam(i, { type: type as Param['type'] })} options={[{ value: 'STRING', label: 'Text' }, { value: 'NUMERIC', label: 'Number' }, { value: 'DATE', label: 'Date' }]} />
+                <input className={inputCls} aria-label="Default" placeholder={p.multi ? 'Defaults, comma-separated' : 'Default'} type={p.type === 'DATE' && !p.multi ? 'date' : 'text'} value={p.default.join(', ')}
+                  onChange={(e) => setParam(i, { default: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
+                <Toggle label="Several" checked={!!p.multi} onChange={(multi) => setParam(i, { multi })} />
+                <IconButton label="Remove parameter" onClick={() => setS({ ...s, params: s.params.filter((_, j) => j !== i) })}><Trash2 size={13} /></IconButton>
+              </div>
+            ))}
             <Button size="sm" variant="ghost" disabled={readOnly} onClick={() => setS({ ...s, params: [...s.params, { name: `p${s.params.length + 1}`, label: '', type: 'STRING', default: [] }] })}><Plus size={13} /> Add parameter</Button>
-          </div>
+          </fieldset>
         </QueryPanel>
         {tested && <p className="text-xs text-ink-soft">{tested.columns.length} columns: {tested.columns.map((c) => c.name).join(', ')}</p>}
       </div>
