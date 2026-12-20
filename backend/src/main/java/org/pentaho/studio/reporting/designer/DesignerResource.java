@@ -62,7 +62,11 @@ public class DesignerResource {
       try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
         bytes = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
       }
-      ObjectNode doc = DocumentReader.read( DocumentIO.parse( bytes ), LocaleHelper.getLocale() );
+      org.pentaho.reporting.engine.classic.core.MasterReport report = DocumentIO.parse( bytes );
+      ObjectNode doc = DocumentReader.read( report, LocaleHelper.getLocale() );
+      if ( QuickSettings.enabled() ) {
+        doc.set( "quick", QuickSettings.mode( report ) );
+      }
       doc.put( "path", path );
       // what a save checks against (RD-0.2): the file must not have changed since it was opened
       doc.put( "fileVersion", f.getVersionId() == null ? null : String.valueOf( f.getVersionId() ) );
