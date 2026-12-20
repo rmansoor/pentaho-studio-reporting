@@ -70,6 +70,16 @@ describe('after a save on a server that keeps no versions (CWBA-429)', () => {
     expect(fields.mock.calls.length).toBeGreaterThan(before[1]);
   });
 
+  it('a report with a system value\'s name says what to change', async () => {
+    const problem = 'A parameter of the report is named env::username, the name of a system value. Rename or remove it';
+    vi.spyOn(designerApi, 'document').mockResolvedValue({ ...doc('/a.prpt'), problems: [problem] });
+    vi.spyOn(layoutApi, 'stored').mockResolvedValue({ bands: { 'r.0': { y: 0, height: 100 } }, elements: { 'r.0.0': box }, ms: 1 });
+    vi.spyOn(fieldsApi, 'get').mockResolvedValue({ fields: [], notes: [] });
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DesignerApp /></QueryClientProvider>));
+    await until(() => onCanvas().length === 1);
+    expect([...document.querySelectorAll('[role=status]')].some((s) => s.textContent?.includes(problem))).toBe(true);
+  });
+
   it('a read the server is too busy for is asked again', async () => {
     const answers = [new Response('{"error":"busy"}', { status: 429 }), new Response('{"fields":[],"notes":[]}')];
     const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => answers.shift()!);
