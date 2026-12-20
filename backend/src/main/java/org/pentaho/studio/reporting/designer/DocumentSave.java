@@ -21,6 +21,7 @@ public final class DocumentSave {
     if ( DocumentApplier.apply( report, before, edited ) == 0 ) {
       return null;
     }
+    QuickSettings.dropStale( report );
     return DocumentWriter.write( report );
   }
 }

@@ -70,7 +70,7 @@ public class PrptExporter {
     if ( org.pentaho.studio.reporting.sources.SourceQuery.has( file ) ) {
       // CWBA-104: the query's own data source (JNDI connection or Mondrian catalog), no metadata to embed
       report.setDataFactory( org.pentaho.studio.reporting.sources.SourceQuery.forExport( report.getDataFactory() ) );
-      return new Bundle( write( report, null, null ), false, note( null, file ) );
+      return new Bundle( write( report, null, null, kept( file ) ), false, note( null, file ) );
     }
     JsonNode query = file.path( "exec" ).path( "query" );
     String domainId = Json.required( query, "domain" );
@@ -81,7 +81,7 @@ public class PrptExporter {
       xmi = new XmiParser().generateXmi( domain );
       ( (PmdDataFactory) report.getDataFactory() ).setXmiFile( xmiPath( domainId ) );
     }
-    return new Bundle( write( report, xmi == null ? null : xmiPath( domainId ), xmi ), xmi != null,
+    return new Bundle( write( report, xmi == null ? null : xmiPath( domainId ), xmi, kept( file ) ), xmi != null,
       note( reason == null ? null : "Report Designer will ask for the metadata: " + reason, file ) );
   }
 
@@ -155,6 +155,19 @@ public class PrptExporter {
 
   /** The report's bundle, plus the XMI entry when given, as .prpt (zip) bytes. */
   static byte[] write( MasterReport report, String xmiPath, String xmi ) throws Exception {
+    return write( report, xmiPath, xmi, null );
+  }
+
+  /** The Quick settings to keep in the .prpt: the report's own when the administrator turned that on (CWBA-384). */
+  private static JsonNode kept( JsonNode file ) {
+    return org.pentaho.studio.reporting.designer.QuickSettings.enabled() ? file : null;
+  }
+
+  /** @param quick the Quick report to keep in the .prpt, or null */
+  static byte[] write( MasterReport report, String xmiPath, String xmi, JsonNode quick ) throws Exception {
+    if ( quick != null ) {
+      QuickIds.mark( report, quick );
+    }
     MemoryDocumentBundle bundle = new MemoryDocumentBundle();
     new BundleWriter().writeReport( bundle, report );
     stampSpecVersion( bundle );
@@ -162,6 +175,9 @@ public class PrptExporter {
       try ( OutputStream os = bundle.createEntry( xmiPath, "text/xml" ) ) {
         os.write( xmi.getBytes( StandardCharsets.UTF_8 ) );
       }
+    }
+    if ( quick != null ) {
+      org.pentaho.studio.reporting.designer.QuickSettings.add( bundle, quick );
     }
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     BundleUtilities.writeAsZip( out, bundle );
