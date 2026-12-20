@@ -714,7 +714,8 @@ public class ReportCompiler {
       sum += x;
     }
     for ( int k = 0; k < n; k++ ) {
-      w[ k ] = -( w[ k ] * 100f / sum );
+      // three decimals, as a .prpt keeps them: Excel and CSV make a column of every different edge (CWBA-384)
+      w[ k ] = -Math.round( w[ k ] * 100_000d / sum ) / 1000f;
     }
     return w;
   }

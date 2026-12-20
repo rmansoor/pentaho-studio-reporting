@@ -117,6 +117,19 @@ Two things are different to edit:
 - With a title or a chart at the top, the **column headings** are there twice: in the report header for page 1, and in
   the page header for later pages. Change both.
 
+### Quick settings kept in a Report Designer file
+
+This is off until an administrator starts the server with `-Dstudio.reporting.quickInPrpt=true`. A Quick report that is
+then saved as a `.prpt` keeps its Quick settings inside the file, also after a save in the desktop Report Designer.
+
+- The server can then tell what was changed by hand. Fonts, colours, formats, widths and conditional formatting don't
+  count as a changed layout. Moving, adding, copying or deleting an element does, and so does changing a chart's fields or
+  type, a generated function, a parameter or the data source.
+- The settings hold no passwords and no query text. If you change the data source or query in the web Report Designer, the
+  next save removes them, because they were made for the old query.
+- A file whose settings are damaged or too large opens as an ordinary report. Settings written by a newer version are kept,
+  but not used.
+
 ### Previewing a report in the web Report Designer
 
 **Preview** in the toolbar shows the report as it is now, with your unsaved changes, page by page.
