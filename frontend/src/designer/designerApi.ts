@@ -1,3 +1,4 @@
+import type { FormulaCatalog, FormulaCheck, FormulaResult } from '@studio/common/report/FormulaPanel';
 import { sendable } from './crosstab';
 import { ApiError, CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
 import { pathId } from '@studio/common/lib/repo';
@@ -444,37 +445,6 @@ export const fieldsApi = {
   preview: (path: string, query: string, signal?: AbortSignal, report?: string) =>
     sendJson<QueryPreview>('GET', `${DESIGNER_API}/fields/preview?path=${encodeURIComponent(path)}&query=${encodeURIComponent(query)}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal),
 };
-
-/** LibFormula's functions (RD-2.2). */
-export interface FormulaFunctionInfo {
-  name: string;
-  description: string;
-  parameters: { name: string; description: string; mandatory: boolean }[];
-  repeats: boolean;
-  /** Why it can't be used on the web (it runs data source queries). */
-  restricted?: string;
-  /** What it reaches outside the report. */
-  note?: string;
-}
-export interface FormulaCatalog {
-  categories: { name: string; functions: FormulaFunctionInfo[] }[];
-  count: number;
-}
-export interface FormulaCheck {
-  ok: boolean;
-  error?: { message: string; start: number; end: number };
-  functions?: string[];
-  references?: string[];
-  notes?: string[];
-}
-export interface FormulaResult {
-  ok: boolean;
-  value?: string | null;
-  type?: string;
-  error?: string | { message: string; start: number; end: number };
-  /** The first row of the report's data it was evaluated against. */
-  row?: Record<string, unknown>;
-}
 
 const FORMULA_API = `${DESIGNER_API}/formula`;
 export const formulaApi = {
