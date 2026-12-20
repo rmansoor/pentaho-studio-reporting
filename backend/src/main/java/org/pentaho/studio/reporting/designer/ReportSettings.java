@@ -106,7 +106,7 @@ public final class ReportSettings {
   }
 
   /** The report's bundle, copied into a writeable one when it was read from a file. */
-  private static WriteableDocumentBundle writeable( MasterReport report ) {
+  static WriteableDocumentBundle writeable( MasterReport report ) {
     DocumentBundle b = report.getBundle();
     if ( b instanceof WriteableDocumentBundle ) {
       return (WriteableDocumentBundle) b;
