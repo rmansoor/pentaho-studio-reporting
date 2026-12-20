@@ -130,6 +130,13 @@ then saved as a `.prpt` keeps its Quick settings inside the file, also after a s
 - A file whose settings are damaged or too large opens as an ordinary report. Settings written by a newer version are kept,
   but not used.
 
+In the web Report Designer, such a report has a **Quick | Designer** switch in the toolbar.
+
+- It opens in Quick, or in Designer if its layout was edited by hand. A note then says what was changed.
+- Quick shows the report as it is now, with your unsaved changes. Changing a report there comes in a later version; until
+  then, change it in Designer.
+- Other reports have no switch, and neither does a report whose data source or query was changed.
+
 ### Previewing a report in the web Report Designer
 
 **Preview** in the toolbar shows the report as it is now, with your unsaved changes, page by page.

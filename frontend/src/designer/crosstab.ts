@@ -202,5 +202,6 @@ export function sendable(doc: DesignerDocument): DesignerDocument {
     if (!e.children && !e.subreports) return e;
     return { ...e, ...(e.children ? { children: e.children.map(bare) } : {}), ...(e.subreports ? { subreports: e.subreports.map(bare) } : {}) };
   };
-  return { ...doc, report: bare(doc.report) };
+  const { quick: _, ...rest } = doc; // the server's own comparison (CWBA-384); it makes it again
+  return { ...rest, report: bare(doc.report) };
 }

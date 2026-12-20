@@ -114,3 +114,60 @@ describe('several open reports (CWBA-428)', () => {
     expect(shown('span').some((e) => e.textContent === 'Saved')).toBe(true);
   });
 });
+
+describe('Quick and Designer in one editor (CWBA-383)', () => {
+  let root: ReturnType<typeof createRoot>;
+  let host: HTMLElement;
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  const button = (name: string) => [...document.querySelectorAll('button')].find((e) => e.textContent?.trim() === name);
+  const canvasHidden = () => !!document.querySelector('aside[aria-label=Structure]')!.parentElement!.classList.contains('hidden');
+  const open = async (quick?: DesignerDocument['quick']) => {
+    vi.spyOn(designerApi, 'document').mockImplementation(async (p) => ({ ...doc(p), quick }));
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DesignerApp /></QueryClientProvider>));
+    await settle();
+  };
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    Element.prototype.scrollIntoView ??= () => {};
+    vi.spyOn(metadataApi, 'get').mockResolvedValue(md);
+    vi.spyOn(layoutApi, 'stored').mockResolvedValue({ bands: {}, elements: {} } as never);
+    vi.spyOn(fieldsApi, 'get').mockResolvedValue({ fields: [], notes: [] });
+    window.history.replaceState(null, '', '/?type=designer&path=%2Fa.prpt');
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.restoreAllMocks();
+  });
+
+  it('no switch while the setting is off, or for a report without Quick settings', async () => {
+    await open();
+    expect(button('Quick')).toBeUndefined();
+    expect(canvasHidden()).toBe(false);
+  });
+
+  it('no switch and no banner for a report not made in Quick', async () => {
+    await open({ mode: 'designer', hasSettings: false, reasons: [{ code: 'no-settings', text: 'x' }] });
+    expect(button('Quick')).toBeUndefined();
+    expect(document.body.textContent).not.toContain('edited by hand');
+  });
+
+  it('opens in Quick and switches to Designer and back', async () => {
+    await open({ mode: 'quick', hasSettings: true, reasons: [] });
+    expect(button('Quick')!.getAttribute('aria-pressed')).toBe('true');
+    expect(canvasHidden()).toBe(true);
+    await act(async () => button('Designer')!.click());
+    expect(canvasHidden()).toBe(false);
+    await act(async () => button('Quick')!.click());
+    expect(canvasHidden()).toBe(true);
+  });
+
+  it('opens in Designer after hand edits, and says what was changed', async () => {
+    await open({ mode: 'designer', hasSettings: true, reasons: [{ code: 'moved', kind: 'column', name: 'Paid %', text: 'x' }] });
+    expect(button('Designer')!.getAttribute('aria-pressed')).toBe('true');
+    expect(document.body.textContent).toContain('The layout was edited by hand.');
+    expect(document.body.textContent).toContain('Moved or resized: the column “Paid %”');
+  });
+});
