@@ -128,6 +128,13 @@ class QuickSettingsTest {
     return DocumentWriter.write( r );
   }
 
+  /** Letters that don't pack much. */
+  static String unpackable( int length ) {
+    byte[] bytes = new byte[ length * 3 / 4 + 3 ];
+    new java.util.Random( 3 ).nextBytes( bytes );
+    return java.util.Base64.getEncoder().encodeToString( bytes ).substring( 0, length ).replace( '/', 'a' ).replace( '+', 'b' );
+  }
+
   static List<String> codes( byte[] prpt ) throws Exception {
     return QuickSettings.open( DocumentIO.parse( prpt ) ).reasons.stream().map( r -> r.code ).distinct().collect( Collectors.toList() );
   }
@@ -258,7 +265,8 @@ class QuickSettingsTest {
     settings.put( "no format", good.replace( "\"format\":1,", "" ) );
     settings.put( "an unknown old format", good.replace( "\"format\":1", "\"format\":0" ) );
     settings.put( "too deep", "{\"format\":1,\"settings\":{\"a\":" + "[".repeat( 100 ) + "]".repeat( 100 ) + "}}" );
-    settings.put( "too large", "{\"format\":1,\"settings\":{\"a\":\"" + "x".repeat( QuickSettings.MAX_BYTES ) + "\"}}" );
+    // text that doesn't pack much, as real settings: a file of one letter repeated is over the unpacked limits (CWBA-528)
+    settings.put( "too large", "{\"format\":1,\"settings\":{\"a\":\"" + unpackable( QuickSettings.MAX_BYTES ) + "\"}}" );
     settings.put( "too many values", "{\"format\":1,\"settings\":{\"a\":[" + "1,".repeat( QuickSettings.MAX_TOKENS ) + "1]}}" );
     settings.put( "a name twice", good.replace( "{\"format\":1,", "{\"format\":1,\"format\":1," ) );
     for ( Map.Entry<String, String> s : settings.entrySet() ) {
