@@ -127,6 +127,9 @@ then saved as a `.prpt` keeps its Quick settings inside the file, also after a s
   type, a generated function, a parameter or the data source.
 - The settings hold no passwords and no query text. If you change the data source or query in the web Report Designer, the
   next save removes them, because they were made for the old query.
+- The server can change such a report from its Quick settings and put the hand edits back, for a screen that comes later.
+  If the layout was edited by hand, only these changes are possible: replacing or removing a field, filters, parameters,
+  sorting and formats. Rebuilding the layout makes the others possible again, and first lists what is lost.
 - A file whose settings are damaged or too large opens as an ordinary report. Settings written by a newer version are kept,
   but not used.
 

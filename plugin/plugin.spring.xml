@@ -51,6 +51,7 @@
   <bean class="org.pentaho.studio.reporting.designer.DesignerFormulaResource"/>
   <!-- Web Report Designer format editor (RD-2.4, CWBA-242) -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerFormatResource"/>
+  <bean class="org.pentaho.studio.reporting.designer.QuickResource"/>
   <!-- Web Report Designer preview of the unsaved document (RD-7.1, CWBA-259) -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerPreviewResource"/>
   <!-- RD-7.2: exports of the unsaved document -->

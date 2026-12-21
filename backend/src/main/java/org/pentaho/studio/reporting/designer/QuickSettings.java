@@ -199,7 +199,11 @@ public final class QuickSettings {
     }
   }
 
-  /** For the document: {"mode": "quick" or "designer", "hasSettings", "reasons": [{"code", "text"}]}. */
+  /**
+   * For the document: {"mode": "quick" or "designer", "hasSettings", "reasons": [{"code", "kind", "name", "text"}]}. The
+   * browser writes the text in the user's language from the code, kind and name; the English one is for codes it
+   * doesn't know.
+   */
   static ObjectNode mode( MasterReport report ) {
     Opened o;
     try {
@@ -212,19 +216,53 @@ public final class QuickSettings {
     n.put( "mode", o.quick() ? "quick" : "designer" );
     n.put( "hasSettings", o.settings != null );
     ArrayNode a = n.putArray( "reasons" );
-    Set<String> seen = new LinkedHashSet<>();
-    for ( QuickEdits.Reason r : o.reasons ) {
-      String text = text( r, o.settings );
-      if ( seen.size() < MAX_REASONS && seen.add( text ) ) {
-        a.addObject().put( "code", r.code ).put( "text", text );
-      }
+    reasons( o.reasons, o.settings, a );
+    while ( a.size() > MAX_REASONS ) {
+      a.remove( a.size() - 1 );
     }
     return n;
   }
 
-  private static String text( QuickEdits.Reason r, JsonNode settings ) {
-    String what = what( r.what, settings );
-    switch ( r.code ) {
+  /** Adds the reasons, each text once. */
+  static void reasons( List<QuickEdits.Reason> reasons, JsonNode settings, ArrayNode out ) {
+    Set<String> seen = new LinkedHashSet<>();
+    for ( QuickEdits.Reason r : reasons ) {
+      String[] w = "function".equals( r.code ) || "parameter".equals( r.code ) ? new String[] { r.code, r.what } : what( r.what, settings );
+      String text = text( r.code, words( w ) );
+      if ( seen.add( text ) ) {
+        out.addObject().put( "code", r.code ).put( "kind", w[ 0 ] ).put( "name", w[ 1 ] ).put( "text", text );
+      }
+    }
+  }
+
+  /** Adds the changes: {"code", "property", "kind", "name", "text"}. */
+  static void changes( List<QuickEdits.Change> changes, JsonNode settings, ArrayNode out ) {
+    Set<String> seen = new LinkedHashSet<>();
+    for ( QuickEdits.Change c : changes ) {
+      String[] w = c.id == null ? new String[] { "function", c.key } : what( c.id, settings );
+      String[] k = c.key.split( " ", 4 );
+      String code = "property";
+      String property = k[ k.length - 1 ];
+      if ( c.id == null ) {
+        code = "function";
+        property = null;
+      } else if ( "style".equals( k[ 0 ] ) || "rule".equals( k[ 0 ] ) ) {
+        code = k[ 0 ];
+      } else if ( "formula".equals( k[ 0 ] ) && "chart".equals( w[ 0 ] ) ) {
+        code = "chart";
+      } else if ( "format-string".equals( property ) ) {
+        code = "format";
+      }
+      String text = capital( words( w ) ) + ( property == null ? "" : ": " + ( "rule".equals( code ) ? "conditional " : "" )
+        + ( "format".equals( code ) ? "number format" : property.replace( '-', ' ' ) ) );
+      if ( seen.add( c.id + text ) ) {
+        out.addObject().put( "code", code ).put( "property", property ).put( "kind", w[ 0 ] ).put( "name", w[ 1 ] ).put( "text", text );
+      }
+    }
+  }
+
+  private static String text( String code, String what ) {
+    switch ( code ) {
       case "no-settings":
         return "This report wasn't made in Quick";
       case "newer-version":
@@ -234,9 +272,8 @@ public final class QuickSettings {
       case "data":
         return "The data source or query was changed";
       case "parameter":
-        return "The parameter " + r.what + " was changed";
       case "function":
-        return "The function " + r.what + " was changed";
+        return capital( what ) + " was changed";
       case "added":
         return "An element was added to " + what;
       case "deleted":
@@ -254,37 +291,50 @@ public final class QuickSettings {
     return s.substring( 0, 1 ).toUpperCase( Locale.ROOT ) + s.substring( 1 );
   }
 
-  /** An element in the author's words: its column, group or chart, else its band. */
-  private static String what( String id, JsonNode settings ) {
-    if ( id == null || settings == null ) {
-      return "the report";
+  /** An element in the author's words, as {kind, name}: its column, group or chart, else its band. */
+  private static String[] what( String id, JsonNode settings ) {
+    if ( id == null || settings == null || QuickIds.REPORT.equals( id ) ) {
+      return new String[] { "report", null };
     }
     String last = id.substring( id.lastIndexOf( '/' ) + 1 ).replaceAll( "#\\d+$", "" );
+    if ( id.contains( "!" ) || last.startsWith( "n:studio-sub-" ) ) {
+      return new String[] { "sub-report", null };
+    }
     if ( last.startsWith( "c:" ) ) {
-      return named( settings.path( "columns" ), last.substring( 2 ), "caption", "the column " );
+      return new String[] { "column", named( settings.path( "columns" ), last.substring( 2 ), "caption" ) };
     }
     if ( last.startsWith( "n:studio-chart-" ) ) {
-      return named( settings.path( "charts" ), last.substring( 15 ), "title", "the chart " );
-    }
-    if ( last.startsWith( "n:studio-sub-" ) || id.contains( "!" ) ) {
-      return "a sub-report";
+      return new String[] { "chart", named( settings.path( "charts" ), last.substring( 15 ), "title" ) };
     }
     if ( id.startsWith( "details" ) ) {
-      return "the detail row";
+      return new String[] { "details", null };
     }
     if ( id.startsWith( "g:" ) ) {
-      return named( settings.path( "groups" ), id.substring( 2 ).replaceAll( "/.*$", "" ), "caption", "the group " );
+      return new String[] { "group", named( settings.path( "groups" ), id.substring( 2 ).replaceAll( "/.*$", "" ), "caption" ) };
     }
-    return QuickIds.REPORT.equals( id ) ? "the report" : "the " + id.replaceAll( "/.*$", "" ).replaceAll( "^\\w:", "" ).replace( '-', ' ' );
+    return new String[] { "band", id.replaceAll( "/.*$", "" ).replaceAll( "^\\w:", "" ) };
   }
 
-  private static String named( JsonNode list, String id, String key, String before ) {
+  private static String words( String[] w ) {
+    switch ( w[ 0 ] ) {
+      case "report":
+        return "the report";
+      case "details":
+        return "the detail row";
+      case "band":
+        return "the " + w[ 1 ].replace( '-', ' ' );
+      default:
+        return w[ 1 ] == null ? "a " + w[ 0 ] : "the " + w[ 0 ] + " " + w[ 1 ];
+    }
+  }
+
+  private static String named( JsonNode list, String id, String key ) {
     for ( JsonNode x : list ) {
       if ( id.equals( Json.text( x, "id", "" ) ) && !Json.text( x, key, "" ).isEmpty() ) {
-        return before + Json.text( x, key, "" );
+        return Json.text( x, key, "" );
       }
     }
-    return before.trim().replaceFirst( "^the", "a" );
+    return null;
   }
 
   // ------------------------------------------------------------------------------------------------ after an edit
@@ -294,16 +344,48 @@ public final class QuickSettings {
    * and would keep the names of its tables and columns, so they go. Those of a newer version stay as they are.
    */
   static void dropStale( MasterReport report ) {
-    Opened o = open( report );
-    if ( o.edits == null || !o.edits.dataChanged() ) {
-      return;
-    }
-    WriteableDocumentBundle w = ReportSettings.writeable( report );
+    dropStale( report, QuickSettings::open );
+  }
+
+  /** Runs in every save, also with the setting off: whatever is in the entries, it must not make the save fail. */
+  static void dropStale( MasterReport report, java.util.function.Function<MasterReport, Opened> open ) {
     try {
-      w.removeEntry( SETTINGS );
-      w.removeEntry( GENERATED );
-    } catch ( IOException e ) {
-      throw new IllegalStateException( "The report's Quick settings couldn't be removed", e );
+      Opened o = open.apply( report );
+      if ( o.edits != null && o.edits.dataChanged() ) {
+        WriteableDocumentBundle w = ReportSettings.writeable( report );
+        w.removeEntry( SETTINGS );
+        w.removeEntry( GENERATED );
+      }
+    } catch ( Exception | StackOverflowError e ) {
+      LOG.warn( "A report's Quick settings couldn't be checked against its data source; they stay as they are", e );
     }
+  }
+
+  /** The entries of {@code from} in place of those of {@code to}. */
+  static void copy( MasterReport from, MasterReport to ) throws IOException {
+    WriteableDocumentBundle w = ReportSettings.writeable( to );
+    for ( String name : new String[] { SETTINGS, GENERATED } ) {
+      try ( InputStream in = from.getBundle().getEntryAsStream( name ) ) {
+        entry( w, name, in.readAllBytes() );
+      }
+    }
+  }
+
+  /** The stored settings with the report's own query, which is kept only in its data source. */
+  static JsonNode full( MasterReport report, JsonNode stored ) {
+    ObjectNode out = stored.deepCopy();
+    if ( !out.path( "source" ).isObject() ) {
+      return out;
+    }
+    JsonNode doc = DocumentReader.read( report, Locale.ROOT ).path( "report" );
+    for ( JsonNode d : doc.path( "dataSources" ) ) {
+      for ( String kind : new String[] { "sql", "mdx" } ) {
+        JsonNode text = d.path( kind ).path( "texts" ).path( doc.path( "query" ).asText() );
+        if ( text.isTextual() ) {
+          ( (ObjectNode) out.get( "source" ) ).put( "query", text.textValue() );
+        }
+      }
+    }
+    return out;
   }
 }
