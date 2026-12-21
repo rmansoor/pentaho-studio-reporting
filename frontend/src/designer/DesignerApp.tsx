@@ -198,7 +198,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   const keeping = useRef<{ ids: Promise<SavedIds | null>; done: Promise<unknown> } | null>(null);
   const [askingData, setAskingData] = useState<((goOn: boolean) => void) | null>(null);
   const warned = useRef(false);
-  const failed = useRef<string>();
+  const failed = useRef<string | undefined>(undefined);
   const words = useRef(text);
   words.current = text;
   const keepQuick = useCallback(async (): Promise<SavedIds | null> => {
@@ -323,7 +323,8 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
     setSaving(true);
     const q = pendingQuick.current;
     try {
-      await keeping.current?.done;
+      // only when something is pending: a save without Quick runs as it always did
+      if (keeping.current) await keeping.current.done;
       // the newest Quick change is part of what is saved; if it was refused, the author decides what to do now
       if (q && !(await q.flush())) return;
       q?.hold();
@@ -339,14 +340,11 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
         const fresh = await designerApi.document(history.current.doc.path);
         setStoredSources(fresh.report.dataSources);
         history.current.mode(fresh.quick);
-        setD(history.current.doc);
         // and its elements have the ids of the saved file (edits made meanwhile included); with Quick settings the ids stay
         const ids = !sent.quickState && fresh.fileVersion === r.fileVersion ? SavedIds.between(sent, fresh) : null;
-        if (ids) {
-          history.current.renumber(ids);
-          setD(history.current.doc);
-          follow(ids);
-        }
+        if (ids) history.current.renumber(ids);
+        setD(history.current.doc); // once: an in-between state would have the canvas read the stored layout again
+        if (ids) follow(ids);
         // after the document, whose new ids the next save needs
         for (const k of ['designerFields', 'designerPreview', 'parameterPreview']) void queries.invalidateQueries({ queryKey: [k, history.current.doc.path] });
       }
@@ -381,8 +379,8 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   useEffect(() => onDirty(initial.path, dirty), [d, dirty, initial.path, onDirty]);
   /** Before Quick is left, its last change goes into the report. */
   const change = async (m: EditorMode) => {
-    await keeping.current?.done;
-    await changes?.flush();
+    if (keeping.current) await keeping.current.done;
+    if (changes?.busy) await changes.flush();
     setPreview('off');
     setMode(m);
   };
