@@ -8,8 +8,6 @@ import { fieldsApi, type DataSource, type DesignerDocument, type MdxSource, type
 import type { Op } from './ops';
 import { approvedCatalog, mdxParameter, nameReason, newMdxSource, sqlEditOp, withMode } from './dataSources';
 
-const small = 'h-7 rounded border border-line bg-surface px-1 text-xs';
-
 /**
  * The Mondrian (MDX) editor (RD-3.4, CWBA-248): an MDX data source's catalog (an approved Mondrian schema; its
  * connection follows it), its mode (banded, denormalized, legacy banded), and its queries' MDX with Parameter() for
