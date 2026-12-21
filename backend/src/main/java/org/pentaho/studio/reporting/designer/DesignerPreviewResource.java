@@ -74,6 +74,8 @@ public class DesignerPreviewResource {
       return run( req, path, run );
     } catch ( PreviewRun.Stopped s ) {
       return Answer.error( s.reason.status, s.getMessage() );
+    } catch ( PrptLimits.TooLarge t ) {
+      return Answer.error( 413, t.getMessage() );
     } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
       return Answer.error( 400, r.getMessage() );
     } catch ( SecurityException e ) {
