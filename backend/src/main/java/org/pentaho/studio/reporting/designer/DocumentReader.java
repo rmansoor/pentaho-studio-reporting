@@ -142,6 +142,9 @@ public final class DocumentReader {
     }
     ObjectNode attrs = F.objectNode();
     for ( String ns : sorted( e.getAttributeNamespaces() ) ) {
+      if ( org.pentaho.studio.reporting.prd.QuickIds.NAMESPACE.equals( ns ) ) {
+        continue; // CWBA-384: the server's marks; a copy of the element must not carry them
+      }
       ObjectNode a = F.objectNode();
       for ( String name : sorted( e.getAttributeNames( ns ) ) ) {
         if ( INTERNAL.contains( name ) ) {

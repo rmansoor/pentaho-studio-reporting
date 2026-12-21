@@ -88,7 +88,8 @@ public class DesignerResource {
   static final int MAX_SAVE_CHARS = 20 * 1024 * 1024;
 
   /**
-   * RD-0.2 (CWBA-224): save an edited document to the .prpt it was opened from. Body: {path, fileVersion, document}.
+   * RD-0.2 (CWBA-224): save an edited document to the .prpt it was opened from. Body: {path, fileVersion, document}, and {settings,
+   * rebuilt} after a Quick change ({@link QuickBase}).
    * The file is written as the signed-in user, so the repository's write permission applies. 409 when the file changed
    * since it was opened (another save, or Report Designer); 400 for an edit the designer can't apply yet.
    */
@@ -130,7 +131,7 @@ public class DesignerResource {
       try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
         stored = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
       }
-      byte[] saved = DocumentSave.save( stored, req.get( "document" ) );
+      byte[] saved = QuickBase.edited( stored, req );
       ObjectNode out = Json.MAPPER.createObjectNode();
       if ( saved == null ) {
         out.put( "saved", false );
@@ -144,8 +145,10 @@ public class DesignerResource {
       out.put( "fileVersion", updated.getVersionId() == null ? null : String.valueOf( updated.getVersionId() ) );
       out.put( "lastModified", updated.getLastModifiedDate() == null ? 0L : updated.getLastModifiedDate().getTime() );
       return Json.ok( out );
-    } catch ( DocumentApplier.Refused r ) {
+    } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
       return Json.error( 400, r.getMessage() );
+    } catch ( SecurityException e ) {
+      return Json.error( 403, e.getMessage() );
     } catch ( IllegalArgumentException e ) {
       return Json.error( 413, e.getMessage() );
     } catch ( Exception e ) {
