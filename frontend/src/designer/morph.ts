@@ -1,3 +1,4 @@
+import { messageFields } from '@studio/common/report/formatPatterns';
 import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
 import { MORPHABLE, type Op } from './ops';
 
@@ -8,15 +9,6 @@ import { MORPHABLE, type Op } from './ops';
  * a field becoming a message gets "$(FIELD, date|number, format)".
  */
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
-
-/** A Report Designer message's fields: "$(NAME)" or "$(NAME, date|number|..., format)". */
-export function messageFields(message: string): { field: string; type?: string; format?: string }[] {
-  const out: { field: string; type?: string; format?: string }[] = [];
-  for (const m of message.matchAll(/\$\(\s*([^,)]+?)\s*(?:,\s*([^,)]+?)\s*(?:,\s*([^)]*?))?)?\s*\)/g)) {
-    out.push({ field: m[1], type: m[2]?.toLowerCase(), format: m[3]?.trim() || undefined });
-  }
-  return out;
-}
 
 /** Java MessageFormat's style names: a format that is one of these isn't a pattern to keep. */
 const STYLES = new Set(['short', 'medium', 'long', 'full', 'integer', 'currency', 'percent']);
