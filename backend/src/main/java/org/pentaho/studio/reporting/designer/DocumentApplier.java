@@ -216,6 +216,10 @@ public final class DocumentApplier {
     if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition ) {
       changes += ReportData.apply( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before, after );
     }
+    // RD-6.2: what a sub-report imports from its parent and exports to it
+    if ( e instanceof SubReport ) {
+      changes += SubReportParameters.apply( (SubReport) e, id, before, after );
+    }
     if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition && after.has( "expressions" ) ) {
       reportFunctions( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before.path( "expressions" ), after.path( "expressions" ) );
     }
