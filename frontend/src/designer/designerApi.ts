@@ -1,5 +1,6 @@
 import type { FormatPreview, FormatPreviewRequest } from '@studio/common/report/FormatEditor';
 import { sendable } from './crosstab';
+import { openQuick, quickPart } from './quickState';
 import { ApiError, CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
 import { pathId } from '@studio/common/lib/repo';
 
@@ -142,6 +143,10 @@ export interface DesignerDocument {
   lastModified: number;
   /** CWBA-384: whether the saved report opens in Quick, and why not. Missing while that is off. */
   quick?: import('./quickMode').QuickMode;
+  /** CWBA-383: the Quick settings this state of the report belongs to, from the first Quick change on. */
+  quickState?: import('./quickState').QuickSettingsState;
+  /** CWBA-384: the server's own note about what Quick made; goes back as it came. */
+  made?: string;
 }
 
 export const designerApi = {
@@ -150,7 +155,7 @@ export const designerApi = {
   /** RD-0.2: save the document to its file; 409 (ApiError) when the file changed since it was opened. */
   save: async (doc: DesignerDocument) => {
     const res = await send('PUT', `${DESIGNER_API}/document`, {
-      body: JSON.stringify({ path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, document: sendable(doc) }),
+      body: JSON.stringify({ path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, document: sendable(doc), ...quickPart(doc.quickState) }),
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     });
     const text = await res.text();
@@ -246,7 +251,9 @@ export const layoutApi = {
     sendJson<DesignLayout>('GET', `${DESIGNER_API}/layout?path=${encodeURIComponent(path)}${focus ? `&focus=${encodeURIComponent(focus)}` : ''}`, undefined, signal),
   /** The layout of the current, unsaved document (RD-1.2); of one sub-report of it in that sub-report's tab (RD-6.1). */
   edited: (doc: DesignerDocument, signal?: AbortSignal) =>
-    sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, doc.focus ? { path: doc.path, document: strip(sendable(doc.whole!)), focus: doc.focus } : { path: doc.path, document: strip(sendable(doc)) }, signal),
+    sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, {
+      path: doc.path, ...(doc.focus ? { document: strip(sendable(doc.whole!)), focus: doc.focus } : { document: strip(sendable(doc)) }), ...quickPart(doc.quickState),
+    }, signal),
 };
 
 /** An element type as the engine describes it (RD-0.3); palette types carry Report Designer's insert defaults (RD-1.3). */
@@ -361,7 +368,7 @@ export interface ParameterPanel {
 /** RD-4.2: the parameter panel for an edited parameter list and the viewer's values; queries are the saved file's. */
 export const parametersApi = {
   preview: (req: { path: string; parameters: ReportParameter[]; values: Record<string, string | string[]> }, signal?: AbortSignal) =>
-    sendJson<ParameterPanel>('POST', `${DESIGNER_API}/fields/parameters`, req, signal),
+    sendJson<ParameterPanel>('POST', `${DESIGNER_API}/fields/parameters`, { ...req, ...openQuick(req.path) }, signal),
 };
 
 /** RD-3.5: a static table: typed columns and rows of text values (null for none); the server converts them. */
@@ -448,13 +455,19 @@ export interface ReportFields {
 export const fieldsApi = {
   /** query: RD-3.1, another of the stored report's queries (the active query chosen before saving). */
   /** report: RD-6.1, a sub-report's id (its own fields, in its tab). */
-  get: (path: string, signal?: AbortSignal, query?: string | null, report?: string) =>
-    sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}${query ? `&query=${encodeURIComponent(query)}` : ''}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal),
+  get: (path: string, signal?: AbortSignal, query?: string | null, report?: string) => {
+    const quick = openQuick(path);
+    if (quick.settings) return sendJson<ReportFields>('POST', `${DESIGNER_API}/fields`, { path, ...(query ? { query } : {}), ...(report ? { report } : {}), ...quick }, signal);
+    return sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}${query ? `&query=${encodeURIComponent(query)}` : ''}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal);
+  },
   /** RD-3.2: a query being written, run on its saved SQL source's connection. */
   test: (req: { path: string; source: string; query: string; text: string; builder?: MqlQuery }, signal?: AbortSignal) =>
-    sendJson<QueryPreview & { mql?: string }>('POST', `${DESIGNER_API}/fields/test`, req, signal),
-  preview: (path: string, query: string, signal?: AbortSignal, report?: string) =>
-    sendJson<QueryPreview>('GET', `${DESIGNER_API}/fields/preview?path=${encodeURIComponent(path)}&query=${encodeURIComponent(query)}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal),
+    sendJson<QueryPreview & { mql?: string }>('POST', `${DESIGNER_API}/fields/test`, { ...req, ...openQuick(req.path) }, signal),
+  preview: (path: string, query: string, signal?: AbortSignal, report?: string) => {
+    const quick = openQuick(path);
+    if (quick.settings) return sendJson<QueryPreview>('POST', `${DESIGNER_API}/fields`, { path, query, preview: true, ...(report ? { report } : {}), ...quick }, signal);
+    return sendJson<QueryPreview>('GET', `${DESIGNER_API}/fields/preview?path=${encodeURIComponent(path)}&query=${encodeURIComponent(query)}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal);
+  },
 };
 
 /** LibFormula's functions (RD-2.2). */
@@ -493,7 +506,7 @@ export const formulaApi = {
   functions: (signal?: AbortSignal) => sendJson<FormulaCatalog>('GET', `${FORMULA_API}/functions`, undefined, signal),
   check: (formula: string, signal?: AbortSignal) => sendJson<FormulaCheck>('POST', `${FORMULA_API}/check`, { formula }, signal),
   /** Against the first row of the stored report's data. */
-  evaluate: (formula: string, path: string, signal?: AbortSignal) => sendJson<FormulaResult>('POST', `${FORMULA_API}/evaluate`, { formula, path }, signal),
+  evaluate: (formula: string, path: string, signal?: AbortSignal) => sendJson<FormulaResult>('POST', `${FORMULA_API}/evaluate`, { formula, path, ...openQuick(path) }, signal),
 };
 
 /** RD-2.4: a pattern applied to a sample the way the engine applies it when the report runs. */
@@ -517,7 +530,7 @@ export interface CompiledRules {
 }
 export const conditionalApi = {
   compile: (req: { path: string; field: string; rules: ConditionalRule[]; group: string | null; groupFields: string[]; format: string }) =>
-    sendJson<CompiledRules>('POST', `${DESIGNER_API}/format/conditional`, req),
+    sendJson<CompiledRules>('POST', `${DESIGNER_API}/format/conditional`, { ...req, ...openQuick(req.path) }),
 };
 
 export const metadataApi = {

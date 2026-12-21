@@ -124,3 +124,32 @@ describe('designer edit operations and undo (RD-0.5)', () => {
     expect(apply(d, { kind: 'delete', id: 'r.1.2' }).doc.report.children![1].children!.length).toBe(2);
   });
 });
+
+describe('Quick changes in the undo history (CWBA-383)', () => {
+  const named = (id: string, name: string): DesignerDocument => ({ path: '/a.prpt', fileVersion: '1', lastModified: 1, report: { id: 'r', type: 'master-report', attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, children: [{ id, type: 'label', name, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {} }] } }) as unknown as DesignerDocument;
+  const name = (h: History) => h.doc.report.children![0].name;
+  const rename = (id: string, to: string): Op => ({ kind: 'rename', id, name: to }) as Op;
+
+  it('one history over both modes and a save; an edit from before the first Quick change gets the new id', () => {
+    const h = new History(named('r.0', 'a'));
+    h.do(rename('r.0', 'b'));
+    h.quick(named('q:x', 'c'), { doc: named('q:x', 'b'), ids: { op: (o) => ({ ...o, id: 'q:x' }) as Op } });
+    h.do(rename('q:x', 'd'));
+    h.saved('2', 2);
+    expect(h.dirty).toBe(false);
+    const seen = [];
+    while (h.canUndo) { h.undo(); seen.push(name(h)); }
+    expect(seen).toEqual(['c', 'b', 'a']);
+    expect([h.doc.fileVersion, h.doc.report.children![0].id, h.dirty]).toEqual(['2', 'q:x', true]);
+    while (h.canRedo) h.redo();
+    expect([name(h), h.dirty, h.doc.fileVersion]).toEqual(['d', false, '2']);
+  });
+
+  it('drops older steps that can’t be named any more', () => {
+    const h = new History(named('r.0', 'a'));
+    h.do(rename('r.0', 'b'));
+    h.quick(named('q:x', 'c'), { doc: named('q:x', 'b'), ids: null });
+    h.undo();
+    expect([name(h), h.canUndo, h.dirty]).toEqual(['b', false, true]);
+  });
+});

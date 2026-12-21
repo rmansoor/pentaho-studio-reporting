@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, FilePlus2, FileText, FolderOpen, Link2, Lock, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
-import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
 import { BAND_LABEL, designerApi, designerUrl, downloadUrl, fieldsApi, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
@@ -28,11 +28,16 @@ import { QuickFunctionDialog } from './QuickFunctionDialog';
 import { ExportMenu } from './ExportMenu';
 import { LinkDialog } from './LinkDialog';
 import { linkOf } from './links';
-import { EditedBanner, ModeSwitch, QuickView } from './ModeSwitch';
-import { hasQuick, startMode, type EditorMode } from './quickMode';
+import { EditedBanner, LostDialog, ModeSwitch, QuickNote } from './ModeSwitch';
+import { TEXTS, hasQuick, reasonText, startMode, useLanguage, type EditorMode } from './quickMode';
+import type { QuickAnswer, QuickEdit } from './quickChanges';
+import { setOpenQuick } from './quickState';
+import { useQuickChanges } from './useQuickChanges';
 import { numericField } from './quickFunctions';
 import { SavedIds } from './savedIds';
 import { pathTo, subReportLabel, viewOf } from './subreports';
+
+const QuickEditor = lazy(() => import('./QuickEditor'));
 
 /**
  * The web Report Designer's shell (RD-0.4, CWBA-226): open .prpt reports in tabs, create a new one, and see each
@@ -159,11 +164,13 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   const [crosstab, setCrosstab] = useState<{ id?: string; band?: string } | null>(null);
   /** RD-3.1: the data sources as last saved (a preview and a field list read the stored file). */
   const [storedSources, setStoredSources] = useState(initial.report.dataSources);
-  /** CWBA-383: Quick or Designer, and what the server said about the saved report. */
-  const [quick, setQuick] = useState(initial.quick);
+  /** CWBA-383: Quick or Designer, and what the server said about this state of the report. */
+  const quick = d.quick;
   const [chosen, setMode] = useState<EditorMode>(() => startMode(initial.quick));
   const mode = hasQuick(quick) ? chosen : 'designer';
   const h = history.current;
+  const lang = useLanguage(!!initial.quick);
+  const text = TEXTS[lang];
   const [settings, setSettings] = useCanvasSettings();
   const canvas = useRef<CanvasApi | null>(null);
   const edit = useCallback((op: Op, mergeKey?: string): boolean => {
@@ -203,6 +210,37 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
     }
     else place(t, band, at);
   }, [addChart, place, v.report]);
+  /** The elements' ids changed (a save, or the first Quick change): what is open and selected goes on with the new ones. */
+  const follow = useCallback((ids: SavedIds) => {
+    setSelection((old) => old.map(ids.id));
+    setFocus((old) => (old ? ids.id(old) : old));
+    setCharting((old) => (old ? ids.id(old) : old));
+    setCrosstab((old) => (old ? { ...(old.id ? { id: ids.id(old.id) } : {}), ...(old.band ? { band: ids.id(old.band) } : {}) } : old));
+    setQuickFor((old) => (old ? ids.id(old) : old));
+  }, []);
+  // CWBA-383: a change made in Quick is one step of the same history
+  const [asking, setAsking] = useState<{ lost: QuickEdit[]; answer: (goOn: boolean) => void } | null>(null);
+  const applied = (a: QuickAnswer): DesignerDocument => {
+    const old = history.current.doc;
+    const ids = a.before ? SavedIds.between(old, a.before.document) : null;
+    const now = history.current.quick({ ...a.document, quick: a.quick, quickState: { settings: a.settings, ...(a.rebuilt ? { rebuilt: true } : {}) } },
+      a.before && { doc: { ...a.before.document, quick: old.quick, quickState: { settings: a.before.settings } }, ids });
+    if (ids) follow(ids);
+    else if (a.before) { setSelection(['r']); setFocus(null); }
+    setD(now);
+    if (a.both.length) toast(text.both(a.both.length) + a.both.map((x) => reasonText(x, lang)).join('; '));
+    return now;
+  };
+  const { changes, error: quickError, stateOf } = useQuickChanges({
+    doc: d, wanted: mode === 'quick', onApplied: applied,
+    onRefused: (e) => toast(text.refused + e.message, 'error'),
+    confirm: (lost) => new Promise<boolean>((r) => setAsking({ lost, answer: (goOn) => { setAsking(null); r(goOn); } })),
+  });
+  const updating = !!changes?.busy;
+  const quickNow = useRef(changes);
+  quickNow.current = changes;
+  // the requests that only name the report need its settings too; what they read depends on them
+  setOpenQuick(initial.path, d.quickState);
   const step = useCallback((run: () => DesignerDocument) => {
     try {
       setD(run());
@@ -212,15 +250,32 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
       toast(e instanceof OpError ? 'That change belongs to a part of a crosstab that was made anew, so this step was left out' : String(e), 'error');
     }
   }, []);
-  const undo = useCallback(() => step(() => history.current.undo()), [step]);
+  const undo = useCallback(() => {
+    // a Quick change that isn't in the report yet is what an undo takes back first
+    const q = quickNow.current;
+    if (q?.busy && !q.saving) q.reset(q.state);
+    else step(() => history.current.undo());
+  }, [step]);
   const redo = useCallback(() => step(() => history.current.redo()), [step]);
   const savingNow = useRef(false);
+  const stateNow = useRef(stateOf);
+  stateNow.current = stateOf;
   const queries = useQueryClient();
+  const settingsSeen = useRef(d.quickState);
+  useEffect(() => {
+    if (settingsSeen.current === d.quickState) return;
+    settingsSeen.current = d.quickState;
+    for (const k of ['designerFields', 'designerPreview', 'parameterPreview']) void queries.invalidateQueries({ queryKey: [k, initial.path] });
+  }, [d.quickState, initial.path, queries]);
   const save = useCallback(async () => {
     if (savingNow.current) return;
     savingNow.current = true;
     setSaving(true);
+    const q = quickNow.current;
     try {
+      // the newest Quick change is part of what is saved; if it was refused, the author decides what to do now
+      if (q && !(await q.flush())) return;
+      q?.hold();
       const sent = history.current.doc;
       const r = await designerApi.save(sent);
       // CWBA-429: what was read from the file before this save is out of date, and a server that keeps no versions gives
@@ -232,17 +287,14 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
       if (r.saved) {
         const fresh = await designerApi.document(history.current.doc.path);
         setStoredSources(fresh.report.dataSources);
-        setQuick(fresh.quick);
-        // and its elements have the ids of the saved file (edits made meanwhile included)
-        const ids = fresh.fileVersion === r.fileVersion ? SavedIds.between(sent, fresh) : null;
+        history.current.mode(fresh.quick);
+        setD(history.current.doc);
+        // and its elements have the ids of the saved file (edits made meanwhile included); with Quick settings the ids stay
+        const ids = !sent.quickState && fresh.fileVersion === r.fileVersion ? SavedIds.between(sent, fresh) : null;
         if (ids) {
           history.current.renumber(ids);
           setD(history.current.doc);
-          setSelection((old) => old.map(ids.id));
-          setFocus((old) => (old ? ids.id(old) : old));
-          setCharting((old) => (old ? ids.id(old) : old));
-          setCrosstab((old) => (old ? { ...(old.id ? { id: ids.id(old.id) } : {}), ...(old.band ? { band: ids.id(old.band) } : {}) } : old));
-          setQuickFor((old) => (old ? ids.id(old) : old));
+          follow(ids);
         }
         // after the document, whose new ids the next save needs
         for (const k of ['designerFields', 'designerPreview', 'parameterPreview']) void queries.invalidateQueries({ queryKey: [k, history.current.doc.path] });
@@ -253,10 +305,12 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
     } finally {
       savingNow.current = false;
       setSaving(false);
+      const now = stateNow.current(history.current.doc);
+      if (now) q?.release(now);
       // also when the save ended behind another tab, where effects don't run
       onDirty(initial.path, history.current.dirty);
     }
-  }, [initial.path, onDirty]);
+  }, [initial.path, onDirty, follow, queries]);
   // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z (or Ctrl+Y), Ctrl/Cmd+S; typing in a field keeps the field's own undo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -272,7 +326,14 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
     return () => window.removeEventListener('keydown', onKey);
   }, [undo, redo, save]);
   // the tab shows whether there are unsaved changes, and closing it or leaving the page asks first
-  useEffect(() => onDirty(initial.path, h.dirty), [d, h, initial.path, onDirty]);
+  const dirty = h.dirty || updating;
+  useEffect(() => onDirty(initial.path, dirty), [d, dirty, initial.path, onDirty]);
+  /** Before Quick is left, its last change goes into the report. */
+  const change = async (m: EditorMode) => {
+    await changes?.flush();
+    setPreview('off');
+    setMode(m);
+  };
   /** A chart or crosstab opens in its dialog, a sub-report in its own tab. */
   const open = (id: string) => {
     setSelection([id]);
@@ -309,11 +370,16 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
         </nav>
       )}
       <div className="flex items-center gap-1 border-b border-line bg-surface px-3 py-1">
-        {hasQuick(quick) && <ModeSwitch mode={mode} onChange={setMode} />}
-        <Button size="sm" variant="ghost" disabled={!h.dirty || saving} onClick={() => void save()}><Save size={15} /> {saving ? 'Saving…' : 'Save'}</Button>
-        <Button size="sm" variant="ghost" disabled={!h.canUndo} onClick={undo} aria-label="Undo"><Undo2 size={15} /></Button>
+        {hasQuick(quick) && <ModeSwitch mode={mode} onChange={(m) => void change(m)} />}
+        <Button size="sm" variant="ghost" disabled={!dirty || saving} onClick={() => void save()}><Save size={15} /> {saving ? 'Saving…' : 'Save'}</Button>
+        <Button size="sm" variant="ghost" disabled={!h.canUndo && !updating} onClick={undo} aria-label="Undo"><Undo2 size={15} /></Button>
         <Button size="sm" variant="ghost" disabled={!h.canRedo} onClick={redo} aria-label="Redo"><Redo2 size={15} /></Button>
-        <span className="ml-2 text-xs text-ink-soft">{h.dirty ? 'Unsaved changes' : 'Saved'}</span>
+        <span className="ml-2 text-xs text-ink-soft">{dirty ? 'Unsaved changes' : 'Saved'}</span>
+        {updating && <span role="status" lang={lang} className="ml-2 flex items-center gap-1 text-xs text-ink-soft"><Spinner /> {text.updating}</span>}
+        {mode === 'quick' && <>
+          <Button size="sm" variant="ghost" className="ml-4" aria-pressed={preview !== 'off'} onClick={() => setPreview((p) => (p === 'off' ? 'full' : 'off'))}><Eye size={15} /> Preview</Button>
+          {!updating && <ExportMenu doc={d} />}
+        </>}
         {mode === 'designer' && <>
         {adding && <span role="status" className="ml-2 text-xs text-ink-soft">Adding the chart…</span>}
         <label className="ml-4 flex items-center gap-1 text-xs text-ink-soft">Zoom
@@ -333,7 +399,12 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
         </>}
       </div>
       {mode === 'designer' && quick?.hasSettings && quick.reasons.length > 0 && <EditedBanner quick={quick} />}
-      {mode === 'quick' && <QuickView doc={d} onDesigner={() => setMode('designer')} />}
+      {mode === 'quick' && quick?.mode === 'designer' && <QuickNote />}
+      {mode === 'quick' && (preview !== 'off' ? <ReportPreview doc={d} full onFull={() => setPreview('off')} onClose={() => setPreview('off')} />
+        : quickError ? <div className="p-6"><ErrorBox error={quickError} /></div>
+          : !changes ? <div className="flex flex-1 items-center justify-center"><Spinner label={text.loading} /></div>
+            : <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Spinner label={text.loading} /></div>}><QuickEditor changes={changes} /></Suspense>)}
+      <LostDialog lost={asking?.lost ?? null} onAnswer={(goOn) => asking?.answer(goOn)} />
       <div className={cx('flex min-h-0 flex-1', mode === 'quick' && 'hidden')}>
         <aside aria-label="Structure" className={cx('w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2', preview === 'full' && 'hidden')}>
           {!inner && <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Insert</div>}
@@ -349,7 +420,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
         <main className={cx('min-h-0 flex-1 overflow-auto bg-canvas p-6', preview === 'full' && 'hidden')}>
-          {inner ? <CrosstabCanvas report={v.report} zoom={zoom} selection={selection} onSelect={setSelection} onEdit={() => setCrosstab({ id: v.report.id })} /> : <BandCanvas doc={v} edited={h.dirty} onOpen={open} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
+          {inner ? <CrosstabCanvas report={v.report} zoom={zoom} selection={selection} onSelect={setSelection} onEdit={() => setCrosstab({ id: v.report.id })} /> : <BandCanvas doc={v} edited={h.dirty || !!d.quickState} onOpen={open} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
             onMenu={(el, at) => setCanvasMenu({ el, at })}
             onDrop={(what, band, at) => {
               if ('palette' in what) {

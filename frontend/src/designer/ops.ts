@@ -361,9 +361,12 @@ function setOrDelete(o: Record<string, unknown>, k: string, v: unknown) {
 const clamp = (i: number, n: number) => Math.max(0, Math.min(i, n));
 
 /** Undo and redo over operations; `dirty` is whether the document differs from the last save. */
+/** A step of the history: an edit to run, or the whole report as it was, for a Quick change (CWBA-383). */
+type Step = Op | { was: DesignerDocument };
+
 export class History {
-  private past: Op[] = [];
-  private future: Op[] = [];
+  private past: Step[] = [];
+  private future: Step[] = [];
   private savedAt = 0;
   private depth = 0;
   /** The last edit's merge key and time: repeated edits with the same key (nudges) become one undo step. */
@@ -393,7 +396,7 @@ export class History {
     this.merge = mergeKey ? { key: mergeKey, at: now } : null;
     if (mergeKey && m && m.key === mergeKey && now - m.at <= History.MERGE_MS && this.past.length && this.savedAt !== this.depth) {
       // undoing runs the newest inverse first, then the earlier ones
-      this.past.push({ kind: 'batch', ops: [r.inverse, this.past.pop()!] });
+      this.past.push({ kind: 'batch', ops: [r.inverse, this.past.pop() as Op] });
       this.future = [];
       return this.doc;
     }
@@ -412,9 +415,7 @@ export class History {
     const inv = this.past.pop();
     if (!inv) return this.doc;
     // a step that can't be undone any more (its part of a crosstab was made anew by a save) is dropped with an OpError
-    const r = apply(this.doc, inv);
-    this.doc = r.doc;
-    this.future.push(r.inverse);
+    this.future.push(this.run(inv));
     this.depth--;
     return this.doc;
   }
@@ -423,18 +424,55 @@ export class History {
     this.merge = null;
     const op = this.future.pop();
     if (!op) return this.doc;
-    const r = apply(this.doc, op);
-    this.doc = r.doc;
-    this.past.push(r.inverse);
+    this.past.push(this.run(op));
     this.depth++;
+    return this.doc;
+  }
+
+  /** Runs a step and returns the one that takes it back. */
+  private run(step: Step): Step {
+    if ('was' in step) {
+      const back = { was: this.doc };
+      // the file as it is now: a save may have come after that state
+      this.doc = { ...step.was, fileVersion: this.doc.fileVersion, lastModified: this.doc.lastModified };
+      return back;
+    }
+    const r = apply(this.doc, step);
+    this.doc = r.doc;
+    return r.inverse;
+  }
+
+  /**
+   * A change made in Quick (CWBA-383): one step, whatever it changed in the report. For the first one, `before` is the
+   * present state with the ids that stay from now on, and `ids` gives them to the older steps; without `ids` those
+   * steps name nothing any more and are dropped.
+   */
+  quick(next: DesignerDocument, before?: { doc: DesignerDocument; ids: { op: (op: Op) => Op } | null }): DesignerDocument {
+    const file = { path: this.doc.path, fileVersion: this.doc.fileVersion, lastModified: this.doc.lastModified };
+    if (before) {
+      this.past = before.ids ? this.past.map((s) => ('was' in s ? s : before.ids!.op(s))) : [];
+      this.doc = { ...before.doc, ...file };
+    }
+    this.past.push({ was: this.doc });
+    this.future = [];
+    this.merge = null;
+    if (this.depth < this.savedAt) this.savedAt = -1;
+    this.depth++;
+    this.doc = { ...next, ...file };
     return this.doc;
   }
 
   /** The saved file's ids, in the document and in every step of the history. */
   renumber(ids: { element: (e: DesignerElement) => DesignerElement; op: (op: Op) => Op }) {
     this.doc = { ...this.doc, report: ids.element(this.doc.report) };
-    this.past = this.past.map(ids.op);
-    this.future = this.future.map(ids.op);
+    const renamed = (s: Step): Step => ('was' in s ? s : ids.op(s));
+    this.past = this.past.map(renamed);
+    this.future = this.future.map(renamed);
+  }
+
+  /** What the server says about the saved report (CWBA-384). */
+  mode(quick: DesignerDocument['quick']) {
+    this.doc = { ...this.doc, quick };
   }
 
   /** After a save: this state is the saved one; the file's new version goes into the document. */

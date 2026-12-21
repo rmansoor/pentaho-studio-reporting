@@ -19,7 +19,7 @@ describe('changes in Quick go to the server one after another (CWBA-383)', () =>
     q = new QuickChanges(state('0'), {
       apply: (s, change) => new Promise((ok, fail) => calls.push({ from: s.settings.title, to: change.title, ok, fail })),
       confirm: async () => agrees,
-      applied: (a) => applied.push(a.settings.title),
+      applied: (a) => { applied.push(a.settings.title); return a; },
       refused: (e) => refused.push(e.message),
       changed: () => {},
     }, 500);

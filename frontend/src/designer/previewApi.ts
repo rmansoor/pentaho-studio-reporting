@@ -1,4 +1,5 @@
 import { sendable } from './crosstab';
+import { quickPart } from './quickState';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { DESIGNER_API, sendJson, type DesignerDocument, type ParameterPanel } from './designerApi';
@@ -23,7 +24,7 @@ export const previewApi = {
   /** view: whose preview this is; a newer request of the same view stops the older one on the server. */
   page: (req: { doc: DesignerDocument; values: PreviewValues; page: number; view: string }, signal?: AbortSignal) =>
     sendJson<ReportPage>('POST', `${DESIGNER_API}/preview`, {
-      path: req.doc.path, fileVersion: req.doc.fileVersion, lastModified: req.doc.lastModified, document: sendable(req.doc),
+      path: req.doc.path, fileVersion: req.doc.fileVersion, lastModified: req.doc.lastModified, document: sendable(req.doc), ...quickPart(req.doc.quickState),
       values: req.values, page: req.page, view: req.view, seq: ++seq,
     }, signal),
 };
