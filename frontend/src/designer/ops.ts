@@ -34,6 +34,8 @@ export type Op =
   | { kind: 'groups'; report: string; rootGroup: DesignerElement }
   /** RD-6.1: a root-level band's banded sub-reports as a whole (added, removed). */
   | { kind: 'subreports'; band: string; subreports: DesignerElement[] }
+  /** RD-6.2: what a sub-report imports from its parent and exports to it, as one change. */
+  | { kind: 'mappings'; id: string; inputMappings: import('./designerApi').ParameterMapping[]; exportMappings: import('./designerApi').ParameterMapping[] }
   /** Several operations as one undo step (for example a paste or an alignment of many elements). */
   | { kind: 'batch'; ops: Op[] };
 
@@ -109,6 +111,7 @@ function guard(root: DesignerElement, op: Op) {
     case 'retype':
     case 'data':
     case 'crosstab':
+    case 'mappings':
       return editOf(op.id);
     case 'insert':
       if (op.element.readOnly) throw new OpError(`A ${op.element.type} can't be added on the web yet`);
@@ -296,6 +299,14 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       if (op.subreports.length) el.subreports = structuredClone(op.subreports);
       else delete el.subreports;
       return { doc: next, inverse: { kind: 'subreports', band: op.band, subreports: old } };
+    }
+    case 'mappings': {
+      const { el } = need(root, op.id);
+      if (el.type !== 'sub-report') throw new OpError(`${op.id} isn't a sub-report`);
+      const old: Op = { kind: 'mappings', id: op.id, inputMappings: structuredClone(el.inputMappings ?? []), exportMappings: structuredClone(el.exportMappings ?? []) };
+      el.inputMappings = structuredClone(op.inputMappings);
+      el.exportMappings = structuredClone(op.exportMappings);
+      return { doc: next, inverse: old };
     }
     case 'groups': {
       const { el } = need(root, op.report);
