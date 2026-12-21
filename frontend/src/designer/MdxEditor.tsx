@@ -1,13 +1,12 @@
-import { Lock, Play, Plus } from 'lucide-react';
+import { Lock, Plus } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { sourcesApi } from '@studio/common/lib/api';
+import { ApprovedSourceSelect, CantWriteQueries, QueryPanel } from '@studio/common/report/QueryPanel';
 import { fieldsApi, type DataSource, type DesignerDocument, type MdxSource, type QueryPreview } from './designerApi';
 import type { Op } from './ops';
 import { approvedCatalog, mdxParameter, nameReason, newMdxSource, sqlEditOp, withMode } from './dataSources';
-
-const small = 'h-7 rounded border border-line bg-surface px-1 text-xs';
 
 /**
  * The Mondrian (MDX) editor (RD-3.4, CWBA-248): an MDX data source's catalog (an approved Mondrian schema; its
@@ -28,7 +27,6 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
   const [active, setActive] = useState('');
   const [result, setResult] = useState<QueryPreview | null>(null);
   const [testing, setTesting] = useState(false);
-  const text = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     if (!sourceId) return;
     const s = sourceId === 'new' ? null : structuredClone((r.dataSources ?? []).find((x) => x.id === sourceId) ?? null);
@@ -59,13 +57,6 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
   const scripted = m.globalScript ?? m.scripts[active];
   const known = approvedCatalog(m.catalog, catalogs);
   const readOnly = !mayWrite || m.family !== 'mondrian';
-  const insert = (snippet: string) => {
-    const el = text.current;
-    const cur = m.texts[active] ?? '';
-    const at = el ? el.selectionStart : cur.length;
-    setText(`${cur.slice(0, at)}${snippet}${cur.slice(el ? el.selectionEnd : at)}`);
-    requestAnimationFrame(() => el?.focus());
-  };
   const addQuery = () => {
     let n = src.queries.length + 1;
     const taken = (r.dataSources ?? []).flatMap((s) => s.queries).concat(src.queries);
@@ -96,19 +87,14 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
       description="MDX runs as the report's viewer on the catalog's connection; use Parameter(&quot;name&quot;, TYPE, default) for the report's parameters."
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={apply} disabled={readOnly}>Apply</Button></>}>
       {!access.isLoading && !mayWrite && (
-        <p role="note" className="mb-2 flex gap-1 text-xs text-[#7a5300]"><Lock size={12} className="mt-0.5" /> Writing report queries needs the Write Report Queries permission; ask an administrator.</p>
+        <CantWriteQueries />
       )}
       {m.family === 'olap4j' && <p role="note" className="mb-2 text-xs text-[#7a5300]">An olap4j source is edited in Report Designer; its queries are shown read-only.</p>}
       <div className="grid grid-cols-[220px_minmax(0,1fr)] gap-4">
         <section aria-label="Connection" className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1 text-xs text-ink-soft">Catalog
-            <select aria-label="Catalog" className={small} value={known ?? m.catalog ?? ''} disabled={readOnly} onChange={(e) => setM({ catalog: e.target.value })}>
-              {!known && <option value={m.catalog ?? ''}>{m.catalog ?? '(none)'} (not approved)</option>}
-              {catalogs.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-            {m.cubeFile && <span className="text-[11px] text-ink-faint">Report Designer's schema file: {m.cubeFile}</span>}
-            {m.jndi && <span className="text-[11px] text-ink-faint">Connection: {m.jndi}</span>}
-          </label>
+          <ApprovedSourceSelect label="Catalog" what="catalogs" value={known ?? m.catalog ?? ''} approved={access.data?.approved.olap ?? []} loading={access.isLoading} disabled={readOnly} onChange={(catalog) => setM({ catalog })} />
+          {m.cubeFile && <span className="text-[11px] text-ink-faint">Report Designer's schema file: {m.cubeFile}</span>}
+          {m.jndi && <span className="text-[11px] text-ink-faint">Connection: {m.jndi}</span>}
           <fieldset className="flex flex-col gap-0.5 text-xs" aria-label="Mode" disabled={readOnly}>
             <legend className="text-ink-soft">Mode</legend>
             {(['banded', 'denormalized', 'legacy'] as const).map((md) => (
@@ -130,31 +116,9 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
         </section>
         <section aria-label={`Query ${active}`} className="flex min-w-0 flex-col gap-2">
           {scripted && <p role="note" className="flex gap-1 text-xs text-[#7a5300]"><Lock size={12} className="mt-0.5 shrink-0" /> This query has a {scripted} script, which runs on the server; the designer doesn't run it.</p>}
-          <textarea ref={text} aria-label="MDX" spellCheck={false} rows={16} disabled={readOnly}
-            className="min-h-[16rem] w-full rounded-md border border-line bg-surface p-2 font-mono text-xs text-ink disabled:bg-sunken"
-            value={m.texts[active] ?? ''} onChange={(e) => setText(e.target.value)} />
-          {doc.parameters.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1 text-xs text-ink-soft">Insert a parameter:
-              {doc.parameters.map((p) => (
-                <button key={p.name} disabled={readOnly} className="rounded border border-line px-1.5 py-0.5 font-mono text-[11px] hover:bg-sunken disabled:opacity-40"
-                  onClick={() => insert(mdxParameter(p.name, p.valueType))}>{p.name}</button>
-              ))}
-            </div>
-          )}
-          <div className="flex items-center gap-2">
-            <Button size="sm" disabled={!mayWrite || testing || !!scripted || !src.id.startsWith('d') || readOnly} onClick={() => void test()}><Play size={13} /> {testing ? 'Running…' : 'Test'}</Button>
-            <span className="text-xs text-ink-faint">{src.id.startsWith('d') ? 'Runs this MDX on the saved catalog with the parameters’ defaults (first 100 rows).' : 'Save the report to test a new data source.'}</span>
-          </div>
-          {result?.error && <p role="alert" className="text-xs text-danger">{result.error}</p>}
-          {result?.columns && (
-            <div className="max-h-56 overflow-auto rounded border border-line">
-              <table aria-label="Test rows" className="w-full border-collapse text-xs">
-                <thead className="sticky top-0 bg-sunken"><tr>{result.columns.map((c) => <th key={c.name} className="border-b border-line px-2 py-1 text-left">{c.name}</th>)}</tr></thead>
-                <tbody>{result.rows!.map((row, i) => <tr key={i}>{row.map((v, j) => <td key={j} className={cx('max-w-[14rem] truncate border-b border-line px-2 py-0.5', v === null && 'text-ink-faint')}>{v ?? 'null'}</td>)}</tr>)}</tbody>
-              </table>
-              <p className="px-2 py-1 text-[11px] text-ink-faint">{result.rows!.length} row{result.rows!.length === 1 ? '' : 's'}{result.more ? '; the query returns more' : ''}.</p>
-            </div>
-          )}
+          <QueryPanel language="MDX" text={m.texts[active] ?? ''} onChange={setText} readOnly={readOnly} rows={16} parameters={doc.parameters.map((p) => ({ name: p.name, insert: mdxParameter(p.name, p.valueType) }))}
+            onRun={() => void test()} running={testing} canRun={mayWrite && !scripted && src.id.startsWith('d') && !readOnly} result={result}
+            runHint={src.id.startsWith('d') ? 'Runs this MDX on the saved catalog with the parameters’ defaults (first 100 rows).' : 'Save the report to run the query on a new data source.'} />
         </section>
       </div>
     </Modal>
