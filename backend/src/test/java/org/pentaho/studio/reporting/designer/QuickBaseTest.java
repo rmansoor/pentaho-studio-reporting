@@ -564,6 +564,71 @@ class QuickBaseTest {
     assertEquals( edited, mappings( s.state, list ) );
   }
 
+  /**
+   * The contract's "Before the first change to the data": the browser applies the settings unchanged and goes on with
+   * "before". So a save that removes the Quick settings can be undone, also in a session with only Designer changes.
+   */
+  @ParameterizedTest
+  @ValueSource( strings = { "query", "query, edited by hand", "inputMappings", "exportMappings", "deleted", "added" } )
+  void aChangeOfTheDataCanBeUndoneAfterASaveWithoutAnyQuickChange( String what ) throws Exception {
+    boolean query = what.startsWith( "query" );
+    String name = query ? "calculated" : "master-detail";
+    if ( !query ) {
+      QuickBase.maker = f -> QuickAgain.make( name );
+    }
+    Session s = what.endsWith( "by hand" ) ? byHand() : new Session( QuickAgain.make( spec( name ) ), name );
+    if ( !query ) {
+      s = new Session( QuickAgain.make( name ), name );
+    }
+    String mode = s.mode();
+    String text = "page-header/n:studio-column-header/c:s";
+    size( DocumentNodes.byId( s.state.at( "/document/report" ), place( s.file, text ) ), 17 ); // not saved yet
+    String csv = QuickReportInDesignerTest.csv( DocumentIO.parse( DocumentSave.save( s.file, s.state.get( "document" ) ) ) );
+
+    ObjectNode before = s.quick( s.state.get( "settings" ) );
+    s.state = before.deepCopy();
+    if ( query ) {
+      ( (ObjectNode) s.state.at( "/document/report/dataSources/0/sql/texts" ) ).put( "default", "SELECT T, C, P, S, Q FROM SALES WHERE S > 1" );
+    } else if ( what.endsWith( "Mappings" ) ) {
+      mappings( s.state, what ).addObject().put( "name", "HAND" ).put( "alias", "HAND" );
+    } else {
+      changeSubReports( s.state.at( "/document/report" ), what );
+    }
+    s.save();
+    assertFalse( QuickSettings.mode( s.report() ).path( "hasSettings" ).asBoolean(), "the change is saved, without the settings" );
+    assertEquals( 17, size( s.report(), text ) );
+
+    s.state = before;
+    s.save();
+    ObjectNode now = QuickSettings.mode( s.report() );
+    assertTrue( now.path( "hasSettings" ).asBoolean(), now.toString() );
+    assertEquals( mode, now.path( "mode" ).asText(), now.toString() );
+    assertEquals( 17, size( s.report(), text ), "the edit from before the change is still there" );
+    assertEquals( csv, QuickReportInDesignerTest.csv( s.report() ) );
+    s.quick( s.state.get( "settings" ) ); // Quick works again
+  }
+
+  /** Deletes the first sub-report, or adds a new one (as the designer makes it) behind it. */
+  private static boolean changeSubReports( JsonNode n, String what ) {
+    for ( String list : List.of( "children", "subreports" ) ) {
+      for ( int i = 0; i < n.path( list ).size(); i++ ) {
+        ArrayNode in = (ArrayNode) n.get( list );
+        if ( "sub-report".equals( in.get( i ).path( "type" ).asText() ) ) {
+          if ( "deleted".equals( what ) ) {
+            in.remove( i );
+          } else {
+            in.insert( i + 1, SubReportInsertTest.skeleton( "Added" ) );
+          }
+          return true;
+        }
+        if ( changeSubReports( in.get( i ), what ) ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   private static void refusedForItsData( Session s ) {
     byte[] file = s.file.clone();
     for ( org.junit.jupiter.api.function.Executable e : List.<org.junit.jupiter.api.function.Executable>of( () -> s.quick( spec( "master-detail" ) ), s::rebuild ) ) {
