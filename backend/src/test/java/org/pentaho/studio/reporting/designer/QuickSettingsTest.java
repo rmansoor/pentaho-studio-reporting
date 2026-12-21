@@ -380,7 +380,7 @@ class QuickSettingsTest {
     ( (ArrayNode) file.get( "columns" ) ).remove( 3 );
     byte[] prpt = quick( hand, file );
     assertEquals( List.of( "function share", "details/itemband/n:studio-detail/c:q style font-bold", "details/itemband/n:studio-detail/c:s rule visible" ).stream().sorted().collect( Collectors.toList() ),
-      last.lost.stream().sorted().collect( Collectors.toList() ) );
+      last.lost.stream().map( String::valueOf ).sorted().collect( Collectors.toList() ) );
     assertNull( DocumentIO.parse( prpt ).getExpressions().get( "share" ) );
   }
 
@@ -417,7 +417,7 @@ class QuickSettingsTest {
     ( (ObjectNode) file.at( "/charts/0" ) ).put( "type", "pie" );
     r = DocumentIO.parse( quick( hand, file ) );
     assertEquals( "My title", chart( r, bar, "titleText" ) );
-    assertEquals( List.of( bar + " formula core value showGridlines" ), last.lost );
+    assertEquals( List.of( bar + " formula core value showGridlines" ).toString(), last.lost.toString() );
     QuickReportInDesignerTest.pdf( r );
     last = null;
 
