@@ -1,6 +1,6 @@
 import { CHART, chartUses, pasteableChart } from './charts';
 import type { DesignerDocument, DesignerElement, DesignerMetadata, DocValue } from './designerApi';
-import { messageFields } from './morph';
+import { messageFields } from '@studio/common/report/formatPatterns';
 import { CONTAINERS, newId, type Op } from './ops';
 
 /**
