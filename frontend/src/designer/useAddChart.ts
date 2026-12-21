@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '@studio/common/components/ui';
 import { chartFields, firstType, newChart, withChart } from './charts';
 import { fieldsApi, type DesignerDocument, type DesignerElement, type DesignerMetadata, type ElementTypeInfo, type ReportField } from './designerApi';
-import { lockedBy, type Op } from './ops';
+import { lockedBy, type Op, type Edited } from './ops';
 import { insertOp, paletteElement } from './paletteModel';
 import { find } from './subreports';
 
@@ -21,7 +21,7 @@ export const CHART_FIELDS_MS = 5000;
  * @param current the whole document as it is now
  */
 export function useAddChart({ doc, md, current, edit, onAdded }: {
-  doc: DesignerDocument; md: DesignerMetadata | undefined; current: () => DesignerDocument; edit: (op: Op) => boolean | void; onAdded: (id: string) => void;
+  doc: DesignerDocument; md: DesignerMetadata | undefined; current: () => DesignerDocument; edit: (op: Op) => Edited; onAdded: (id: string) => void;
 }) {
   const client = useQueryClient();
   const [adding, setAdding] = useState(false);

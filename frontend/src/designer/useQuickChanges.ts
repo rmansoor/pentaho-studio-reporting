@@ -28,7 +28,7 @@ export function useQuickChanges({ doc, wanted, onApplied, onRefused, confirm }: 
 
   const stateOf = (d: DesignerDocument): QuickState | null => {
     const s = d.quickState ?? (opened.current ? { settings: opened.current } : null);
-    return s ? { document: d, ...s } : null;
+    return s ? { document: d, settings: s.settings, ...('rebuilt' in s && s.rebuilt ? { rebuilt: true } : {}) } : null;
   };
   useEffect(() => {
     const now = stateOf(doc);

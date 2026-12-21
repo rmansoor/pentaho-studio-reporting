@@ -39,6 +39,9 @@ export type Op =
   /** Several operations as one undo step (for example a paste or an alignment of many elements). */
   | { kind: 'batch'; ops: Op[] };
 
+/** What an edit answers: whether it was made; later, when the author is asked first (a change of the data, CWBA-383). */
+export type Edited = boolean | void | Promise<boolean>;
+
 /** Element types whose children can change (the fixed structure can't: report, groups, group bodies). */
 export const CONTAINERS = new Set(['band', 'page-header', 'page-footer', 'report-header', 'report-footer', 'group-header', 'group-footer', 'details-header', 'details-footer', 'itemband', 'no-data-band', 'watermark']);
 
@@ -460,6 +463,15 @@ export class History {
     this.depth++;
     this.doc = { ...next, ...file };
     return this.doc;
+  }
+
+  /** The same report with the ids that stay (CWBA-384), before a change of its data: not a step of its own. */
+  keep(before: DesignerDocument, ids: { op: (op: Op) => Op }) {
+    const renamed = (s: Step): Step => ('was' in s ? s : ids.op(s));
+    this.past = this.past.map(renamed);
+    this.future = this.future.map(renamed);
+    this.merge = null;
+    this.doc = { ...before, path: this.doc.path, fileVersion: this.doc.fileVersion, lastModified: this.doc.lastModified };
   }
 
   /** The saved file's ids, in the document and in every step of the history. */

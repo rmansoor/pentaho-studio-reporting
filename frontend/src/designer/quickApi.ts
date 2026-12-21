@@ -8,8 +8,8 @@ import { quickPart, withExec } from './quickState';
 export const quickApi = {
   settings: (path: string, signal?: AbortSignal) =>
     sendJson<{ settings: ReportSpec; fileVersion: string | null; lastModified: number }>('GET', `${DESIGNER_API}/quick/settings?path=${encodeURIComponent(path)}`, undefined, signal),
-  apply: ({ document: d, settings, rebuilt }: QuickState, change: ReportSpec) =>
+  apply: ({ document: d, settings, rebuilt }: QuickState, change: ReportSpec, signal?: AbortSignal) =>
     sendJson<QuickAnswer>('POST', `${DESIGNER_API}/quick/apply`, {
       path: d.path, fileVersion: d.fileVersion, lastModified: d.lastModified, document: sendable(d), ...quickPart({ settings, rebuilt }), change: withExec(change),
-    }),
+    }, signal),
 };

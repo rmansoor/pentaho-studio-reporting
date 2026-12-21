@@ -5,7 +5,7 @@ import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { fieldsApi, type DesignerDocument } from './designerApi';
 import { groupChain, groupsReason, newGroup, regroup, specsOf, type GroupSpec } from './groups';
 import { isUnsaved } from './subreports';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
 const label = 'flex flex-col gap-1 text-xs text-ink-soft';
@@ -14,7 +14,7 @@ const label = 'flex flex-col gap-1 text-xs text-ink-soft';
  * RD-5.1 (CWBA-254): the report's groups, outermost first: add, remove and reorder them (the order is the nesting),
  * the fields each breaks on, and their header and footer options. The query sorts the rows; groups only compare.
  */
-export function GroupEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => boolean | void; onClose: () => void }) {
+export function GroupEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => Edited; onClose: () => void }) {
   const [specs, setSpecs] = useState<GroupSpec[]>([]);
   const [sel, setSel] = useState(0);
   const [adding, setAdding] = useState('');

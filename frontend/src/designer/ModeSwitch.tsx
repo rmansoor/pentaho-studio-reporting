@@ -29,7 +29,7 @@ export function EditedBanner({ quick }: { quick: QuickMode }) {
     <div role="status" lang={lang} className="flex items-start gap-3 border-b border-line bg-accent-soft/40 px-4 py-2 text-[13px]">
       <PencilRuler size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <b>{dataChanged(quick) ? t.gone : t.editedTitle}</b> {t.edited}
+        <b>{dataChanged(quick) ? t.gone : t.editedTitle}</b> {!dataChanged(quick) && t.edited}
         <details className="text-xs text-ink-soft">
           <summary className="cursor-pointer">{t.why}</summary>
           <ul className="list-disc pl-5">
@@ -54,6 +54,18 @@ export function LostDialog({ lost, onAnswer }: { lost: QuickEdit[] | null; onAns
         <p className="mb-1">{t.lostText}</p>
         <ul className="list-disc pl-5">{lost?.map((x, i) => <li key={i}>{reasonText(x, lang)}</li>)}</ul>
       </div>
+    </Modal>
+  );
+}
+
+/** Before the first change of a Quick report's data: from then on Quick can't be used (CWBA-384). */
+export function DataDialog({ open, onAnswer }: { open: boolean; onAnswer: (goOn: boolean) => void }) {
+  const lang = useLanguage(true);
+  const t = TEXTS[lang];
+  return (
+    <Modal open={open} onOpenChange={(o) => { if (!o) onAnswer(false); }} title={t.dataTitle} width={480}
+      footer={<><Button variant="ghost" onClick={() => onAnswer(false)}>{t.keep}</Button><Button variant="primary" onClick={() => onAnswer(true)}>{t.goOn}</Button></>}>
+      <p lang={lang} className="text-sm">{t.dataText}</p>
     </Modal>
   );
 }

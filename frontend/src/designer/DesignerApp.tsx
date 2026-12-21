@@ -3,6 +3,7 @@ import { Eye, FilePlus2, FileText, FolderOpen, Link2, Lock, Redo2, Save, Setting
 import { Activity, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
+import { ApiError } from '@studio/common/lib/api';
 import { BAND_LABEL, designerApi, designerUrl, downloadUrl, fieldsApi, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
 import { CONTAINERS, History, OpError, inCrosstab, lockedBy, type Op } from './ops';
 import { BandCanvas, type CanvasApi } from './BandCanvas';
@@ -28,9 +29,11 @@ import { QuickFunctionDialog } from './QuickFunctionDialog';
 import { ExportMenu } from './ExportMenu';
 import { LinkDialog } from './LinkDialog';
 import { linkOf } from './links';
-import { EditedBanner, LostDialog, ModeSwitch, QuickNote } from './ModeSwitch';
-import { TEXTS, hasQuick, reasonText, startMode, useLanguage, type EditorMode } from './quickMode';
+import { DataDialog, EditedBanner, LostDialog, ModeSwitch, QuickNote } from './ModeSwitch';
+import { TEXTS, dataChanged, hasQuick, reasonText, startMode, useLanguage, type EditorMode } from './quickMode';
 import type { QuickAnswer, QuickEdit } from './quickChanges';
+import { changesData, dataKey, quickNow } from './dataChange';
+import { quickApi } from './quickApi';
 import { setOpenQuick } from './quickState';
 import { useQuickChanges } from './useQuickChanges';
 import { numericField } from './quickFunctions';
@@ -165,7 +168,8 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   /** RD-3.1: the data sources as last saved (a preview and a field list read the stored file). */
   const [storedSources, setStoredSources] = useState(initial.report.dataSources);
   /** CWBA-383: Quick or Designer, and what the server said about this state of the report. */
-  const quick = d.quick;
+  const [unkept, setUnkept] = useState<string>();
+  const quick = useMemo(() => quickNow(d, unkept), [d, unkept]);
   const [chosen, setMode] = useState<EditorMode>(() => startMode(initial.quick));
   const mode = hasQuick(quick) ? chosen : 'designer';
   const h = history.current;
@@ -173,7 +177,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   const text = TEXTS[lang];
   const [settings, setSettings] = useCanvasSettings();
   const canvas = useRef<CanvasApi | null>(null);
-  const edit = useCallback((op: Op, mergeKey?: string): boolean => {
+  const editNow = useCallback((op: Op, mergeKey?: string): boolean => {
     try {
       setD(history.current.do(op, mergeKey));
       return true;
@@ -182,6 +186,59 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
       return false;
     }
   }, []);
+  /** The elements' ids changed (a save, or the first Quick change): what is open and selected goes on with the new ones. */
+  const follow = useCallback((ids: SavedIds) => {
+    setSelection((old) => old.map(ids.id));
+    setFocus((old) => (old ? ids.id(old) : old));
+    setCharting((old) => (old ? ids.id(old) : old));
+    setCrosstab((old) => (old ? { ...(old.id ? { id: ids.id(old.id) } : {}), ...(old.band ? { band: ids.id(old.band) } : {}) } : old));
+    setQuickFor((old) => (old ? ids.id(old) : old));
+  }, []);
+  // CWBA-384: before the first change of a Quick report's data, the browser gets its settings, so that undo can bring them back
+  const keeping = useRef<{ ids: Promise<SavedIds | null>; done: Promise<unknown> } | null>(null);
+  const [askingData, setAskingData] = useState<((goOn: boolean) => void) | null>(null);
+  const warned = useRef(false);
+  const failed = useRef<string>();
+  const words = useRef(text);
+  words.current = text;
+  const keepQuick = useCallback(async (): Promise<SavedIds | null> => {
+    const sent = history.current.doc;
+    if (sent.quickState || failed.current !== undefined) return null;
+    try {
+      const signal = AbortSignal.timeout(20_000);
+      const { settings } = await quickApi.settings(sent.path, signal);
+      const { before } = await quickApi.apply({ document: sent, settings }, settings, signal);
+      const ids = before && SavedIds.between(sent, before.document);
+      if (!ids) throw new Error('no usable state');
+      // only the state that was sent: the new report may differ from it
+      history.current.keep({ ...before.document, quick: sent.quick, quickState: { settings: before.settings, data: dataKey(before.document.report), quick: sent.quick } }, ids);
+      setD(history.current.doc);
+      follow(ids);
+      return ids;
+    } catch (e) {
+      failed.current = dataKey(sent.report);
+      setUnkept(failed.current);
+      toast(words.current.dataFailed);
+      if (e instanceof ApiError && e.status === 409) toast(e.message, 'error');
+      return null;
+    }
+  }, [follow]);
+  const edit = useCallback((op: Op, mergeKey?: string): boolean | Promise<boolean> => {
+    const named = (ids: SavedIds | null) => editNow(ids ? ids.op(op) : op, mergeKey);
+    const now = history.current.doc;
+    if (keeping.current) return keeping.current.ids.then(named); // made while the settings are on their way
+    if (!hasQuick(quickNow(now, failed.current)) || !changesData(now, op)) return editNow(op, mergeKey);
+    if (warned.current && (now.quickState || failed.current !== undefined)) return editNow(op, mergeKey);
+    let declined = false;
+    const ids = (async () => {
+      warned.current ||= await new Promise<boolean>((r) => setAskingData(() => (goOn: boolean) => { setAskingData(null); r(goOn); }));
+      declined = !warned.current;
+      return declined ? null : keepQuick();
+    })();
+    const done = ids.then((x) => { keeping.current = null; return !declined && named(x); });
+    keeping.current = { ids, done };
+    return done;
+  }, [editNow, keepQuick]);
   // RD-1.3: the palette, from the engine's metadata (the same for every report, so cached for the session)
   const md = useQuery({ queryKey: ['designerMetadata'], queryFn: ({ signal }) => metadataApi.get(signal), staleTime: Infinity });
   // RD-1.7: copy, cut, paste (where the elements were in their band, as Report Designer pastes), duplicate (10 pt down and right), paste format
@@ -210,21 +267,13 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
     }
     else place(t, band, at);
   }, [addChart, place, v.report]);
-  /** The elements' ids changed (a save, or the first Quick change): what is open and selected goes on with the new ones. */
-  const follow = useCallback((ids: SavedIds) => {
-    setSelection((old) => old.map(ids.id));
-    setFocus((old) => (old ? ids.id(old) : old));
-    setCharting((old) => (old ? ids.id(old) : old));
-    setCrosstab((old) => (old ? { ...(old.id ? { id: ids.id(old.id) } : {}), ...(old.band ? { band: ids.id(old.band) } : {}) } : old));
-    setQuickFor((old) => (old ? ids.id(old) : old));
-  }, []);
   // CWBA-383: a change made in Quick is one step of the same history
   const [asking, setAsking] = useState<{ lost: QuickEdit[]; answer: (goOn: boolean) => void } | null>(null);
   const applied = (a: QuickAnswer): DesignerDocument => {
     const old = history.current.doc;
     const ids = a.before ? SavedIds.between(old, a.before.document) : null;
-    const now = history.current.quick({ ...a.document, quick: a.quick, quickState: { settings: a.settings, ...(a.rebuilt ? { rebuilt: true } : {}) } },
-      a.before && { doc: { ...a.before.document, quick: old.quick, quickState: { settings: a.before.settings } }, ids });
+    const now = history.current.quick({ ...a.document, quick: a.quick, quickState: { settings: a.settings, data: dataKey(a.document.report), quick: a.quick, ...(a.rebuilt ? { rebuilt: true } : {}) } },
+      a.before && { doc: { ...a.before.document, quick: old.quick, quickState: { settings: a.before.settings, data: dataKey(a.before.document.report), quick: old.quick } }, ids });
     if (ids) follow(ids);
     else if (a.before) { setSelection(['r']); setFocus(null); }
     setD(now);
@@ -237,8 +286,8 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
     confirm: (lost) => new Promise<boolean>((r) => setAsking({ lost, answer: (goOn) => { setAsking(null); r(goOn); } })),
   });
   const updating = !!changes?.busy;
-  const quickNow = useRef(changes);
-  quickNow.current = changes;
+  const pendingQuick = useRef(changes);
+  pendingQuick.current = changes;
   // the requests that only name the report need its settings too; what they read depends on them
   setOpenQuick(initial.path, d.quickState);
   const step = useCallback((run: () => DesignerDocument) => {
@@ -252,11 +301,12 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   }, []);
   const undo = useCallback(() => {
     // a Quick change that isn't in the report yet is what an undo takes back first
-    const q = quickNow.current;
+    if (keeping.current) return; // the change of the data isn't made yet
+    const q = pendingQuick.current;
     if (q?.busy && !q.saving) q.reset(q.state);
     else step(() => history.current.undo());
   }, [step]);
-  const redo = useCallback(() => step(() => history.current.redo()), [step]);
+  const redo = useCallback(() => { if (!keeping.current) step(() => history.current.redo()); }, [step]);
   const savingNow = useRef(false);
   const stateNow = useRef(stateOf);
   stateNow.current = stateOf;
@@ -271,8 +321,9 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
     if (savingNow.current) return;
     savingNow.current = true;
     setSaving(true);
-    const q = quickNow.current;
+    const q = pendingQuick.current;
     try {
+      await keeping.current?.done;
       // the newest Quick change is part of what is saved; if it was refused, the author decides what to do now
       if (q && !(await q.flush())) return;
       q?.hold();
@@ -330,6 +381,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   useEffect(() => onDirty(initial.path, dirty), [d, dirty, initial.path, onDirty]);
   /** Before Quick is left, its last change goes into the report. */
   const change = async (m: EditorMode) => {
+    await keeping.current?.done;
     await changes?.flush();
     setPreview('off');
     setMode(m);
@@ -398,13 +450,14 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
         <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge.</span>
         </>}
       </div>
-      {mode === 'designer' && quick?.hasSettings && quick.reasons.length > 0 && <EditedBanner quick={quick} />}
+      {mode === 'designer' && quick?.hasSettings && quick.reasons.length > 0 && <EditedBanner key={String(dataChanged(quick))} quick={quick} />}
       {mode === 'quick' && quick?.mode === 'designer' && <QuickNote />}
       {mode === 'quick' && (preview !== 'off' ? <ReportPreview doc={d} full onFull={() => setPreview('off')} onClose={() => setPreview('off')} />
         : quickError ? <div className="p-6"><ErrorBox error={quickError} /></div>
           : !changes ? <div className="flex flex-1 items-center justify-center"><Spinner label={text.loading} /></div>
             : <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Spinner label={text.loading} /></div>}><QuickEditor changes={changes} /></Suspense>)}
       <LostDialog lost={asking?.lost ?? null} onAnswer={(goOn) => asking?.answer(goOn)} />
+      <DataDialog open={!!askingData} onAnswer={(goOn) => askingData?.(goOn)} />
       <div className={cx('flex min-h-0 flex-1', mode === 'quick' && 'hidden')}>
         <aside aria-label="Structure" className={cx('w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2', preview === 'full' && 'hidden')}>
           {!inner && <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Insert</div>}

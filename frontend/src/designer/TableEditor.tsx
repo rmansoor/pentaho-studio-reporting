@@ -1,8 +1,9 @@
 import { Plus, Trash2, X } from 'lucide-react';
+import { afterEdit } from './dataChange';
 import { useEffect, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import type { DataSource, DesignerDocument, StaticTable } from './designerApi';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 import { TABLE_LIMITS, TABLE_TYPES, newTableSource, sqlEditOp, tableReason, valueReason } from './dataSources';
 
 const cell = 'h-7 w-full min-w-[7rem] rounded border border-transparent bg-transparent px-1 text-xs hover:border-line focus:border-accent focus:bg-surface';
@@ -15,7 +16,7 @@ const cell = 'h-7 w-full min-w-[7rem] rounded border border-transparent bg-trans
 export function TableEditor({ doc, sourceId, edit, onClose }: {
   doc: DesignerDocument;
   sourceId: string | null;
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
   onClose: () => void;
 }) {
   const r = doc.report;
@@ -45,7 +46,7 @@ export function TableEditor({ doc, sourceId, edit, onClose }: {
         return toast(`${q}: ${why}`, 'error');
       }
     }
-    if (edit(sqlEditOp(r, src, {})) !== false) onClose();
+    afterEdit(edit(sqlEditOp(r, src, {})), onClose);
   };
   const tooBig = t.rows.length >= TABLE_LIMITS.rows || (t.columns.length + 1) * t.rows.length > TABLE_LIMITS.cells;
   return (

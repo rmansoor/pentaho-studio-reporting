@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { conditionalApi, type ConditionalRule, type DesignerElement, type RuleStyle } from './designerApi';
 import { appliedRules, applyOps, scopes } from './conditional';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
 const OPS: [string, string][] = [['GT', '>'], ['GTE', '≥'], ['LT', '<'], ['LTE', '≤'], ['EQ', '='], ['NEQ', '≠'], ['BETWEEN', 'between']];
@@ -13,7 +13,7 @@ const OPS: [string, string][] = [['GT', '>'], ['GTE', '≥'], ['LT', '<'], ['LTE
  * number field, compiled by the server into the field's style formulas (and the report's per-group min/max).
  */
 export function ConditionalDialog({ open, el, report, path, edit, onClose }: {
-  open: boolean; el: DesignerElement; report: DesignerElement; path: string; edit: (op: Op) => boolean | void; onClose: () => void;
+  open: boolean; el: DesignerElement; report: DesignerElement; path: string; edit: (op: Op) => Edited; onClose: () => void;
 }) {
   const [rules, setRules] = useState<ConditionalRule[]>([]);
   const options = scopes(report, el.id);

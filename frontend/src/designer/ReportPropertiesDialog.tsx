@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import type { DesignerDocument } from './designerApi';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 import {
   CORE, ENCODINGS, OUTPUT_TYPES, PAPERS, PROPERTY_KEYS, type Orientation, type PageSetup, type ReportProperties, type Unit,
   fromUnit, pageOf, pageOp, pageReason, paperName, propertyOps, propertyReason, toUnit,
@@ -18,7 +18,7 @@ const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm 
  * Applying makes one undo step; the save sends it.
  */
 export function ReportPropertiesDialog({ open, doc, edit, onClose }: {
-  open: boolean; doc: DesignerDocument; edit: (op: Op) => boolean | void; onClose: () => void;
+  open: boolean; doc: DesignerDocument; edit: (op: Op) => Edited; onClose: () => void;
 }) {
   const report = doc.report;
   const [tab, setTab] = useState<Tab>('general');

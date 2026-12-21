@@ -7,6 +7,9 @@ import type { ReportSpec } from '@studio/common/lib/types';
  */
 export interface QuickSettingsState {
   settings: ReportSpec;
+  /** The report's data the settings fit (dataKey), and what the server said about that report. */
+  data: string;
+  quick?: import('./quickMode').QuickMode;
   /** "Rebuild the layout" was used. */
   rebuilt?: boolean;
 }
@@ -15,7 +18,7 @@ export interface QuickSettingsState {
 export const withExec = (s: ReportSpec): ReportSpec => ({ ...s, exec: reportExec(s) });
 
 /** What every request with a document sends beside it. */
-export const quickPart = (s: QuickSettingsState | undefined): { settings?: ReportSpec; rebuilt?: boolean } =>
+export const quickPart = (s: Pick<QuickSettingsState, 'settings' | 'rebuilt'> | undefined): { settings?: ReportSpec; rebuilt?: boolean } =>
   s ? { settings: withExec(s.settings), ...(s.rebuilt ? { rebuilt: true } : {}) } : {};
 
 const open = new Map<string, QuickSettingsState>();

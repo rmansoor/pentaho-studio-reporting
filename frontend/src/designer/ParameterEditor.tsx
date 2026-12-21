@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { fieldsApi, type DesignerDocument, type ReportParameter } from './designerApi';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 import { ParameterPreview } from './ParameterPreview';
 import { LIST, PLAIN, RENDER_TYPES, VALUE_TYPES, arrayType, attr, defaultFrom, defaultText, defaultValues, defaultsFrom, elementType, newParameter, parametersReason, withAttr } from './parameters';
 
@@ -25,7 +25,7 @@ function DefaultLines({ p, set }: { p: ReportParameter; set: (v: ReportParameter
   return <textarea aria-label="Default value" rows={3} className={cx(input, 'h-auto py-1')} value={text} onChange={(e) => { setText(e.target.value); set(defaultsFrom(e.target.value, before)); }} />;
 }
 
-export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => boolean | void; onClose: () => void }) {
+export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => Edited; onClose: () => void }) {
   const [ps, setPs] = useState<ReportParameter[]>([]);
   const [sel, setSel] = useState(0);
   const [opened, setOpened] = useState(0);

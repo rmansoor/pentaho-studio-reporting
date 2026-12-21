@@ -80,6 +80,8 @@ export const TEXTS = {
     inQuick: 'You see Quick’s own layout here; Preview shows the report as it is. For new fields or groups, use Designer.',
     updating: 'Updating the report…', loading: 'Reading the Quick settings…', refused: 'Not changed: ',
     lostTitle: 'This change loses edits made in Designer', lostText: 'They have no place in the report any more:', keep: 'Don’t change', goOn: 'Change anyway',
+    dataTitle: 'Quick can’t be used after this change', dataText: 'The Quick settings are for the present data sources, queries and sub-reports. The next save removes them from the report. Until you close the report, undo brings Quick back.',
+    dataFailed: 'Undo won’t bring back Quick for this report.',
     both: (n: number) => (n === 1 ? 'One edit made in Designer stays, although Quick changed the same thing: ' : `${n} edits made in Designer stay, although Quick changed the same things: `),
   },
   de: {
@@ -90,6 +92,8 @@ export const TEXTS = {
     inQuick: 'Hier sehen Sie das Layout von Quick; die Vorschau zeigt den Bericht, wie er ist. Neue Felder oder Gruppen fügen Sie im Designer hinzu.',
     updating: 'Der Bericht wird aktualisiert…', loading: 'Die Quick-Einstellungen werden gelesen…', refused: 'Nicht geändert: ',
     lostTitle: 'Bei dieser Änderung gehen Bearbeitungen aus dem Designer verloren', lostText: 'Sie haben im Bericht keinen Platz mehr:', keep: 'Nicht ändern', goOn: 'Trotzdem ändern',
+    dataTitle: 'Nach dieser Änderung ist Quick nicht mehr verfügbar', dataText: 'Die Quick-Einstellungen gehören zu den jetzigen Datenquellen, Abfragen und Unterberichten. Beim nächsten Speichern werden sie aus dem Bericht entfernt. Bis Sie den Bericht schließen, bringt Rückgängig Quick zurück.',
+    dataFailed: 'Rückgängig bringt Quick für diesen Bericht nicht zurück.',
     both: (n: number) => (n === 1 ? 'Eine Bearbeitung aus dem Designer bleibt, obwohl Quick dasselbe geändert hat: ' : `${n} Bearbeitungen aus dem Designer bleiben, obwohl Quick dasselbe geändert hat: `),
   },
 } satisfies Record<Language, unknown>;

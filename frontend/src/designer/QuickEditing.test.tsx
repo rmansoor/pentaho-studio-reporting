@@ -10,7 +10,9 @@ import { DesignerApp } from './DesignerApp';
 import { designerApi, fieldsApi, layoutApi, metadataApi, type DesignerDocument, type DesignerElement } from './designerApi';
 import { quickApi } from './quickApi';
 import type { QuickAnswer, QuickState } from './quickChanges';
+import type { Op } from './ops';
 import { quickPart } from './quickState';
+import { toast } from '@studio/common/components/ui';
 
 // the shared dialog brings its own copy of React under vitest; only its frame is replaced
 vi.mock('@studio/common/components/ui', async (original) => ({
@@ -18,6 +20,9 @@ vi.mock('@studio/common/components/ui', async (original) => ({
   Modal: ({ open = true, title, children, footer }: { open?: boolean; title: string; children: ReactNode; footer?: ReactNode }) => (open ? <div role="dialog" aria-label={title}>{children}{footer}</div> : null),
   Menu: () => null, Pop: () => null, PointMenu: () => null, toast: vi.fn(),
 }));
+/** The editor's own `edit`, as the panels get it. */
+let current: ((op: Op) => unknown) | undefined;
+vi.mock('./ArrangeMenu', () => ({ ArrangeMenu: ({ edit }: { edit: (op: Op) => unknown }) => { current = edit; return null; } }));
 vi.mock('@studio/common/components/FileDialog', () => ({ FileDialog: () => null }));
 
 const el = (id: string, type: string, more: Partial<DesignerElement> = {}): DesignerElement => ({ id, type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, ...more });
@@ -51,7 +56,7 @@ describe('a .prpt changed in Quick (CWBA-383)', () => {
     Element.prototype.scrollIntoView ??= () => {};
     lost = [];
     refuse = null;
-    vi.spyOn(designerApi, 'document').mockImplementation(async () => ({ ...doc('old', false), fileVersion: save.mock.calls.length ? '2' : '1', quick: MODE }));
+    vi.spyOn(designerApi, 'document').mockImplementation(async () => ({ ...doc('old', false), fileVersion: save.mock.calls.length ? '2' : '1', quick: save.mock.calls.length && save.mock.calls[save.mock.calls.length - 1][0].report.query ? { mode: 'designer', hasSettings: false, reasons: [] } : MODE }));
     vi.spyOn(metadataApi, 'get').mockResolvedValue(md);
     vi.spyOn(layoutApi, 'stored').mockResolvedValue({ bands: {}, elements: {} } as never);
     vi.spyOn(layoutApi, 'edited').mockResolvedValue({ bands: {}, elements: {} } as never);
@@ -121,6 +126,57 @@ describe('a .prpt changed in Quick (CWBA-383)', () => {
     await click('Change anyway');
     await updated(2);
     expect([title().value, button('Undo').hasAttribute('disabled')]).toEqual(['new', false]);
+  });
+
+  describe('a change of the data in Designer', () => {
+    const dialog = () => document.querySelector('[role=dialog][aria-label="Quick can’t be used after this change"]');
+    const change = async () => { await act(async () => { current!({ kind: 'data', id: 'r', dataSources: [], query: 'other' }); }); await settle(); };
+    const query = () => save.mock.calls[save.mock.calls.length - 1][0].report.query;
+    beforeEach(async () => { await click('Designer'); });
+
+    it('keeps the settings first, so that undo past a save brings Quick back', async () => {
+      await change();
+      expect(apply).not.toHaveBeenCalled(); // asked first
+      await click('Change anyway');
+      await until(() => !button('Quick'));
+      expect(apply).toHaveBeenCalledTimes(1);
+      const [state, unchanged] = apply.mock.calls[0];
+      expect([state.document.report.children![0].id, state.settings.title, unchanged.title]).toEqual(['r.0', 'old', 'old']);
+      await click('Save');
+      await until(() => save.mock.calls.length === 1 && button('Save').hasAttribute('disabled'));
+      expect([query(), save.mock.calls[0][0].quickState!.settings.title, save.mock.calls[0][0].report.children![0].id]).toEqual(['other', 'old', 'q:header']);
+      await click('Undo');
+      expect(button('Quick')).toBeTruthy();
+      expect(button('Undo').hasAttribute('disabled')).toBe(true); // keeping the settings was no step
+      await click('Save');
+      await until(() => save.mock.calls.length === 2);
+      expect([query(), save.mock.calls[1][0].quickState!.settings.title, save.mock.calls[1][0].fileVersion]).toEqual([undefined, 'old', '2']);
+      await change(); // not asked again
+      expect([!!dialog(), apply.mock.calls.length, !!button('Quick')]).toEqual([false, 1, false]);
+    });
+
+    it('is made even when the settings can’t be kept, with a note, and that isn’t tried again', async () => {
+      refuse = 'no answer';
+      await change();
+      await click('Change anyway');
+      await until(() => !button('Quick'));
+      expect(toast).toHaveBeenCalledWith('Undo won’t bring back Quick for this report.');
+      await click('Undo');
+      expect(button('Quick')).toBeTruthy(); // nothing is saved yet
+      await change();
+      expect(apply).toHaveBeenCalledTimes(1);
+      await click('Save');
+      await until(() => save.mock.calls.length === 1);
+      expect([query(), save.mock.calls[0][0].quickState, save.mock.calls[0][0].report.children![0].id]).toEqual(['other', undefined, 'r.0']);
+    });
+
+    it('isn’t made when the author says no', async () => {
+      await change();
+      await click('Don’t change');
+      expect([apply.mock.calls.length, button('Undo').hasAttribute('disabled'), !!button('Quick')]).toEqual([0, true, true]);
+      await change();
+      expect(dialog()).toBeTruthy(); // so it asks again
+    });
   });
 
   it('switching to Designer takes the last change along', async () => {
