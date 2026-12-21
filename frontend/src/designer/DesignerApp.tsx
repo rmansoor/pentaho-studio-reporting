@@ -28,6 +28,8 @@ import { QuickFunctionDialog } from './QuickFunctionDialog';
 import { ExportMenu } from './ExportMenu';
 import { LinkDialog } from './LinkDialog';
 import { linkOf } from './links';
+import { EditedBanner, ModeSwitch, QuickView } from './ModeSwitch';
+import { hasQuick, startMode, type EditorMode } from './quickMode';
 import { numericField } from './quickFunctions';
 import { SavedIds } from './savedIds';
 import { pathTo, subReportLabel, viewOf } from './subreports';
@@ -157,6 +159,10 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   const [crosstab, setCrosstab] = useState<{ id?: string; band?: string } | null>(null);
   /** RD-3.1: the data sources as last saved (a preview and a field list read the stored file). */
   const [storedSources, setStoredSources] = useState(initial.report.dataSources);
+  /** CWBA-383: Quick or Designer, and what the server said about the saved report. */
+  const [quick, setQuick] = useState(initial.quick);
+  const [chosen, setMode] = useState<EditorMode>(() => startMode(initial.quick));
+  const mode = hasQuick(quick) ? chosen : 'designer';
   const h = history.current;
   const [settings, setSettings] = useCanvasSettings();
   const canvas = useRef<CanvasApi | null>(null);
@@ -226,6 +232,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
       if (r.saved) {
         const fresh = await designerApi.document(history.current.doc.path);
         setStoredSources(fresh.report.dataSources);
+        setQuick(fresh.quick);
         // and its elements have the ids of the saved file (edits made meanwhile included)
         const ids = fresh.fileVersion === r.fileVersion ? SavedIds.between(sent, fresh) : null;
         if (ids) {
@@ -302,10 +309,12 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
         </nav>
       )}
       <div className="flex items-center gap-1 border-b border-line bg-surface px-3 py-1">
+        {hasQuick(quick) && <ModeSwitch mode={mode} onChange={setMode} />}
         <Button size="sm" variant="ghost" disabled={!h.dirty || saving} onClick={() => void save()}><Save size={15} /> {saving ? 'Saving…' : 'Save'}</Button>
         <Button size="sm" variant="ghost" disabled={!h.canUndo} onClick={undo} aria-label="Undo"><Undo2 size={15} /></Button>
         <Button size="sm" variant="ghost" disabled={!h.canRedo} onClick={redo} aria-label="Redo"><Redo2 size={15} /></Button>
         <span className="ml-2 text-xs text-ink-soft">{h.dirty ? 'Unsaved changes' : 'Saved'}</span>
+        {mode === 'designer' && <>
         {adding && <span role="status" className="ml-2 text-xs text-ink-soft">Adding the chart…</span>}
         <label className="ml-4 flex items-center gap-1 text-xs text-ink-soft">Zoom
           <select aria-label="Zoom" className="h-7 rounded-md border border-line bg-surface px-1 text-xs text-ink" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
@@ -321,8 +330,11 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
         <ArrangeMenu api={canvas} report={v.report} md={md.data} edit={edit}
           selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e && !inner && !e.crosstab && !lockedBy(v.report, e.id) && CONTAINERS.has(parentOf(v.report, e.id)?.type ?? ''))} />
         <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge.</span>
+        </>}
       </div>
-      <div className="flex min-h-0 flex-1">
+      {mode === 'designer' && quick?.hasSettings && quick.reasons.length > 0 && <EditedBanner quick={quick} />}
+      {mode === 'quick' && <QuickView doc={d} onDesigner={() => setMode('designer')} />}
+      <div className={cx('flex min-h-0 flex-1', mode === 'quick' && 'hidden')}>
         <aside aria-label="Structure" className={cx('w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2', preview === 'full' && 'hidden')}>
           {!inner && <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Insert</div>}
           {inner ? null : md.error ? <div className="px-3 pb-2 text-xs text-danger">The palette couldn't be loaded: {(md.error as Error).message}</div>
@@ -350,7 +362,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
               }
             }} />}
         </main>
-        {preview !== 'off' && <ReportPreview doc={d} full={preview === 'full'} onFull={(f) => setPreview(f ? 'full' : 'split')} onClose={() => setPreview('off')} />}
+        {mode === 'designer' && preview !== 'off' && <ReportPreview doc={d} full={preview === 'full'} onFull={(f) => setPreview(f ? 'full' : 'split')} onClose={() => setPreview('off')} />}
         </div>
         <aside aria-label="Details" className={cx('w-80 shrink-0 overflow-auto border-l border-line bg-surface p-4 text-sm', preview === 'full' && 'hidden')}>
           {selection.length > 1 && <div className="mb-3 rounded-md bg-sunken px-2 py-1.5 text-xs text-ink-soft">{selection.length} elements selected; the last one selected is shown.</div>}
