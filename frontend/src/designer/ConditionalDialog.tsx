@@ -1,42 +1,67 @@
-import { Plus, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Button, Modal, cx, toast } from '@studio/common/components/ui';
-import { conditionalApi, type ConditionalRule, type DesignerElement, type RuleStyle } from './designerApi';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { toast } from '@studio/common/components/ui';
+import type { CondRule } from '@studio/common/lib/types';
+import { RulesDialog, newRule, type RuleSample } from '@studio/common/report/RulesDialog';
+import { conditionalApi, fieldsApi, type ConditionalRule, type DesignerElement, type QueryPreview } from './designerApi';
 import { appliedRules, applyOps, scopes } from './conditional';
 import type { Op } from './ops';
 
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
-const OPS: [string, string][] = [['GT', '>'], ['GTE', '≥'], ['LT', '<'], ['LTE', '≤'], ['EQ', '='], ['NEQ', '≠'], ['BETWEEN', 'between']];
+
+/** The query's first rows that are in the same group as the first one. */
+export function querySample(q: QueryPreview | undefined, field: string, groupFields: string[]): RuleSample | null {
+  const at = (name: string) => q?.columns?.findIndex((c) => c.name === name) ?? -1;
+  const ci = at(field);
+  if (!q?.rows?.length || ci < 0) return null;
+  const by = groupFields.map(at);
+  if (by.includes(-1)) return null;
+  const label = q.columns!.findIndex((c, i) => i !== ci && !by.includes(i) && c.type.endsWith('String'));
+  const rows = q.rows.filter((r) => by.every((i) => r[i] === q.rows![0][i])).map((r, k) => {
+    const n = r[ci] === null || r[ci] === '' ? NaN : Number(r[ci]);
+    return { label: label >= 0 ? r[label] ?? '' : `Row ${k + 1}`, value: Number.isNaN(n) ? null : n, text: r[ci] ?? '' };
+  });
+  return { rows, note: `${by.length ? 'The first group in the' : 'The'} first ${q.rows.length} rows of the saved query${q.more ? '; the report has more, so ranks and scales can differ' : ''}` };
+}
 
 /**
- * Conditional formatting (RD-2.5, CWBA-243): Quick report's rules (value, top/bottom, colour scale, arrows) on a
- * number field, compiled by the server into the field's style formulas (and the report's per-group min/max).
+ * Conditional formatting (RD-2.5, CWBA-243): the rules dialog both report editors share (CWBA-382), on a number
+ * field. The server compiles the rules into the field's style formulas (and the report's per-group min/max).
  */
-export function ConditionalDialog({ open, el, report, path, edit, onClose }: {
-  open: boolean; el: DesignerElement; report: DesignerElement; path: string; edit: (op: Op) => boolean | void; onClose: () => void;
+export function ConditionalDialog({ open, el, report, path, fileVersion, edit, onClose }: {
+  open: boolean; el: DesignerElement; report: DesignerElement; path: string; fileVersion: string | null; edit: (op: Op) => boolean | void; onClose: () => void;
 }) {
-  const [rules, setRules] = useState<ConditionalRule[]>([]);
   const options = scopes(report, el.id);
-  const [scope, setScope] = useState(options[options.length - 1].group ?? '');
+  const innermost = options[options.length - 1].group ?? '';
+  const [scope, setScope] = useState(innermost);
   const [busy, setBusy] = useState(false);
   /** What the field has already: shown when the dialog opens, and cleared when the new rules don't set it. */
-  const [before, setBefore] = useState<ReturnType<typeof appliedRules>>({ rules: [], unread: [] });
+  const [before, setBefore] = useState<{ rules: CondRule[]; unread: string[] }>({ rules: [], unread: [] });
+  // read before the dialog shows: it takes its rules when it opens
+  const [ready, setReady] = useState(false);
   useEffect(() => {
+    setReady(open);
     if (!open) return;
     const b = appliedRules(report, el);
-    setBefore(b);
-    setRules(b.rules.length || b.unread.length ? b.rules : [{ kind: 'value', op: 'LT', values: [0], style: { color: '#c62828' } }]);
-    setScope(b.group === undefined ? options[options.length - 1].group ?? '' : b.group ?? '');
+    setBefore({ unread: b.unread, rules: b.rules.length || b.unread.length ? b.rules.map((r, i) => ({ id: `applied${i}`, ...r })) : [newRule('value')] });
+    setScope(b.group === undefined ? innermost : b.group ?? '');
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const field = el.attributes[CORE]?.field;
-  const set = (i: number, r: ConditionalRule) => setRules(rules.map((x, j) => (j === i ? r : x)));
-  const apply = async () => {
-    if (typeof field !== 'string') return;
+  const opt = options.find((o) => (o.group ?? '') === scope) ?? options[0];
+  const focus = report.type === 'sub-report' ? report.id : undefined;
+  const preview = useQuery({
+    queryKey: ['designerPreview', path, fileVersion, report.query ?? null, focus ?? ''],
+    queryFn: ({ signal }) => fieldsApi.preview(path, report.query!, signal, focus),
+    enabled: open && !!report.query && typeof field === 'string', retry: false, staleTime: 30_000,
+  });
+  const sample = useMemo(() => (typeof field === 'string' ? querySample(preview.data, field, opt.fields) : null), [preview.data, field, opt.fields.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (typeof field !== 'string') return null;
+
+  const apply = async (rules: CondRule[]) => {
     setBusy(true);
     try {
-      const opt = options.find((o) => (o.group ?? '') === scope) ?? options[0];
       const fmt = el.attributes[CORE]?.['format-string'];
-      const compiled = await conditionalApi.compile({ path, field, rules, group: opt.group, groupFields: opt.fields, format: typeof fmt === 'string' ? fmt : '' });
+      const compiled = await conditionalApi.compile({ path, field, rules: rules.map(({ id: _, ...r }) => r as ConditionalRule), group: opt.group, groupFields: opt.fields, format: typeof fmt === 'string' ? fmt : '' });
       if (edit({ kind: 'batch', ops: applyOps(report, el, compiled) }) !== false) {
         if (compiled.note) toast(compiled.note);
         onClose();
@@ -47,60 +72,10 @@ export function ConditionalDialog({ open, el, report, path, edit, onClose }: {
       setBusy(false);
     }
   };
-  const style = (i: number, s: RuleStyle, r: Extract<ConditionalRule, { style: RuleStyle }>) => (
-    <span className="flex items-center gap-1.5 text-xs">
-      <label className="flex items-center gap-1">Text <input type="color" aria-label="Text colour" value={s.color ?? '#000000'} onChange={(e) => set(i, { ...r, style: { ...s, color: e.target.value } })} /></label>
-      <label className="flex items-center gap-1">Fill <input type="color" aria-label="Background" value={s.background ?? '#ffffff'} onChange={(e) => set(i, { ...r, style: { ...s, background: e.target.value } })} /></label>
-      <label className="flex items-center gap-1"><input type="checkbox" checked={!!s.bold} onChange={(e) => set(i, { ...r, style: { ...s, bold: e.target.checked } })} /> Bold</label>
-      <label className="flex items-center gap-1"><input type="checkbox" checked={!!s.italic} onChange={(e) => set(i, { ...r, style: { ...s, italic: e.target.checked } })} /> Italic</label>
-    </span>
-  );
   return (
-    <Modal open={open} onOpenChange={(o) => { if (!o) onClose(); }} title={`Conditional formatting: ${String(field ?? '')}`} width={720}
-      description="The same rules as Quick report. For each style, the first rule that matches wins."
-      footer={<>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button disabled={busy || (!rules.length && !before.rules.length && !before.unread.length) || typeof field !== 'string'} onClick={() => void apply()}>{busy ? 'Applying…' : 'Apply'}</Button>
-      </>}>
-      <label className="mb-3 flex items-center gap-2 text-xs">Compare values across
-        <select aria-label="Scope" className="h-7 rounded-md border border-line px-1" value={scope} onChange={(e) => setScope(e.target.value)}>
-          {options.map((o) => <option key={o.group ?? ''} value={o.group ?? ''}>{o.label}</option>)}
-        </select>
-      </label>
-      {before.unread.length > 0 && <p role="status" className="mb-3 rounded-md bg-[#fdf3d8] px-2 py-1 text-xs text-[#7a5300]">Formulas on {before.unread.join(', ')} can't be shown as rules (a top/bottom rule per group, or a formula written by hand). A rule that sets the same style replaces them; the others stay, and can be removed with their ƒ button.</p>}
-      <ol className="flex flex-col gap-2">
-        {rules.map((r, i) => (
-          <li key={i} className="flex flex-wrap items-center gap-2 rounded-md border border-line p-2 text-xs" data-rule={i}>
-            <select aria-label="Rule" className="h-7 rounded-md border border-line px-1" value={r.kind} onChange={(e) => {
-              const k = e.target.value as ConditionalRule['kind'];
-              set(i, k === 'value' ? { kind: 'value', op: 'GT', values: [0], style: { bold: true } } : k === 'rank' ? { kind: 'rank', rank: { dir: 'top', n: 10, percent: false }, style: { bold: true } }
-                : k === 'scale' ? { kind: 'scale', scale: { low: '#fde0dc', high: '#c8e6c9' } } : { kind: 'icons', icons: 'arrows' });
-            }}>
-              <option value="value">Value is</option><option value="rank">Top / bottom</option><option value="scale">Colour scale</option><option value="icons">Arrows</option>
-            </select>
-            {r.kind === 'value' && <>
-              <select aria-label="Comparison" className="h-7 rounded-md border border-line px-1" value={r.op} onChange={(e) => set(i, { ...r, op: e.target.value as typeof r.op, values: e.target.value === 'BETWEEN' ? [r.values[0] ?? 0, r.values[1] ?? 100] : [r.values[0] ?? 0] })}>
-                {OPS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-              {r.values.map((v, k) => <input key={k} aria-label={`Value ${k + 1}`} type="number" className="h-7 w-24 rounded-md border border-line px-1" value={v} onChange={(e) => set(i, { ...r, values: r.values.map((x, j) => (j === k ? Number(e.target.value) : x)) })} />)}
-              {style(i, r.style, r)}
-            </>}
-            {r.kind === 'rank' && <>
-              <select aria-label="Top or bottom" className="h-7 rounded-md border border-line px-1" value={r.rank.dir} onChange={(e) => set(i, { ...r, rank: { ...r.rank, dir: e.target.value as 'top' | 'bottom' } })}><option value="top">Top</option><option value="bottom">Bottom</option></select>
-              <input aria-label="How many" type="number" min={1} className="h-7 w-16 rounded-md border border-line px-1" value={r.rank.n} onChange={(e) => set(i, { ...r, rank: { ...r.rank, n: Number(e.target.value) } })} />
-              <label className="flex items-center gap-1"><input type="checkbox" checked={r.rank.percent} onChange={(e) => set(i, { ...r, rank: { ...r.rank, percent: e.target.checked } })} /> %</label>
-              {style(i, r.style, r)}
-            </>}
-            {r.kind === 'scale' && <>
-              <label className="flex items-center gap-1">Low <input type="color" aria-label="Low colour" value={r.scale.low} onChange={(e) => set(i, { ...r, scale: { ...r.scale, low: e.target.value } })} /></label>
-              <label className="flex items-center gap-1">High <input type="color" aria-label="High colour" value={r.scale.high} onChange={(e) => set(i, { ...r, scale: { ...r.scale, high: e.target.value } })} /></label>
-            </>}
-            {r.kind === 'icons' && <span className="text-ink-soft">▲ top third, ► middle, ▼ bottom third (green, amber, red)</span>}
-            <button aria-label="Remove rule" className={cx('ml-auto text-ink-faint hover:text-danger')} onClick={() => setRules(rules.filter((_, j) => j !== i))}><Trash2 size={14} /></button>
-          </li>
-        ))}
-      </ol>
-      <Button size="sm" variant="ghost" className="mt-2" disabled={rules.length >= 10} onClick={() => setRules([...rules, { kind: 'value', op: 'GT', values: [0], style: { bold: true } }])}><Plus size={14} /> Add a rule</Button>
-    </Modal>
+    <RulesDialog open={open && ready} title={`Conditional formatting: ${field}`} rules={before.rules} busy={busy} sample={sample}
+      scopes={options.map((o) => ({ value: o.group ?? '', label: o.label }))} scope={scope} onScope={setScope}
+      notice={before.unread.length > 0 && <>Formulas on {before.unread.join(', ')} can't be shown as rules (a top/bottom rule per group, or a formula written by hand). A rule that sets the same style replaces them; the others stay, and can be removed with their ƒ button.</>}
+      onApply={(r) => void apply(r)} onCancel={onClose} />
   );
 }
