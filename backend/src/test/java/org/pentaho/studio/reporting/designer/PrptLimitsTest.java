@@ -46,7 +46,7 @@ class PrptLimitsTest {
   @Test
   void everySampleIsWellUnderTheDefaults() throws Exception {
     List<Path> all;
-    try ( Stream<Path> s = Files.walk( new File( DocumentReaderTest.CORPUS ).toPath().getParent() ) ) {
+    try ( Stream<Path> s = Files.walk( DocumentReaderTest.CORPUS.toPath().getParent() ) ) {
       all = s.filter( p -> p.toString().endsWith( ".prpt" ) ).collect( Collectors.toList() );
     }
     assertTrue( all.size() > 30, "the samples are there: " + all.size() );
