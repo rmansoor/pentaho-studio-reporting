@@ -30,6 +30,15 @@ export interface DesignerElement {
   dataSources?: DataSource[];
   /** RD-9.1: a crosstab's definition; its children are what the server made from it. */
   crosstab?: CrosstabDefinition;
+  /** RD-6.2: what a sub-report takes from its parent as it starts, and what the parent can read after it. */
+  inputMappings?: ParameterMapping[];
+  exportMappings?: ParameterMapping[];
+}
+
+/** RD-6.2: name is always the parent's field, alias the sub-report's; * on both sides stands for every field. */
+export interface ParameterMapping {
+  name: string;
+  alias: string;
 }
 
 /** RD-9.1: a row or column field of a crosstab. kind: what it holds, for the elements a new one gets. */
