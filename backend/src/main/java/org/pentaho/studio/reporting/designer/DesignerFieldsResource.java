@@ -12,14 +12,11 @@ import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
-import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
-import org.pentaho.studio.reporting.designer.layout.ReportCache;
 import org.pentaho.studio.util.Json;
 
-import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -49,7 +46,32 @@ public class DesignerFieldsResource {
   @GET
   @Produces( MediaType.APPLICATION_JSON )
   public Response fields( @QueryParam( "path" ) String path, @QueryParam( "query" ) String query, @QueryParam( "report" ) String report ) {
-    return run( path, query, false, null, null, report );
+    return run( path, query, false, null, null, report, null );
+  }
+
+  /**
+   * CWBA-384: POST …/designer/fields {path, query, report, settings, rebuilt} — as the GET, after a Quick change that
+   * isn't saved: the fields of the report made from those settings. With "preview": true, the first rows.
+   */
+  @jakarta.ws.rs.POST
+  @jakarta.ws.rs.Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response fieldsOf( String body ) {
+    if ( body == null || body.length() > MAX_PARAMETERS_BODY + QuickSettings.MAX_BYTES ) {
+      return Json.error( 413, "The request is too large" );
+    }
+    com.fasterxml.jackson.databind.JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Json.error( 400, "The request must be JSON" );
+    }
+    String query = Json.text( req, "query", null );
+    boolean preview = req.path( "preview" ).asBoolean( false );
+    if ( preview && ( query == null || query.isEmpty() ) ) {
+      return Json.error( 400, "query must name one of the report's queries" );
+    }
+    return run( Json.text( req, "path", null ), query, preview, null, null, Json.text( req, "report", null ), req );
   }
 
   /**
@@ -63,7 +85,7 @@ public class DesignerFieldsResource {
     if ( query == null || query.isEmpty() ) {
       return Json.error( 400, "query must name one of the report's queries" );
     }
-    return run( path, query, true, null, null, report );
+    return run( path, query, true, null, null, report, null );
   }
 
   /**
@@ -92,7 +114,7 @@ public class DesignerFieldsResource {
     }
     testBuilder.set( builder ? req.get( "builder" ) : null );
     try {
-      return run( req.path( "path" ).asText( null ), query, true, req.get( "source" ).asText(), req.path( "text" ).asText( "" ) );
+      return run( req.path( "path" ).asText( null ), query, true, req.get( "source" ).asText(), req.path( "text" ).asText( "" ), null, req );
     } finally {
       testBuilder.remove();
     }
@@ -112,7 +134,7 @@ public class DesignerFieldsResource {
   @jakarta.ws.rs.Consumes( MediaType.APPLICATION_JSON )
   @Produces( MediaType.APPLICATION_JSON )
   public Response parameters( String body ) {
-    if ( body != null && body.length() > MAX_PARAMETERS_BODY ) {
+    if ( body != null && body.length() > MAX_PARAMETERS_BODY + QuickSettings.MAX_BYTES ) {
       return Json.error( 413, "The request is too large" );
     }
     com.fasterxml.jackson.databind.JsonNode req;
@@ -138,13 +160,13 @@ public class DesignerFieldsResource {
       if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
         return Json.error( 413, "The report is too large to open in the web designer" );
       }
-      String version = version( f );
+      String version = QuickBase.version( f );
       java.util.concurrent.Semaphore slot = OpenLimit.acquire( user() );
       if ( slot == null ) {
         return Json.error( 429, OpenLimit.busyMessage() );
       }
       try {
-        MasterReport report = stored( repo, f, ReportCache.key( user(), path, version ) );
+        MasterReport report = QuickBase.report( repo, f, user(), req );
         ObjectNode out;
         try {
           out = ParameterPreview.panel( report, params, req.get( "values" ) );
@@ -156,6 +178,10 @@ public class DesignerFieldsResource {
       } finally {
         OpenLimit.release( slot );
       }
+    } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
+      return Json.error( 400, r.getMessage() );
+    } catch ( SecurityException e ) {
+      return Json.error( 403, e.getMessage() );
     } catch ( IllegalArgumentException e ) {
       return Json.error( 413, e.getMessage() );
     } catch ( Exception e ) {
@@ -166,30 +192,12 @@ public class DesignerFieldsResource {
     }
   }
 
-  private static String version( RepositoryFile f ) {
-    return f.getVersionId() != null ? String.valueOf( f.getVersionId() )
-      : String.valueOf( f.getLastModifiedDate() == null ? 0 : f.getLastModifiedDate().getTime() );
-  }
-
-  /** The stored report, parsed once per user, path and version. */
-  private static MasterReport stored( IUnifiedRepository repo, RepositoryFile f, String key ) throws Exception {
-    return ReportCache.get( key, () -> {
-      try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
-        byte[] bytes = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
-        return new ReportCache.Parsed( DocumentIO.parse( bytes ), bytes.length );
-      }
-    } );
-  }
-
   /** RD-3.3: the test request's Metadata builder form, for the run on this thread. */
   private static final ThreadLocal<com.fasterxml.jackson.databind.JsonNode> testBuilder = new ThreadLocal<>();
 
-  private Response run( String path, String query, boolean preview, String testSource, String testText ) {
-    return run( path, query, preview, testSource, testText, null );
-  }
-
-  /** {@code subReport}: RD-6.1, a sub-report's document id; its own fields (and queries) instead of the report's. */
-  private Response run( String path, String query, boolean preview, String testSource, String testText, String subReport ) {
+  /** {@code subReport}: RD-6.1, a sub-report's document id; its own fields (and queries) instead of the report's. {@code req}: the request when it
+   * has a body, for the Quick settings in it. */
+  private Response run( String path, String query, boolean preview, String testSource, String testText, String subReport, com.fasterxml.jackson.databind.JsonNode req ) {
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
     }
@@ -205,8 +213,9 @@ public class DesignerFieldsResource {
       if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
         return Json.error( 413, "The report is too large to open in the web designer" );
       }
-      String version = version( f );
-      String key = ReportCache.key( user(), path, version );
+      String version = QuickBase.version( f );
+      QuickBase.check( repo, f, req );
+      String key = QuickBase.key( user(), f, req );
       String answer = key + "\u0000" + ( query == null ? "" : query ) + "\u0000" + ( subReport == null ? "" : subReport );
       ObjectNode known = null;
       if ( !preview ) {
@@ -223,10 +232,10 @@ public class DesignerFieldsResource {
         return Json.error( 429, OpenLimit.busyMessage() );
       }
       try {
-        MasterReport report = stored( repo, f, key );
+        MasterReport report = QuickBase.report( repo, f, user(), req );
         if ( subReport != null ) {
           synchronized ( report ) {
-            org.pentaho.reporting.engine.classic.core.SubReport sub = SubReports.find( report, subReport, null );
+            org.pentaho.reporting.engine.classic.core.SubReport sub = SubReports.find( report, QuickBase.place( report, req, subReport ), null );
             if ( sub == null ) {
               return Json.error( 404, "The report has no sub-report " + subReport );
             }
@@ -253,6 +262,10 @@ public class DesignerFieldsResource {
       } finally {
         OpenLimit.release( slot );
       }
+    } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
+      return Json.error( 400, r.getMessage() );
+    } catch ( SecurityException e ) {
+      return Json.error( 403, e.getMessage() );
     } catch ( IllegalArgumentException e ) {
       return Json.error( 413, e.getMessage() );
     } catch ( Exception e ) {

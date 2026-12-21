@@ -15,15 +15,14 @@ import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
-import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.studio.reporting.designer.DocumentIO;
 import org.pentaho.studio.reporting.designer.OpenLimit;
+import org.pentaho.studio.reporting.designer.QuickBase;
 import org.pentaho.studio.util.Json;
 
-import java.io.InputStream;
 import java.util.UUID;
 
 /**
@@ -42,7 +41,8 @@ public class DesignerLayoutResource {
   }
 
   /**
-   * RD-1.2 (CWBA-231): the layout of the designer's current, unsaved document. Body: {path, document}. The edits are
+   * RD-1.2 (CWBA-231): the layout of the designer's current, unsaved document. Body: {path, document}, and {settings, rebuilt}
+   * after a Quick change ({@link QuickBase}). The edits are
    * applied to a copy of the cached report (as a save would apply them, with the same refusals) and the copy is laid
    * out; boxes come back in the document's ids, new elements included.
    */
@@ -62,9 +62,10 @@ public class DesignerLayoutResource {
     if ( !req.has( "document" ) ) {
       return Json.error( 400, "document is required" );
     }
-    return layout( Json.text( req, "path", null ), req.get( "document" ), Json.text( req, "focus", null ) );
+    return layout( Json.text( req, "path", null ), req, Json.text( req, "focus", null ) );
   }
 
+  /** @param edited the request with the edited document, or null for the stored report */
   private Response layout( String path, JsonNode edited, String focus ) {
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
@@ -78,10 +79,8 @@ public class DesignerLayoutResource {
       if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
         return Json.error( 413, "The report is too large to open in the web designer" );
       }
-      String version = f.getVersionId() != null ? String.valueOf( f.getVersionId() )
-        : String.valueOf( f.getLastModifiedDate() == null ? 0 : f.getLastModifiedDate().getTime() );
-      String key = ReportCache.key( user(), path, version );
-      MasterReport report = ReportCache.cached( key );
+      QuickBase.check( repo, f, edited );
+      MasterReport report = ReportCache.cached( QuickBase.key( user(), f, edited ) );
       if ( report == null ) {
         // a cache miss parses the file: it shares the user's limit with opening and saving (review of #38)
         java.util.concurrent.Semaphore slot = OpenLimit.acquire( user() );
@@ -89,12 +88,7 @@ public class DesignerLayoutResource {
           return Json.error( 429, OpenLimit.busyMessage() );
         }
         try {
-          report = ReportCache.get( key, () -> {
-            try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
-              byte[] bytes = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
-              return new ReportCache.Parsed( DocumentIO.parse( bytes ), bytes.length );
-            }
-          } );
+          report = QuickBase.report( repo, f, user(), edited );
         } finally {
           OpenLimit.release( slot );
         }
@@ -123,7 +117,7 @@ public class DesignerLayoutResource {
           stored = org.pentaho.studio.reporting.designer.DocumentReader.read( report, java.util.Locale.US );
         }
         java.util.Map<org.pentaho.reporting.engine.classic.core.Element, String> ids = new java.util.IdentityHashMap<>();
-        org.pentaho.studio.reporting.designer.DocumentApplier.apply( copy, stored, edited, ids );
+        QuickBase.apply( copy, stored, edited, ids );
         if ( focus != null ) {
           org.pentaho.reporting.engine.classic.core.SubReport sub = org.pentaho.studio.reporting.designer.SubReports.find( copy, focus, ids );
           if ( sub == null ) {
@@ -134,10 +128,12 @@ public class DesignerLayoutResource {
           out = DesignLayout.layout( copy, ids );
         }
       }
-      out.put( "fileVersion", version );
+      out.put( "fileVersion", QuickBase.version( f ) );
       return Json.ok( out );
-    } catch ( org.pentaho.studio.reporting.designer.DocumentApplier.Refused r ) {
+    } catch ( org.pentaho.studio.reporting.designer.DocumentApplier.Refused | Json.BadRequest r ) {
       return Json.error( 400, r.getMessage() );
+    } catch ( SecurityException e ) {
+      return Json.error( 403, e.getMessage() );
     } catch ( IllegalArgumentException e ) {
       return Json.error( 413, e.getMessage() );
     } catch ( Exception e ) {

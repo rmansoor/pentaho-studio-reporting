@@ -1,0 +1,131 @@
+package org.pentaho.studio.reporting.designer;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
+import org.pentaho.platform.api.repository2.unified.RepositoryFile;
+import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
+import org.pentaho.studio.reporting.designer.DesignerPreviewResource.Answer;
+import org.pentaho.studio.reporting.prd.QuickAgain;
+import org.pentaho.studio.reporting.prd.QuickReports;
+import org.pentaho.studio.util.Json;
+
+import java.io.ByteArrayInputStream;
+import java.lang.reflect.Proxy;
+import java.util.function.Supplier;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** CWBA-384: who may make a Quick change of a report, and when; it never writes the file. */
+class QuickResourceTest {
+  private static final String PATH = "/home/suzy/Sales.prpt";
+  private static byte[] prpt;
+
+  private final Supplier<IUnifiedRepository> repository = QuickResource.repository;
+  private final Supplier<Boolean> enabled = QuickBase.enabled;
+  private final Supplier<Boolean> quickWrite = QuickBase.mayWriteQueries;
+  private final Supplier<Boolean> mayWrite = ConnectionRules.mayWriteQueries;
+  private final Supplier<Boolean> admin = ConnectionRules.admin;
+  private final QuickBase.Maker maker = QuickBase.maker;
+  private boolean mayChange = true;
+  private IUnifiedRepository repo;
+
+  @BeforeEach
+  void hooks() throws Exception {
+    QuickReports.boot();
+    prpt = prpt == null ? QuickAgain.make( QuickReports.ALL.get( "grouped" ) ) : prpt;
+    repo = (IUnifiedRepository) Proxy.newProxyInstance( getClass().getClassLoader(), new Class<?>[] { IUnifiedRepository.class }, ( p, m, a ) -> {
+      switch ( m.getName() ) {
+        case "getFile":
+          return PATH.equals( a[ 0 ] ) ? new RepositoryFile.Builder( "1", "Sales.prpt" ).path( PATH ).versionId( "7" ).fileSize( (long) prpt.length ).build() : null;
+        case "getDataForRead":
+          return new SimpleRepositoryFileData( new ByteArrayInputStream( prpt ), "UTF-8", "application/zip" );
+        case "hasAccess":
+          return mayChange;
+        default:
+          throw new AssertionError( "a Quick change called " + m.getName() );
+      }
+    } );
+    QuickResource.repository = () -> repo;
+    QuickBase.enabled = () -> true;
+    QuickBase.mayWriteQueries = () -> true;
+    ConnectionRules.mayWriteQueries = () -> true;
+    ConnectionRules.admin = () -> true;
+    QuickBase.maker = QuickAgain::make;
+    QuickBase.clear();
+  }
+
+  @AfterEach
+  void restore() {
+    QuickResource.repository = repository;
+    QuickBase.enabled = enabled;
+    QuickBase.mayWriteQueries = quickWrite;
+    ConnectionRules.mayWriteQueries = mayWrite;
+    ConnectionRules.admin = admin;
+    QuickBase.maker = maker;
+    QuickBase.clear();
+  }
+
+  private static ObjectNode request() throws Exception {
+    ObjectNode settings = QuickReports.ALL.get( "grouped" ).deepCopy();
+    ObjectNode change = settings.deepCopy();
+    change.put( "title", "Another" );
+    ObjectNode req = Json.MAPPER.createObjectNode().put( "path", PATH ).put( "fileVersion", "7" );
+    req.set( "document", DocumentSaveTest.doc( prpt ) );
+    req.set( "settings", settings );
+    req.set( "change", change );
+    return req;
+  }
+
+  @Test
+  void theSettingsComeWithTheVersionTheyAreFrom() {
+    Answer a = QuickResource.settingsOf( PATH );
+    assertEquals( 200, a.status(), a.body().toString() );
+    assertEquals( "7", a.body().path( "fileVersion" ).asText() );
+    assertEquals( QuickReports.ALL.get( "grouped" ).get( "columns" ), a.body().at( "/settings/columns" ) );
+    assertFalse( a.body().get( "settings" ).has( "exec" ) );
+    assertEquals( 404, QuickResource.settingsOf( "/home/suzy/None.prpt" ).status() );
+    assertEquals( 400, QuickResource.settingsOf( "/home/suzy/Sales.xtable" ).status() );
+    mayChange = false;
+    assertEquals( 403, QuickResource.settingsOf( PATH ).status() );
+  }
+
+  @Test
+  void aChangeAnswersTheNewStateAndWritesNothing() throws Exception {
+    Answer a = QuickResource.change( request().toString(), true );
+    assertEquals( 200, a.status(), a.body().toString() );
+    for ( String k : new String[] { "document", "settings", "rebuilt", "quick", "kept", "both", "lost", "before" } ) {
+      assertTrue( a.body().has( k ), k );
+    }
+    assertEquals( "Another", a.body().at( "/settings/title" ).asText() );
+    assertEquals( 200, QuickResource.change( request().toString(), false ).status() );
+  }
+
+  @Test
+  void whatMayNotOrCannotBeChangedIsRefused() throws Exception {
+    assertEquals( 409, QuickResource.change( request().put( "fileVersion", "6" ).toString(), true ).status() );
+    assertEquals( 409, QuickResource.change( request().put( "fileVersion", "6" ).toString(), false ).status() );
+    assertEquals( 404, QuickResource.change( request().put( "path", "/home/suzy/None.prpt" ).toString(), true ).status() );
+    assertEquals( 400, QuickResource.change( "{", true ).status() );
+    ObjectNode none = request();
+    none.remove( "change" );
+    assertEquals( 400, QuickResource.change( none.toString(), true ).status() );
+    ObjectNode deep = request();
+    deep.with( "change" ).set( "x", Json.parse( "[".repeat( 60 ) + "]".repeat( 60 ) ) );
+    assertEquals( 400, QuickResource.change( deep.toString(), true ).status() );
+    ObjectNode query = request();
+    query.with( "change" ).putObject( "source" ).put( "type", "sql" ).put( "name", "DB" ).put( "query", "SELECT 1" );
+    QuickBase.mayWriteQueries = () -> false;
+    assertEquals( 403, QuickResource.change( query.toString(), true ).status() );
+    mayChange = false;
+    assertEquals( 403, QuickResource.change( request().toString(), true ).status() );
+    assertThrows( SecurityException.class, () -> QuickBase.report( repo, repo.getFile( PATH ), "suzy", request() ), "nor the fields of unsaved settings" );
+    QuickBase.enabled = () -> false;
+    assertEquals( 404, QuickResource.change( request().toString(), true ).status() );
+  }
+}
