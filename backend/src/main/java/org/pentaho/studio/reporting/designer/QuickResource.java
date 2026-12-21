@@ -1,0 +1,152 @@
+package org.pentaho.studio.reporting.designer;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
+import org.pentaho.platform.api.repository2.unified.RepositoryFile;
+import org.pentaho.platform.api.repository2.unified.RepositoryFilePermission;
+import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
+import org.pentaho.platform.engine.core.system.PentahoSystem;
+import org.pentaho.platform.util.messages.LocaleHelper;
+import org.pentaho.reporting.engine.classic.core.MasterReport;
+import org.pentaho.studio.reporting.designer.DesignerPreviewResource.Answer;
+import org.pentaho.studio.util.Json;
+
+import java.io.InputStream;
+import java.util.EnumSet;
+import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.function.Supplier;
+
+/**
+ * Quick in a Report Designer file (CWBA-384): /pentaho/plugin/studio-reporting/api/designer/quick. Nothing is saved
+ * here: a change goes back to the browser, and the Designer's save writes it ({@link DesignerResource#save}).
+ * <ul>
+ * <li>{@code GET settings?path=}: the report's Quick settings;</li>
+ * <li>{@code POST apply {path, fileVersion, lastModified, document, settings, rebuilt, change}}: the new state after a
+ * Quick change, {@code change} being the new settings;</li>
+ * <li>{@code POST rebuild}, the same without {@code change}: the state with Quick's own layout.</li>
+ * </ul>
+ * All need the right to save the report. Off unless {@link QuickSettings#enabled()}.
+ */
+@Path( "/studio-reporting/api/designer/quick" )
+public class QuickResource {
+  private static final Log LOG = LogFactory.getLog( QuickResource.class );
+  static Supplier<IUnifiedRepository> repository = () -> PentahoSystem.get( IUnifiedRepository.class );
+
+  @GET
+  @Path( "settings" )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response settings( @QueryParam( "path" ) String path ) {
+    return DesignerResource.response( settingsOf( path ) );
+  }
+
+  @POST
+  @Path( "apply" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response apply( String body ) {
+    return DesignerResource.response( change( body, true ) );
+  }
+
+  @POST
+  @Path( "rebuild" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response rebuild( String body ) {
+    return DesignerResource.response( change( body, false ) );
+  }
+
+  static Answer settingsOf( String path ) {
+    return with( path, null, ( stored, f ) -> {
+      MasterReport report = DocumentIO.parse( stored );
+      QuickSettings.Opened o = QuickSettings.open( report );
+      if ( o.settings == null || o.edits.dataChanged() ) {
+        return Answer.error( 404, "This report has no Quick settings that can be used" );
+      }
+      ObjectNode out = Json.MAPPER.createObjectNode();
+      out.set( "settings", QuickSettings.full( report, o.settings ) );
+      out.put( "fileVersion", f.getVersionId() == null ? null : String.valueOf( f.getVersionId() ) );
+      out.put( "lastModified", f.getLastModifiedDate() == null ? 0L : f.getLastModifiedDate().getTime() );
+      return new Answer( 200, out );
+    } );
+  }
+
+  static Answer change( String body, boolean change ) {
+    if ( body == null || body.length() > DesignerResource.MAX_SAVE_CHARS ) {
+      return Answer.error( 413, "The document is too large" );
+    }
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Answer.error( 400, "The request isn't valid JSON" );
+    }
+    if ( !req.path( "document" ).isObject() || change && !req.path( "change" ).isObject() ) {
+      return Answer.error( 400, change ? "document and change are required" : "document is required" );
+    }
+    return with( Json.text( req, "path", null ), req, ( stored, f ) ->
+      new Answer( 200, QuickBase.change( stored, req, change ? req.get( "change" ) : null, LocaleHelper.getLocale() ) ) );
+  }
+
+  private interface Work {
+    Answer on( byte[] stored, RepositoryFile f ) throws Exception;
+  }
+
+  private static Answer with( String path, JsonNode req, Work work ) {
+    if ( !Boolean.TRUE.equals( QuickBase.enabled.get() ) ) {
+      return Answer.error( 404, "Quick settings in Report Designer files aren't turned on" );
+    }
+    if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
+      return Answer.error( 400, "path must be a repository path to a .prpt file" );
+    }
+    Semaphore slot = OpenLimit.acquire( DesignerResource.currentUser() );
+    if ( slot == null ) {
+      return Answer.error( 429, OpenLimit.busyMessage() );
+    }
+    try {
+      IUnifiedRepository repo = repository.get();
+      RepositoryFile f = repo.getFile( path );
+      if ( f == null || f.isFolder() ) {
+        return Answer.error( 404, "No such report: " + path );
+      }
+      if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
+        return Answer.error( 413, "The report is too large to open in the web designer" );
+      }
+      if ( !repo.hasAccess( path, EnumSet.of( RepositoryFilePermission.WRITE ) ) ) {
+        return Answer.error( 403, "You can't save changes to this report" );
+      }
+      if ( req != null && DesignerResource.changed( f, req ) ) {
+        return Answer.error( 409, "The report was changed since you opened it; reopen it to see the changes" );
+      }
+      byte[] stored;
+      try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
+        stored = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
+      }
+      return work.on( stored, f );
+    } catch ( DocumentApplier.Refused | Json.BadRequest e ) {
+      return Answer.error( 400, e.getMessage() );
+    } catch ( SecurityException e ) {
+      return Answer.error( 403, e.getMessage() );
+    } catch ( IllegalArgumentException e ) {
+      return Answer.error( 413, e.getMessage() );
+    } catch ( Exception | StackOverflowError e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "A Quick change of a report failed [" + id + "]: " + PreviewRules.kinds( e ) );
+      LOG.debug( "A Quick change of " + path + " failed [" + id + "]", e );
+      return Answer.error( 500, "The report couldn't be changed (error " + id + ")" );
+    } finally {
+      OpenLimit.release( slot );
+    }
+  }
+}

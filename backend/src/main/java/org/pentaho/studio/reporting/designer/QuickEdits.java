@@ -40,7 +40,7 @@ final class QuickEdits {
     }
   }
 
-  /** One property of one element with a value of the author's. */
+  /** One property of one element with a value of the author's; or a function, with its name as the key and no element. */
   static final class Change {
     final String id;
     final String key;
@@ -52,16 +52,16 @@ final class QuickEdits {
 
     @Override
     public String toString() {
-      return id + " " + key.replaceAll( "http\\S*/", "" );
+      return ( id == null ? "function" : id ) + " " + key.replaceAll( "http\\S*/", "" );
     }
   }
 
   /** What became of the author's changes. */
   static final class Result {
-    final List<String> kept = new ArrayList<>();
+    final List<Change> kept = new ArrayList<>();
     /** Quick changed these too; the author's value stays. */
-    final List<String> both = new ArrayList<>();
-    final List<String> lost = new ArrayList<>();
+    final List<Change> both = new ArrayList<>();
+    final List<Change> lost = new ArrayList<>();
   }
 
   /** Properties that place an element or say what it shows. */
@@ -83,6 +83,10 @@ final class QuickEdits {
     QuickEdits d = new QuickEdits( base, mine );
     d.compare();
     return d;
+  }
+
+  QuickPrint base() {
+    return base;
   }
 
   boolean dataChanged() {
@@ -140,7 +144,7 @@ final class QuickEdits {
     }
   }
 
-  private static Set<String> names( Map<String, String> a, Map<String, String> b ) {
+  static Set<String> names( Map<String, String> a, Map<String, String> b ) {
     Set<String> all = new TreeSet<>( a.keySet() );
     all.addAll( b.keySet() );
     all.removeIf( k -> Objects.equals( a.get( k ), b.get( k ) ) );
@@ -179,7 +183,7 @@ final class QuickEdits {
         if ( to.functions.containsKey( f ) || refers( mine.functionValues.get( f ), gone ) ) {
           left.remove( f );
           gone.add( f );
-          r.lost.add( "function " + f );
+          r.lost.add( new Change( null, f ) );
           again = true;
         }
       }
@@ -187,7 +191,7 @@ final class QuickEdits {
     for ( Expression e : author.getExpressions().getExpressions() ) {
       if ( e.getName() != null && left.contains( e.getName() ) ) {
         next.addExpression( e.getInstance() );
-        r.kept.add( "function " + e.getName() );
+        r.kept.add( new Change( null, e.getName() ) );
       }
     }
     ObjectNode meta = ReportSettings.read( next );
@@ -197,7 +201,7 @@ final class QuickEdits {
       QuickPrint.Node target = to.elements.get( c.id );
       String now = target == null ? null : target.properties.get( c.key );
       if ( target == null || refers( from.values.get( c.key ), gone ) ) {
-        r.lost.add( c.toString() );
+        r.lost.add( c );
         continue;
       }
       if ( Objects.equals( now, from.properties.get( c.key ) ) ) {
@@ -211,18 +215,18 @@ final class QuickEdits {
       } else {
         done = put( from.element, target.element, c.key );
       }
-      ( !done ? r.lost : Objects.equals( now, base.elements.get( c.id ).properties.get( c.key ) ) ? r.kept : r.both ).add( c.toString() );
+      ( !done ? r.lost : Objects.equals( now, base.elements.get( c.id ).properties.get( c.key ) ) ? r.kept : r.both ).add( c );
     }
     ReportSettings.apply( next, meta, edited );
     return r;
   }
 
-  private static boolean refers( String value, Set<String> functions ) {
+  static boolean refers( String value, Set<String> functions ) {
     return value != null && functions.stream().anyMatch( f -> value.contains( "[" + f + "]" ) || value.contains( "\"" + f + "\"" )
       || value.contains( "$(" + f + ")" ) || value.contains( "$(" + f + "," ) );
   }
 
-  private static boolean put( Element from, Element to, String key ) {
+  static boolean put( Element from, Element to, String key ) {
     String[] p = key.split( " ", 4 );
     switch ( p[ 0 ] ) {
       case "style": {
@@ -239,6 +243,11 @@ final class QuickEdits {
       case "attr":
         to.setAttribute( p[ 1 ], p[ 2 ], from.getAttribute( p[ 1 ], p[ 2 ] ) );
         return true;
+      case "data": {
+        Object x = from.getAttribute( p[ 1 ], p[ 2 ] );
+        to.setAttribute( p[ 1 ], p[ 2 ], x instanceof Expression ? ( (Expression) x ).getInstance() : x );
+        return true;
+      }
       case "formula":
         return formula( from.getAttributeExpression( p[ 1 ], p[ 2 ] ), to, p[ 1 ], p[ 2 ], p[ 3 ] );
       default:
