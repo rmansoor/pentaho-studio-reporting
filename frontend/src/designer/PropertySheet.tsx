@@ -1,13 +1,14 @@
 import { ChevronDown, ChevronRight, Lock, RotateCcw } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Button, cx, toast } from '@studio/common/components/ui';
-import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
+import { formatApi, type DesignerElement, type DesignerMetadata, type DocValue } from './designerApi';
 import type { Op } from './ops';
 import { hexOf, inherited, parse, rows, setOps, shared, showLength, type Row } from './properties';
 import { FormulaEditor } from './FormulaEditor';
-import { FormatEditor } from './FormatEditor';
+import { FormatEditor } from '@studio/common/report/FormatEditor';
 import { ConditionalDialog } from './ConditionalDialog';
-import { formatKindOf, patternAttribute, type FormatKind } from './formats';
+import type { FormatKind } from '@studio/common/report/formatPatterns';
+import { formatKindOf, patternAttribute } from './formats';
 import { expressionOf, formulasOf, formulaOp, setFormulaOps, type FormulaRef } from './formulas';
 
 /**
@@ -109,7 +110,7 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
         <ConditionalDialog open={conditional} el={selected[0]} report={report} path={path} fileVersion={fileVersion} edit={edit} onClose={() => setConditional(false)} />
       )}
       {formatKind && (
-        <FormatEditor open={formatting} kind={formatKind}
+        <FormatEditor open={formatting} kind={formatKind} preview={formatApi.preview}
           pattern={typeof firstCore[patternAttribute(formatKind)] === 'string' ? (firstCore[patternAttribute(formatKind)] as string) : ''}
           nullText={typeof firstCore['null-value'] === 'string' ? (firstCore['null-value'] as string) : ''}
           onCancel={() => setFormatting(false)}
