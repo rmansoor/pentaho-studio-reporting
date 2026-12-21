@@ -5,7 +5,7 @@ import { Button, IconButton, Modal, cx } from '@studio/common/components/ui';
 import { addDimension, addMeasure, addOther, change, changeMeasure, columnsOf, crosstabOp, crosstabQueries, crosstabReason, emptyCrosstab, kindOf, newCrosstab, swap, useOf, without, type Axis, type Kind } from './crosstab';
 import { fieldsApi, type CrosstabColumn, type DesignerDocument, type DesignerElement, type DesignerMetadata } from './designerApi';
 import { DialogPreview } from './DialogPreview';
-import { PRESETS } from './formats';
+import { PRESETS } from '@studio/common/report/formatPatterns';
 import { apply, type Op } from './ops';
 
 const input = 'h-8 w-full min-w-0 rounded-md border border-line bg-surface px-2 text-sm text-ink';

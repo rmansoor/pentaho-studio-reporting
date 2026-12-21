@@ -40,7 +40,8 @@ import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, Repor
 import { ReportFilterDialog } from './ReportFilterDialog';
 import { BandsSetup } from './BandsSetup';
 import { PageSetup } from './PageSetup';
-import { RulesEditor } from './RulesEditor';
+import { ColumnRules } from './ColumnRules';
+import { ColumnFormat } from './ColumnFormat';
 import { CalcDialog } from './CalcDialog';
 import { ChartsEditor } from './ChartsEditor';
 import { LinkButton } from './LinkEditor';
@@ -56,7 +57,7 @@ import { PrptDialog } from './PrptDialog';
 import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, setSourcePath, type RenderFormat } from './render';
 import { SourceDialog, SourcesAdminDialog } from './SourceDialog';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
-import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, summaryAllowed, describeReportFilter, isNumeric, newReport, paginate, reportExec, sourcePrompts } from '@studio/common/report/reportModel';
+import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, summaryAllowed, describeReportFilter, isNumeric, newReport, paginate, reportExec, sourcePrompts, type ReportLine } from '@studio/common/report/reportModel';
 
 export function ReportApp({ path, mode }: { path: string | null; mode: 'edit' | 'view' }) {
   const file = useFileDocument<ReportSpec>('report', path);
@@ -413,7 +414,7 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
                   </div>
                 </div>
               )}
-              {tab === 'format' && <FormatPanel col={sel} others={spec.columns} spec={spec} onPatch={(p) => sel && patchCol(sel.id, p)} />}
+              {tab === 'format' && <FormatPanel col={sel} others={spec.columns} spec={spec} lines={result.lines} onPatch={(p) => sel && patchCol(sel.id, p)} />}
               {tab === 'general' && <GeneralPanel spec={spec} onChange={(o) => set((s) => ({ ...s, ...o }))} />}
             </aside>
           )}
@@ -741,10 +742,9 @@ function GroupOptions({ spec, group: g, onPatch }: { spec: ReportSpec; group: Re
   );
 }
 
-function FormatPanel({ col, onPatch, others, spec }: { col: ReportColumn | null; onPatch: (p: Partial<ReportColumn>) => void; others?: ReportColumn[]; spec?: ReportSpec }) {
+function FormatPanel({ col, onPatch, others, spec, lines }: { lines?: ReportLine[]; col: ReportColumn | null; onPatch: (p: Partial<ReportColumn>) => void; others?: ReportColumn[]; spec?: ReportSpec }) {
   if (!col) return <p className="p-4 text-sm text-ink-soft">Select a column header on the report to format it.</p>;
   const st = col.style ?? {};
-  const fmt: NumberFormat & { date?: 'iso' | 'short' | 'long' } = col.format ?? { category: 'default', decimals: 0 };
   const style = (p: Partial<NonNullable<ReportColumn['style']>>) => onPatch({ style: { ...st, ...p } });
   return (
     <div className="overflow-auto p-3">
@@ -763,12 +763,7 @@ function FormatPanel({ col, onPatch, others, spec }: { col: ReportColumn | null;
         <Field label="Fill"><input type="color" className="h-8 w-full rounded border border-line" value={st.background ?? '#ffffff'} onChange={(e) => style({ background: e.target.value })} /></Field>
       </div>
       <Field label="Font size"><Select value={String(st.fontSize ?? 0)} onChange={(v) => style({ fontSize: Number(v) || undefined })} options={[{ value: '0', label: 'Template default' }, ...[11, 12, 13, 14, 16, 18].map((n) => ({ value: String(n), label: `${n}px` }))]} /></Field>
-      {isNumeric(col.dataType) && (
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Number format"><Select value={fmt.category} onChange={(category) => onPatch({ format: { ...fmt, category } })} options={[{ value: 'default', label: 'Default' }, { value: 'number', label: 'Number' }, { value: 'currency', label: 'Currency' }, { value: 'percent', label: 'Percent' }]} /></Field>
-          <Field label="Decimals"><Select value={String(fmt.decimals)} onChange={(d) => onPatch({ format: { ...fmt, decimals: Number(d) } })} options={[0, 1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))} /></Field>
-        </div>
-      )}
+      <ColumnFormat col={col} onChange={(format) => onPatch({ format })} />
       {spec && <div className="mb-2"><LinkButton spec={spec} link={col.link} defaultField={col.column} onChange={(link) => onPatch({ link })} /></div>}
       <div className="mb-2"><Toggle label="Hide repeated values" checked={!!col.hideRepeated} onChange={(v) => onPatch({ hideRepeated: v || undefined })} /></div>
       {isNumeric(col.dataType) && (
@@ -781,8 +776,7 @@ function FormatPanel({ col, onPatch, others, spec }: { col: ReportColumn | null;
           <Select value={col.sparkline.by ?? ''} onChange={(by) => onPatch({ sparkline: { ...col.sparkline!, by: by || undefined } })} options={[{ value: '', label: 'Row' }, ...others.filter((o) => o.column !== col.column).map((o) => ({ value: o.column, label: o.caption }))]} />
         </Field>
       )}
-      {isNumeric(col.dataType) && <RulesEditor rules={col.rules ?? []} onChange={(rules) => onPatch({ rules })} />}
-      {col.dataType === 'DATE' && <Field label="Date format"><Select value={fmt.date ?? 'short'} onChange={(date) => onPatch({ format: { ...fmt, date } })} options={[{ value: 'short', label: 'Short (locale)' }, { value: 'long', label: 'Long' }, { value: 'iso', label: 'ISO yyyy-mm-dd' }]} /></Field>}
+      {isNumeric(col.dataType) && spec && <ColumnRules key={col.id} col={col} spec={spec} lines={lines ?? []} onChange={(rules) => onPatch({ rules })} />}
       <Button size="sm" variant="ghost" onClick={() => onPatch({ style: undefined, format: undefined, rules: undefined })}>Reset formatting</Button>
     </div>
   );

@@ -533,6 +533,50 @@ class QuickBaseTest {
     assertThrows( DocumentApplier.Refused.class, () -> s.quick( spec( "calculated" ) ) );
   }
 
+  /** What a sub-report takes from its parent and gives back (RD-6.2) isn't in the Quick settings: a change in Quick would undo it. */
+  @ParameterizedTest
+  @ValueSource( strings = { "inputMappings", "exportMappings" } )
+  void aSubReportsParametersEditedByHandAreNeverUndoneByQuick( String list ) throws Exception {
+    String name = "master-detail";
+    QuickBase.maker = f -> QuickAgain.make( name );
+    byte[] made = QuickAgain.make( name );
+    new Session( made, name ).quick( spec( name ) ); // possible without the edit
+
+    // edited in the browser, not saved: refused, and the edit can still be saved
+    Session s = new Session( made, name );
+    mappings( s.state, list ).addObject().put( "name", "HAND" ).put( "alias", "HAND" );
+    JsonNode edited = mappings( s.state, list ).deepCopy();
+    refusedForItsData( s );
+    assertEquals( edited, mappings( s.state, list ), "still in the browser" );
+    byte[] saved = DocumentSave.save( made, s.state.get( "document" ) );
+    ObjectNode read = Json.MAPPER.createObjectNode();
+    read.set( "document", DocumentSaveTest.doc( saved ) );
+    assertEquals( edited, mappings( read, list ), "in the file" );
+    assertFalse( QuickSettings.mode( DocumentIO.parse( saved ) ).path( "hasSettings" ).asBoolean(), "not offered in Quick" );
+
+    // saved by a program that keeps the entries, as Report Designer does
+    MasterReport r = DocumentIO.parse( made );
+    DocumentApplier.apply( r, DocumentReader.read( r, Locale.US ), s.state.get( "document" ) );
+    s = new Session( DocumentWriter.write( r ), name );
+    assertEquals( edited, mappings( s.state, list ) );
+    assertEquals( "data", mode( s ).at( "/reasons/0/code" ).asText(), mode( s ).toString() );
+    refusedForItsData( s );
+    assertEquals( edited, mappings( s.state, list ) );
+  }
+
+  private static void refusedForItsData( Session s ) {
+    byte[] file = s.file.clone();
+    for ( org.junit.jupiter.api.function.Executable e : List.<org.junit.jupiter.api.function.Executable>of( () -> s.quick( spec( "master-detail" ) ), s::rebuild ) ) {
+      String why = assertThrows( DocumentApplier.Refused.class, e ).getMessage();
+      assertTrue( why.contains( "data source or query was changed" ), why );
+    }
+    assertTrue( java.util.Arrays.equals( file, s.file ), "the file is as it was" );
+  }
+
+  private static ArrayNode mappings( ObjectNode state, String list ) {
+    return (ArrayNode) SubReportTabTest.subReports( state.at( "/document/report" ), new ArrayList<>() ).get( 0 ).get( list );
+  }
+
   @Test
   void aDocumentWithPlacesInTheFileIsRefusedWithSettings() throws Exception {
     Session s = new Session( QuickAgain.make( spec( "calculated" ) ), "calculated" );
