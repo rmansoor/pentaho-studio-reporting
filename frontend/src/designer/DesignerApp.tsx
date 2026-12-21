@@ -29,10 +29,10 @@ import { QuickFunctionDialog } from './QuickFunctionDialog';
 import { ExportMenu } from './ExportMenu';
 import { LinkDialog } from './LinkDialog';
 import { linkOf } from './links';
-import { DataDialog, EditedBanner, LostDialog, ModeSwitch, QuickNote } from './ModeSwitch';
+import { DataDialog, EditedBanner, HandEditBanner, LimitedBanner, LostDialog, ModeSwitch, RebuildDialog } from './ModeSwitch';
 import { TEXTS, dataChanged, hasQuick, reasonText, startMode, useLanguage, type EditorMode } from './quickMode';
 import type { QuickAnswer, QuickEdit } from './quickChanges';
-import { changesData, dataKey, quickNow } from './dataChange';
+import { changesData, dataKey, described, editedHere, handEdit, layoutKey, quickNow } from './dataChange';
 import { quickApi } from './quickApi';
 import { setOpenQuick } from './quickState';
 import { useQuickChanges } from './useQuickChanges';
@@ -146,8 +146,8 @@ function DocumentView({ path, onDirty }: { path: string; onDirty: (path: string,
 
 /** One open report: its edit history (RD-0.5), save, and the views over the document. */
 function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (path: string, dirty: boolean) => void }) {
-  const history = useRef(new History(initial));
-  const [d, setD] = useState(initial);
+  const history = useRef(new History(described(initial, initial.quick)));
+  const [d, setD] = useState(history.current.doc);
   /** RD-6.1: the sub-report open in its own tab, if any; `v` is what the canvas and panels show. */
   const [focus, setFocus] = useState<string | null>(null);
   const v = useMemo(() => viewOf(d, focus), [d, focus]);
@@ -211,7 +211,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
       const ids = before && SavedIds.between(sent, before.document);
       if (!ids) throw new Error('no usable state');
       // only the state that was sent: the new report may differ from it
-      history.current.keep({ ...before.document, quick: sent.quick, quickState: { settings: before.settings, data: dataKey(before.document.report), quick: sent.quick } }, ids);
+      history.current.keep({ ...described(before.document, sent.quick), quickState: { settings: before.settings, data: dataKey(before.document.report), quick: sent.quick } }, ids);
       setD(history.current.doc);
       follow(ids);
       return ids;
@@ -223,7 +223,21 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
       return null;
     }
   }, [follow]);
+  /** 3a: the edit that first made Quick's layout one edited by hand, while that is so. */
+  const [handMade, setHandMade] = useState<{ code: 'added' | 'deleted' | 'moved'; name: string } | null>(null);
+  const noticed = useCallback((before: DesignerDocument, op: Op) => {
+    const after = history.current.doc;
+    if (after === before || !hasQuick(after.quick) || editedHere(before) || !editedHere(after)) return;
+    setHandMade(handEdit(before, op) ?? { code: 'moved', name: '' });
+  }, []);
   const edit = useCallback((op: Op, mergeKey?: string): boolean | Promise<boolean> => {
+    const was = history.current.doc;
+    const made = editAndNotice(op, mergeKey);
+    if (made instanceof Promise) void made.then(() => noticed(was, op));
+    else noticed(was, op);
+    return made;
+  }, [noticed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const editAndNotice = (op: Op, mergeKey?: string): boolean | Promise<boolean> => {
     const named = (ids: SavedIds | null) => editNow(ids ? ids.op(op) : op, mergeKey);
     const now = history.current.doc;
     if (keeping.current) return keeping.current.ids.then(named); // made while the settings are on their way
@@ -238,7 +252,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
     const done = ids.then((x) => { keeping.current = null; return !declined && named(x); });
     keeping.current = { ids, done };
     return done;
-  }, [editNow, keepQuick]);
+  };
   // RD-1.3: the palette, from the engine's metadata (the same for every report, so cached for the session)
   const md = useQuery({ queryKey: ['designerMetadata'], queryFn: ({ signal }) => metadataApi.get(signal), staleTime: Infinity });
   // RD-1.7: copy, cut, paste (where the elements were in their band, as Report Designer pastes), duplicate (10 pt down and right), paste format
@@ -272,8 +286,8 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   const applied = (a: QuickAnswer): DesignerDocument => {
     const old = history.current.doc;
     const ids = a.before ? SavedIds.between(old, a.before.document) : null;
-    const now = history.current.quick({ ...a.document, quick: a.quick, quickState: { settings: a.settings, data: dataKey(a.document.report), quick: a.quick, ...(a.rebuilt ? { rebuilt: true } : {}) } },
-      a.before && { doc: { ...a.before.document, quick: old.quick, quickState: { settings: a.before.settings, data: dataKey(a.before.document.report), quick: old.quick } }, ids });
+    const now = history.current.quick({ ...described(a.document, a.quick), quickState: { settings: a.settings, data: dataKey(a.document.report), quick: a.quick, ...(a.rebuilt ? { rebuilt: true } : {}) } },
+      a.before && { doc: { ...described(a.before.document, old.quick), quickState: { settings: a.before.settings, data: dataKey(a.before.document.report), quick: old.quick } }, ids });
     if (ids) follow(ids);
     else if (a.before) { setSelection(['r']); setFocus(null); }
     setD(now);
@@ -339,10 +353,11 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
       if (r.saved) {
         const fresh = await designerApi.document(history.current.doc.path);
         setStoredSources(fresh.report.dataSources);
-        history.current.mode(fresh.quick);
+        // the server says how the saved report opens; where its elements are now counts from here
         // and its elements have the ids of the saved file (edits made meanwhile included); with Quick settings the ids stay
         const ids = !sent.quickState && fresh.fileVersion === r.fileVersion ? SavedIds.between(sent, fresh) : null;
         if (ids) history.current.renumber(ids);
+        history.current.mode(fresh.quick, layoutKey(history.current.doc.report));
         setD(history.current.doc); // once: an in-between state would have the canvas read the stored layout again
         if (ids) follow(ids);
         // after the document, whose new ids the next save needs
@@ -376,6 +391,23 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   }, [undo, redo, save]);
   // the tab shows whether there are unsaved changes, and closing it or leaving the page asks first
   const dirty = h.dirty || updating;
+  /** 3c: the server's comparison first, then the author's answer; the answer is one undo step. */
+  const [rebuilding, setRebuilding] = useState<{ lost: QuickEdit[] | 'asking'; answer: (goOn: boolean) => void } | null>(null);
+  const rebuild = async () => {
+    if (!changes || rebuilding) return;
+    if (!(await changes.flush())) return;
+    let wanted = true;
+    setRebuilding({ lost: 'asking', answer: () => { wanted = false; setRebuilding(null); } });
+    try {
+      const a = await quickApi.rebuild(changes.state);
+      if (!wanted) return;
+      const goOn = await new Promise<boolean>((r) => setRebuilding({ lost: a.lost, answer: (yes) => { setRebuilding(null); r(yes); } }));
+      if (goOn) applied({ ...a, rebuilt: true });
+    } catch (e) {
+      setRebuilding(null);
+      if (wanted) toast(text.refused + (e as Error).message, 'error');
+    }
+  };
   useEffect(() => onDirty(initial.path, dirty), [d, dirty, initial.path, onDirty]);
   /** Before Quick is left, its last change goes into the report. */
   const change = async (m: EditorMode) => {
@@ -448,13 +480,15 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
         <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> Drag to move or select; shift-click adds to the selection; arrows nudge.</span>
         </>}
       </div>
-      {mode === 'designer' && quick?.hasSettings && quick.reasons.length > 0 && <EditedBanner key={String(dataChanged(quick))} quick={quick} />}
-      {mode === 'quick' && quick?.mode === 'designer' && <QuickNote />}
+      {mode === 'designer' && !(handMade && editedHere(d)) && quick?.hasSettings && quick.reasons.length > 0 && <EditedBanner key={String(dataChanged(quick))} quick={quick} />}
+      {mode === 'designer' && handMade && editedHere(d) && <HandEditBanner edit={handMade} onUndo={undo} onKeep={() => setHandMade(null)} />}
+      {mode === 'quick' && quick?.mode === 'designer' && <LimitedBanner onDesigner={() => void change('designer')} onRebuild={() => void rebuild()} />}
       {mode === 'quick' && (preview !== 'off' ? <ReportPreview doc={d} full onFull={() => setPreview('off')} onClose={() => setPreview('off')} />
         : quickError ? <div className="p-6"><ErrorBox error={quickError} /></div>
           : !changes ? <div className="flex flex-1 items-center justify-center"><Spinner label={text.loading} /></div>
-            : <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Spinner label={text.loading} /></div>}><QuickEditor changes={changes} /></Suspense>)}
+            : <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Spinner label={text.loading} /></div>}><QuickEditor changes={changes} limited={quick?.mode === 'designer'} /></Suspense>)}
       <LostDialog lost={asking?.lost ?? null} onAnswer={(goOn) => asking?.answer(goOn)} />
+      <RebuildDialog lost={rebuilding?.lost ?? null} onAnswer={(goOn) => rebuilding?.answer(goOn)} />
       <DataDialog open={!!askingData} onAnswer={(goOn) => askingData?.(goOn)} />
       <div className={cx('flex min-h-0 flex-1', mode === 'quick' && 'hidden')}>
         <aside aria-label="Structure" className={cx('w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2', preview === 'full' && 'hidden')}>

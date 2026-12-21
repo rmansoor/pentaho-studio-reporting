@@ -483,8 +483,8 @@ export class History {
   }
 
   /** What the server says about the saved report (CWBA-384). */
-  mode(quick: DesignerDocument['quick']) {
-    this.doc = { ...this.doc, quick };
+  mode(quick: DesignerDocument['quick'], layoutBase?: string) {
+    this.doc = { ...this.doc, quick, layoutBase };
   }
 
   /** After a save: this state is the saved one; the file's new version goes into the document. */

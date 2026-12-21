@@ -12,4 +12,9 @@ export const quickApi = {
     sendJson<QuickAnswer>('POST', `${DESIGNER_API}/quick/apply`, {
       path: d.path, fileVersion: d.fileVersion, lastModified: d.lastModified, document: sendable(d), ...quickPart({ settings, rebuilt }), change: withExec(change),
     }, signal),
+  /** "Rebuild the layout": Quick's layout again, from its settings; `lost` lists what the author's layout loses. */
+  rebuild: ({ document: d, settings, rebuilt }: QuickState, signal?: AbortSignal) =>
+    sendJson<QuickAnswer>('POST', `${DESIGNER_API}/quick/rebuild`, {
+      path: d.path, fileVersion: d.fileVersion, lastModified: d.lastModified, document: sendable(d), ...quickPart({ settings, rebuilt }),
+    }, signal),
 };

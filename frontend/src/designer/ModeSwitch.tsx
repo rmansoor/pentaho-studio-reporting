@@ -1,6 +1,6 @@
 import { PencilRuler, X } from 'lucide-react';
 import { useState } from 'react';
-import { Button, Modal, cx } from '@studio/common/components/ui';
+import { Button, Modal, Spinner, cx } from '@studio/common/components/ui';
 import type { QuickEdit } from './quickChanges';
 import { TEXTS, dataChanged, reasonText, useLanguage, type EditorMode, type QuickMode } from './quickMode';
 
@@ -70,8 +70,52 @@ export function DataDialog({ open, onAnswer }: { open: boolean; onAnswer: (goOn:
   );
 }
 
-/** Above Quick's side of a report whose layout was edited by hand. */
-export function QuickNote() {
+/** Quick on a layout edited by hand (3b): what can be changed here, and the two ways on. */
+export function LimitedBanner({ onDesigner, onRebuild }: { onDesigner: () => void; onRebuild: () => void }) {
   const lang = useLanguage(true);
-  return <div role="status" lang={lang} className="border-b border-line bg-accent-soft/40 px-4 py-1.5 text-[13px]"><b>{TEXTS[lang].editedTitle}</b> {TEXTS[lang].inQuick}</div>;
+  const t = TEXTS[lang];
+  return (
+    <div role="status" lang={lang} className="flex items-center gap-3 border-b border-line bg-accent-soft/40 px-4 py-1.5 text-[13px]">
+      <PencilRuler size={16} className="shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">{t.limited}</span>
+      <Button size="sm" variant="ghost" onClick={onDesigner}>{t.openDesigner}</Button>
+      <Button size="sm" variant="ghost" onClick={onRebuild}>{t.rebuild}</Button>
+    </div>
+  );
+}
+
+/** The first hand edit of a layout Quick made (3a): what that means, and a way back. */
+export function HandEditBanner({ edit, onUndo, onKeep }: { edit: { code: 'added' | 'deleted' | 'moved'; name: string }; onUndo: () => void; onKeep: () => void }) {
+  const lang = useLanguage(true);
+  const t = TEXTS[lang];
+  return (
+    <div role="status" lang={lang} className="flex items-start gap-3 border-b border-line bg-accent-soft/40 px-4 py-2 text-[13px]">
+      <PencilRuler size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <div className="min-w-0 flex-1"><b>{t.nowEdited}</b> {t.did[edit.code].replace('{}', () => `“${edit.name}”`)} {t.nowText}</div>
+      <Button size="sm" variant="ghost" onClick={onUndo}>{t.undoIt[edit.code]}</Button>
+      <Button size="sm" variant="ghost" onClick={onKeep}>{t.keepIt}</Button>
+    </div>
+  );
+}
+
+/** "Rebuild the layout?" (3c): what is lost, what stays; the answer counts only when the author agrees. */
+export function RebuildDialog({ lost, onAnswer }: { lost: QuickEdit[] | 'asking' | null; onAnswer: (goOn: boolean) => void }) {
+  const lang = useLanguage(true);
+  const t = TEXTS[lang];
+  const list = Array.isArray(lost) ? lost : null;
+  return (
+    <Modal open={!!lost} onOpenChange={(o) => { if (!o) onAnswer(false); }} title={t.rebuildTitle} width={520}
+      footer={<><Button variant="ghost" onClick={() => onAnswer(false)}>{t.cancel}</Button><Button variant="primary" disabled={!list} onClick={() => onAnswer(true)}>{t.rebuildGo}</Button></>}>
+      <div lang={lang} className="space-y-3 text-sm">
+        <p>{t.rebuildText}</p>
+        {!list ? <Spinner label={t.rebuilding} /> : <>
+          <div><b>{t.youLose}</b>
+            {list.length ? <ul className="list-disc pl-5">{list.map((x, i) => <li key={i}>{reasonText(x, lang)}</li>)}</ul> : <p className="text-ink-soft">{t.nothingLost}</p>}
+          </div>
+          <div><b>{t.youKeep}</b><ul className="list-disc pl-5">{t.keepList.map((x) => <li key={x}>{x}</li>)}</ul></div>
+          <p className="text-ink-soft">{t.rebuildUndo}</p>
+        </>}
+      </div>
+    </Modal>
+  );
 }

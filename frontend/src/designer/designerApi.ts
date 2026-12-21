@@ -146,6 +146,8 @@ export interface DesignerDocument {
   quick?: import('./quickMode').QuickMode;
   /** CWBA-383: the Quick settings this state of the report belongs to, from the first Quick change on. */
   quickState?: import('./quickState').QuickSettingsState;
+  /** CWBA-383: where the elements were when the server last said how the report opens (dataChange.layoutKey). */
+  layoutBase?: string;
   /** CWBA-384: the server's own note about what Quick made; goes back as it came. */
   made?: string;
 }

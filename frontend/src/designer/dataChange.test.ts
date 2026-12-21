@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changesData } from './dataChange';
+import { changesData, described, editedHere, handEdit } from './dataChange';
+import { apply } from './ops';
 import type { DesignerDocument, DesignerElement } from './designerApi';
 
 const el = (id: string, type: string, more: Partial<DesignerElement> = {}): DesignerElement => ({ id, type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, ...more });
@@ -18,5 +19,25 @@ describe('what changes a report’s data (CWBA-384)', () => {
     expect(changesData(doc, { kind: 'rename', id: 'l', name: 'n' })).toBe(false);
     expect(changesData(doc, { kind: 'data', id: 'r', dataSources: [], query: 'a' })).toBe(false);
     expect(changesData(doc, { kind: 'data', id: 'gone', dataSources: [], query: 'c' })).toBe(false);
+  });
+});
+
+describe('what is a hand edit of the layout (CWBA-383, 3a)', () => {
+  const el = (id: string, type: string, children?: DesignerElement[]): DesignerElement => ({ id, type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, ...(children ? { children } : {}) });
+  const base = { path: '/a.prpt', report: el('r', 'master-report', [el('h', 'report-header', [el('a', 'label'), el('b', 'label')])]) } as unknown as DesignerDocument;
+  const q = described(base, { mode: 'quick', hasSettings: true, reasons: [] });
+
+  it('an element added, deleted or moved; not a look, a size or a name', () => {
+    expect(editedHere(q)).toBe(false);
+    expect(editedHere(apply(q, { kind: 'move', id: 'b', parent: 'h', index: 0 }).doc)).toBe(true);
+    expect(editedHere(apply(q, { kind: 'delete', id: 'a' }).doc)).toBe(true);
+    expect(editedHere(apply(q, { kind: 'style', id: 'a', name: 'font-size', value: '14' }).doc)).toBe(false);
+    expect(editedHere(apply(q, { kind: 'rename', id: 'a', name: 'x' }).doc)).toBe(false);
+    expect(handEdit(q, { kind: 'batch', ops: [{ kind: 'rename', id: 'a', name: 'x' }, { kind: 'move', id: 'b', parent: 'h', index: 0 }] })).toEqual({ code: 'moved', name: 'label' });
+  });
+
+  it('only for a layout Quick made, as the server last said', () => {
+    const hand = described(base, { mode: 'designer', hasSettings: true, reasons: [] });
+    expect(editedHere(apply(hand, { kind: 'delete', id: 'a' }).doc)).toBe(false);
   });
 });
