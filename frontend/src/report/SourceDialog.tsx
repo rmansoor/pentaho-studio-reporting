@@ -54,7 +54,7 @@ export function SourceDialog({ open, onClose, source, onSave }: { open: boolean;
       {readOnly && <CantWriteQueries />}
       <div className="grid grid-cols-[140px_1fr] gap-2">
         <Field label="Kind"><Select value={s.type} onChange={(type) => { setS({ ...s, type: type as ReportSource['type'], name: '' }); setTested(null); }} options={[{ value: 'sql', label: 'SQL' }, { value: 'olap', label: 'OLAP (MDX)' }]} /></Field>
-        <ApprovedSourceSelect label={s.type === 'sql' ? 'Connection' : 'Catalog'} what={s.type === 'sql' ? 'connections' : 'catalogs'} value={s.name} approved={approved} loading={info.isLoading} disabled={readOnly} onChange={(name) => { setS({ ...s, name }); setTested(null); }} />
+        <ApprovedSourceSelect heading label={s.type === 'sql' ? 'Connection' : 'Catalog'} what={s.type === 'sql' ? 'connections' : 'catalogs'} value={s.name} approved={approved} loading={info.isLoading} disabled={readOnly} onChange={(name) => { setS({ ...s, name }); setTested(null); }} />
       </div>
       <div className="mt-2 flex flex-col gap-2">
         <QueryPanel language={s.type === 'sql' ? 'SQL' : 'MDX'} text={s.query} onChange={(query) => { setS({ ...s, query }); setTested(null); }} rows={9} readOnly={readOnly}
