@@ -3,13 +3,14 @@ import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, FunctionSquare, 
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { PointMenu, cx, toast, type MenuItem } from '@studio/common/components/ui';
-import { BAND_LABEL, fieldsApi, type DataSource, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
+import { BAND_LABEL, fieldsApi, type DataSource, type DesignerDocument, type DesignerElement, type ParameterMapping, type ReportField } from './designerApi';
 import { DataSourcesPanel } from './DataSourcesPanel';
 import { ParameterEditor } from './ParameterEditor';
 import { GroupEditor } from './GroupEditor';
 import { FunctionEditor } from './FunctionEditor';
 import { specsOf } from './groups';
-import { BANDED_IN, isUnsaved, newSubReport, newSubReportName } from './subreports';
+import { BANDED_IN, isUnsaved, newSubReport, newSubReportName, passesAll } from './subreports';
+import { MappingEditor } from './MappingEditor';
 import { isStored } from './dataSources';
 import { FIELD_MIME, elementTypeFor } from './fieldsModel';
 import { layerOps } from './arrange';
@@ -282,14 +283,26 @@ function bandedOwner(root: DesignerElement, id: string): DesignerElement | null 
   return null;
 }
 
-/** RD-6.1: a sub-report's imported parameters (parent field or parameter → its own name). */
-const importsOf = (el: DesignerElement): { name: string; alias: string }[] =>
-  ((el as unknown as { inputMappings?: { name: string; alias: string }[] }).inputMappings ?? []).filter((m) => m.alias !== '*');
+/** RD-6.2: a sub-report's imports or exports; own: the side that receives the value. */
+function Passed({ title, list, own }: { title: string; list: ParameterMapping[] | undefined; own: 'name' | 'alias' }) {
+  const from = own === 'name' ? 'alias' : 'name';
+  return (
+    <div className="mb-1.5">
+      <div className="text-[11px] text-ink-faint">{title}</div>
+      {passesAll(list) ? <p className="text-xs">Every field</p> : !list?.length && <p className="text-xs text-ink-faint">None</p>}
+      {!passesAll(list) && (list ?? []).map((m) => (
+        <div key={m[own]} className="flex justify-between gap-2"><span className="truncate">{m[own]}</span><span className="shrink-0 truncate text-xs text-ink-faint">{m.name === m.alias ? '' : `from ${m[from]}`}</span></div>
+      ))}
+    </div>
+  );
+}
 
 /** The report's data: its data sources with their queries (the one it uses marked), parameters and functions. */
 function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSource[]; edit: (op: Op) => boolean | void }) {
   /** RD-4.1: the parameter editor. */
   const [params, setParams] = useState(false);
+  /** RD-6.2: the editor of a sub-report's imports and exports. */
+  const [mappings, setMappings] = useState(false);
   /** RD-5.1: the group editor. */
   const [groups, setGroups] = useState(false);
   /** RD-5.2: the function editor. */
@@ -302,14 +315,15 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
       <Fields doc={doc} stored={stored} />
       <DataSourcesPanel doc={doc} stored={stored} edit={edit} />
       {doc.focus ? (
-        // RD-6.1: a sub-report's parameters are what it imports from its parent (RD-6.2 edits them)
-        <section aria-label="Imported parameters">
-          <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> Imported from the parent</h3>
-          {importsOf(r).length === 0 && <p className="text-xs text-ink-faint">None</p>}
-          {importsOf(r).map((m) => (
-            <div key={`${m.name}>${m.alias}`} className="flex justify-between gap-2"><span className="truncate">{m.alias}</span><span className="shrink-0 truncate text-xs text-ink-faint">{m.name === m.alias ? '' : `from ${m.name}`}</span></div>
-          ))}
-        </section>
+        // RD-6.2: a sub-report's parameters are what it imports from its parent; it can also export to it
+        <>
+          <section aria-label="Sub-report parameters">
+            <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> Parameters<button aria-label="Edit the sub-report's parameters" title="Edit the sub-report's parameters" className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setMappings(true)}>Edit…</button></h3>
+            <Passed title="Imported from the parent" list={r.inputMappings} own="alias" />
+            <Passed title="Exported to the parent" list={r.exportMappings} own="name" />
+          </section>
+          <MappingEditor doc={doc} open={mappings} edit={edit} onClose={() => setMappings(false)} />
+        </>
       ) : (
         <>
       <section aria-label="Parameters">

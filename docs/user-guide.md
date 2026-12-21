@@ -166,6 +166,21 @@ Linked images are fetched by the server and follow the rules below each time, fo
 including addresses that come from the data. One that isn't allowed, or can't be loaded, is left out with a note. The
 server fetches them directly, without a proxy.
 
+### Passing values to a sub-report in the web Report Designer
+
+Open the sub-report (right-click it in the structure panel, **Open sub-report**), then choose **Edit…** next to
+**Parameters** on the **Data** tab.
+
+- **Imports** give the sub-report a field or parameter of the report around it. To show only what belongs to the parent's
+  current row, import the row's field, for example `PRODUCTLINE` as `LINE`, and use it in the sub-report's query:
+  `WHERE PRODUCTLINE = ${LINE}`. The value is read once, as the sub-report starts.
+- **Exports** give a field of the sub-report to the parent, which can print it after the sub-report. It keeps its name.
+- **Every field:** a new sub-report imports every field of its parent, under the same names. Clear the checkbox to choose
+  them yourself.
+
+Names of system values, such as `env::username`, can't be used for an import or export. To pass a system value on, import
+it under another name.
+
 ### Charts in the web Report Designer
 
 **To add a chart**, select a band and click **Chart** in the palette, or drag it onto a band. The report header or footer,

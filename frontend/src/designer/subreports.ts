@@ -1,5 +1,5 @@
 import { crosstabLabel } from './crosstab';
-import type { DesignerDocument, DesignerElement } from './designerApi';
+import type { DesignerDocument, DesignerElement, ParameterMapping } from './designerApi';
 import { newElement } from './ops';
 
 /**
@@ -59,6 +59,8 @@ export function newSubReport(name: string, inline: boolean): DesignerElement {
   const group = newElement('relational-group', { children: [band('group-header'), details, band('group-footer')], fields: [] });
   return newElement('sub-report', {
     name,
+    // as Report Designer makes one: it gets every field of its parent until its parameters are chosen (RD-6.2)
+    inputMappings: [{ name: '*', alias: '*' }],
     children: [band('page-header'), band('report-header'), group, band('report-footer'), band('page-footer'), band('watermark')],
     ...(inline ? { styles: { x: '0.0', y: '0.0', 'min-width': '300.0', 'min-height': '60.0' } } : {}),
   });
@@ -79,3 +81,29 @@ export function newSubReportName(report: DesignerElement): string {
 
 /** Whether a sub-report is new (not saved yet): its fields and groups wait for the first save. */
 export const isUnsaved = (id: string | undefined) => !!id && id.startsWith('new:');
+
+/** RD-6.2: the report around an open sub-report (the master, or the sub-report it is in). */
+export function parentReport(doc: DesignerDocument): DesignerElement | null {
+  if (!doc.focus || !doc.whole) return null;
+  const path = pathTo(doc.whole, doc.focus);
+  return path.length > 1 ? path[path.length - 2] : doc.whole.report;
+}
+
+/** Whether a list passes every field. */
+export const passesAll = (list: ParameterMapping[] | undefined) => (list ?? []).some((m) => m.name === '*' && m.alias === '*');
+
+/** Why the mappings can't be applied (the server's rules), or null. A mapping the report already has is kept as it is. */
+export function mappingsReason(list: ParameterMapping[], imports: boolean, stored: ParameterMapping[] = []): string | null {
+  const targets = new Set<string>();
+  for (const m of list) {
+    const target = imports ? m.alias : m.name;
+    if (targets.has(target) && target) return `Two ${imports ? 'imports' : 'exports'} set ${target}`;
+    targets.add(target);
+    if (stored.some((s) => s.name === m.name && s.alias === m.alias)) continue;
+    if (!m.name.trim() || !m.alias.trim()) return `Each ${imports ? 'import' : 'export'} needs a field of the parent and one of the sub-report`;
+    if ((m.name === '*') !== (m.alias === '*')) return '* stands for every field; use the checkbox instead';
+    if (!imports && (m.name === '*' || m.name !== m.alias)) return m.name === '*' ? "Choose the fields to export; every field can't be exported" : `The parent reads ${m.alias} under that name; it can't be renamed to ${m.name}`;
+    if (target.startsWith('env::')) return `${target} is a system value; it can be read, not set`;
+  }
+  return null;
+}
