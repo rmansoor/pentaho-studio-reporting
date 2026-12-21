@@ -4,7 +4,7 @@ import { align, distribute, layerOps, sameSize, type Align, type Distribute, typ
 import type { CanvasApi } from './BandCanvas';
 import type { DesignerElement, DesignerMetadata } from './designerApi';
 import { morphOps, morphTargets } from './morph';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 
 /**
  * The Arrange menu (RD-1.6, CWBA-235): Report Designer's 6 align, 8 distribute and 4 layer actions, same size, and
@@ -16,7 +16,7 @@ export function ArrangeMenu({ api, selected, report, md, edit }: {
   selected: DesignerElement[];
   report: DesignerElement;
   md?: DesignerMetadata;
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
 }) {
   const n = selected.length;
   const run = (make: Parameters<CanvasApi['arrange']>[0], sized = false) => api.current?.arrange(make, sized);

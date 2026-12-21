@@ -5,7 +5,7 @@ import type { CondRule } from '@studio/common/lib/types';
 import { RulesDialog, newRule, type RuleSample } from '@studio/common/report/RulesDialog';
 import { conditionalApi, fieldsApi, type ConditionalRule, type DesignerElement, type QueryPreview } from './designerApi';
 import { appliedRules, applyOps, scopes } from './conditional';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
 
@@ -29,7 +29,7 @@ export function querySample(q: QueryPreview | undefined, field: string, groupFie
  * field. The server compiles the rules into the field's style formulas (and the report's per-group min/max).
  */
 export function ConditionalDialog({ open, el, report, path, fileVersion, edit, onClose }: {
-  open: boolean; el: DesignerElement; report: DesignerElement; path: string; fileVersion: string | null; edit: (op: Op) => boolean | void; onClose: () => void;
+  open: boolean; el: DesignerElement; report: DesignerElement; path: string; fileVersion: string | null; edit: (op: Op) => Edited; onClose: () => void;
 }) {
   const options = scopes(report, el.id);
   const innermost = options[options.length - 1].group ?? '';

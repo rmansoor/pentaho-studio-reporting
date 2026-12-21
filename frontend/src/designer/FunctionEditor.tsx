@@ -6,7 +6,7 @@ import { fieldsApi, metadataApi, type DesignerDocument, type ReportFunction } fr
 import { ExpressionProperty } from './ExpressionProperty';
 import { functionsReason, infoOf, lockedReason, newFunction, offered, propertyRows, withProperty } from './functions';
 import { specsOf } from './groups';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
 const label = 'flex flex-col gap-1 text-xs text-ink-soft';
@@ -15,7 +15,7 @@ const label = 'flex flex-col gap-1 text-xs text-ink-soft';
  * RD-5.2 (CWBA-255): the report's functions and expressions: add any type the engine offers, edit each one's
  * properties (fields and groups chosen from the report's), rename, reorder and delete. One undo step.
  */
-export function FunctionEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => boolean | void; onClose: () => void }) {
+export function FunctionEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => Edited; onClose: () => void }) {
   const [list, setList] = useState<ReportFunction[]>([]);
   const [sel, setSel] = useState(0);
   const [adding, setAdding] = useState('');

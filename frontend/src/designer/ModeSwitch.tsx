@@ -1,9 +1,8 @@
 import { PencilRuler, X } from 'lucide-react';
 import { useState } from 'react';
-import { Button, cx } from '@studio/common/components/ui';
-import type { DesignerDocument } from './designerApi';
+import { Button, Modal, cx } from '@studio/common/components/ui';
+import type { QuickEdit } from './quickChanges';
 import { TEXTS, dataChanged, reasonText, useLanguage, type EditorMode, type QuickMode } from './quickMode';
-import { ReportPreview } from './ReportPreview';
 
 /** Quick | Designer (CWBA-383): switches at any time, without a question and without converting. */
 export function ModeSwitch({ mode, onChange }: { mode: EditorMode; onChange: (m: EditorMode) => void }) {
@@ -30,7 +29,7 @@ export function EditedBanner({ quick }: { quick: QuickMode }) {
     <div role="status" lang={lang} className="flex items-start gap-3 border-b border-line bg-accent-soft/40 px-4 py-2 text-[13px]">
       <PencilRuler size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <b>{dataChanged(quick) ? t.gone : t.editedTitle}</b> {t.edited}
+        <b>{dataChanged(quick) ? t.gone : t.editedTitle}</b> {!dataChanged(quick) && t.edited}
         <details className="text-xs text-ink-soft">
           <summary className="cursor-pointer">{t.why}</summary>
           <ul className="list-disc pl-5">
@@ -44,17 +43,35 @@ export function EditedBanner({ quick }: { quick: QuickMode }) {
   );
 }
 
-/** Quick's side until it can change a .prpt: the report as it is now, with the unsaved changes made in Designer. */
-export function QuickView({ doc, onDesigner }: { doc: DesignerDocument; onDesigner: () => void }) {
+/** What a Quick change would lose of what was done in Designer: the author decides before it counts. */
+export function LostDialog({ lost, onAnswer }: { lost: QuickEdit[] | null; onAnswer: (goOn: boolean) => void }) {
   const lang = useLanguage(true);
   const t = TEXTS[lang];
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div role="status" lang={lang} className="flex items-center gap-3 border-b border-line bg-accent-soft/40 px-4 py-1.5 text-[13px]">
-        <span className="flex-1">{t.preview}</span>
-        <Button size="sm" variant="ghost" onClick={onDesigner}>{t.toDesigner}</Button>
+    <Modal open={!!lost} onOpenChange={(o) => { if (!o) onAnswer(false); }} title={t.lostTitle} width={480}
+      footer={<><Button variant="ghost" onClick={() => onAnswer(false)}>{t.keep}</Button><Button variant="primary" onClick={() => onAnswer(true)}>{t.goOn}</Button></>}>
+      <div lang={lang} className="text-sm">
+        <p className="mb-1">{t.lostText}</p>
+        <ul className="list-disc pl-5">{lost?.map((x, i) => <li key={i}>{reasonText(x, lang)}</li>)}</ul>
       </div>
-      <ReportPreview doc={doc} full onClose={onDesigner} onFull={onDesigner} />
-    </div>
+    </Modal>
   );
+}
+
+/** Before the first change of a Quick report's data: from then on Quick can't be used (CWBA-384). */
+export function DataDialog({ open, onAnswer }: { open: boolean; onAnswer: (goOn: boolean) => void }) {
+  const lang = useLanguage(true);
+  const t = TEXTS[lang];
+  return (
+    <Modal open={open} onOpenChange={(o) => { if (!o) onAnswer(false); }} title={t.dataTitle} width={480}
+      footer={<><Button variant="ghost" onClick={() => onAnswer(false)}>{t.keep}</Button><Button variant="primary" onClick={() => onAnswer(true)}>{t.goOn}</Button></>}>
+      <p lang={lang} className="text-sm">{t.dataText}</p>
+    </Modal>
+  );
+}
+
+/** Above Quick's side of a report whose layout was edited by hand. */
+export function QuickNote() {
+  const lang = useLanguage(true);
+  return <div role="status" lang={lang} className="border-b border-line bg-accent-soft/40 px-4 py-1.5 text-[13px]"><b>{TEXTS[lang].editedTitle}</b> {TEXTS[lang].inQuick}</div>;
 }

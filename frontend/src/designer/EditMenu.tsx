@@ -5,7 +5,7 @@ import { copyClip, copyable, parseClip, pasteFormatOps, pasteOps, recalled, reme
 import type { DesignerDocument, DesignerElement, DesignerMetadata } from './designerApi';
 import { insertTarget } from './paletteModel';
 import { find } from './subreports';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
@@ -17,7 +17,7 @@ export function useClipboard({ doc, selection, setSelection, edit, md, duplicate
   doc: DesignerDocument;
   selection: string[];
   setSelection: (ids: string[]) => void;
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
   md?: DesignerMetadata;
   duplicateOffset: number;
 }) {

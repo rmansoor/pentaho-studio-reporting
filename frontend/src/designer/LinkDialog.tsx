@@ -4,7 +4,7 @@ import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import type { DesignerElement } from './designerApi';
 import { DRILL_TYPES, linkOf, linkOps, linkReason, type LinkKind, type LinkSpec } from './links';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
 const label = 'flex flex-col gap-1 text-xs text-ink-soft';
@@ -19,7 +19,7 @@ const KINDS: [LinkKind, string][] = [
  * RD-7.3 (CWBA-261): an element's link: a drill-down to a report or Studio content with parameters from the row
  * (fields or formulas), a fixed web address, or a formula; its tooltip and the window it opens in.
  */
-export function LinkDialog({ el, fields, open, edit, onClose }: { el: DesignerElement; fields: string[]; open: boolean; edit: (op: Op) => boolean | void; onClose: () => void }) {
+export function LinkDialog({ el, fields, open, edit, onClose }: { el: DesignerElement; fields: string[]; open: boolean; edit: (op: Op) => Edited; onClose: () => void }) {
   const [spec, setSpec] = useState<LinkSpec>(() => linkOf(el));
   const [browse, setBrowse] = useState(false);
   useEffect(() => {

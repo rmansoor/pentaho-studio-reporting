@@ -1,10 +1,11 @@
 import { Plus, Trash2 } from 'lucide-react';
+import { afterEdit } from './dataChange';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { Button, Modal, toast } from '@studio/common/components/ui';
 import { fieldsApi, type DesignerDocument, type ParameterMapping, type ReportField } from './designerApi';
 import { isUnsaved, mappingsReason, parentReport, passesAll } from './subreports';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
 const EVERY: ParameterMapping = { name: '*', alias: '*' };
@@ -13,7 +14,7 @@ const EVERY: ParameterMapping = { name: '*', alias: '*' };
  * RD-6.2 (CWBA-258): what the open sub-report imports from its parent and exports to it. The fields to choose from are
  * the saved report's; a name can also be typed, for one that isn't saved yet.
  */
-export function MappingEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => boolean | void; onClose: () => void }) {
+export function MappingEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => Edited; onClose: () => void }) {
   const own = doc.report;
   const parent = parentReport(doc);
   const [imports, setImports] = useState<ParameterMapping[]>([]);
@@ -37,7 +38,7 @@ export function MappingEditor({ doc, open, edit, onClose }: { doc: DesignerDocum
     const why = mappingsReason(imports, true, own.inputMappings) ?? mappingsReason(exports, false, own.exportMappings);
     if (why) return toast(why, 'error');
     if (JSON.stringify([imports, exports]) === JSON.stringify([own.inputMappings ?? [], own.exportMappings ?? []])) return onClose();
-    if (edit({ kind: 'mappings', id: own.id, inputMappings: imports, exportMappings: exports }) !== false) onClose();
+    afterEdit(edit({ kind: 'mappings', id: own.id, inputMappings: imports, exportMappings: exports }), onClose);
   };
   const unread = theirs.error || ours.error || isUnsaved(doc.focus) || isUnsaved(parentId);
   return (

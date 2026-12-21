@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { ParameterFields } from '@studio/common/report/ParameterFields';
 import { fieldsApi, formulaApi, type DesignerDocument, type ReportParameter } from './designerApi';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 import { ParameterPreview } from './ParameterPreview';
 import { LIST, PLAIN, RENDER_TYPES, VALUE_TYPES, arrayType, attr, defaultFrom, defaultText, defaultValues, defaultsFrom, elementType, newParameter, parametersReason, withAttr } from './parameters';
 
@@ -32,7 +32,7 @@ const checkFormula = (formula: string, signal?: AbortSignal) => formulaApi.check
   return ['The formula is valid.', ...(r.notes ?? [])].join(' ');
 });
 
-export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => boolean | void; onClose: () => void }) {
+export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => Edited; onClose: () => void }) {
   const [ps, setPs] = useState<ReportParameter[]>([]);
   const [sel, setSel] = useState(0);
   const [opened, setOpened] = useState(0);

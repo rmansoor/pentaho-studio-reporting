@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { afterEdit } from './dataChange';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, IconButton, Modal, cx } from '@studio/common/components/ui';
@@ -6,7 +7,7 @@ import { addDimension, addMeasure, addOther, change, changeMeasure, columnsOf, c
 import { fieldsApi, type CrosstabColumn, type DesignerDocument, type DesignerElement, type DesignerMetadata } from './designerApi';
 import { DialogPreview } from './DialogPreview';
 import { PRESETS } from '@studio/common/report/formatPatterns';
-import { apply, type Op } from './ops';
+import { apply, type Op, type Edited } from './ops';
 
 const input = 'h-8 w-full min-w-0 rounded-md border border-line bg-surface px-2 text-sm text-ink';
 
@@ -19,7 +20,7 @@ const input = 'h-8 w-full min-w-0 rounded-md border border-line bg-surface px-2 
  * @param doc what the designer shows: the report, or a sub-report in its own tab (the preview runs the whole report)
  */
 export function CrosstabEditor({ doc, el, band, md, edit, onClose }: {
-  doc: DesignerDocument; el: DesignerElement | null; band: DesignerElement | null; md: DesignerMetadata | undefined; edit: (op: Op) => boolean | void; onClose: (added?: string) => void;
+  doc: DesignerDocument; el: DesignerElement | null; band: DesignerElement | null; md: DesignerMetadata | undefined; edit: (op: Op) => Edited; onClose: (added?: string) => void;
 }) {
   const queries = useMemo(() => crosstabQueries(doc), [doc]);
   const [query, setQuery] = useState(() => el?.query ?? (doc.report.query && queries.includes(doc.report.query) ? doc.report.query : queries[0] ?? ''));
@@ -42,7 +43,7 @@ export function CrosstabEditor({ doc, el, band, md, edit, onClose }: {
   const aggregations = md?.aggregations ?? [];
   const done = () => {
     if (!op) return onClose();
-    if (edit(op) !== false) onClose(el ? undefined : fresh);
+    afterEdit(edit(op), () => onClose(el ? undefined : fresh));
   };
   const kind = (field: string): Kind => kindOf(fields.find((f) => f.name === field)?.type);
   const name = typed.trim();

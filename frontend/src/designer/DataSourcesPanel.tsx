@@ -4,7 +4,7 @@ import { useId, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { QueryRows } from '@studio/common/report/QueryPanel';
 import { fieldsApi, type DataSource, type DesignerDocument } from './designerApi';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 import { addQuery, deleteQuery, deleteSource, isStored, nameReason, renameQuery, setActive } from './dataSources';
 import { SqlEditor } from './SqlEditor';
 import { MqlEditor } from './MqlEditor';
@@ -21,7 +21,7 @@ export function DataSourcesPanel({ doc, stored, edit }: {
   doc: DesignerDocument;
   /** The data sources as last saved (a preview runs the stored file's queries). */
   stored: DataSource[] | undefined;
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
 }) {
   const r = doc.report;
   /** Radio buttons with one name are one group, also across the open reports. */

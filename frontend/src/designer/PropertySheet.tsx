@@ -2,7 +2,7 @@ import { ChevronDown, ChevronRight, Lock, RotateCcw } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Button, cx, toast } from '@studio/common/components/ui';
 import { formatApi, type DesignerElement, type DesignerMetadata, type DocValue } from './designerApi';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 import { hexOf, inherited, parse, rows, setOps, shared, showLength, type Row } from './properties';
 import { FormulaEditor } from './FormulaEditor';
 import { FormatEditor } from '@studio/common/report/FormatEditor';
@@ -24,7 +24,7 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   path: string;
   fileVersion: string | null;
   selected: DesignerElement[];
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
   /** Why the selection can't be changed (a read-only part), if it can't. */
   locked?: string;
   /** Why a property of the selection can't be changed here, if it can't (RD-9.1: a crosstab's fields and titles). */

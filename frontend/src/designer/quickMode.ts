@@ -41,10 +41,12 @@ const WHAT: Record<Language, Record<string, string>> = {
   en: {
     added: 'Something was added: {}', deleted: 'Deleted: {}', moved: 'Moved or resized: {}', order: 'The order was changed: {}', type: 'The type was changed: {}',
     content: 'What it shows was changed: {}', function: 'Changed: {}', parameter: 'Changed: {}',
+    style: 'Look: {}', rule: 'Conditional formatting: {}', format: 'Number or date format: {}', chart: 'Chart settings: {}', property: 'Setting: {}',
   },
   de: {
     added: 'Etwas wurde hinzugefügt: {}', deleted: 'Gelöscht: {}', moved: 'Verschoben oder in der Größe geändert: {}', order: 'Die Reihenfolge wurde geändert: {}', type: 'Der Typ wurde geändert: {}',
     content: 'Der Inhalt wurde geändert: {}', function: 'Geändert: {}', parameter: 'Geändert: {}',
+    style: 'Aussehen: {}', rule: 'Bedingte Formatierung: {}', format: 'Zahlen- oder Datumsformat: {}', chart: 'Diagrammeinstellungen: {}', property: 'Einstellung: {}',
   },
 };
 
@@ -72,17 +74,27 @@ export function reasonText(r: QuickReason, lang: Language): string {
 export const TEXTS = {
   en: {
     modes: 'Editing mode', quick: 'Quick', designer: 'Designer',
-    editedTitle: 'The layout was edited by hand.', edited: 'Change it here in Designer.',
+    editedTitle: 'The layout was edited by hand.', edited: 'Quick can still change its filters, parameters, sorting and formats.',
     why: 'What was changed', more: (n: number) => `and ${n} more`, dismiss: 'Dismiss',
     gone: 'Quick isn’t available for this report.',
-    preview: 'This is how the report looks now. To change it, use Designer.', toDesigner: 'Open in Designer',
+    inQuick: 'You see Quick’s own layout here; Preview shows the report as it is. For new fields or groups, use Designer.',
+    updating: 'Updating the report…', loading: 'Reading the Quick settings…', refused: 'Not changed: ',
+    lostTitle: 'This change loses edits made in Designer', lostText: 'They have no place in the report any more:', keep: 'Don’t change', goOn: 'Change anyway',
+    dataTitle: 'Quick can’t be used after this change', dataText: 'The Quick settings are for the present data sources, queries and sub-reports. The next save removes them from the report. Until you close the report, undo brings Quick back.',
+    dataFailed: 'Undo won’t bring back Quick for this report.',
+    both: (n: number) => (n === 1 ? 'One edit made in Designer stays, although Quick changed the same thing: ' : `${n} edits made in Designer stay, although Quick changed the same things: `),
   },
   de: {
     modes: 'Bearbeitungsmodus', quick: 'Quick', designer: 'Designer',
-    editedTitle: 'Das Layout wurde von Hand bearbeitet.', edited: 'Ändern Sie es hier im Designer.',
+    editedTitle: 'Das Layout wurde von Hand bearbeitet.', edited: 'In Quick können Sie weiterhin Filter, Parameter, Sortierung und Formate ändern.',
     why: 'Was geändert wurde', more: (n: number) => `und ${n} weitere`, dismiss: 'Schließen',
     gone: 'Quick ist für diesen Bericht nicht verfügbar.',
-    preview: 'So sieht der Bericht jetzt aus. Zum Ändern verwenden Sie den Designer.', toDesigner: 'Im Designer öffnen',
+    inQuick: 'Hier sehen Sie das Layout von Quick; die Vorschau zeigt den Bericht, wie er ist. Neue Felder oder Gruppen fügen Sie im Designer hinzu.',
+    updating: 'Der Bericht wird aktualisiert…', loading: 'Die Quick-Einstellungen werden gelesen…', refused: 'Nicht geändert: ',
+    lostTitle: 'Bei dieser Änderung gehen Bearbeitungen aus dem Designer verloren', lostText: 'Sie haben im Bericht keinen Platz mehr:', keep: 'Nicht ändern', goOn: 'Trotzdem ändern',
+    dataTitle: 'Nach dieser Änderung ist Quick nicht mehr verfügbar', dataText: 'Die Quick-Einstellungen gehören zu den jetzigen Datenquellen, Abfragen und Unterberichten. Beim nächsten Speichern werden sie aus dem Bericht entfernt. Bis Sie den Bericht schließen, bringt Rückgängig Quick zurück.',
+    dataFailed: 'Rückgängig bringt Quick für diesen Bericht nicht zurück.',
+    both: (n: number) => (n === 1 ? 'Eine Bearbeitung aus dem Designer bleibt, obwohl Quick dasselbe geändert hat: ' : `${n} Bearbeitungen aus dem Designer bleiben, obwohl Quick dasselbe geändert hat: `),
   },
 } satisfies Record<Language, unknown>;
 

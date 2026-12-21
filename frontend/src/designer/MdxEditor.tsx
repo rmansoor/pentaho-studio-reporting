@@ -1,11 +1,12 @@
 import { Lock, Plus } from 'lucide-react';
+import { afterEdit } from './dataChange';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { sourcesApi } from '@studio/common/lib/api';
 import { ApprovedSourceSelect, CantWriteQueries, QueryPanel } from '@studio/common/report/QueryPanel';
 import { fieldsApi, type DataSource, type DesignerDocument, type MdxSource, type QueryPreview } from './designerApi';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 import { approvedCatalog, mdxParameter, nameReason, newMdxSource, sqlEditOp, withMode } from './dataSources';
 
 /**
@@ -16,7 +17,7 @@ import { approvedCatalog, mdxParameter, nameReason, newMdxSource, sqlEditOp, wit
 export function MdxEditor({ doc, sourceId, edit, onClose }: {
   doc: DesignerDocument;
   sourceId: string | null;
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
   onClose: () => void;
 }) {
   const r = doc.report;
@@ -80,7 +81,7 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
     const why = src.queries.map((q) => nameReason(q, src.queries.filter((x) => x !== q))).find(Boolean)
       ?? (!known && m.catalog !== (r.dataSources ?? []).find((x) => x.id === src.id)?.mdx?.catalog ? 'Choose an approved catalog' : null);
     if (why) return toast(why, 'error');
-    if (edit(sqlEditOp(r, src, {})) !== false) onClose();
+    afterEdit(edit(sqlEditOp(r, src, {})), onClose);
   };
   return (
     <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={sourceId === 'new' ? 'New OLAP (Mondrian) data source' : `OLAP data source: ${src.label}`} width={960}

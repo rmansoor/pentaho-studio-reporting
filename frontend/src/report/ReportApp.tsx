@@ -100,7 +100,7 @@ function useAddressPrompts(spec: ReportSpec | null, ready: boolean): FromAddress
 const Center = ({ children }: { children: ReactNode }) => <div className="flex h-full items-center justify-center">{children}</div>;
 
 /** The fields of a query source as a one-category model, so the editor works the same (CWBA-104). */
-function sourceModel(source: ReportSource): MetaModel {
+export function sourceModel(source: ReportSource): MetaModel {
   return {
     domain: '', model: '', name: `${source.name} query`, description: '',
     categories: [{ id: 'query', name: 'Query', columns: source.columns.map((c) => ({ id: c.name, name: c.name, category: 'query', dataType: c.dataType, aggregations: [], defaultAggregation: 'NONE' })) }],
@@ -155,6 +155,12 @@ function ModelPicker({ onPick, onSource, openOnLoad }: { onPick: (m: ModelRef) =
 }
 
 type FileDoc = ReturnType<typeof useFileDocument<ReportSpec>>;
+/** What the editor needs of a file: its own .xtable, or a .prpt open in the Report Designer (CWBA-383). */
+export type WorkspaceFile = Pick<FileDoc, 'path' | 'dirty' | 'saveAsOpen' | 'setSaveAsOpen' | 'setPrepare'> & {
+  save: () => unknown;
+  saveTo: (path: string) => unknown;
+  doc: Pick<FileDoc['doc'], 'set' | 'undo' | 'redo' | 'canUndo' | 'canRedo'>;
+};
 type DragData = { kind: 'field'; col: MetaColumn } | { kind: 'column'; id: string };
 
 /** Number format from the metadata column mask, e.g. "$#,##0.00" -> currency with 2 decimals. */
@@ -191,7 +197,8 @@ function Drop({ id, children, className, label }: { id: string; children: ReactN
   );
 }
 
-function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc; spec: ReportSpec; model: MetaModel; initialMode: 'edit' | 'view'; address: FromAddress }) {
+/** @param embedded in the Report Designer, which has the file bar, undo, save and exports, and owns the address */
+export function Workspace({ file, spec, model, initialMode, address, embedded = false }: { file: WorkspaceFile; spec: ReportSpec; model: MetaModel; initialMode: 'edit' | 'view'; address: FromAddress; embedded?: boolean }) {
   const set = file.doc.set;
   const [mode, setMode] = useState(initialMode);
   const edit = mode === 'edit';
@@ -207,7 +214,7 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
   const [formulaDefaults, setFormulaDefaults] = useState<Record<string, string[]>>({});
   const [addressNote, setAddressNote] = useState(() => ignoredNote(address.ignored));
   // opened from a dashboard link in this tab (CWBA-155): the way back, read once
-  const [back] = useState(() => backLink(window.location.hash));
+  const [back] = useState(() => (embedded ? null : backLink(window.location.hash)));
   const [importOpen, setImportOpen] = useState(false);
   const [openDlg, setOpenDlg] = useState(false);
   const [queryDlg, setQueryDlg] = useState(false);
@@ -228,7 +235,7 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
   }, [setPrepare, withExec]);
   const cols = useMemo(() => new Map(model.categories.flatMap((c) => c.columns.map((col) => [col.id, col] as const))), [model]);
   // a drill link's target (CWBA-101): URL parameters set filter values or filter on model columns
-  const fromUrl = useMemo(() => urlFilters(spec, window.location.search, cols), [spec, cols]);
+  const fromUrl = useMemo(() => urlFilters(spec, embedded ? '' : window.location.search, cols), [spec, cols, embedded]);
   useEffect(() => {
     if (Object.keys(fromUrl.promptValues).length) setPromptValues((v) => ({ ...fromUrl.promptValues, ...v }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -251,10 +258,11 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
   const validPromptValues = useMemo(() => Object.fromEntries(Object.entries(promptValues).filter(([id]) => !promptErrors[id])), [promptValues, promptErrors]);
   // CWBA-201: the viewer's prompt choices stay in the address (no history entries), so reload and bookmarks keep them
   useEffect(() => {
+    if (embedded) return;
     const prompts = promptFilters.filter((f) => f.prompt);
     const h = writePromptHash(window.location.hash, prompts, promptValues, formulaDefaults);
     if (h !== window.location.hash && (h || window.location.hash)) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}${h}`);
-  }, [promptFilters, promptValues, formulaDefaults]);
+  }, [promptFilters, promptValues, formulaDefaults, embedded]);
   const copyLink = () => {
     if (!file.path) return;
     const url = reportUrl(file.path, writePromptHash('', promptFilters.filter((f) => f.prompt), validPromptValues, null));
@@ -359,7 +367,14 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
 
   return (
     <div className="flex h-full flex-col">
-      <AppHeader kind="report" newItems={[{ label: 'Import Interactive Reports…', icon: <FileInput size={16} />, onSelect: () => setImportOpen(true) }]} title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
+      {embedded ? (
+        <div className="flex items-center gap-2 border-b border-line bg-surface px-3 py-1">
+          <input aria-label="Report title" className={cx(inputCls, '!w-80')} value={spec.title} onChange={(e) => { const title = e.target.value; set((s) => ({ ...s, title })); }} />
+          {spec.source
+            ? <Button size="sm" variant="ghost" onClick={() => setQueryDlg2(true)}><Code2 size={15} /> Query</Button>
+            : <IconButton label="View query" onClick={() => setQueryDlg(true)}><Code2 size={17} /></IconButton>}
+        </div>
+      ) : <AppHeader kind="report" newItems={[{ label: 'Import Interactive Reports…', icon: <FileInput size={16} />, onSelect: () => setImportOpen(true) }]} title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
         onSchedule={() => setScheduleOpen(true)}
         right={<>
           <Button size="sm" variant="ghost" disabled={!file.path} onClick={copyLink} title={file.path ? 'Copy a link to this report with the current prompt values' : 'Save the report first'}><Link2 size={15} /> Copy link</Button>
@@ -377,7 +392,7 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
               : <IconButton label="View query" onClick={() => setQueryDlg(true)}><Code2 size={17} /></IconButton>}
           </>
         )}
-      </AppHeader>
+      </AppHeader>}
 
       <DndContext sensors={sensors} onDragStart={(e) => { const d = e.active.data.current as DragData; setDragLabel(d.kind === 'field' ? d.col.name : spec.columns.find((c) => c.id === d.id)?.caption ?? ''); }} onDragEnd={onDragEnd} onDragCancel={() => setDragLabel(null)}>
         <div className="flex min-h-0 flex-1">
@@ -575,6 +590,7 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
       </Modal>
       <CalcDialog open={!!calcDlg} onClose={() => setCalcDlg(null)} spec={spec} model={cols} existing={calcDlg?.existing} onSave={upsertColumn} />
       {spec.source && <SourceDialog open={queryDlg2} onClose={() => setQueryDlg2(false)} source={spec.source} onSave={(source) => set((s) => ({ ...s, source }))} />}
+      {!embedded && <>
       <PrptDialog open={prptOpen} onClose={() => setPrptOpen(false)} path={file.path} dirty={file.dirty} run={run} params={promptValues} />
       <OpenInDesignerDialog open={designerOpen} onClose={() => setDesignerOpen(false)} path={file.path} dirty={file.dirty} />
       <ScheduleDialog
@@ -605,6 +621,7 @@ function Workspace({ file, spec, model, initialMode, address }: { file: FileDoc;
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title="Open" initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
       <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xtable']} title="Save report as" initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
+      </>}
     </div>
   );
 }

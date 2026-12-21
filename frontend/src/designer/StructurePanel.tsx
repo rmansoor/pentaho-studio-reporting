@@ -1,4 +1,5 @@
 import { CROSSTAB, crosstabLabel } from './crosstab';
+import { afterEdit } from './dataChange';
 import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, FunctionSquare, Hash, ListTree, Rows3, SlidersHorizontal, Type as TextIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
@@ -14,7 +15,7 @@ import { MappingEditor } from './MappingEditor';
 import { isStored } from './dataSources';
 import { FIELD_MIME, elementTypeFor } from './fieldsModel';
 import { layerOps } from './arrange';
-import { CONTAINERS, inCrosstab, lockedBy, type Op } from './ops';
+import { CONTAINERS, inCrosstab, lockedBy, type Op, type Edited } from './ops';
 import { hideOp, isHiddenInDesigner, parentOf, pathTo, treeDrop, whereOnRow, type Where } from './structure';
 
 /**
@@ -50,7 +51,7 @@ export function StructurePanel({ doc, stored, selection, onSelect, edit, actions
   stored?: DataSource[];
   selection: string[];
   onSelect: (ids: string[]) => void;
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
   actions: TreeActions;
 }) {
   const [chosen, setTab] = useState<'report' | 'data'>('report');
@@ -73,7 +74,7 @@ export function StructurePanel({ doc, stored, selection, onSelect, edit, actions
 }
 
 function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }: {
-  doc: DesignerDocument; selection: string[]; onSelect: (ids: string[]) => void; edit: (op: Op) => boolean | void; actions: TreeActions;
+  doc: DesignerDocument; selection: string[]; onSelect: (ids: string[]) => void; edit: (op: Op) => Edited; actions: TreeActions;
   onOpen?: (id: string) => void;
   onLook?: (id: string) => void;
 }) {
@@ -83,6 +84,14 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
     (doc.report.children ?? []).forEach((c) => s.add(c.id));
     return s;
   });
+  // the first Quick change gives every element a new id (CWBA-383): the bands stay open
+  const bands = useRef(doc.report.children);
+  useEffect(() => {
+    const now = doc.report.children ?? [];
+    const before = new Set(bands.current?.map((c) => c.id));
+    bands.current = now;
+    if (before.size && !now.some((c) => before.has(c.id))) setOpen((o) => new Set([...o, ...now.map((c) => c.id)]));
+  }, [doc.report]);
   const primary = selection[selection.length - 1];
   const treeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -106,7 +115,7 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
   const subReportItems = (el: DesignerElement): MenuItem[] => {
     const items: MenuItem[] = [];
     const add = (sub: DesignerElement, op: Op) => {
-      if (edit(op) !== false) onOpen?.(sub.id);
+      afterEdit(edit(op), () => onOpen?.(sub.id));
     };
     if (CONTAINERS.has(el.type) && !lockedBy(doc.report, el.id)) {
       items.push({ label: 'Add a sub-report here', onSelect: () => {
@@ -298,7 +307,7 @@ function Passed({ title, list, own }: { title: string; list: ParameterMapping[] 
 }
 
 /** The report's data: its data sources with their queries (the one it uses marked), parameters and functions. */
-function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSource[]; edit: (op: Op) => boolean | void }) {
+function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSource[]; edit: (op: Op) => Edited }) {
   /** RD-4.1: the parameter editor. */
   const [params, setParams] = useState(false);
   /** RD-6.2: the editor of a sub-report's imports and exports. */

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Modal, toast } from '@studio/common/components/ui';
 import type { DesignerDocument } from './designerApi';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 import { QUICK, QUICK_KINDS, numericField, quickOps, scopes, type QuickKind } from './quickFunctions';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
@@ -15,7 +15,7 @@ export function QuickFunctionDialog({ doc, elementId, onClose, edit, onAdded }: 
   doc: DesignerDocument;
   elementId: string | null;
   onClose: () => void;
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
   onAdded?: (name: string) => void;
 }) {
   const options = scopes(doc);

@@ -202,6 +202,7 @@ export function sendable(doc: DesignerDocument): DesignerDocument {
     if (!e.children && !e.subreports) return e;
     return { ...e, ...(e.children ? { children: e.children.map(bare) } : {}), ...(e.subreports ? { subreports: e.subreports.map(bare) } : {}) };
   };
-  const { quick: _, ...rest } = doc; // the server's own comparison (CWBA-384); it makes it again
+  // the server makes its comparison (CWBA-384) again, and the Quick settings go beside the document (quickPart)
+  const { quick: _q, quickState: _s, ...rest } = doc;
   return { ...rest, report: bare(doc.report) };
 }

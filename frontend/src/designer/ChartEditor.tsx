@@ -7,7 +7,7 @@ import { fieldsApi, type DesignerDocument, type DesignerElement, type DesignerMe
 import { ExpressionProperty } from './ExpressionProperty';
 import { infoOf, withProperty } from './functions';
 import { specsOf } from './groups';
-import { apply, type Op } from './ops';
+import { apply, type Op, type Edited } from './ops';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
 const label = 'flex flex-col gap-1 text-xs text-ink-soft';
@@ -20,7 +20,7 @@ const label = 'flex flex-col gap-1 text-xs text-ink-soft';
  * @param doc what the designer shows: the report, or a sub-report in its own tab (the preview runs the whole report)
  */
 export function ChartEditor({ doc, el, md, edit, onClose }: {
-  doc: DesignerDocument; el: DesignerElement; md: DesignerMetadata | undefined; edit: (op: Op) => boolean | void; onClose: () => void;
+  doc: DesignerDocument; el: DesignerElement; md: DesignerMetadata | undefined; edit: (op: Op) => Edited; onClose: () => void;
 }) {
   const [start] = useState(() => chartOf(el));
   const [draft, setDraft] = useState<ChartDraft | null>(start);

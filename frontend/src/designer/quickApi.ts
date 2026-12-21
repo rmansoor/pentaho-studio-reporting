@@ -1,0 +1,15 @@
+import type { ReportSpec } from '@studio/common/lib/types';
+import { sendable } from './crosstab';
+import { DESIGNER_API, sendJson } from './designerApi';
+import type { QuickAnswer, QuickState } from './quickChanges';
+import { quickPart, withExec } from './quickState';
+
+/** Quick in a .prpt (CWBA-384). Nothing is saved here: the Designer's save writes the report. */
+export const quickApi = {
+  settings: (path: string, signal?: AbortSignal) =>
+    sendJson<{ settings: ReportSpec; fileVersion: string | null; lastModified: number }>('GET', `${DESIGNER_API}/quick/settings?path=${encodeURIComponent(path)}`, undefined, signal),
+  apply: ({ document: d, settings, rebuilt }: QuickState, change: ReportSpec, signal?: AbortSignal) =>
+    sendJson<QuickAnswer>('POST', `${DESIGNER_API}/quick/apply`, {
+      path: d.path, fileVersion: d.fileVersion, lastModified: d.lastModified, document: sendable(d), ...quickPart({ settings, rebuilt }), change: withExec(change),
+    }, signal),
+};

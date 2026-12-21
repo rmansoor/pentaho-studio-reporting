@@ -1,11 +1,12 @@
 import { Lock, Plus } from 'lucide-react';
+import { afterEdit } from './dataChange';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { sourcesApi } from '@studio/common/lib/api';
 import { ApprovedSourceSelect, CantWriteQueries, QueryPanel, sqlParameter } from '@studio/common/report/QueryPanel';
 import { fieldsApi, type DataSource, type DesignerDocument, type QueryPreview, type SqlConnection } from './designerApi';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 import { DRIVERS, MAX_TEXT, connectionReason, nameReason, newSqlSource, schemeOf, sqlEditOp } from './dataSources';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink disabled:bg-sunken disabled:text-ink-soft';
@@ -21,7 +22,7 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
   /** The source to edit, or 'new' for a new SQL data source. */
   sourceId: string | null;
   stored: DataSource[] | undefined;
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
   onClose: () => void;
 }) {
   const r = doc.report;
@@ -89,7 +90,7 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
     if (lim !== Math.max(0, r.queryLimit ?? 0)) limits.queryLimit = lim;
     if (to !== Math.max(0, r.queryTimeout ?? 0)) limits.queryTimeout = to;
     const op = sqlEditOp(r, src, limits);
-    if (edit(op) !== false) onClose();
+    afterEdit(edit(op), onClose);
   };
   const scheme = schemeOf(c.url);
   return (

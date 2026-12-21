@@ -7,7 +7,7 @@ import { ErrorBox, cx } from '@studio/common/components/ui';
 import { bands, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
 import { SHAPES, cssFor, designText, inherit, pageWidth, type StyleMap } from './canvasStyle';
 import { CHART } from './charts';
-import { lockedBy, type Op } from './ops';
+import { lockedBy, type Op, type Edited } from './ops';
 import { HANDLES, batch, movable, placeOps, placements, rect, resized, rubberBand, type Box as Geom, type Handle, type Placed, type Target } from './arrange';
 import type { CanvasSettings } from './canvasSettings';
 import { RULER, Ruler } from './Ruler';
@@ -58,7 +58,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   selection: string[];
   onSelect: (ids: string[]) => void;
   /** Applies an edit (repeats of `mergeKey` join one undo step); false when it was refused (the editor says why). */
-  edit: (op: Op, mergeKey?: string) => boolean | void;
+  edit: (op: Op, mergeKey?: string) => Edited;
   /** RD-1.3: a palette entry dropped on a band. */
   onDrop?: DropHandler;
   /** RD-1.5: the view settings. */
@@ -427,7 +427,7 @@ function inheritance(report: DesignerElement): Map<string, StyleMap> {
 
 function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx, rubber }: {
   el: DesignerElement; label: string; group?: string; layout: DesignLayout | undefined; width: number;
-  collapsed: boolean; onToggle: () => void; edit: (op: Op) => boolean | void; ctx: Ctx; rubber: Geom | null;
+  collapsed: boolean; onToggle: () => void; edit: (op: Op) => Edited; ctx: Ctx; rubber: Geom | null;
 }) {
   const { scale, selection } = ctx;
   const [over, setOver] = useState(false);

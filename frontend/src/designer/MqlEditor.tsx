@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, Lock, Plus, Trash2, X } from 'lucide-react';
+import { afterEdit } from './dataChange';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
@@ -7,7 +8,7 @@ import { QueryRows, QueryRun } from '@studio/common/report/QueryPanel';
 import type { MetaColumn, ReportFilter } from '@studio/common/lib/types';
 import { ReportFilterDialog } from '../report/ReportFilterDialog';
 import { fieldsApi, type DataSource, type DesignerDocument, type MqlQuery, type QueryPreview } from './designerApi';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 import { emptyMqlQuery, filterText, mqlReason, newMqlSource, sqlEditOp } from './dataSources';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink disabled:bg-sunken disabled:text-ink-soft';
@@ -23,7 +24,7 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
   doc: DesignerDocument;
   /** The source to edit, or 'new' for a new Metadata data source. */
   sourceId: string | null;
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
   onClose: () => void;
 }) {
   const r = doc.report;
@@ -100,7 +101,7 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
   const apply = () => {
     const why = src.queries.map((name) => mqlReason(m.builder[name] ?? null, m.texts[name] ?? '')).find(Boolean);
     if (why) return toast(why, 'error');
-    if (edit(sqlEditOp(r, src, {})) !== false) onClose();
+    afterEdit(edit(sqlEditOp(r, src, {})), onClose);
   };
   const saveFilter = (f: ReportFilter) => {
     if (!q || !filterFor) return;
