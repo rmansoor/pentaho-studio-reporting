@@ -1,3 +1,4 @@
+import { CONTROL_LABEL } from '@studio/common/report/ParameterFields';
 import type { ReportParameter } from './designerApi';
 
 /**
@@ -14,10 +15,10 @@ export const VALUE_TYPES: [string, string][] = [
   ['java.lang.Double', 'Decimal'], ['java.lang.Float', 'Float'], ['java.math.BigDecimal', 'Exact decimal'], ['java.lang.Number', 'Number'],
   ['java.lang.Boolean', 'True/false'], ['java.util.Date', 'Date'], ['java.sql.Date', 'Date (SQL)'], ['java.sql.Timestamp', 'Timestamp'], ['java.lang.Object', 'Any'],
 ];
-export const RENDER_TYPES: [string, string][] = [
-  ['dropdown', 'Drop down'], ['list', 'Single/multi list'], ['radio', 'Radio buttons'], ['checkbox', 'Check boxes'], ['togglebutton', 'Toggle buttons'],
-  ['textbox', 'Text box'], ['datepicker', 'Date picker'], ['multi-line', 'Multi-line text'],
-];
+/** The engine's names for the controls, in the words both report editors use. */
+export const RENDER_TYPES: [string, string][] = ([
+  ['dropdown', 'dropdown'], ['list', 'list'], ['radio', 'radio'], ['checkbox', 'checkbox'], ['togglebutton', 'buttons'], ['textbox', 'text'], ['datepicker', 'date'], ['multi-line', 'textarea'],
+] as const).map(([type, control]) => [type, CONTROL_LABEL[control]]);
 
 /** The element type of a value type ([Ljava.lang.String; → java.lang.String), and whether it is an array. */
 export function elementType(valueType: string | null | undefined): { type: string; multi: boolean } {

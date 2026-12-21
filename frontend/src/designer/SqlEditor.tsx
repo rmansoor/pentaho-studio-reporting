@@ -1,9 +1,10 @@
-import { Lock, Play, Plus } from 'lucide-react';
+import { Lock, Plus } from 'lucide-react';
 import { afterEdit } from './dataChange';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { sourcesApi } from '@studio/common/lib/api';
+import { ApprovedSourceSelect, CantWriteQueries, QueryPanel, sqlParameter } from '@studio/common/report/QueryPanel';
 import { fieldsApi, type DataSource, type DesignerDocument, type QueryPreview, type SqlConnection } from './designerApi';
 import type { Op, Edited } from './ops';
 import { DRIVERS, MAX_TEXT, connectionReason, nameReason, newSqlSource, schemeOf, sqlEditOp } from './dataSources';
@@ -35,7 +36,6 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
   const [replacing, setReplacing] = useState(false);
   const [result, setResult] = useState<QueryPreview | null>(null);
   const [testing, setTesting] = useState(false);
-  const text = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     if (!sourceId) return;
     const taken = (r.dataSources ?? []).flatMap((s) => s.queries);
@@ -59,13 +59,6 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
   const scripted = sql.globalScript ?? sql.scripts[active];
   const params = doc.parameters.map((p) => p.name);
   const readOnly = !mayWrite || c.kind === 'other';
-  const insert = (name: string) => {
-    const el = text.current;
-    const cur = sql.texts[active] ?? '';
-    const at = el ? el.selectionStart : cur.length;
-    setText(active, `${cur.slice(0, at)}\${${name}}${cur.slice(el ? el.selectionEnd : at)}`);
-    requestAnimationFrame(() => el?.focus());
-  };
   const addQuery = () => {
     let n = src.queries.length + 1;
     const taken = (r.dataSources ?? []).flatMap((s) => s.queries).concat(src.queries);
@@ -110,7 +103,7 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
         <Button onClick={apply} disabled={readOnly}>Apply</Button>
       </>}>
       {!access.isLoading && !mayWrite && (
-        <p role="note" className="mb-2 flex gap-1 text-xs text-[#7a5300]"><Lock size={12} className="mt-0.5" /> Writing report queries needs the Write Report Queries permission; ask an administrator. The queries are shown read-only.</p>
+        <CantWriteQueries />
       )}
       <div className="grid grid-cols-[260px_minmax(0,1fr)] gap-4">
         <section aria-label="Connection" className="flex flex-col gap-2">
@@ -122,14 +115,7 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
                 <label className="flex items-center gap-1"><input type="radio" name="kind" checked={c.kind === 'jdbc'} disabled={readOnly} onChange={() => setSrc({ ...src, sql: { ...sql, connection: { kind: 'jdbc', url: '', driver: null, user: '' } } })} /> JDBC</label>
               </div>
               {c.kind === 'jndi' && (
-                <label className="flex flex-col gap-1 text-xs text-ink-soft">Connection
-                  <select aria-label="JNDI connection" className={input} value={c.name ?? ''} disabled={readOnly} onChange={(e) => setConn({ name: e.target.value })}>
-                    {!c.name && <option value="">Choose…</option>}
-                    {approved.map((a) => <option key={a.name} value={a.name}>{a.label}</option>)}
-                    {c.name && !approved.some((a) => a.name === c.name) && <option value={c.name}>{c.name} (not approved)</option>}
-                  </select>
-                  {!approved.length && !access.isLoading && <span className="text-[11px] text-ink-faint">No connections are approved for reports; an administrator approves them.</span>}
-                </label>
+                <ApprovedSourceSelect label="JNDI connection" what="connections" value={c.name ?? ''} approved={approved} loading={access.isLoading} disabled={readOnly} onChange={(name) => setConn({ name })} />
               )}
               {c.kind === 'jdbc' && (
                 <>
@@ -179,29 +165,9 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
             <p role="note" className="flex gap-1 text-xs text-[#7a5300]"><Lock size={12} className="mt-0.5 shrink-0" />
               {sql.globalScript ? `The data source has a ${sql.globalScript} script` : `This query has a ${scripted} script`}, which runs on the server: it is kept as it is, can't be changed on the web, and the designer doesn't run this query. Edit it in Report Designer.</p>
           )}
-          <textarea ref={text} aria-label="SQL" spellCheck={false} rows={14} disabled={readOnly}
-            className="min-h-[14rem] w-full rounded-md border border-line bg-surface p-2 font-mono text-xs text-ink disabled:bg-sunken"
-            value={sql.texts[active] ?? ''} onChange={(e) => setText(active, e.target.value)} />
-          {params.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1 text-xs text-ink-soft">Insert a parameter:
-              {params.map((p) => <button key={p} disabled={readOnly} className="rounded border border-line px-1.5 py-0.5 font-mono text-[11px] hover:bg-sunken disabled:opacity-40" onClick={() => insert(p)}>{'${' + p + '}'}</button>)}
-            </div>
-          )}
-          <div className="flex items-center gap-2">
-            <Button size="sm" disabled={!mayWrite || testing || !!scripted || connectionChanged || !src.id.startsWith('d')} onClick={() => void test()}><Play size={13} /> {testing ? 'Running…' : 'Test'}</Button>
-            <span className="text-xs text-ink-faint">{!src.id.startsWith('d') || connectionChanged ? 'Save the report to test on a new or changed connection.' : 'Runs this text on the saved connection with the parameters’ defaults (first 100 rows).'}</span>
-          </div>
-          {result?.error && <p role="alert" className="text-xs text-danger">{result.error}</p>}
-          {result?.notes.map((n) => <p key={n} className="text-xs text-[#7a5300]">{n}</p>)}
-          {result?.columns && (
-            <div className="max-h-64 overflow-auto rounded border border-line">
-              <table aria-label="Test rows" className="w-full border-collapse text-xs">
-                <thead className="sticky top-0 bg-sunken"><tr>{result.columns.map((col) => <th key={col.name} className="border-b border-line px-2 py-1 text-left" title={col.type}>{col.name}</th>)}</tr></thead>
-                <tbody>{result.rows!.map((row, i) => <tr key={i}>{row.map((v, j) => <td key={j} className={cx('max-w-[14rem] truncate border-b border-line px-2 py-0.5', v === null && 'text-ink-faint')}>{v ?? 'null'}</td>)}</tr>)}</tbody>
-              </table>
-              <p className="px-2 py-1 text-[11px] text-ink-faint">{result.rows!.length} row{result.rows!.length === 1 ? '' : 's'}{result.more ? '; the query returns more' : ''}.</p>
-            </div>
-          )}
+          <QueryPanel language="SQL" text={sql.texts[active] ?? ''} onChange={(t) => setText(active, t)} readOnly={readOnly} parameters={params.map((name) => ({ name, insert: sqlParameter(name) }))}
+            onRun={() => void test()} running={testing} canRun={mayWrite && !scripted && !connectionChanged && src.id.startsWith('d')} result={result}
+            runHint={!src.id.startsWith('d') || connectionChanged ? 'Save the report to run the query on a new or changed connection.' : 'Runs this text on the saved connection with the parameters’ defaults (first 100 rows).'} />
         </section>
       </div>
     </Modal>

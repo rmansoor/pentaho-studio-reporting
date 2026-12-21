@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { sourcesApi, type SourcesInfo } from '@studio/common/lib/api';
-import { Button, ErrorBox, Field, IconButton, Modal, Select, Spinner, Toggle, cx, inputCls } from '@studio/common/components/ui';
+import { Button, ErrorBox, Field, IconButton, Modal, Select, Spinner, Toggle, inputCls } from '@studio/common/components/ui';
+import { ApprovedSourceSelect, CantWriteQueries, QueryPanel, mdxParameter, sqlParameter } from '@studio/common/report/QueryPanel';
 import type { ReportSource } from '@studio/common/lib/types';
 
 type Param = ReportSource['params'][number];
@@ -38,7 +39,8 @@ export function SourceDialog({ open, onClose, source, onSave }: { open: boolean;
       setBusy(false);
     }
   };
-  const problem = !s.name ? 'Choose an approved source.' : !s.query.trim() ? 'Write the query.' : !tested ? 'Run the query once to read its columns.' : null;
+  const readOnly = !!info.data && !info.data.author;
+  const problem = readOnly ? 'You can look at this query, but not change it.' : !s.name ? 'Choose an approved source.' : !s.query.trim() ? 'Write the query.' : !tested ? 'Run the query once to read its columns.' : null;
   return (
     <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Report query" width={820}
       description="A query on a connection or cube your administrator approved. Parameters are bound safely and become the report's prompts."
@@ -49,42 +51,35 @@ export function SourceDialog({ open, onClose, source, onSave }: { open: boolean;
       </>}>
       {info.isLoading && <Spinner label="Loading approved sources…" />}
       {info.error && <ErrorBox error={info.error} />}
-      {info.data && !info.data.author && <p className="mb-2 text-sm text-danger">Writing report queries needs the Write Report Queries permission. Ask an administrator.</p>}
+      {readOnly && <CantWriteQueries />}
       <div className="grid grid-cols-[140px_1fr] gap-2">
         <Field label="Kind"><Select value={s.type} onChange={(type) => { setS({ ...s, type: type as ReportSource['type'], name: '' }); setTested(null); }} options={[{ value: 'sql', label: 'SQL' }, { value: 'olap', label: 'OLAP (MDX)' }]} /></Field>
-        <Field label="Approved source">
-          <Select value={s.name} onChange={(name) => { setS({ ...s, name }); setTested(null); }} options={[{ value: '', label: approved.length ? 'Choose…' : 'None approved yet — ask an administrator' }, ...approved.map((a) => ({ value: a.name, label: a.label || a.name }))]} />
-        </Field>
+        <ApprovedSourceSelect heading label={s.type === 'sql' ? 'Connection' : 'Catalog'} what={s.type === 'sql' ? 'connections' : 'catalogs'} value={s.name} approved={approved} loading={info.isLoading} disabled={readOnly} onChange={(name) => { setS({ ...s, name }); setTested(null); }} />
       </div>
-      <Field label={s.type === 'sql' ? 'SQL (one SELECT; parameters as ${name})' : 'MDX (one SELECT; parameters as Parameter("name", type, default))'}>
-        <textarea className={cx(inputCls, 'h-40 font-mono text-xs')} spellCheck={false} value={s.query} onChange={(e) => { setS({ ...s, query: e.target.value }); setTested(null); }}
-          placeholder={s.type === 'sql' ? 'SELECT CUSTOMERNAME, TERRITORY, CREDITLIMIT FROM CUSTOMER_W_TER WHERE TERRITORY = ${region} ORDER BY TERRITORY, CUSTOMERNAME' : 'SELECT [Measures].[Sales] ON COLUMNS, [Product].[Line].Members ON ROWS FROM [SteelWheelsSales]'} />
-      </Field>
-      <span className="mb-1 block text-xs font-medium text-ink-soft">Parameters (become prompts)</span>
-      {s.params.map((p, i) => (
-        <div key={i} className="mb-1 grid grid-cols-[120px_1fr_110px_1fr_auto_auto] items-center gap-1">
-          <input className={inputCls} aria-label="Name" placeholder="name" value={p.name} onChange={(e) => setParam(i, { name: e.target.value.replace(/[^A-Za-z0-9_]/g, '') })} />
-          <input className={inputCls} aria-label="Label" placeholder="Label" value={p.label} onChange={(e) => setParam(i, { label: e.target.value })} />
-          <Select value={p.type} onChange={(type) => setParam(i, { type: type as Param['type'] })} options={[{ value: 'STRING', label: 'Text' }, { value: 'NUMERIC', label: 'Number' }, { value: 'DATE', label: 'Date' }]} />
-          <input className={inputCls} aria-label="Default" placeholder={p.multi ? 'Defaults, comma-separated' : 'Default'} type={p.type === 'DATE' && !p.multi ? 'date' : 'text'} value={p.default.join(', ')}
-            onChange={(e) => setParam(i, { default: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
-          <Toggle label="Several" checked={!!p.multi} onChange={(multi) => setParam(i, { multi })} />
-          <IconButton label="Remove parameter" onClick={() => setS({ ...s, params: s.params.filter((_, j) => j !== i) })}><Trash2 size={13} /></IconButton>
-        </div>
-      ))}
-      <div className="flex items-center gap-2">
-        <Button size="sm" variant="ghost" onClick={() => setS({ ...s, params: [...s.params, { name: `p${s.params.length + 1}`, label: '', type: 'STRING', default: [] }] })}><Plus size={13} /> Add parameter</Button>
-        <span className="flex-1" />
-        <Button size="sm" onClick={run} disabled={busy || !s.name || !s.query.trim()}>{busy ? 'Running…' : 'Run query'}</Button>
+      <div className="mt-2 flex flex-col gap-2">
+        <QueryPanel language={s.type === 'sql' ? 'SQL' : 'MDX'} text={s.query} onChange={(query) => { setS({ ...s, query }); setTested(null); }} rows={9} readOnly={readOnly}
+          parameters={s.params.filter((p) => p.name).map((p) => ({ name: p.name, insert: s.type === 'sql' ? sqlParameter(p.name) : mdxParameter(p.name, p.type === 'NUMERIC') }))}
+          placeholder={s.type === 'sql' ? 'SELECT CUSTOMERNAME, TERRITORY, CREDITLIMIT FROM CUSTOMER_W_TER WHERE TERRITORY = ${region} ORDER BY TERRITORY, CUSTOMERNAME' : 'SELECT [Measures].[Sales] ON COLUMNS, [Product].[Line].Members ON ROWS FROM [SteelWheelsSales]'}
+          onRun={() => void run()} running={busy} canRun={!readOnly && !!s.name && !!s.query.trim()} runHint="One SELECT, run as you with the parameters’ defaults (first 20 rows)."
+          result={error ? { error } : tested?.rows.length ? { columns: tested.columns.map((c) => ({ name: c.name, type: c.dataType })), rows: tested.rows as (string | number | boolean | null)[][], more: tested.truncated } : null}>
+          <fieldset disabled={readOnly}>
+            <span className="mb-1 block text-xs font-medium text-ink-soft">Parameters (become prompts)</span>
+            {s.params.map((p, i) => (
+              <div key={i} className="mb-1 grid grid-cols-[120px_1fr_110px_1fr_auto_auto] items-center gap-1">
+                <input className={inputCls} aria-label="Name" placeholder="name" value={p.name} onChange={(e) => setParam(i, { name: e.target.value.replace(/[^A-Za-z0-9_]/g, '') })} />
+                <input className={inputCls} aria-label="Label" placeholder="Label" value={p.label} onChange={(e) => setParam(i, { label: e.target.value })} />
+                <Select value={p.type} onChange={(type) => setParam(i, { type: type as Param['type'] })} options={[{ value: 'STRING', label: 'Text' }, { value: 'NUMERIC', label: 'Number' }, { value: 'DATE', label: 'Date' }]} />
+                <input className={inputCls} aria-label="Default" placeholder={p.multi ? 'Defaults, comma-separated' : 'Default'} type={p.type === 'DATE' && !p.multi ? 'date' : 'text'} value={p.default.join(', ')}
+                  onChange={(e) => setParam(i, { default: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
+                <Toggle label="Several" checked={!!p.multi} onChange={(multi) => setParam(i, { multi })} />
+                <IconButton label="Remove parameter" onClick={() => setS({ ...s, params: s.params.filter((_, j) => j !== i) })}><Trash2 size={13} /></IconButton>
+              </div>
+            ))}
+            <Button size="sm" variant="ghost" disabled={readOnly} onClick={() => setS({ ...s, params: [...s.params, { name: `p${s.params.length + 1}`, label: '', type: 'STRING', default: [] }] })}><Plus size={13} /> Add parameter</Button>
+          </fieldset>
+        </QueryPanel>
+        {tested && <p className="text-xs text-ink-soft">{tested.columns.length} columns: {tested.columns.map((c) => c.name).join(', ')}</p>}
       </div>
-      {error && <p className="mt-2 rounded-md border border-danger/40 bg-danger/5 p-2 text-xs text-danger" role="alert">{error}</p>}
-      {tested && tested.rows.length > 0 && (
-        <div className="mt-2 max-h-44 overflow-auto rounded-md border border-line text-xs">
-          <table className="w-full"><thead><tr>{tested.columns.map((c) => <th key={c.name} className="px-2 py-1 text-left">{c.name}</th>)}</tr></thead>
-            <tbody>{tested.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className="px-2">{String(v ?? '')}</td>)}</tr>)}</tbody></table>
-        </div>
-      )}
-      {tested && <p className="mt-1 text-xs text-ink-soft">{tested.columns.length} columns: {tested.columns.map((c) => c.name).join(', ')}</p>}
     </Modal>
   );
 }

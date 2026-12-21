@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
-import { fieldsApi, type DesignerDocument, type ReportParameter } from './designerApi';
+import { ParameterFields } from '@studio/common/report/ParameterFields';
+import { fieldsApi, formulaApi, type DesignerDocument, type ReportParameter } from './designerApi';
 import type { Op, Edited } from './ops';
 import { ParameterPreview } from './ParameterPreview';
 import { LIST, PLAIN, RENDER_TYPES, VALUE_TYPES, arrayType, attr, defaultFrom, defaultText, defaultValues, defaultsFrom, elementType, newParameter, parametersReason, withAttr } from './parameters';
@@ -24,6 +25,12 @@ function DefaultLines({ p, set }: { p: ReportParameter; set: (v: ReportParameter
   const [text, setText] = useState(() => defaultText(p));
   return <textarea aria-label="Default value" rows={3} className={cx(input, 'h-auto py-1')} value={text} onChange={(e) => { setText(e.target.value); set(defaultsFrom(e.target.value, before)); }} />;
 }
+
+/** What the server says about a default formula (it checks it again on save). */
+const checkFormula = (formula: string, signal?: AbortSignal) => formulaApi.check(formula, signal).then((r) => {
+  if (!r.ok) throw new Error(r.error?.message ?? 'The formula isn’t valid.');
+  return ['The formula is valid.', ...(r.notes ?? [])].join(' ');
+});
 
 export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => Edited; onClose: () => void }) {
   const [ps, setPs] = useState<ReportParameter[]>([]);
@@ -113,22 +120,27 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
         ) : (
           <section aria-label={`Parameter ${p.name}`} className="grid grid-cols-2 gap-3">
             <label className={label}>Name<input aria-label="Name" className={input} value={p.name} onChange={(e) => set({ ...p, name: e.target.value })} /></label>
-            <label className={label}>Label<input aria-label="Label" className={input} value={fattr('label')} onChange={(e) => set(withAttr(p, 'label', e.target.value))} /></label>
             <label className={label}>Value type
               <select aria-label="Value type" className={input} value={et.type} onChange={(e) => setType(e.target.value, et.multi)}>
                 {VALUE_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </label>
-            <label className={label}>Display type
-              <select aria-label="Display type" className={input} value={fattr('parameter-render-type')} onChange={(e) => set(withAttr(p, 'parameter-render-type', e.target.value))}>
-                <option value="">(default)</option>
-                {RENDER_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </label>
+            <div className="col-span-2">
+              <ParameterFields key={`${opened}/${sel}`} controls={RENDER_TYPES}
+                value={{ label: fattr('label'), control: fattr('parameter-render-type'), multi: et.multi, required: p.mandatory, formula: fattr('default-value-formula') }}
+                onChange={(c) => {
+                  if (c.multi !== undefined) return setType(et.type, c.multi);
+                  let next = p;
+                  if (c.required !== undefined) next = { ...next, mandatory: c.required };
+                  if (c.label !== undefined) next = withAttr(next, 'label', c.label);
+                  if (c.control !== undefined) next = withAttr(next, 'parameter-render-type', c.control);
+                  if (c.formula !== undefined) next = withAttr(next, 'default-value-formula', c.formula);
+                  set(next);
+                }}
+                checkFormula={checkFormula} formulaHint="Evaluated each run, e.g. =TODAY()" />
+            </div>
             <div className="col-span-2 flex flex-wrap gap-4 text-sm">
-              <label className="flex items-center gap-1"><input type="checkbox" checked={p.mandatory} onChange={(e) => set({ ...p, mandatory: e.target.checked })} /> Mandatory</label>
               <label className="flex items-center gap-1"><input type="checkbox" checked={fattr('hidden') === 'true'} onChange={(e) => set(withAttr(p, 'hidden', e.target.checked ? 'true' : null))} /> Hidden</label>
-              <label className="flex items-center gap-1"><input type="checkbox" checked={et.multi} onChange={(e) => setType(et.type, e.target.checked)} /> Several values</label>
             </div>
             {p.class === LIST && (
               <>
@@ -155,7 +167,6 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
                 : <input aria-label="Default value" className={input} value={defaultText(p)} placeholder={et.type.includes('Date') || et.type.includes('Timestamp') ? 'yyyy-MM-dd' : ''} onChange={(e) => set({ ...p, defaultValue: defaultFrom(e.target.value) })} />}
             </label>
             <label className={label}>Data format<input aria-label="Data format" className={input} value={fattr('data-format')} placeholder={et.type.includes('Date') ? 'yyyy-MM-dd' : '#,##0.00'} onChange={(e) => set(withAttr(p, 'data-format', e.target.value))} /></label>
-            <label className={label}>Default value formula<input aria-label="Default value formula" className={cx(input, 'font-mono text-xs')} value={fattr('default-value-formula')} placeholder="=TODAY()" onChange={(e) => set(withAttr(p, 'default-value-formula', e.target.value))} /></label>
             <label className={label}>Post-processing formula<input aria-label="Post-processing formula" className={cx(input, 'font-mono text-xs')} value={fattr('post-processor-formula')} onChange={(e) => set(withAttr(p, 'post-processor-formula', e.target.value))} /></label>
             {(et.type.includes('Date') || et.type.includes('Timestamp')) && (
               <label className={label}>Time zone

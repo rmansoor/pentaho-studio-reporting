@@ -107,7 +107,7 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
         <Button size="sm" variant="ghost" className="self-start" onClick={() => setConditional(true)}>Conditional formatting…</Button>
       )}
       {selected.length === 1 && selected[0].type === 'number-field' && (
-        <ConditionalDialog open={conditional} el={selected[0]} report={report} path={path} edit={edit} onClose={() => setConditional(false)} />
+        <ConditionalDialog open={conditional} el={selected[0]} report={report} path={path} fileVersion={fileVersion} edit={edit} onClose={() => setConditional(false)} />
       )}
       {formatKind && (
         <FormatEditor open={formatting} kind={formatKind} preview={formatApi.preview}
