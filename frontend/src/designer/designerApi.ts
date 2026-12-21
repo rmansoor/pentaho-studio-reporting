@@ -141,6 +141,8 @@ export interface DesignerDocument {
   path: string;
   fileVersion: string | null;
   lastModified: number;
+  /** CWBA-384: whether the saved report opens in Quick, and why not. Missing while that is off. */
+  quick?: import('./quickMode').QuickMode;
 }
 
 export const designerApi = {
