@@ -92,7 +92,7 @@ public final class SubReports {
     m.setWatermark( (Watermark) sub.getWatermark().derive( true ) );
     m.setRootGroup( (Group) sub.getRootGroup().derive( true ) );
     m.setExpressions( (ExpressionCollection) sub.getExpressions().clone() );
-    // what it imports from its parent are fields like parameters (RD-6.2 edits them)
+    // what it imports from its parent are fields like parameters (RD-6.2)
     DefaultParameterDefinition params = new DefaultParameterDefinition();
     for ( ParameterMapping p : sub.getInputMappings() ) {
       if ( p.getAlias() != null && !"*".equals( p.getAlias() ) ) {
