@@ -64,6 +64,8 @@ final class QuickPrint {
   final Map<String, Node> elements = new LinkedHashMap<>();
   /** Elements without an id of their own, as {type, id of the section}: added, or copied with the original's id. */
   final List<String[]> added = new ArrayList<>();
+  /** Their properties' values. */
+  private final List<String> addedValues = new ArrayList<>();
   final Map<String, String> functions = new LinkedHashMap<>();
   final Map<String, String> functionValues = new LinkedHashMap<>();
   final Map<String, String> parameters = new TreeMap<>();
@@ -90,6 +92,9 @@ final class QuickPrint {
     if ( id == null || elements.containsKey( id ) ) {
       added.add( new String[] { e.getElementTypeName(), parent } );
       mine = null;
+      Node x = new Node( parent, e.getElementTypeName() );
+      properties( e, n, x );
+      addedValues.addAll( x.values.values() );
     } else {
       Node x = new Node( parent, e.getElementTypeName() );
       x.element = e;
@@ -227,6 +232,16 @@ final class QuickPrint {
     } catch ( java.security.NoSuchAlgorithmException e ) {
       throw new IllegalStateException( e );
     }
+  }
+
+  /** Whether something that isn't as Quick made it uses the function. */
+  boolean usedByHand( String function, QuickPrint made ) {
+    Set<String> one = Set.of( function );
+    return addedValues.stream().anyMatch( v -> QuickEdits.refers( v, one ) )
+      || elements.entrySet().stream().anyMatch( e -> e.getValue().values.entrySet().stream().anyMatch( v -> QuickEdits.refers( v.getValue(), one )
+        && !( made.elements.containsKey( e.getKey() ) && e.getValue().properties.get( v.getKey() ).equals( made.elements.get( e.getKey() ).properties.get( v.getKey() ) ) ) ) )
+      || functionValues.entrySet().stream().anyMatch( f -> !f.getKey().equals( function ) && QuickEdits.refers( f.getValue(), one )
+        && !functions.get( f.getKey() ).equals( made.functions.get( f.getKey() ) ) );
   }
 
   // ---------------------------------------------------------------------------------------------- in the file
