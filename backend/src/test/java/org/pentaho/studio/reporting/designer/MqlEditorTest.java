@@ -275,20 +275,40 @@ class MqlEditorTest {
     m.putNull( "globalScript" );
     ( (ObjectNode) doc.get( "report" ) ).with( "attributes" ).putObject( ns ).put( "metadata-model", "accounts.xmi/BV_ACCOUNTS" );
     byte[] saved = DocumentSave.save( blank, doc );
-    ObjectNode again = DocumentSaveTest.doc( saved );
+    // saved: the source's domain and no query (a saved Metadata source can't be parsed back without the platform)
+    java.util.Map<String, String> files = new java.util.HashMap<>();
+    try ( java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream( new java.io.ByteArrayInputStream( saved ) ) ) {
+      for ( java.util.zip.ZipEntry e; ( e = z.getNextEntry() ) != null; ) {
+        files.put( e.getName(), new String( z.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8 ) );
+      }
+    }
+    String pmd = files.entrySet().stream().filter( e -> e.getKey().startsWith( "datasources/pmd" ) ).map( java.util.Map.Entry::getValue ).findFirst().orElse( "" );
+    assertTrue( pmd.contains( "accounts.xmi" ), files.keySet().toString() );
+    assertFalse( pmd.contains( "<data:query" ), pmd );
+    assertTrue( files.values().stream().anyMatch( x -> x.contains( "metadata-model" ) && x.contains( "accounts.xmi/BV_ACCOUNTS" ) ), "the model is kept" );
+    // the kept model reopens (on a report without the source, which a unit test can parse)
+    ObjectNode plain = DocumentSaveTest.doc( blank );
+    ( (ObjectNode) plain.get( "report" ) ).with( "attributes" ).putObject( ns ).put( "metadata-model", "accounts.xmi/BV_ACCOUNTS" );
+    ObjectNode reopened = DocumentSaveTest.doc( DocumentSave.save( blank, plain ) );
+    assertEquals( "accounts.xmi/BV_ACCOUNTS", reopened.at( "/report/attributes" ).path( ns ).path( "metadata-model" ).asText() );
+    // such a source reads as the domain with no query, and its first query, built on the model, saves as any other
+    MasterReport r = new MasterReport();
+    PmdDataFactory df = new PmdDataFactory();
+    df.setDomainId( "accounts.xmi" );
+    df.setXmiFile( "accounts.xmi" );
+    CompoundDataFactory c = new CompoundDataFactory();
+    c.add( df );
+    r.setDataFactory( c );
+    ObjectNode again = doc( r );
     JsonNode src = again.at( "/report/dataSources/0" );
-    assertEquals( MqlSources.PMD, src.path( "class" ).asText(), again.at( "/report/dataSources" ).toString() );
     assertEquals( "accounts.xmi", src.at( "/mql/domain" ).asText() );
     assertEquals( 0, src.path( "queries" ).size() );
-    assertEquals( "accounts.xmi/BV_ACCOUNTS", again.at( "/report/attributes" ).path( ns ).path( "metadata-model" ).asText() );
-    // the first query, built on that model, saves as any other
     ( (ArrayNode) again.at( "/report/dataSources/0/queries" ) ).add( "Query 1" );
     ObjectNode mm = (ObjectNode) again.at( "/report/dataSources/0/mql" );
     mm.with( "texts" ).put( "Query 1", "" );
     mm.with( "builder" ).putObject( "Query 1" ).put( "domain", "accounts.xmi" ).put( "model", "BV_ACCOUNTS" ).putArray( "columns" ).addObject().put( "column", "BC_ACCOUNT" );
     ( (ObjectNode) again.get( "report" ) ).put( "query", "Query 1" );
-    MasterReport reopened = DocumentIO.parse( saved );
-    assertTrue( pmdOf( saved( reopened, again ) ).getQuery( "Query 1" ).contains( "BV_ACCOUNTS" ) );
+    assertTrue( pmdOf( saved( r, again ) ).getQuery( "Query 1" ).contains( "BV_ACCOUNTS" ) );
   }
 
   @Test
