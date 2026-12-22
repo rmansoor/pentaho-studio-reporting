@@ -62,7 +62,11 @@ public class DesignerResource {
       try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
         bytes = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
       }
-      ObjectNode doc = DocumentReader.read( DocumentIO.parse( bytes ), LocaleHelper.getLocale() );
+      org.pentaho.reporting.engine.classic.core.MasterReport report = DocumentIO.parse( bytes );
+      ObjectNode doc = DocumentReader.read( report, LocaleHelper.getLocale() );
+      if ( QuickSettings.enabled() ) {
+        doc.set( "quick", QuickSettings.mode( report ) );
+      }
       doc.put( "path", path );
       // what a save checks against (RD-0.2): the file must not have changed since it was opened
       doc.put( "fileVersion", f.getVersionId() == null ? null : String.valueOf( f.getVersionId() ) );
@@ -84,7 +88,8 @@ public class DesignerResource {
   static final int MAX_SAVE_CHARS = 20 * 1024 * 1024;
 
   /**
-   * RD-0.2 (CWBA-224): save an edited document to the .prpt it was opened from. Body: {path, fileVersion, document}.
+   * RD-0.2 (CWBA-224): save an edited document to the .prpt it was opened from. Body: {path, fileVersion, document}, and {settings,
+   * rebuilt} after a Quick change ({@link QuickBase}).
    * The file is written as the signed-in user, so the repository's write permission applies. 409 when the file changed
    * since it was opened (another save, or Report Designer); 400 for an edit the designer can't apply yet.
    */
@@ -126,7 +131,7 @@ public class DesignerResource {
       try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
         stored = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
       }
-      byte[] saved = DocumentSave.save( stored, req.get( "document" ) );
+      byte[] saved = QuickBase.edited( stored, req );
       ObjectNode out = Json.MAPPER.createObjectNode();
       if ( saved == null ) {
         out.put( "saved", false );
@@ -140,8 +145,10 @@ public class DesignerResource {
       out.put( "fileVersion", updated.getVersionId() == null ? null : String.valueOf( updated.getVersionId() ) );
       out.put( "lastModified", updated.getLastModifiedDate() == null ? 0L : updated.getLastModifiedDate().getTime() );
       return Json.ok( out );
-    } catch ( DocumentApplier.Refused r ) {
+    } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
       return Json.error( 400, r.getMessage() );
+    } catch ( SecurityException e ) {
+      return Json.error( 403, e.getMessage() );
     } catch ( IllegalArgumentException e ) {
       return Json.error( 413, e.getMessage() );
     } catch ( Exception e ) {
@@ -176,7 +183,146 @@ public class DesignerResource {
     } catch ( RuntimeException e ) {
       return Json.error( 400, "The request isn't valid JSON" );
     }
-    return response( createReport( () -> PentahoSystem.get( IUnifiedRepository.class ), Json.text( req, "path", null ), "Created in the web Report Designer", BlankReport::create ) );
+    String template = Json.text( req, "template", null );
+    if ( template == null || template.isBlank() ) {
+      return response( createReport( () -> PentahoSystem.get( IUnifiedRepository.class ), Json.text( req, "path", null ), "Created in the web Report Designer", BlankReport::create ) );
+    }
+    // RD-12.1: from a template, read before anything is created (a template the user can't read makes no report)
+    IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+    byte[] bytes;
+    try {
+      bytes = ReportTemplates.bytes( repo, template );
+    } catch ( Json.BadRequest e ) {
+      return Json.error( 400, e.getMessage() );
+    } catch ( org.pentaho.platform.api.repository2.unified.UnifiedRepositoryAccessDeniedException e ) {
+      return Json.error( 403, "You can't read that template" );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Reading the template " + template + " failed [" + id + "]", e );
+      return Json.error( 500, "The template couldn't be read (error " + id + ")" );
+    }
+    return response( createReport( () -> repo, Json.text( req, "path", null ), "Created from a template in the web Report Designer",
+      title -> ReportTemplates.create( bytes, title ) ) );
+  }
+
+  /** RD-12.1: the templates a new report can start from (the shipped ones and the templates folder's). */
+  @GET
+  @Path( "/templates" )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response templates() {
+    try {
+      return Json.ok( ReportTemplates.list( PentahoSystem.get( IUnifiedRepository.class ) ) );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Listing the report templates failed [" + id + "]", e );
+      return Json.error( 500, "The templates couldn't be listed (error " + id + ")" );
+    }
+  }
+
+  /** RD-12.1: saves a stored report as a template ({path, name, replace}), as the user. */
+  @POST
+  @Path( "/templates" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response saveTemplate( String body ) {
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Json.error( 400, "The request isn't valid JSON" );
+    }
+    try {
+      String path = ReportTemplates.save( PentahoSystem.get( IUnifiedRepository.class ), Json.text( req, "path", null ),
+        Json.text( req, "name", null ), req.path( "replace" ).asBoolean( false ) );
+      ObjectNode out = Json.MAPPER.createObjectNode();
+      out.put( "path", path );
+      return Json.ok( out );
+    } catch ( Json.BadRequest e ) {
+      return Json.error( 400, e.getMessage() );
+    } catch ( ReportTemplates.NoFolder e ) {
+      return Json.error( 404, e.getMessage() );
+    } catch ( ReportTemplates.Exists e ) {
+      return Json.error( 409, e.getMessage() );
+    } catch ( PrptLimits.TooLarge e ) {
+      return Json.error( 413, e.getMessage() );
+    } catch ( org.pentaho.platform.api.repository2.unified.UnifiedRepositoryAccessDeniedException e ) {
+      return Json.error( 403, "You don't have permission to add templates" );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Saving a report template failed [" + id + "]", e );
+      return Json.error( 500, "The template couldn't be saved (error " + id + ")" );
+    }
+  }
+
+  /** RD-12.2: what the report wizard offers (the totals a field can have). */
+  @GET
+  @Path( "/wizard" )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response wizardOptions() {
+    return Json.ok( ReportWizard.options() );
+  }
+
+  /**
+   * RD-12.2 (CWBA-272): runs the report wizard on a saved report ({path, fileVersion, lastModified, template?, query,
+   * groups, fields}) and saves the report it makes, as the user. 409 when the report changed since it was opened.
+   */
+  @POST
+  @Path( "/document/wizard" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response wizard( String body ) {
+    if ( body == null || body.length() > MAX_SAVE_CHARS ) {
+      return Json.error( 413, "The request is too large" );
+    }
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Json.error( 400, "The request isn't valid JSON" );
+    }
+    String path = Json.text( req, "path", null );
+    if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
+      return Json.error( 400, "path (a .prpt) is required" );
+    }
+    String template = Json.text( req, "template", null );
+    Semaphore slots = OpenLimit.acquire( currentUser() );
+    if ( slots == null ) {
+      return Json.error( 429, OpenLimit.busyMessage() );
+    }
+    try {
+      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      RepositoryFile f = repo.getFile( path );
+      if ( f == null || f.isFolder() ) {
+        return Json.error( 404, "No such report: " + path );
+      }
+      if ( changed( f, req ) ) {
+        return Json.error( 409, "The report was changed since you opened it; reopen it to see the changes" );
+      }
+      byte[] stored;
+      try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
+        stored = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
+      }
+      byte[] look = template == null || template.isBlank() ? null : ReportTemplates.bytes( repo, template );
+      byte[] made = ReportWizard.run( stored, look, template, req, ReportWizard.FIELD_LIST );
+      RepositoryFile updated = repo.updateFile( f, new SimpleRepositoryFileData( new ByteArrayInputStream( made ), "UTF-8",
+        "application/zip" ), "Made with the report wizard in the web Report Designer" );
+      ObjectNode out = Json.MAPPER.createObjectNode();
+      out.put( "fileVersion", updated.getVersionId() == null ? null : String.valueOf( updated.getVersionId() ) );
+      out.put( "lastModified", updated.getLastModifiedDate() == null ? 0L : updated.getLastModifiedDate().getTime() );
+      return Json.ok( out );
+    } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
+      return Json.error( 400, r.getMessage() );
+    } catch ( org.pentaho.platform.api.repository2.unified.UnifiedRepositoryAccessDeniedException | SecurityException e ) {
+      return Json.error( 403, "You can't change this report, or read that template" );
+    } catch ( PrptLimits.TooLarge e ) {
+      return Json.error( 413, e.getMessage() );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "The report wizard failed on " + path + " [" + id + "]", e );
+      return Json.error( 500, "The wizard couldn't make the report (error " + id + ")" );
+    } finally {
+      OpenLimit.release( slots );
+    }
   }
 
   /** A new report's bytes, given its title (the file's name). */
@@ -213,7 +359,7 @@ public class DesignerResource {
       return new DesignerPreviewResource.Answer( 200, out );
     } catch ( org.pentaho.platform.api.repository2.unified.UnifiedRepositoryAccessDeniedException e ) {
       return DesignerPreviewResource.Answer.error( 403, "You don't have permission to create a report in that folder" );
-    } catch ( Json.BadRequest e ) {
+    } catch ( Json.BadRequest | DocumentApplier.Refused e ) {
       return DesignerPreviewResource.Answer.error( 400, e.getMessage() );
     } catch ( SecurityException e ) {
       return DesignerPreviewResource.Answer.error( 403, e.getMessage() );

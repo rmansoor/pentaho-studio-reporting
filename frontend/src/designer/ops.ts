@@ -1,4 +1,5 @@
 import type { DesignerDocument, DesignerElement, DocValue } from './designerApi';
+import { designerTexts as t } from '../i18n/designer';
 
 /**
  * Every edit in the web Report Designer is an operation on the document (RD-0.5, CWBA-227), so it can be undone and
@@ -34,8 +35,17 @@ export type Op =
   | { kind: 'groups'; report: string; rootGroup: DesignerElement }
   /** RD-6.1: a root-level band's banded sub-reports as a whole (added, removed). */
   | { kind: 'subreports'; band: string; subreports: DesignerElement[] }
+  /** RD-6.2: what a sub-report imports from its parent and exports to it, as one change. */
+  | { kind: 'mappings'; id: string; inputMappings: import('./designerApi').ParameterMapping[]; exportMappings: import('./designerApi').ParameterMapping[] }
   /** Several operations as one undo step (for example a paste or an alignment of many elements). */
+  /** RD-10.2: the report's own files, as the save sends them */
+  | { kind: 'resources'; resources: import('./resources').BundleFile[] }
+  /** RD-10.1: the report's style rules and the style file it uses. */
+  | { kind: 'stylesheet'; stylesheet: import('./styles').StyleSheet }
   | { kind: 'batch'; ops: Op[] };
+
+/** What an edit answers: whether it was made; later, when the author is asked first (a change of the data, CWBA-383). */
+export type Edited = boolean | void | Promise<boolean>;
 
 /** Element types whose children can change (the fixed structure can't: report, groups, group bodies). */
 export const CONTAINERS = new Set(['band', 'page-header', 'page-footer', 'report-header', 'report-footer', 'group-header', 'group-footer', 'details-header', 'details-footer', 'itemband', 'no-data-band', 'watermark']);
@@ -92,11 +102,11 @@ export function lockedBy(root: DesignerElement, id: string): DesignerElement | n
 function guard(root: DesignerElement, op: Op) {
   const editOf = (id: string) => {
     const l = lockedBy(root, id);
-    if (l) throw new OpError(`${l.type} can't be edited on the web yet: ${l.readOnly}. Edit it in Report Designer.`);
+    if (l) throw new OpError(t('ops.readOnlyReason', { type: l.type, reason: l.readOnly }));
   };
   // RD-9.1: the server makes a crosstab's headers and cells, so there they only change how they look
   const part = (id: string) => {
-    if (inCrosstab(root, id)) throw new OpError("A crosstab's headers and cells are made from its fields: change them with Edit crosstab…");
+    if (inCrosstab(root, id)) throw new OpError(t('ops.crosstabParts'));
   };
   if (op.kind === 'retype' || op.kind === 'delete' || op.kind === 'move') part(op.id);
   if (op.kind === 'insert' || op.kind === 'move') part(op.parent);
@@ -109,14 +119,15 @@ function guard(root: DesignerElement, op: Op) {
     case 'retype':
     case 'data':
     case 'crosstab':
+    case 'mappings':
       return editOf(op.id);
     case 'insert':
-      if (op.element.readOnly) throw new OpError(`A ${op.element.type} can't be added on the web yet`);
+      if (op.element.readOnly) throw new OpError(t('ops.cantAdd', { type: op.element.type }));
       return editOf(op.parent);
     case 'delete':
     case 'move': {
       const l = lockedBy(root, op.id);
-      if (l && l.id !== op.id) throw new OpError(`${l.type} can't be edited on the web yet. Edit it in Report Designer.`);
+      if (l && l.id !== op.id) throw new OpError(t('ops.readOnly', { type: l.type }));
       if (op.kind === 'move') editOf(op.parent);
       return;
     }
@@ -130,6 +141,8 @@ function guard(root: DesignerElement, op: Op) {
     case 'functions':
     case 'property':
     case 'parameters':
+    case 'resources':
+    case 'stylesheet':
       return;
   }
 }
@@ -223,6 +236,16 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       next.parameters = structuredClone(op.parameters);
       return { doc: next, inverse: { kind: 'parameters', parameters: old } };
     }
+    case 'resources': {
+      const old = structuredClone(next.resources ?? []);
+      next.resources = structuredClone(op.resources);
+      return { doc: next, inverse: { kind: 'resources', resources: old } };
+    }
+    case 'stylesheet': {
+      const old = structuredClone(next.stylesheet ?? { rules: [], reference: null });
+      next.stylesheet = structuredClone(op.stylesheet);
+      return { doc: next, inverse: { kind: 'stylesheet', stylesheet: old } };
+    }
     case 'property': {
       const props = (next.properties ??= {});
       const old = props[op.name];
@@ -233,14 +256,14 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
     case 'addFunction': {
       const rep = op.report ? need(root, op.report).el : root;
       const list = (rep.expressions ??= []);
-      if (list.some((x) => x.name === op.expression.name)) throw new OpError(`The report already has a function named ${op.expression.name}`);
+      if (list.some((x) => x.name === op.expression.name)) throw new OpError(t('ops.functionExists', { name: op.expression.name }));
       list.push(structuredClone(op.expression));
       return { doc: next, inverse: { kind: 'removeFunction', name: op.expression.name, report: op.report } };
     }
     case 'removeFunction': {
       const list = (op.report ? need(root, op.report).el : root).expressions ?? [];
       const i = list.findIndex((x) => x.name === op.name);
-      if (i < 0) throw new OpError(`No report function ${op.name}`);
+      if (i < 0) throw new OpError(t('ops.noFunction', { name: op.name }));
       const [gone] = list.splice(i, 1);
       return { doc: next, inverse: { kind: 'addFunction', expression: gone as { class: string; name: string }, report: op.report } };
     }
@@ -252,7 +275,7 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
     }
     case 'retype': {
       const { el } = need(root, op.id);
-      if (!MORPHABLE.has(el.type) || !MORPHABLE.has(op.type)) throw new OpError(`A ${el.type} can't become a ${op.type}`);
+      if (!MORPHABLE.has(el.type) || !MORPHABLE.has(op.type)) throw new OpError(t('ops.cantMorph', { from: el.type, to: op.type }));
       const old = el.type;
       el.type = op.type;
       return { doc: next, inverse: { kind: 'retype', id: op.id, type: old } };
@@ -266,7 +289,7 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
     }
     case 'insert': {
       const parent = container(root, op.parent);
-      if (locate(root, op.element.id)) throw new OpError(`${op.element.id} is already in the report`);
+      if (locate(root, op.element.id)) throw new OpError(t('ops.alreadyIn', { id: op.element.id }));
       if (op.element.crosstab) {
         const list = (parent.subreports ??= []);
         list.splice(clamp(op.index, list.length), 0, structuredClone(op.element));
@@ -286,7 +309,7 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
         if (!band.subreports!.length) delete band.subreports;
         return { doc: next, inverse: { kind: 'insert', parent: band.id, index, element: loc.el } };
       }
-      if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(`${op.id} is part of the report's fixed structure`);
+      if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(t('ops.fixed', { id: op.id }));
       loc.parent.children!.splice(loc.index, 1);
       return { doc: next, inverse: { kind: 'insert', parent: loc.parent.id, index: loc.index, element: loc.el } };
     }
@@ -297,19 +320,27 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       else delete el.subreports;
       return { doc: next, inverse: { kind: 'subreports', band: op.band, subreports: old } };
     }
+    case 'mappings': {
+      const { el } = need(root, op.id);
+      if (el.type !== 'sub-report') throw new OpError(t('ops.notSubReport', { id: op.id }));
+      const old: Op = { kind: 'mappings', id: op.id, inputMappings: structuredClone(el.inputMappings ?? []), exportMappings: structuredClone(el.exportMappings ?? []) };
+      el.inputMappings = structuredClone(op.inputMappings);
+      el.exportMappings = structuredClone(op.exportMappings);
+      return { doc: next, inverse: old };
+    }
     case 'groups': {
       const { el } = need(root, op.report);
       const kids = el.children ?? [];
       // a report's children: page header, report header, the root group, report footer, page footer, watermark
-      if (kids.length !== 6 || kids[2].type !== 'relational-group' || op.rootGroup.type !== 'relational-group') throw new OpError("This report's groups can't be changed on the web");
+      if (kids.length !== 6 || kids[2].type !== 'relational-group' || op.rootGroup.type !== 'relational-group') throw new OpError(t('ops.groups'));
       const old = kids[2];
       kids[2] = structuredClone(op.rootGroup);
       return { doc: next, inverse: { kind: 'groups', report: op.report, rootGroup: old } };
     }
     case 'move': {
       const loc = need(root, op.id);
-      if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(`${op.id} is part of the report's fixed structure`);
-      if (op.parent === op.id || isInside(root, op.id, op.parent)) throw new OpError('An element can\'t move into itself');
+      if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(t('ops.fixed', { id: op.id }));
+      if (op.parent === op.id || isInside(root, op.id, op.parent)) throw new OpError(t('ops.intoItself'));
       const target = container(root, op.parent);
       const from = { parent: loc.parent.id, index: loc.index };
       loc.parent.children!.splice(loc.index, 1);
@@ -322,7 +353,7 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
 
 function need(root: DesignerElement, id: string): Located {
   const l = locate(root, id);
-  if (!l) throw new OpError(`No element ${id}`);
+  if (!l) throw new OpError(t('ops.noElement', { id }));
   return l;
 }
 
@@ -338,7 +369,7 @@ export function bandOf(root: DesignerElement, id: string): DesignerElement | nul
 
 function container(root: DesignerElement, id: string): DesignerElement {
   const { el } = need(root, id);
-  if (!CONTAINERS.has(el.type)) throw new OpError(`${el.type} can't hold elements`);
+  if (!CONTAINERS.has(el.type)) throw new OpError(t('ops.cantHold', { type: el.type }));
   return el;
 }
 
@@ -350,9 +381,12 @@ function setOrDelete(o: Record<string, unknown>, k: string, v: unknown) {
 const clamp = (i: number, n: number) => Math.max(0, Math.min(i, n));
 
 /** Undo and redo over operations; `dirty` is whether the document differs from the last save. */
+/** A step of the history: an edit to run, or the whole report as it was, for a Quick change (CWBA-383). */
+type Step = Op | { was: DesignerDocument };
+
 export class History {
-  private past: Op[] = [];
-  private future: Op[] = [];
+  private past: Step[] = [];
+  private future: Step[] = [];
   private savedAt = 0;
   private depth = 0;
   /** The last edit's merge key and time: repeated edits with the same key (nudges) become one undo step. */
@@ -382,7 +416,7 @@ export class History {
     this.merge = mergeKey ? { key: mergeKey, at: now } : null;
     if (mergeKey && m && m.key === mergeKey && now - m.at <= History.MERGE_MS && this.past.length && this.savedAt !== this.depth) {
       // undoing runs the newest inverse first, then the earlier ones
-      this.past.push({ kind: 'batch', ops: [r.inverse, this.past.pop()!] });
+      this.past.push({ kind: 'batch', ops: [r.inverse, this.past.pop() as Op] });
       this.future = [];
       return this.doc;
     }
@@ -401,9 +435,7 @@ export class History {
     const inv = this.past.pop();
     if (!inv) return this.doc;
     // a step that can't be undone any more (its part of a crosstab was made anew by a save) is dropped with an OpError
-    const r = apply(this.doc, inv);
-    this.doc = r.doc;
-    this.future.push(r.inverse);
+    this.future.push(this.run(inv));
     this.depth--;
     return this.doc;
   }
@@ -412,18 +444,64 @@ export class History {
     this.merge = null;
     const op = this.future.pop();
     if (!op) return this.doc;
-    const r = apply(this.doc, op);
-    this.doc = r.doc;
-    this.past.push(r.inverse);
+    this.past.push(this.run(op));
     this.depth++;
     return this.doc;
+  }
+
+  /** Runs a step and returns the one that takes it back. */
+  private run(step: Step): Step {
+    if ('was' in step) {
+      const back = { was: this.doc };
+      // the file as it is now: a save may have come after that state
+      this.doc = { ...step.was, fileVersion: this.doc.fileVersion, lastModified: this.doc.lastModified };
+      return back;
+    }
+    const r = apply(this.doc, step);
+    this.doc = r.doc;
+    return r.inverse;
+  }
+
+  /**
+   * A change made in Quick (CWBA-383): one step, whatever it changed in the report. For the first one, `before` is the
+   * present state with the ids that stay from now on, and `ids` gives them to the older steps; without `ids` those
+   * steps name nothing any more and are dropped.
+   */
+  quick(next: DesignerDocument, before?: { doc: DesignerDocument; ids: { op: (op: Op) => Op } | null }): DesignerDocument {
+    const file = { path: this.doc.path, fileVersion: this.doc.fileVersion, lastModified: this.doc.lastModified };
+    if (before) {
+      this.past = before.ids ? this.past.map((s) => ('was' in s ? s : before.ids!.op(s))) : [];
+      this.doc = { ...before.doc, ...file };
+    }
+    this.past.push({ was: this.doc });
+    this.future = [];
+    this.merge = null;
+    if (this.depth < this.savedAt) this.savedAt = -1;
+    this.depth++;
+    this.doc = { ...next, ...file };
+    return this.doc;
+  }
+
+  /** The same report with the ids that stay (CWBA-384), before a change of its data: not a step of its own. */
+  keep(before: DesignerDocument, ids: { op: (op: Op) => Op }) {
+    const renamed = (s: Step): Step => ('was' in s ? s : ids.op(s));
+    this.past = this.past.map(renamed);
+    this.future = this.future.map(renamed);
+    this.merge = null;
+    this.doc = { ...before, path: this.doc.path, fileVersion: this.doc.fileVersion, lastModified: this.doc.lastModified };
   }
 
   /** The saved file's ids, in the document and in every step of the history. */
   renumber(ids: { element: (e: DesignerElement) => DesignerElement; op: (op: Op) => Op }) {
     this.doc = { ...this.doc, report: ids.element(this.doc.report) };
-    this.past = this.past.map(ids.op);
-    this.future = this.future.map(ids.op);
+    const renamed = (s: Step): Step => ('was' in s ? s : ids.op(s));
+    this.past = this.past.map(renamed);
+    this.future = this.future.map(renamed);
+  }
+
+  /** What the server says about the saved report (CWBA-384). */
+  mode(quick: DesignerDocument['quick'], layoutBase?: string) {
+    this.doc = { ...this.doc, quick, layoutBase };
   }
 
   /** After a save: this state is the saved one; the file's new version goes into the document. */

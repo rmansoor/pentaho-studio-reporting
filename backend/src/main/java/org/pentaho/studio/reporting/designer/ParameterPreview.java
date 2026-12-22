@@ -95,7 +95,7 @@ final class ParameterPreview {
     }
 
     // the data sources a list may read: the types the designer runs, with connections the policy allows
-    List<DataFactory> all = DesignerFields.flatten( copy.getDataFactory() );
+    List<DataFactory> all = DesignerFields.flatten( copy.getDataFactory(), copy );
     CompoundDataFactory usable = new CompoundDataFactory();
     for ( DataFactory df : all ) {
       if ( DesignerFields.queryable.test( df.getClass().getName() ) && ConnectionRules.runReason( df ) == null ) {
@@ -290,7 +290,7 @@ final class ParameterPreview {
       return null;
     }
     if ( MdxSources.handles( owner ) ) {
-      if ( !( owner instanceof AbstractMDXDataFactory ) ) {
+      if ( !( owner instanceof AbstractMDXDataFactory ) && MdxSources.olap4jCatalog( owner ) == null ) {
         return what + " is on an olap4j source; preview it in Report Designer";
       }
       String catalog = MdxSources.catalog( owner );

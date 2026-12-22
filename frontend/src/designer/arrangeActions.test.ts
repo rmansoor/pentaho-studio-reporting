@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignLayout, DesignerDocument, DesignerElement, DesignerMetadata } from './designerApi';
 import { align, distribute, layerOps, placements, sameSize, type Box } from './arrange';
-import { messageFields, morphOps } from './morph';
+import { messageFields } from '@studio/common/report/formatPatterns';
+import { morphOps } from './morph';
 import { History, apply } from './ops';
 
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';

@@ -1,10 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Button, Field, Modal, Select, Spinner, Toggle, inputCls } from '@studio/common/components/ui';
+import { ParameterFields, ValueRules } from '@studio/common/report/ParameterFields';
 import { metaApi, pluginApi, postJson } from '@studio/common/lib/api';
 import { uid } from '@studio/common/lib/history';
 import type { MetaColumn, MetaOp, ReportFilter, ReportPrompt, ReportPromptControl } from '@studio/common/lib/types';
 import { AGG_FILTER_LABEL, AGG_FILTER_OPS, OP_LABEL, filterAggregations, filterDataType, opsFor } from '@studio/common/report/reportModel';
+import { en as editorTexts } from '../i18n/reportEditors';
+import { reportEditorsTexts as t } from '../i18n/reportEditors';
+
+type Agg = keyof typeof editorTexts.filter.agg;
+type Op = keyof typeof editorTexts.filter.ops;
+/** A total's name in the user's language, in a list ("Total") or inside a sentence ("total"); the shared English one for an unknown total. */
+const aggLabel = (a: string, inline = false) =>
+  a in editorTexts.filter.agg ? t(`filter.${inline ? 'aggInline' : 'agg'}.${a as Agg}`) : inline ? AGG_FILTER_LABEL[a]?.toLowerCase() ?? a : AGG_FILTER_LABEL[a] ?? a;
+const opLabel = (o: string) => (o in editorTexts.filter.ops ? t(`filter.ops.${o as Op}`) : OP_LABEL[o] ?? o);
 
 export function ReportFilterDialog({
   open,
@@ -67,18 +77,6 @@ export function ReportFilterDialog({
     setFormula(existing?.prompt?.defaultFormula ?? '');
     setRules(existing?.prompt?.validation ?? {});
   }, [open, column, existing, asPrompt, colDt]);
-  // the default formula's value now (the server evaluates it again at each run, also for schedules)
-  const [debounced, setDebounced] = useState('');
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(formula.trim()), 400);
-    return () => clearTimeout(t);
-  }, [formula]);
-  const preview = useQuery({
-    queryKey: ['prompt-default', debounced, control, dt],
-    queryFn: () => postJson<{ values: string[] }>(`${pluginApi('report')}/formula/eval`, { formula: debounced, control, dataType: dt }),
-    enabled: open && prompt && !!debounced,
-    retry: false,
-  });
   const promptOthers = agg !== 'NONE' ? [] : others.filter((f) => f.prompt && f.id !== existing?.id && !f.aggregation);
 
   const listOp = op === 'IN' || op === 'NOT_IN';
@@ -89,6 +87,8 @@ export function ReportFilterDialog({
     enabled: open && !!column && listOp,
   });
   const date = dt === 'DATE';
+  const controls = ([...(listOp || op === 'EQUAL' ? ['dropdown', 'list', 'radio', 'buttons', 'checkbox'] : []), 'text', 'textarea', ...(date ? ['date', 'datetime'] : [])] as ReportPromptControl[])
+    .map((c): [string, string] => [c, t(`filter.controls.${c}`)]);
   const toggle = (v: string) => setValues((vs) => (vs.includes(v) ? vs.filter((x) => x !== v) : [...vs, v]));
 
   const finalValues = noValue ? [] : listOp ? values : op === 'BETWEEN' ? [v1, v2] : [v1];
@@ -99,11 +99,11 @@ export function ReportFilterDialog({
     <Modal
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={agg !== 'NONE' ? `Filter on ${AGG_FILTER_LABEL[agg]?.toLowerCase()} of ${column?.name ?? ''}` : `Filter on ${column?.name ?? ''}`}
+      title={agg !== 'NONE' ? t('filter.titleAgg', { agg: aggLabel(agg, true), column: column?.name ?? '' }) : t('filter.title', { column: column?.name ?? '' })}
       width={540}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
           <Button
             variant="primary"
             disabled={!valid}
@@ -133,29 +133,29 @@ export function ReportFilterDialog({
               onClose();
             }}
           >
-            Apply
+            {t('filter.apply')}
           </Button>
         </>
       }
     >
       {aggs.length > 0 && (
-        <Field label="Filter on" hint={agg !== 'NONE' ? `Keeps the report rows whose ${AGG_FILTER_LABEL[agg].toLowerCase()} of ${column?.name} matches (applied after the other filters)` : undefined}>
+        <Field label={t('filter.filterOn')} hint={agg !== 'NONE' ? t('filter.aggHint', { agg: aggLabel(agg, true), column: column?.name }) : undefined}>
           <Select value={agg} onChange={(a) => {
             setAgg(a);
             const next = a !== 'NONE' ? AGG_FILTER_OPS : opsFor(filterDataType(colDt, a));
             if (!next.includes(op)) setOp(next[0] as MetaOp);
             if (a !== 'NONE') setDependsOn([]);
-          }} options={[{ value: 'NONE', label: "Each row's value" }, ...aggs.map((a) => ({ value: a, label: `${AGG_FILTER_LABEL[a]} of ${column?.name}` }))]} />
+          }} options={[{ value: 'NONE', label: t('filter.eachRow') }, ...aggs.map((a) => ({ value: a, label: t('filter.aggOf', { agg: aggLabel(a), column: column?.name }) }))]} />
         </Field>
       )}
-      <Field label="Condition">
-        <Select value={op} onChange={(o) => setOp(o as MetaOp)} options={ops.map((o) => ({ value: o, label: OP_LABEL[o] }))} />
+      <Field label={t('filter.condition')}>
+        <Select value={op} onChange={(o) => setOp(o as MetaOp)} options={ops.map((o) => ({ value: o, label: opLabel(o) }))} />
       </Field>
       {listOp && (
         <>
-          <input className={inputCls} placeholder="Search values" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search values" />
+          <input className={inputCls} placeholder={t('filter.search')} value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t('filter.search')} />
           <div className="mt-2 h-56 overflow-auto rounded-md border border-line">
-            {vals.isLoading && <div className="p-3"><Spinner label="Loading values…" /></div>}
+            {vals.isLoading && <div className="p-3"><Spinner label={t('filter.loadingValues')} /></div>}
             {vals.error && <div className="p-3 text-sm text-danger">{(vals.error as Error).message}</div>}
             {vals.data?.values.map((v) => {
               const s = String(v);
@@ -167,55 +167,45 @@ export function ReportFilterDialog({
               );
             })}
           </div>
-          <div className="mt-1 text-xs text-ink-soft">{values.length} selected{vals.data?.truncated ? ' · first 500 values shown, search to narrow' : ''}</div>
+          <div className="mt-1 text-xs text-ink-soft">{t('filter.selected', { count: values.length })}{vals.data?.truncated ? ` · ${t('filter.truncated')}` : ''}</div>
         </>
       )}
       {!listOp && !noValue && (
         <div className="grid grid-cols-2 gap-2">
-          <Field label={op === 'BETWEEN' ? 'From' : 'Value'}>
+          <Field label={op === 'BETWEEN' ? t('filter.from') : t('filter.value')}>
             <input className={inputCls} type={date ? 'date' : 'text'} inputMode={dt === 'NUMERIC' ? 'decimal' : undefined} value={v1} onChange={(e) => setV1(e.target.value)} />
           </Field>
           {op === 'BETWEEN' && (
-            <Field label="To">
+            <Field label={t('filter.to')}>
               <input className={inputCls} type={date ? 'date' : 'text'} inputMode={dt === 'NUMERIC' ? 'decimal' : undefined} value={v2} onChange={(e) => setV2(e.target.value)} />
             </Field>
           )}
         </div>
       )}
-      {!prompts && <p className="mt-4 text-xs text-ink-soft">To ask for this value when the report is viewed, add a report parameter and type its name in the box beside this filter. The value here is then the parameter's default in the query, and may be left empty.</p>}
+      {!prompts && <p className="mt-4 text-xs text-ink-soft">{t('filter.noPrompts')}</p>}
       {prompts && <div className="mt-4 rounded-lg border border-line p-3">
-        <Toggle checked={prompt} onChange={setPrompt} label="Ask for this value when the report is viewed (prompt)" />
+        <Toggle checked={prompt} onChange={setPrompt} label={t('filter.askPrompt')} />
         {prompt && (
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <Field label="Prompt label"><input className={inputCls} value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
-            {listOp && <div className="pt-5"><Toggle checked={multi} onChange={setMulti} label="Allow several values" /></div>}
-            <Field label="Control">
-              <Select value={control} onChange={(v) => setControl(v as ReportPromptControl | '')} options={[
-                { value: '', label: 'Automatic' },
-                ...(listOp || op === 'EQUAL' ? [{ value: 'dropdown', label: 'Drop-down' }, { value: 'list', label: 'List (several)' }, { value: 'radio', label: 'Radio buttons' }, { value: 'buttons', label: 'Toggle buttons' }, { value: 'checkbox', label: 'Check boxes' }] : []),
-                { value: 'text', label: 'Text' }, { value: 'textarea', label: 'Multi-line text' },
-                ...(date ? [{ value: 'date', label: 'Date picker' }, { value: 'datetime', label: 'Date and time' }] : []),
-              ]} />
-            </Field>
-            {promptOthers.length > 0 && (
-              <Field label="Choices depend on" hint="Cascading: only values that go with these prompts">
-                <Select value={dependsOn[0] ?? ''} onChange={(v) => setDependsOn(v ? [v] : [])} options={[{ value: '', label: 'Nothing' }, ...promptOthers.map((f) => ({ value: f.id, label: f.prompt!.label }))]} />
-              </Field>
-            )}
-            <div className="col-span-2">
-              <Field label="Default formula" hint="Evaluated each run, e.g. DATE(YEAR(TODAY());MONTH(TODAY());1) for the 1st of this month">
-                <input className={inputCls} value={formula} spellCheck={false} placeholder="Saved value" onChange={(e) => setFormula(e.target.value)} />
-              </Field>
-              {debounced && (preview.isError ? <p className="text-xs text-danger">{(preview.error as Error).message}</p>
-                : preview.data ? <p className="text-xs text-ink-soft">Today this is: {preview.data.values.join(', ') || '(empty)'}</p> : null)}
-            </div>
-            <div className="col-span-2 grid grid-cols-3 gap-2">
-              <div className="pt-5"><Toggle checked={!!rules.required} onChange={(v) => setRules({ ...rules, required: v || undefined })} label="Required" /></div>
-              <Field label="Minimum"><input className={inputCls} type={date ? 'date' : 'text'} value={rules.min ?? ''} onChange={(e) => setRules({ ...rules, min: e.target.value || undefined })} /></Field>
-              <Field label="Maximum"><input className={inputCls} type={date ? 'date' : 'text'} value={rules.max ?? ''} onChange={(e) => setRules({ ...rules, max: e.target.value || undefined })} /></Field>
-              {!date && dt !== 'NUMERIC' && <Field label="Pattern (regex)"><input className={inputCls} value={rules.pattern ?? ''} onChange={(e) => setRules({ ...rules, pattern: e.target.value || undefined })} /></Field>}
-              <div className="col-span-2"><Field label="Message when invalid"><input className={inputCls} value={rules.message ?? ''} placeholder="Explains what is allowed" onChange={(e) => setRules({ ...rules, message: e.target.value || undefined })} /></Field></div>
-            </div>
+          <div className="mt-2">
+            <ParameterFields value={{ label, control, multi, required: !!rules.required, formula }} canMulti={listOp} controls={controls} scope={[control, dt]}
+              onChange={(p) => {
+                if (p.label !== undefined) setLabel(p.label);
+                if (p.control !== undefined) setControl(p.control as ReportPromptControl | '');
+                if (p.multi !== undefined) setMulti(p.multi);
+                if (p.required !== undefined) setRules({ ...rules, required: p.required || undefined });
+                if (p.formula !== undefined) setFormula(p.formula);
+              }}
+              checkFormula={(f, signal) => postJson<{ values: string[] }>(`${pluginApi('report')}/formula/eval`, { formula: f, control, dataType: dt }, signal).then((r) => t('filter.today', { values: r.values.join(', ') || t('filter.empty') }))}
+              formulaHint={t('filter.formulaHint')}>
+              {promptOthers.length > 0 && (
+                <div className="col-span-2">
+                  <Field label={t('filter.dependsOn')} hint={t('filter.dependsHint')}>
+                    <Select value={dependsOn[0] ?? ''} onChange={(v) => setDependsOn(v ? [v] : [])} options={[{ value: '', label: t('filter.nothing') }, ...promptOthers.map((f) => ({ value: f.id, label: f.prompt!.label }))]} />
+                  </Field>
+                </div>
+              )}
+              <ValueRules rules={rules} onChange={setRules} dataType={dt} />
+            </ParameterFields>
           </div>
         )}
       </div>}

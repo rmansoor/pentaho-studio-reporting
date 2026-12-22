@@ -50,14 +50,165 @@ public class QuickReportResource {
 
   private final Converter converter;
   private final Supplier<IUnifiedRepository> repository;
+  private final java.util.function.BooleanSupplier admin;
+  private final java.util.function.BooleanSupplier quickInPrpt;
 
   public QuickReportResource() {
-    this( QuickReportConversion::convert, () -> PentahoSystem.get( IUnifiedRepository.class ) );
+    this( QuickReportConversion::convert, () -> PentahoSystem.get( IUnifiedRepository.class ), org.pentaho.studio.reporting.sources.Access::isAdmin,
+      QuickSettings::enabled );
   }
 
   QuickReportResource( Converter converter, Supplier<IUnifiedRepository> repository ) {
+    this( converter, repository, () -> false, () -> false );
+  }
+
+  QuickReportResource( Converter converter, Supplier<IUnifiedRepository> repository, java.util.function.BooleanSupplier admin,
+    java.util.function.BooleanSupplier quickInPrpt ) {
     this.converter = converter;
     this.repository = repository;
+    this.admin = admin;
+    this.quickInPrpt = quickInPrpt;
+  }
+
+  private QuickMigration migration() {
+    return new QuickMigration( repository.get(), converter, quickInPrpt );
+  }
+
+  /**
+   * RD-14.5 (CWBA-385): an administrator converts every Quick report in a folder and its sub-folders, {@code {folder,
+   * dryRun}}. Each gets a .prpt next to it with its permissions; the Quick reports stay as they are.
+   */
+  @POST
+  @Path( "/migration" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response migrateFolder( String body ) {
+    return DesignerResource.response( migrate( body ) );
+  }
+
+  Answer migrate( String body ) {
+    if ( !admin.getAsBoolean() ) {
+      return Answer.error( 403, "Converting all Quick reports is for administrators" );
+    }
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Answer.error( 400, "The request isn't valid JSON" );
+    }
+    Semaphore slots = OpenLimit.acquire( DesignerResource.currentUser() );
+    if ( slots == null ) {
+      return Answer.error( 429, OpenLimit.busyMessage() );
+    }
+    try {
+      return new Answer( 200, migration().folder( Json.text( req, "folder", null ), req.path( "dryRun" ).asBoolean( true ) ) );
+    } catch ( Json.BadRequest e ) {
+      return Answer.error( 400, e.getMessage() );
+    } catch ( Exception e ) {
+      return failed( Json.text( req, "folder", "?" ), e );
+    } finally {
+      OpenLimit.release( slots );
+    }
+  }
+
+  /** The schedules that name each Quick report ("name (owner)"), read once per request. */
+  interface Schedules {
+    java.util.Map<String, java.util.List<String>> byInputFile() throws Exception;
+  }
+
+  Schedules schedules = () -> {
+    org.pentaho.platform.api.scheduler2.IScheduler s = PentahoSystem.get( org.pentaho.platform.api.scheduler2.IScheduler.class, "IScheduler2", null );
+    java.util.Map<String, java.util.List<String>> out = new java.util.HashMap<>();
+    if ( s == null ) {
+      throw new IllegalStateException( "the scheduler isn't available" );
+    }
+    for ( org.pentaho.platform.api.scheduler2.IJob j : s.getJobs( job -> true ) ) {
+      Object in = j.getJobParams() == null ? null : j.getJobParams().get( "ActionAdapterQuartzJob-StreamProvider-InputFile" );
+      if ( in != null ) {
+        out.computeIfAbsent( String.valueOf( in ), k -> new java.util.ArrayList<>() ).add( j.getJobName() + " (" + j.getUserName() + ")" );
+      }
+    }
+    return out;
+  };
+
+  /**
+   * RD-14.5: "Remove originals" (administrators), {@code {folder, confirm}}: without {@code confirm}, the converted
+   * Quick reports that would go to the trash, the schedules that still name them, and the confirmation for that list;
+   * with it, they go to the trash. Quick reports that weren't converted, or changed since, are kept and listed.
+   */
+  @POST
+  @Path( "/migration/originals" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response removeOriginals( String body ) {
+    return DesignerResource.response( originals( body ) );
+  }
+
+  Answer originals( String body ) {
+    if ( !admin.getAsBoolean() ) {
+      return Answer.error( 403, "Removing the converted Quick reports is for administrators" );
+    }
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Answer.error( 400, "The request isn't valid JSON" );
+    }
+    try {
+      // the schedules are read first: without them nobody could be told what stops, so nothing is removed
+      java.util.Map<String, java.util.List<String>> byFile = schedules.byInputFile();
+      return new Answer( 200, migration().originals( Json.text( req, "folder", null ), Json.text( req, "confirm", null ),
+        p -> byFile.getOrDefault( p, java.util.List.of() ) ) );
+    } catch ( Json.BadRequest e ) {
+      return Answer.error( 400, e.getMessage() );
+    } catch ( Exception e ) {
+      return failed( Json.text( req, "folder", "?" ), e );
+    }
+  }
+
+  /** RD-14.5: converts one Quick report when it is opened, {@code {path}}, if the signed-in user may. */
+  @POST
+  @Path( "/migration/file" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response migrateFile( String body ) {
+    return DesignerResource.response( migrateOne( body ) );
+  }
+
+  Answer migrateOne( String body ) {
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Answer.error( 400, "The request isn't valid JSON" );
+    }
+    Semaphore slots = OpenLimit.acquire( DesignerResource.currentUser() );
+    if ( slots == null ) {
+      return Answer.error( 429, OpenLimit.busyMessage() );
+    }
+    try {
+      QuickMigration.Result r = migration().file( Json.text( req, "path", null ), req.path( "dryRun" ).asBoolean( false ) );
+      return new Answer( 200, r.json() );
+    } catch ( Json.BadRequest e ) {
+      return Answer.error( 400, e.getMessage() );
+    } finally {
+      OpenLimit.release( slots );
+    }
+  }
+
+  /**
+   * RD-14.5: where a converted Quick report's .prpt is, {@code {target}} (null when it isn't converted, can't be read, or
+   * the Quick report changed since; then {@code changedSince} names the .prpt).
+   */
+  @GET
+  @Path( "/migration/target" )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response migrationTarget( @QueryParam( "path" ) String path ) {
+    ObjectNode out = Json.MAPPER.createObjectNode();
+    QuickMigration.Link link = migration().link( path );
+    out.put( "target", link.target() );
+    out.put( "changedSince", link.changedSince() );
+    return DesignerResource.response( new Answer( 200, out ) );
   }
 
   @GET
@@ -70,7 +221,19 @@ public class QuickReportResource {
   Answer notes( String path ) {
     try {
       ObjectNode out = Json.MAPPER.createObjectNode();
-      out.set( "notes", Json.MAPPER.valueToTree( QuickReportConversion.notes( read( path ) ) ) );
+      JsonNode file = read( path );
+      java.util.List<String> notes = new java.util.ArrayList<>( QuickReportConversion.notes( file ) );
+      // CWBA-714: what the copy won't add up as Studio does, named before the copy is made
+      String model;
+      try {
+        model = new org.pentaho.studio.reporting.prd.PrptExporter().modelNote( file );
+      } catch ( RuntimeException | LinkageError e ) {
+        model = null; // the other notes still help
+      }
+      if ( model != null ) {
+        notes.add( model );
+      }
+      out.set( "notes", Json.MAPPER.valueToTree( notes ) );
       return new Answer( 200, out );
     } catch ( Json.BadRequest e ) {
       return Answer.error( 400, e.getMessage() );

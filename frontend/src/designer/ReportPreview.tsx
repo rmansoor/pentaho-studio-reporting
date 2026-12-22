@@ -5,6 +5,8 @@ import type { DesignerDocument } from './designerApi';
 import { ParameterFields } from './ParameterPreview';
 import { framed, newView, useReportPreview, type PreviewValues } from './previewApi';
 import { rememberValues } from './exportApi';
+import { languageName, languages } from './texts';
+import { designerTexts as t } from '../i18n/designer';
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -21,7 +23,11 @@ export function ReportPreview({ doc, full, onFull, onClose }: { doc: DesignerDoc
   const [goTo, setGoTo] = useState('1');
   const [zoom, setZoom] = useState(1);
   const [run, setRun] = useState(0);
-  const q = useReportPreview({ doc, values, page, view, run });
+  /** RD-10.3: the language of the report's texts; '' is the server's. */
+  const [locale, setLocale] = useState('');
+  const langs = languages(doc.whole?.resources ?? doc.resources ?? []);
+  const shownLocale = langs.includes(locale) ? locale : '';
+  const q = useReportPreview({ doc, values, page, view, run, locale: shownLocale });
   const data = q.data;
   const shown = data?.page ?? page;
   const pages = data?.pages ?? 0;
@@ -31,32 +37,40 @@ export function ReportPreview({ doc, full, onFull, onClose }: { doc: DesignerDoc
   const waiting = !!data && data.html === undefined;
 
   return (
-    <section aria-label="Report preview" aria-busy={q.isFetching} className={cx('flex min-h-0 flex-col border-t border-line bg-surface', full ? 'flex-1' : 'h-1/2 shrink-0')}>
+    <section aria-label={t('preview.region')} aria-busy={q.isFetching} className={cx('flex min-h-0 flex-col border-t border-line bg-surface', full ? 'flex-1' : 'h-1/2 shrink-0')}>
       <header className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-1 text-xs text-ink-soft">
-        <span className="mr-2 font-semibold text-ink">Preview</span>
-        <IconButton label="First page" disabled={shown <= 0} onClick={() => go(0)}><ChevronFirst size={15} /></IconButton>
-        <IconButton label="Previous page" disabled={shown <= 0} onClick={() => go(shown - 1)}><ChevronLeft size={15} /></IconButton>
+        <span className="mr-2 font-semibold text-ink">{t('preview.title')}</span>
+        <IconButton label={t('preview.first')} disabled={shown <= 0} onClick={() => go(0)}><ChevronFirst size={15} /></IconButton>
+        <IconButton label={t('preview.previous')} disabled={shown <= 0} onClick={() => go(shown - 1)}><ChevronLeft size={15} /></IconButton>
         <form className="flex items-center gap-1" onSubmit={(e) => {
           e.preventDefault();
           if (goTo) go(Number(goTo) - 1);
         }}>
-          Page
-          <input aria-label="Go to page" inputMode="numeric" value={goTo} onChange={(e) => setGoTo(e.target.value.replace(/\D/g, ''))} onBlur={() => setGoTo(String(shown + 1))}
+          {t('preview.page')}
+          <input aria-label={t('preview.goTo')} inputMode="numeric" value={goTo} onChange={(e) => setGoTo(e.target.value.replace(/\D/g, ''))} onBlur={() => setGoTo(String(shown + 1))}
             className="w-12 rounded border border-line bg-canvas px-1.5 py-0.5 text-center text-ink" />
-          of {pages}
+          {t('preview.of', { pages })}
         </form>
-        <IconButton label="Next page" disabled={shown >= pages - 1} onClick={() => go(shown + 1)}><ChevronRight size={15} /></IconButton>
-        <IconButton label="Last page" disabled={shown >= pages - 1} onClick={() => go(pages - 1)}><ChevronLast size={15} /></IconButton>
-        <label className="ml-2 flex items-center gap-1">Zoom
-          <select aria-label="Preview zoom" className="h-7 rounded-md border border-line bg-surface px-1 text-xs text-ink" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
+        <IconButton label={t('preview.next')} disabled={shown >= pages - 1} onClick={() => go(shown + 1)}><ChevronRight size={15} /></IconButton>
+        <IconButton label={t('preview.last')} disabled={shown >= pages - 1} onClick={() => go(pages - 1)}><ChevronLast size={15} /></IconButton>
+        <label className="ml-2 flex items-center gap-1">{t('preview.zoom')}
+          <select aria-label={t('preview.previewZoom')} className="h-7 rounded-md border border-line bg-surface px-1 text-xs text-ink" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
             {ZOOMS.map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
           </select>
         </label>
-        {q.isFetching && <Spinner label="Running the report…" />}
+        {langs.length > 0 && (
+          <label className="ml-2 flex items-center gap-1">{t('preview.language')}
+            <select aria-label={t('preview.previewLanguage')} className="h-7 rounded-md border border-line bg-surface px-1 text-xs text-ink" value={shownLocale} onChange={(e) => setLocale(e.target.value)}>
+              <option value="">{t('preview.serverLanguage')}</option>
+              {langs.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
+            </select>
+          </label>
+        )}
+        {q.isFetching && <Spinner label={t('preview.running')} />}
         <span className="ml-auto flex items-center gap-1">
-          <IconButton label="Run again" onClick={() => setRun((n) => n + 1)}><RefreshCw size={14} /></IconButton>
-          <IconButton label={full ? 'Split view' : 'Full view'} onClick={() => onFull(!full)}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</IconButton>
-          <IconButton label="Close preview" onClick={onClose}><X size={15} /></IconButton>
+          <IconButton label={t('preview.runAgain')} onClick={() => setRun((n) => n + 1)}><RefreshCw size={14} /></IconButton>
+          <IconButton label={full ? t('preview.split') : t('preview.full')} onClick={() => onFull(!full)}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</IconButton>
+          <IconButton label={t('preview.close')} onClick={onClose}><X size={15} /></IconButton>
         </span>
       </header>
       {data && data.notes.length > 0 && (
@@ -72,10 +86,10 @@ export function ReportPreview({ doc, full, onFull, onClose }: { doc: DesignerDoc
         )}
         <div className="relative min-w-0 flex-1 bg-[#e9ecf2]">
           {q.error ? <div className="p-4"><ErrorBox error={q.error as Error} /></div>
-            : waiting ? <p className="p-4 text-sm text-ink-soft">Give the marked parameters a valid value to run the report.</p>
-              : !data ? <div className="flex h-full items-center justify-center"><Spinner label="Running the report…" /></div>
-                : pages === 0 ? <p className="p-4 text-sm text-ink-soft">The report has no pages.</p>
-                  : <iframe title={`Preview, page ${shown + 1} of ${pages}`} sandbox="" srcDoc={framed(data.html!, zoom)} className={cx('h-full w-full border-0', q.isFetching && 'opacity-60')} />}
+            : waiting ? <p className="p-4 text-sm text-ink-soft">{t('preview.needValues')}</p>
+              : !data ? <div className="flex h-full items-center justify-center"><Spinner label={t('preview.running')} /></div>
+                : pages === 0 ? <p className="p-4 text-sm text-ink-soft">{t('preview.noPages')}</p>
+                  : <iframe title={t('preview.frame', { page: shown + 1, pages })} sandbox="" srcDoc={framed(data.html!, zoom)} className={cx('h-full w-full border-0', q.isFetching && 'opacity-60')} />}
         </div>
       </div>
     </section>

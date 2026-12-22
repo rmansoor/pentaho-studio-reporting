@@ -1,6 +1,7 @@
 import { CROSSTAB } from './crosstab';
 import type { DesignerElement, DesignerMetadata, DocValue, ElementTypeInfo } from './designerApi';
 import { CONTAINERS, lockedBy, newElement, type Op } from './ops';
+import { designerTexts as tx } from '../i18n/designer';
 
 /**
  * The palette (RD-1.3, CWBA-232): the element types the engine's metadata marks insertable, each with Report
@@ -18,7 +19,7 @@ export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif'];
 export function paletteOf(md: DesignerMetadata): ElementTypeInfo[] {
   const types = md.elements.filter((e) => e.insertable && e.defaults).sort((a, b) => (a.paletteOrder ?? 0) - (b.paletteOrder ?? 0));
   // RD-9.1: a crosstab goes below a band's elements, not among them, so it has no defaults of its own
-  return md.aggregations ? [...types, { name: CROSSTAB, label: 'crosstab', description: 'Rows and columns with what is added up where they meet', hidden: false, container: false }] : types;
+  return md.aggregations ? [...types, { name: CROSSTAB, label: 'crosstab', description: tx('types.crosstabDescription'), hidden: false, container: false }] : types;
 }
 
 /** A new element of a palette type with its defaults, at a position in its band (points), with an optional value. */
@@ -72,13 +73,13 @@ export function imageUrl(text: string): { value: string } | { error: string } {
   } catch {
     /* not an address */
   }
-  return { error: 'Enter a web address starting with http:// or https://' };
+  return { error: tx('image.badAddress') };
 }
 
 /** An uploaded image as the value the server embeds in the report, or why it can't be embedded. */
 export async function embeddedImage(file: File): Promise<{ value: DocValue } | { error: string }> {
-  if (!IMAGE_TYPES.includes(file.type)) return { error: 'Choose a PNG, JPEG or GIF image' };
-  if (file.size > MAX_IMAGE_BYTES) return { error: `The image is larger than ${MAX_IMAGE_BYTES / (1024 * 1024)} MB` };
+  if (!IMAGE_TYPES.includes(file.type)) return { error: tx('image.badType') };
+  if (file.size > MAX_IMAGE_BYTES) return { error: tx('image.tooLarge', { mb: MAX_IMAGE_BYTES / (1024 * 1024) }) };
   const bytes = new Uint8Array(await file.arrayBuffer());
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

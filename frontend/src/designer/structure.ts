@@ -1,5 +1,7 @@
 import type { DesignerElement } from './designerApi';
 import { CONTAINERS, lockedBy, type Op } from './ops';
+import { isSubReport } from './subreports';
+import { designerTexts as t } from '../i18n/designer';
 
 /**
  * The structure tree (RD-1.8, CWBA-237): what can be dragged where, and hiding bands or elements in the designer as
@@ -45,24 +47,24 @@ export function whereOnRow(target: DesignerElement, fraction: number): Where {
  */
 export function treeDrop(report: DesignerElement, ids: string[], targetId: string, where: Where): { ops: Op[] } | { error: string } {
   const target = pathTo(report, targetId).at(-1);
-  if (!target) return { error: 'Nothing to drop on' };
+  if (!target) return { error: t('drop.nothing') };
   const band = where === 'inside' ? target : parentOf(report, targetId);
-  if (!band || !CONTAINERS.has(band.type)) return { error: where === 'inside' ? `A ${target.type} can't hold elements` : 'Elements can only go into bands' };
-  if (lockedBy(report, band.id)) return { error: `The ${band.type} can't be edited on the web yet` };
+  if (!band || !CONTAINERS.has(band.type)) return { error: where === 'inside' ? t('drop.cantHold', { type: target.type }) : t('drop.onlyBands') };
+  if (lockedBy(report, band.id)) return { error: t('drop.locked', { type: band.type }) };
   // the moving elements, outermost only, in document order
   const order: string[] = [];
   const walk = (e: DesignerElement) => [...(e.children ?? []), ...(e.subreports ?? [])].forEach((c) => { order.push(c.id); walk(c); });
   walk(report);
   const moving = order.filter((id) => ids.includes(id) && !ids.some((o) => o !== id && pathTo(report, o).length && pathTo(pathTo(report, o).at(-1)!, id).length > 1));
-  if (!moving.length) return { error: 'Nothing to move' };
+  if (!moving.length) return { error: t('drop.nothingToMove') };
   for (const id of moving) {
     const p = parentOf(report, id);
     const el = pathTo(report, id).at(-1)!;
-    if (!p || !CONTAINERS.has(p.type)) return { error: `The ${BAND_NAME(el)} is part of the report's fixed structure` };
-    if (id === band.id || pathTo(el, band.id).length) return { error: "An element can't go inside itself" };
-    if (el.type === 'sub-report' && p.id !== band.id) return { error: 'Moving a sub-report to another band isn\'t supported yet' };
+    if (!p || !CONTAINERS.has(p.type)) return { error: t('drop.fixed', { type: BAND_NAME(el) }) };
+    if (id === band.id || pathTo(el, band.id).length) return { error: t('drop.intoItself') };
+    if (isSubReport(el) && p.id !== band.id) return { error: t('drop.subReportBand') };
     const lock = lockedBy(report, id);
-    if (lock && lock.id !== id) return { error: `It's inside a read-only ${lock.type}` };
+    if (lock && lock.id !== id) return { error: t('drop.insideReadOnly', { type: lock.type }) };
   }
   if (where !== 'inside' && moving.includes(targetId)) return { ops: [] };
   // the band's children without the moving ones, the moving ones placed, then the moves that make that order

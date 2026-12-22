@@ -168,6 +168,15 @@ final class PreviewRules {
           // the formula's result would be the script
           throw refused( where + " can't run here: a formula works out the chart's post-processing script" );
         }
+        // RD-8.4: the engine runs only formula expressions here, and never on a resource the server fetches
+        String risk = x instanceof org.pentaho.plugin.jfreereport.reportcharts.ChartExpression ? ChartSources.formulaRisk( x, name ) : null;
+        if ( risk != null ) {
+          throw refused( where + " can't run here: " + risk );
+        }
+        if ( x instanceof org.pentaho.plugin.jfreereport.reportcharts.ChartExpression
+          && ( inner == null || !ChartSources.FORMULA.equals( inner.getClass().getName() ) ) ) {
+          throw refused( where + " can't run here: " + name + " is worked out by a formula expression only" );
+        }
         expression( inner, where + ": " + name );
       } );
     }
@@ -191,7 +200,7 @@ final class PreviewRules {
     CompoundDataFactory usable = new CompoundDataFactory();
     String dropped = null;
     if ( def.getDataFactory() != null ) {
-      for ( DataFactory df : DesignerFields.flatten( def.getDataFactory() ) ) {
+      for ( DataFactory df : DesignerFields.flatten( def.getDataFactory(), def ) ) {
         boolean keep = false;
         for ( String q : df.getQueryNames() ) {
           String why = ParameterPreview.reason( List.of( df ), q, "The query " + q, parameters( master, def, df, q ) );

@@ -70,19 +70,31 @@ public class PrptExporter {
     if ( org.pentaho.studio.reporting.sources.SourceQuery.has( file ) ) {
       // CWBA-104: the query's own data source (JNDI connection or Mondrian catalog), no metadata to embed
       report.setDataFactory( org.pentaho.studio.reporting.sources.SourceQuery.forExport( report.getDataFactory() ) );
-      return new Bundle( write( report, null, null ), false, note( null, file ) );
+      return new Bundle( write( report, null, null, kept( file ) ), false, note( null, file ) );
     }
     JsonNode query = file.path( "exec" ).path( "query" );
     String domainId = Json.required( query, "domain" );
     Domain domain = metadata.readableDomain( domainId, Json.required( query, "model" ) );
     String reason = jndiOnly( domain );
     String xmi = null;
+    PmdDataFactory df = (PmdDataFactory) report.getDataFactory();
+    // CWBA-714: the copy's stock data source keeps an aggregation only if the model lists it for the field. Report
+    // Designer reads the embedded metadata, which gets them listed; Pentaho's viewer and scheduler read the server's.
+    java.util.List<String[]> used = StudioPmdDataFactory.aggregations( df );
+    java.util.List<String> unlisted = unlisted( domain, file );
     if ( reason == null ) {
       xmi = new XmiParser().generateXmi( domain );
-      ( (PmdDataFactory) report.getDataFactory() ).setXmiFile( xmiPath( domainId ) );
+      String listed = StudioPmdDataFactory.withAggregations( xmi, Json.required( query, "model" ), used );
+      xmi = listed == null ? xmi : listed;
+      df.setXmiFile( xmiPath( domainId ) );
     }
-    return new Bundle( write( report, xmi == null ? null : xmiPath( domainId ), xmi ), xmi != null,
-      note( reason == null ? null : "Report Designer will ask for the metadata: " + reason, file ) );
+    String first = reason == null ? null : "Report Designer will ask for the metadata: " + reason + ".";
+    String why = unlistedNote( unlisted, reason == null );
+    if ( why != null ) {
+      first = first == null ? why : first + " " + why;
+    }
+    return new Bundle( write( report, xmi == null ? null : xmiPath( domainId ), xmi, kept( file ) ), xmi != null,
+      note( first, file ) );
   }
 
   /**
@@ -115,6 +127,76 @@ public class PrptExporter {
   }
 
   /** Null when every physical connection is a JNDI name; otherwise why the XMI is not embedded. */
+  private static final Map<String, String> AGGREGATION_NAMES = Map.of( "SUM", "total", "AVERAGE", "average", "COUNT", "count",
+    "COUNT_DISTINCT", "distinct count", "MINIMUM", "minimum", "MAXIMUM", "maximum", "NONE", "not added up" );
+
+  /**
+   * The report's columns whose aggregation the model doesn't list for the field (CWBA-714), as "Countries (distinct
+   * count)": a .prpt copy shows them as the model defines them when Pentaho's viewer or scheduler runs it.
+   */
+  static java.util.List<String> unlisted( Domain domain, JsonNode file ) {
+    JsonNode query = file.path( "exec" ).path( "query" );
+    org.pentaho.metadata.model.LogicalModel model = domain.findLogicalModel( Json.text( query, "model", "" ) );
+    java.util.Set<String> out = new java.util.LinkedHashSet<>();
+    if ( model == null ) {
+      return new java.util.ArrayList<>();
+    }
+    java.util.List<JsonNode> asked = new java.util.ArrayList<>();
+    query.path( "columns" ).forEach( asked::add );
+    query.path( "sorts" ).forEach( asked::add );
+    for ( JsonNode q : asked ) {
+      String agg = Json.text( q, "aggregation", "NONE" ).toUpperCase( java.util.Locale.ROOT );
+      org.pentaho.metadata.model.LogicalColumn c = model.findLogicalColumnInCategories( Json.text( q, "column", "" ) );
+      org.pentaho.metadata.model.concept.types.AggregationType a;
+      try {
+        a = org.pentaho.metadata.model.concept.types.AggregationType.valueOf( agg );
+      } catch ( IllegalArgumentException e ) {
+        continue;
+      }
+      if ( c != null && !StudioPmdDataFactory.listed( c, a ) ) {
+        out.add( caption( file, Json.text( q, "column", "" ) ) + " (" + AGGREGATION_NAMES.getOrDefault( agg, agg.toLowerCase( java.util.Locale.ROOT ) ) + ")" );
+      }
+    }
+    return new java.util.ArrayList<>( out );
+  }
+
+  /** The column's or group's caption in the report, else the field id. */
+  private static String caption( JsonNode file, String column ) {
+    for ( String part : new String[] { "columns", "groups" } ) {
+      for ( JsonNode c : file.path( part ) ) {
+        if ( column.equals( Json.text( c, "column", "" ) ) && !Json.text( c, "caption", "" ).isBlank() ) {
+          return Json.text( c, "caption", "" );
+        }
+      }
+    }
+    return column;
+  }
+
+  /** The note on {@link #unlisted} columns, or null when there are none. */
+  static String unlistedNote( java.util.List<String> columns, boolean embedded ) {
+    if ( columns.isEmpty() ) {
+      return null;
+    }
+    return "The data model doesn't add up " + String.join( ", ", columns ) + " this way. When Pentaho's report viewer or "
+      + "scheduler runs the copy, those columns show the values as the model defines them"
+      + ( embedded ? " (Report Designer uses the copy's own metadata, where they add up as here)" : "" )
+      + ". An administrator can allow these in the data model.";
+  }
+
+  /** {@link #unlistedNote} for a saved report, before a copy is made; null when there is nothing to say or it can't be told. */
+  public String modelNote( JsonNode file ) {
+    try {
+      if ( org.pentaho.studio.reporting.sources.SourceQuery.has( file ) ) {
+        return null;
+      }
+      JsonNode query = file.path( "exec" ).path( "query" );
+      Domain domain = metadata.readableDomain( Json.required( query, "domain" ), Json.required( query, "model" ) );
+      return unlistedNote( unlisted( domain, file ), jndiOnly( domain ) == null );
+    } catch ( Exception e ) {
+      return null;
+    }
+  }
+
   static String jndiOnly( Domain domain ) {
     for ( IPhysicalModel pm : domain.getPhysicalModels() ) {
       if ( !( pm instanceof SqlPhysicalModel ) ) {
@@ -155,6 +237,20 @@ public class PrptExporter {
 
   /** The report's bundle, plus the XMI entry when given, as .prpt (zip) bytes. */
   static byte[] write( MasterReport report, String xmiPath, String xmi ) throws Exception {
+    return write( report, xmiPath, xmi, null );
+  }
+
+  /** The Quick settings to keep in the .prpt: the report's own when the administrator turned that on (CWBA-384). */
+  private static JsonNode kept( JsonNode file ) {
+    return org.pentaho.studio.reporting.designer.QuickSettings.enabled() ? file : null;
+  }
+
+  /** @param quick the Quick report to keep in the .prpt, or null */
+  static byte[] write( MasterReport report, String xmiPath, String xmi, JsonNode quick ) throws Exception {
+    if ( quick != null ) {
+      QuickIds.mark( report, quick );
+    }
+    StudioPmdDataFactory.forBundle( report );
     MemoryDocumentBundle bundle = new MemoryDocumentBundle();
     new BundleWriter().writeReport( bundle, report );
     stampSpecVersion( bundle );
@@ -162,6 +258,11 @@ public class PrptExporter {
       try ( OutputStream os = bundle.createEntry( xmiPath, "text/xml" ) ) {
         os.write( xmi.getBytes( StandardCharsets.UTF_8 ) );
       }
+      // CWBA-545: kept when Report Designer or the web designer saves the file again (their writer drops the rest)
+      bundle.getWriteableDocumentMetaData().setEntryAttribute( xmiPath, BundleUtilities.STICKY_FLAG, "true" );
+    }
+    if ( quick != null ) {
+      org.pentaho.studio.reporting.designer.QuickSettings.add( bundle, quick );
     }
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     BundleUtilities.writeAsZip( out, bundle );

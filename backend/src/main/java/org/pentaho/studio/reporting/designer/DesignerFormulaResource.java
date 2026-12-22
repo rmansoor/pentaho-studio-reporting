@@ -13,15 +13,12 @@ import jakarta.ws.rs.core.Response;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
-import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.util.messages.LocaleHelper;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
-import org.pentaho.studio.reporting.designer.layout.ReportCache;
 import org.pentaho.studio.util.Json;
 
-import java.io.InputStream;
 import java.util.Map;
 
 /**
@@ -29,7 +26,8 @@ import java.util.Map;
  * <ul>
  * <li>GET functions: LibFormula's functions by category, with descriptions and parameters;</li>
  * <li>POST check {formula}: where it fails, which functions and fields it uses;</li>
- * <li>POST evaluate {formula, values} or {formula, path}: the result against the values given, or against the first
+ * <li>POST check-all {formulas}: the same for each of a report's formulas (RD-12.3, the inspections panel);</li>
+ * <li>POST evaluate {formula, values} or {formula, path} (and {settings, rebuilt} after a Quick change): the result against the values given, or against the first
  * row of the stored report's query (read as the signed-in user, under the field list's rules).</li>
  * </ul>
  */
@@ -53,12 +51,32 @@ public class DesignerFormulaResource {
     return req == null ? Json.error( 400, "The request isn't valid" ) : Json.ok( DesignerFormulas.check( Json.text( req, "formula", "" ) ) );
   }
 
+  /** RD-12.3: checks every formula of a report at once, for the inspections panel ({formulas: [...]}, at most 500). */
+  @POST
+  @Path( "check-all" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response checkAll( String body ) {
+    JsonNode req = parse( body, DesignerFormulas.MAX_BATCH_BYTES );
+    if ( req == null ) {
+      return Json.error( 400, "The request isn't valid" );
+    }
+    try {
+      return Json.ok( DesignerFormulas.checkAll( req.get( "formulas" ) ) );
+    } catch ( IllegalArgumentException e ) {
+      return Json.error( 400, e.getMessage() );
+    }
+  }
+
   @POST
   @Path( "evaluate" )
   @Consumes( MediaType.APPLICATION_JSON )
   @Produces( MediaType.APPLICATION_JSON )
   public Response evaluate( String body ) {
-    JsonNode req = parse( body );
+    JsonNode req = parse( body, MAX_BODY + QuickSettings.MAX_BYTES );
+    if ( req != null && Json.text( req, "formula", "" ).length() > MAX_BODY || !QuickBase.in( req ) && body != null && body.length() > MAX_BODY ) {
+      req = null;
+    }
     if ( req == null ) {
       return Json.error( 400, "The request isn't valid" );
     }
@@ -97,14 +115,7 @@ public class DesignerFormulaResource {
       if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
         return Json.error( 413, "The report is too large to open in the web designer" );
       }
-      String version = f.getVersionId() != null ? String.valueOf( f.getVersionId() )
-        : String.valueOf( f.getLastModifiedDate() == null ? 0 : f.getLastModifiedDate().getTime() );
-      MasterReport report = ReportCache.get( ReportCache.key( user(), path, version ), () -> {
-        try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
-          byte[] bytes = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
-          return new ReportCache.Parsed( DocumentIO.parse( bytes ), bytes.length );
-        }
-      } );
+      MasterReport report = QuickBase.report( repo, f, user(), req );
       ObjectNode values = JsonNodeFactory.instance.objectNode();
       for ( Map.Entry<String, Object> e : DesignerFields.firstRow( report ).entrySet() ) {
         Object v = e.getValue();
@@ -119,6 +130,10 @@ public class DesignerFormulaResource {
       ObjectNode out = DesignerFormulas.evaluate( formula, SystemValues.addTo( values.deepCopy() ) );
       out.set( "row", values );
       return answer( out );
+    } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
+      return Json.error( 400, r.getMessage() );
+    } catch ( SecurityException e ) {
+      return Json.error( 403, e.getMessage() );
     } catch ( IllegalArgumentException e ) {
       return Json.error( 413, e.getMessage() );
     } catch ( Exception e ) {
@@ -134,7 +149,11 @@ public class DesignerFormulaResource {
   }
 
   private static JsonNode parse( String body ) {
-    if ( body == null || body.length() > MAX_BODY ) {
+    return parse( body, MAX_BODY );
+  }
+
+  private static JsonNode parse( String body, int max ) {
+    if ( body == null || body.length() > max ) {
       return null;
     }
     try {

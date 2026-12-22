@@ -435,4 +435,19 @@ class ReportCompilerTest {
     assertFalse( two.getHeader().getElement( 0 ).isVisible() );
     assertFalse( two.getHeader().getElement( 1 ).isVisible() );
   }
+
+  /** CWBA-384: a .prpt keeps three decimals; a Quick report with exact percentages had empty extra columns in CSV that its .prpt hadn't. */
+  @Test
+  void widthsHaveTheDecimalsAPrptKeeps() {
+    List<JsonNode> columns = new java.util.ArrayList<>();
+    for ( int i = 0; i < 7; i++ ) {
+      columns.add( Json.parse( "{\"column\":\"C" + i + "\"}" ) );
+    }
+    float sum = 0;
+    for ( float w : ReportCompiler.widths( columns, false ) ) {
+      assertEquals( -14.286f, w );
+      sum += w;
+    }
+    assertEquals( -100f, sum, 0.01f );
+  }
 }

@@ -5,6 +5,7 @@ import { PERIODS, fontOf, fontText } from './charts';
 import type { ExpressionPropertyInfo } from './designerApi';
 import { editorOf, listOf, textArray } from './functions';
 import { hexOf } from './properties';
+import { propertiesTexts as t } from '../i18n/properties';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
 const label = 'flex flex-col gap-1 text-xs text-ink-soft';
@@ -43,8 +44,8 @@ export function ExpressionProperty({ p, value, put, fields, groups, id }: {
       return (
         <div className={label} title={title}>{name}
           <Items name={p.label} items={items} put={(x) => put(textArray(x))} />
-          <select aria-label={`Add to ${p.label}`} className={input} value="" onChange={(e) => e.target.value && put(textArray([...items, e.target.value]))}>
-            <option value="">Add a field…</option>
+          <select aria-label={t('expression.addTo', { name: p.label })} className={input} value="" onChange={(e) => e.target.value && put(textArray([...items, e.target.value]))}>
+            <option value="">{t('expression.addField')}</option>
             {fields.filter((x) => !items.includes(x)).map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
         </div>
@@ -62,10 +63,10 @@ export function ExpressionProperty({ p, value, put, fields, groups, id }: {
             {items.map((c, k) => (
               <li key={k} className="flex items-center rounded border border-line">
                 <input type="color" aria-label={`${p.label} ${k + 1}`} className="h-6 w-7 cursor-pointer" value={hexOf(c || undefined)} onChange={(e) => set(k, e.target.value)} />
-                <button aria-label={`Remove ${p.label} ${k + 1}`} className="px-0.5" onClick={() => put(textArray(items.filter((_, j) => j !== k)))}><X size={11} /></button>
+                <button aria-label={t('expression.removeNth', { name: p.label, n: k + 1 })} className="px-0.5" onClick={() => put(textArray(items.filter((_, j) => j !== k)))}><X size={11} /></button>
               </li>
             ))}
-            <li><button className="flex h-6 items-center gap-0.5 rounded border border-dashed border-line px-1.5 text-[11px]" onClick={() => put(textArray([...items, '#4f81bd']))}><Plus size={11} /> Add a color</button></li>
+            <li><button className="flex h-6 items-center gap-0.5 rounded border border-dashed border-line px-1.5 text-[11px]" onClick={() => put(textArray([...items, '#4f81bd']))}><Plus size={11} /> {t('expression.addColor')}</button></li>
           </ul>
         </div>
       );
@@ -74,8 +75,8 @@ export function ExpressionProperty({ p, value, put, fields, groups, id }: {
       return (
         <div className={label} title={title}>{name}
           <span className="flex gap-1">
-            <input type="color" aria-label={`${p.label}: pick`} className="h-8 w-9 shrink-0 cursor-pointer rounded-md border border-line" value={hexOf(text || undefined)} onChange={(e) => put(e.target.value)} />
-            <input aria-label={p.label} className={input} value={text} placeholder="(default)" onChange={(e) => put(e.target.value)} />
+            <input type="color" aria-label={t('expression.pick', { name: p.label })} className="h-8 w-9 shrink-0 cursor-pointer rounded-md border border-line" value={hexOf(text || undefined)} onChange={(e) => put(e.target.value)} />
+            <input aria-label={p.label} className={input} value={text} placeholder={t('expression.default')} onChange={(e) => put(e.target.value)} />
           </span>
         </div>
       );
@@ -84,11 +85,11 @@ export function ExpressionProperty({ p, value, put, fields, groups, id }: {
       return (
         <div className={label} title={title}>{name}
           <span className="flex items-center gap-1">
-            <input aria-label={p.label} list={`${id}-fonts`} className={cx(input, 'min-w-0')} value={f.family} placeholder="(default)" onChange={(e) => put(fontText({ ...f, family: e.target.value }))} />
+            <input aria-label={p.label} list={`${id}-fonts`} className={cx(input, 'min-w-0')} value={f.family} placeholder={t('expression.default')} onChange={(e) => put(fontText({ ...f, family: e.target.value }))} />
             <datalist id={`${id}-fonts`}>{['SansSerif', 'Serif', 'Monospaced', 'Arial', 'Times New Roman'].map((x) => <option key={x} value={x} />)}</datalist>
-            <input aria-label={`${p.label}: size`} inputMode="numeric" disabled={!f.family} className="h-8 w-12 shrink-0 rounded-md border border-line bg-surface px-2 text-sm text-ink" value={f.size} onChange={(e) => put(fontText({ ...f, size: e.target.value.replace(/\D/g, '') }))} />
+            <input aria-label={t('expression.size', { name: p.label })} inputMode="numeric" disabled={!f.family} className="h-8 w-12 shrink-0 rounded-md border border-line bg-surface px-2 text-sm text-ink" value={f.size} onChange={(e) => put(fontText({ ...f, size: e.target.value.replace(/\D/g, '') }))} />
             {(['bold', 'italic'] as const).map((k) => (
-              <button key={k} type="button" aria-label={`${p.label}: ${k}`} aria-pressed={f[k]} disabled={!f.family} onClick={() => put(fontText({ ...f, [k]: !f[k] }))}
+              <button key={k} type="button" aria-label={t(k === 'bold' ? 'expression.bold' : 'expression.italic', { name: p.label })} aria-pressed={f[k]} disabled={!f.family} onClick={() => put(fontText({ ...f, [k]: !f[k] }))}
                 className={cx('h-8 w-7 shrink-0 rounded-md border text-sm disabled:opacity-40', k === 'bold' ? 'font-bold' : 'italic', f[k] ? 'border-accent bg-accent-soft text-accent-strong' : 'border-line')}>{k === 'bold' ? 'B' : 'I'}</button>
             ))}
           </span>
@@ -101,7 +102,7 @@ export function ExpressionProperty({ p, value, put, fields, groups, id }: {
       return (
         <label className={label} title={title}>{name}
           <select aria-label={p.label} className={input} value={text} onChange={(e) => put(e.target.value || undefined)}>
-            <option value="">(default)</option>
+            <option value="">{t('expression.default')}</option>
             {text && !options.some((o) => o.value === text) && <option value={text}>{text}</option>}
             {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
@@ -109,7 +110,7 @@ export function ExpressionProperty({ p, value, put, fields, groups, id }: {
       );
     }
     case 'readonly':
-      return <div className={label} title={title}>{p.label}<span className="text-sm text-ink-faint">Kept as it is; edit it in Report Designer</span></div>;
+      return <div className={label} title={title}>{p.label}<span className="text-sm text-ink-faint">{t('expression.readonly')}</span></div>;
     default:
       return (
         <label className={cx(label, editor === 'formula' && 'col-span-2')} title={title}>{name}
@@ -126,7 +127,7 @@ function Items({ name, items, put }: { name: string; items: string[]; put: (item
     <ul aria-label={name} className="flex flex-wrap gap-1">
       {items.map((x, k) => (
         <li key={`${x}-${k}`} className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 font-mono text-[11px] text-ink">
-          {x}<button aria-label={`Remove ${x}`} onClick={() => put(items.filter((_, j) => j !== k))}><X size={11} /></button>
+          {x}<button aria-label={t('expression.remove', { name: x })} onClick={() => put(items.filter((_, j) => j !== k))}><X size={11} /></button>
         </li>
       ))}
     </ul>
@@ -145,7 +146,7 @@ function Texts({ name, items, put }: { name: string; items: string[]; put: (item
     <>
       <Items name={name} items={items} put={put} />
       <span className="flex gap-1">
-        <input aria-label={`Add to ${name}`} className={input} value={next} placeholder="Add a text…" onChange={(e) => setNext(e.target.value)}
+        <input aria-label={t('expression.addTo', { name })} className={input} value={next} placeholder={t('expression.addText')} onChange={(e) => setNext(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} onBlur={add} />
       </span>
     </>

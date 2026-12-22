@@ -332,6 +332,7 @@ public class MetadataResource {
     if ( q.getSelections().isEmpty() ) {
       throw new Json.BadRequest( "Select at least one column" );
     }
+    Boolean previousOnTotals = null;
     for ( JsonNode f : req.path( "filters" ) ) {
       ColumnRef ref = rm.column( Json.required( f, "column" ) );
       List<String> vals = new ArrayList<>();
@@ -365,6 +366,9 @@ public class MetadataResource {
         formula = MqlFormula.build( fref, op, vals, kind );
       }
       String combine = Json.text( f, "combine", "AND" );
+      boolean onTotals = fagg != AggregationType.NONE;
+      checkCombination( previousOnTotals, onTotals, combine, ref );
+      previousOnTotals = onTotals;
       q.getConstraints().add( new Constraint( "OR".equalsIgnoreCase( combine ) ? CombinationType.OR : CombinationType.AND,
         formula ) );
     }
@@ -458,7 +462,17 @@ public class MetadataResource {
     mqc.setQueryObject( q );
     mqc.setMaxRows( maxRows );
     mqc.setLive( false );
-    if ( !mqc.execute() ) {
+    boolean ran;
+    try {
+      ran = mqc.execute();
+    } catch ( RuntimeException e ) {
+      String why = refusal( e );
+      if ( why != null ) {
+        throw new Json.BadRequest( why );
+      }
+      throw e;
+    }
+    if ( !ran ) {
       throw new IllegalStateException( "Query execution failed - see pentaho.log for the SQL error" );
     }
     IPentahoResultSet rs = mqc.getResultSet();
@@ -548,6 +562,41 @@ public class MetadataResource {
     if ( !AGGREGATE_OPS.contains( op ) ) {
       throw new Json.BadRequest( "A filter on " + name + " must compare (=, ≠, >, ≥, <, ≤, between), not " + op );
     }
+  }
+
+  /**
+   * CWBA-529: a filter on rows and one on totals can't be joined with OR, whichever comes first: the row filters go to
+   * SQL WHERE and those on totals to HAVING, which applies to what WHERE left. The metadata layer refuses it too; this
+   * says so in Studio's words.
+   */
+  static void checkCombination( Boolean previousOnTotals, boolean onTotals, String combine, ColumnRef ref ) {
+    if ( previousOnTotals != null && previousOnTotals != onTotals && "OR".equalsIgnoreCase( combine ) ) {
+      throw new Json.BadRequest( "The filter on " + ref.column.getId() + " can't be joined with OR to the filter before it: "
+        + "one is on each row's value and the other on totals, and filters on totals apply after the row filters. "
+        + "Join them with AND." );
+    }
+  }
+
+  /**
+   * CWBA-529: what to tell the user when the metadata layer refuses a condition SQL can't do as written, or null for
+   * any other error. Never its own text: that has the query's formulas in it.
+   */
+  public static String refusal( Throwable t ) {
+    for ( Throwable c = t; c != null; c = c.getCause() == c ? null : c.getCause() ) {
+      String m = String.valueOf( c.getMessage() );
+      if ( m.contains( "SqlGenerator.ERROR_0018" ) ) {
+        return "A filter on each row's value and a filter on totals can't be joined with OR: filters on totals apply "
+          + "after the row filters. Join them with AND.";
+      }
+      if ( m.contains( "SqlGenerator.ERROR_0019" ) ) {
+        return "A filter mixes each row's value and totals. Use one filter for each, joined with AND.";
+      }
+      if ( m.contains( "SqlGenerator.ERROR_0020" ) ) {
+        return "A filter asks for a total of a column that is a calculation of totals already. Filter on the column's "
+          + "own value instead.";
+      }
+    }
+    return null;
   }
 
   static MqlFormula.Kind kind( LogicalColumn c ) {
@@ -647,7 +696,15 @@ public class MetadataResource {
       return MqlFormula.ref( category.getId(), column.getId() );
     }
 
+    /**
+     * The reference a filter on this column uses. Each row's value of a column that adds up by default names NONE
+     * (CWBA-529): unnamed, the metadata layer would use the column's own aggregation and filter its totals.
+     */
     String formulaRef( AggregationType agg ) {
+      AggregationType own = column.getAggregationType();
+      if ( ( agg == null || agg == AggregationType.NONE ) && own != null && own != AggregationType.NONE ) {
+        return MqlFormula.ref( category.getId(), column.getId(), AggregationType.NONE.name(), true );
+      }
       return MqlFormula.ref( category.getId(), column.getId(), agg == null ? null : agg.name() );
     }
   }
@@ -668,7 +725,8 @@ public class MetadataResource {
           return new ColumnRef( c, col );
         }
       }
-      throw new Json.BadRequest( "Unknown column " + columnId );
+      // not there for this user: hidden by the model's security, or removed. One answer, without the name (CWBA-530)
+      throw new NoFieldAccess();
     }
   }
 }

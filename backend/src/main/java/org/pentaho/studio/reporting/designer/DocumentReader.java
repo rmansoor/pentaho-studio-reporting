@@ -72,7 +72,9 @@ public final class DocumentReader {
     doc.set( "report", r.report( report, "r" ) );
     doc.set( "parameters", r.parameters( report.getParameterDefinition() ) );
     doc.set( "bundle", bundle( report.getBundle() ) );
+    doc.set( BundleResources.FIELD, BundleResources.read( report ) );
     doc.set( "properties", ReportSettings.read( report ) );
+    doc.set( StyleSheets.FIELD, StyleSheets.read( report ) );
     doc.put( "opaqueValues", r.opaque );
     List<String> problems = SystemValues.problems( report );
     if ( !problems.isEmpty() ) {
@@ -91,6 +93,11 @@ public final class DocumentReader {
     return out;
   }
 
+  /** RD-10.1: a style rule's own styles, as an element's are given. */
+  static ObjectNode stylesOf( ElementStyleSheet style ) {
+    return new DocumentReader( Locale.ROOT ).styles( style );
+  }
+
   /** One expression as the document gives it (CWBA-263: what a new chart or collector starts with). */
   static ObjectNode read( Expression x ) {
     return new DocumentReader( Locale.ROOT ).expression( x );
@@ -102,6 +109,12 @@ public final class DocumentReader {
     n.put( "queryLimit", report.getQueryLimit() );
     n.put( "queryTimeout", report.getQueryTimeout() );
     n.set( "dataSources", dataSources( report.getDataFactory() ) );
+    if ( TocIndex.TYPES.contains( report.getElementTypeName() ) ) {
+      // RD-11.1: what the engine fills it with as the report runs; shown so its fields can be placed
+      for ( JsonNode d : n.get( "dataSources" ) ) {
+        ( (ObjectNode) d ).put( "editable", false ).put( "readOnly", TocIndex.DATA );
+      }
+    }
     n.set( "expressions", expressions( report.getExpressions() ) );
     if ( Crosstabs.TYPE.equals( report.getElementTypeName() ) ) {
       // RD-9.1: what its groups and cells are made from, which the web changes; not yet what it is made of
@@ -148,6 +161,9 @@ public final class DocumentReader {
     }
     ObjectNode attrs = F.objectNode();
     for ( String ns : sorted( e.getAttributeNamespaces() ) ) {
+      if ( org.pentaho.studio.reporting.prd.QuickIds.NAMESPACE.equals( ns ) ) {
+        continue; // CWBA-384: the server's marks; a copy of the element must not carry them
+      }
       ObjectNode a = F.objectNode();
       for ( String name : sorted( e.getAttributeNames( ns ) ) ) {
         if ( INTERNAL.contains( name ) ) {
@@ -155,6 +171,10 @@ public final class DocumentReader {
         }
         if ( "name".equals( name ) && org.pentaho.reporting.engine.classic.core.AttributeNames.Core.NAMESPACE.equals( ns ) ) {
           continue; // the element's name, given once as "name"
+        }
+        if ( e instanceof MasterReport && StyleSheets.ATTRIBUTES.contains( name )
+          && org.pentaho.reporting.engine.classic.core.AttributeNames.Core.NAMESPACE.equals( ns ) ) {
+          continue; // RD-10.1: the stylesheet and its file, given once as "stylesheet"
         }
         Object v = e.getAttribute( ns, name );
         if ( v != null && !( v instanceof Element ) && !internal( v ) ) {
@@ -302,13 +322,55 @@ public final class DocumentReader {
     // RD-3.1: the queries of the types the web designer runs can be added, renamed and deleted (their text is
     // edited by RD-3.2 to RD-3.5); other types are kept as they are
     boolean editable = ReportData.editable( df.getClass().getName() );
+    String readOnly = editable ? null : WebEditable.dataSourceReason( df.getClass().getName() );
+    // RD-13.1: a PDI source of transformation files, changed by administrators only
+    if ( KettleSources.handles( df ) ) {
+      boolean files = KettleSources.filesOnly( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) df );
+      editable = files && Boolean.TRUE.equals( ConnectionRules.admin.get() );
+      readOnly = editable ? null : files ? KettleSources.ADMINS : KettleSources.READ_ONLY;
+    }
+    // RD-13.3: a sequence source of other kinds, or a CDA source that calls another server, is kept as it is
+    if ( SequenceSources.handles( df ) && !ReportData.editable( df ) ) {
+      editable = false;
+      readOnly = SequenceSources.READ_ONLY;
+    }
+    // RD-13.4: a scriptable source, changed by administrators only while scripting is allowed
+    if ( ScriptSources.handles( df ) ) {
+      editable = ScriptSources.mayEdit();
+      readOnly = editable ? null : ScriptSources.reason();
+    }
+    if ( CdaSources.handles( df ) && !ReportData.editable( df ) ) {
+      editable = false;
+      readOnly = CdaSources.REMOTE;
+    }
     n.put( "editable", editable );
-    n.put( "readOnly", editable ? null : WebEditable.dataSourceReason( df.getClass().getName() ) );
+    n.put( "readOnly", readOnly );
     n.put( "restricted", DesignerMetadata.restriction( df.getClass().getName() ) != null );
     // RD-3.2: an SQL source's connection (no secrets), query texts and scripts (shown, read-only)
     // RD-3.5: a table source's tables (columns with types, rows)
     if ( TableSources.handles( df ) ) {
       n.set( "table", TableSources.read( (org.pentaho.reporting.engine.classic.core.TableDataFactory) df ) );
+    }
+    // RD-13.1: a PDI source's transformations, steps and values
+    if ( KettleSources.handles( df ) ) {
+      n.set( "pdi", KettleSources.read( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) df ) );
+    }
+    // RD-13.3: a sequence source's sequences, a CDA source's file and queries, an external source's note
+    if ( SequenceSources.handles( df ) ) {
+      n.set( "sequence", SequenceSources.read( (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sequence.SequenceDataFactory) df ) );
+    }
+    if ( CdaSources.handles( df ) ) {
+      n.set( "cda", CdaSources.read( (org.pentaho.reporting.engine.classic.extensions.datasources.cda.CdaDataFactory) df ) );
+    }
+    if ( ScriptSources.handles( df ) ) {
+      n.set( "script", ScriptSources.read( (org.pentaho.reporting.engine.classic.extensions.datasources.scriptable.ScriptableDataFactory) df ) );
+    }
+    if ( df instanceof org.pentaho.reporting.engine.classic.core.ExternalDataFactory ) {
+      n.put( "external", true );
+    }
+    // RD-13.2: an XML source's file and XPath queries
+    if ( XmlSources.handles( df ) ) {
+      n.set( "xml", XmlSources.read( (org.pentaho.reporting.engine.classic.extensions.datasources.xpath.XPathDataFactory) df ) );
     }
     // RD-3.4: an MDX source's catalog, mode, MDX and scripts
     if ( MdxSources.handles( df ) ) {

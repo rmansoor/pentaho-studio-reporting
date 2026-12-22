@@ -1,13 +1,13 @@
 import { crosstabLabel } from './crosstab';
-import { subReportLabel } from './subreports';
+import { isSubReport, subReportLabel } from './subreports';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { ErrorBox, cx } from '@studio/common/components/ui';
-import { bands, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
-import { SHAPES, cssFor, designText, inherit, pageWidth, type StyleMap } from './canvasStyle';
+import { bands, fieldsApi, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
+import { SHAPES, cssFor, designText, fieldLabels, fieldOf, inherit, pageWidth, withRules, type StyleMap } from './canvasStyle';
 import { CHART } from './charts';
-import { lockedBy, type Op } from './ops';
+import { lockedBy, type Op, type Edited } from './ops';
 import { HANDLES, batch, movable, placeOps, placements, rect, resized, rubberBand, type Box as Geom, type Handle, type Placed, type Target } from './arrange';
 import type { CanvasSettings } from './canvasSettings';
 import { RULER, Ruler } from './Ruler';
@@ -15,6 +15,7 @@ import { DESIGNER_NS, X_GUIDES, Y_GUIDES, formatGuides, guidesOf, movingEdges, o
 import { PALETTE_MIME, previewSrc } from './paletteModel';
 import { FIELD_MIME } from './fieldsModel';
 import { isHiddenInDesigner } from './structure';
+import { designerTexts as tx } from '../i18n/designer';
 
 /**
  * What the editor's Arrange menu asks of the canvas (RD-1.6): new boxes for the selection, made from where the canvas
@@ -49,7 +50,9 @@ const TITLE_W = 132;
 /** Empty bands still get room for their title and resize handle (Report Designer keeps them visible too). */
 const MIN_BAND_PX = 22;
 
-export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api, onMenu, onOpen }: {
+const NONE: Set<string> = new Set();
+
+export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api, onMenu, onOpen, onOverlaps, onRuled }: {
   doc: DesignerDocument;
   /** Whether the document differs from the stored file (the layout then comes from the document). */
   edited: boolean;
@@ -58,7 +61,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   selection: string[];
   onSelect: (ids: string[]) => void;
   /** Applies an edit (repeats of `mergeKey` join one undo step); false when it was refused (the editor says why). */
-  edit: (op: Op, mergeKey?: string) => boolean | void;
+  edit: (op: Op, mergeKey?: string) => Edited;
   /** RD-1.3: a palette entry dropped on a band. */
   onDrop?: DropHandler;
   /** RD-1.5: the view settings. */
@@ -67,14 +70,25 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   onMenu?: (el: DesignerElement, at: { x: number; y: number }) => void;
   /** RD-6.1: a sub-report double-clicked: open it in its own tab. */
   onOpen?: (id: string) => void;
+  /** RD-12.3: the elements drawn over another in their band, whenever the layout changes (the inspections panel). */
+  onOverlaps?: (ids: Set<string>) => void;
   /** RD-1.6: filled with what the Arrange menu calls. */
   api?: MutableRefObject<CanvasApi | null>;
+  /** RD-10.1: told the styles the stylesheet's rules give elements, as each layout comes. */
+  onRuled?: (ruled: DesignLayout['ruled']) => void;
 }) {
   const layout = useLayout(doc, edited);
   const scale = zoom * PX_PER_PT;
   const width = pageWidth(doc.report) * scale;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const inheritedOf = useMemo(() => inheritance(doc.report), [doc.report]);
+  const ruled = layout.data?.ruled;
+  useEffect(() => onRuled?.(ruled), [ruled, onRuled]);
+  const inheritedOf = useMemo(() => inheritance(doc.report, ruled), [doc.report, ruled]);
+  // CWBA-454: fields show their names from the field list the Data tab reads; the canvas never runs the query itself
+  const active = doc.report.query ?? null;
+  const fieldList = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active, doc.focus),
+    enabled: false, staleTime: Infinity, retry: false });
+  const fieldNames = useMemo(() => fieldLabels(fieldList.data?.fields), [fieldList.data]);
   // a failed re-layout (an edit the server refuses, a lost connection) keeps the last good one on screen
   const lastGood = useRef<(DesignLayout & { v: number }) | undefined>(undefined);
   if (layout.data) lastGood.current = layout.data;
@@ -195,7 +209,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
     const rootRect = (root: string) => canvasRef.current?.querySelector(`[data-root="${CSS.escape(root)}"]`)?.getBoundingClientRect();
     const to = target ? rootRect(target.root) : undefined;
     // sub-reports stay in their band (moving one to another band isn't supported yet)
-    const into = (p: Placed) => (target && target.band.id !== p.parent.id && p.el.type !== 'sub-report' ? target : null);
+    const into = (p: Placed) => (target && target.band.id !== p.parent.id && !isSubReport(p.el) ? target : null);
     const boxes = new Map(g.ids.map((id) => {
       const p = placed.get(id)!;
       const t = into(p);
@@ -256,11 +270,13 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gesture, placed, scale, snap?.dx, snap?.dy]);
 
-  const overlapping = useMemo(() => (settings.showOverlaps ? overlaps(placed) : new Set<string>()), [placed, settings.showOverlaps]);
+  const allOverlaps = useMemo(() => overlaps(placed), [placed]);
+  const overlapping = settings.showOverlaps ? allOverlaps : NONE;
+  useEffect(() => onOverlaps?.(allOverlaps), [allOverlaps, onOverlaps]);
   const setGuides = (el: DesignerElement, name: string, gs: Guide[]) =>
     edit({ kind: 'attribute', id: el.id, ns: DESIGNER_NS, name, value: formatGuides([...gs].sort((a, b) => a.position - b.position)) });
   const ctx: Ctx = {
-    placed, preview, scale, selection, inheritedOf, onDrop, settings, overlapping, xGuides,
+    placed, preview, scale, selection, inheritedOf, ruled, onDrop, settings, overlapping, xGuides, fieldNames,
     hints: settings.alignmentHints && snap ? snap.hints : {},
     setYGuides: (band, gs) => setGuides(band, Y_GUIDES, gs),
     handlesFor: new Set(movable(doc.report, placed, selection)),
@@ -299,9 +315,9 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   return (
     // the canvas is a drawing: dragging on it moves or selects elements, never page text
     <div ref={canvasRef} className="inline-block min-w-full select-none pb-10" style={{ paddingLeft: TITLE_W }}>
-      {layout.error && <div role="alert" className="mb-2 text-xs text-danger">The layout couldn't be updated: {(layout.error as Error).message}</div>}
+      {layout.error && <div role="alert" className="mb-2 text-xs text-danger">{tx('canvas.layoutError', { message: (layout.error as Error).message })}</div>}
       {settings.rulers && (
-        <Ruler orientation="h" label="Horizontal ruler" lengthPt={pageWidth(doc.report)} scale={scale} unit={settings.unit}
+        <Ruler orientation="h" label={tx('ruler.horizontal')} lengthPt={pageWidth(doc.report)} scale={scale} unit={settings.unit}
           guides={xGuides} onChange={(gs) => setGuides(doc.report, X_GUIDES, gs)} />
       )}
       <div className={cx('relative bg-surface shadow-sm transition-opacity', layout.isFetching && 'opacity-80')} style={{ width }}>
@@ -370,6 +386,10 @@ interface Ctx {
   scale: number;
   selection: string[];
   inheritedOf: Map<string, StyleMap>;
+  /** RD-10.1: the styles the stylesheet's rules give elements (the layout's). */
+  ruled?: DesignLayout['ruled'];
+  /** CWBA-454: field ids to the names the field list gives them. */
+  fieldNames: ReadonlyMap<string, string>;
   onDrop?: DropHandler;
   /** Selected elements that get resize handles (those a move or resize changes). */
   handlesFor: Set<string>;
@@ -381,7 +401,7 @@ interface Ctx {
 }
 
 /** The layout for the current document, re-asked shortly after edits stop. */
-function useLayout(doc: DesignerDocument, edited: boolean) {
+export function useLayout(doc: DesignerDocument, edited: boolean) {
   const [debounced, setDebounced] = useState(doc);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(doc), 250);
@@ -414,11 +434,11 @@ function versionOf(doc: DesignerDocument): number {
 }
 
 /** Each element's inherited text styles, from the report down through its bands. */
-function inheritance(report: DesignerElement): Map<string, StyleMap> {
+function inheritance(report: DesignerElement, ruled?: DesignLayout['ruled']): Map<string, StyleMap> {
   const out = new Map<string, StyleMap>();
   const walk = (e: DesignerElement, parent: StyleMap) => {
     out.set(e.id, parent);
-    const mine = inherit(parent, e);
+    const mine = inherit(parent, withRules(e, ruled));
     (e.children ?? []).forEach((c) => walk(c, mine));
   };
   walk(report, {});
@@ -427,7 +447,7 @@ function inheritance(report: DesignerElement): Map<string, StyleMap> {
 
 function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx, rubber }: {
   el: DesignerElement; label: string; group?: string; layout: DesignLayout | undefined; width: number;
-  collapsed: boolean; onToggle: () => void; edit: (op: Op) => boolean | void; ctx: Ctx; rubber: Geom | null;
+  collapsed: boolean; onToggle: () => void; edit: (op: Op) => Edited; ctx: Ctx; rubber: Geom | null;
 }) {
   const { scale, selection } = ctx;
   const [over, setOver] = useState(false);
@@ -471,22 +491,22 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
   return (
     <section aria-label={label} className={cx('relative border-b border-dashed border-line', hidden && 'opacity-45')} data-band={el.id}>
       <div className="absolute top-0 flex items-start gap-1 text-right text-[11px] font-semibold text-ink-soft" style={{ left: -TITLE_W, width: TITLE_W - 10 - (ctx.settings.rulers ? RULER : 0) }}>
-        <button aria-label={collapsed ? `Expand ${label}` : `Collapse ${label}`} aria-expanded={!collapsed} className="ml-auto mt-0.5 text-ink-faint hover:text-ink" onClick={onToggle}>
+        <button aria-label={collapsed ? tx('canvas.expand', { band: label }) : tx('canvas.collapse', { band: label })} aria-expanded={!collapsed} className="ml-auto mt-0.5 text-ink-faint hover:text-ink" onClick={onToggle}>
           {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
         </button>
         <button className={cx('min-w-0 text-right leading-tight hover:text-accent', selected && 'text-accent')} title={group ? `${label}: ${group}` : undefined} onClick={() => ctx.select([el.id])}>
-          {label}{group && roomy && <span className="block truncate font-normal">{group}</span>}{hidden && <span className="block font-normal italic">hidden</span>}
+          {label}{group && roomy && <span className="block truncate font-normal">{group}</span>}{hidden && <span className="block font-normal italic">{tx('canvas.hidden')}</span>}
         </button>
       </div>
       {ctx.settings.rulers && !collapsed && !hiddenBand && (
         // outside the band's clipped drawing area, against its left edge
         <div className="absolute top-0 z-10" style={{ left: -RULER - 1, height: Math.max(shownPt * scale, MIN_BAND_PX) }}>
-          <Ruler orientation="v" label={`${label} ruler`} lengthPt={Math.max(shownPt, MIN_BAND_PX / scale)} scale={scale} unit={ctx.settings.unit}
+          <Ruler orientation="v" label={tx('ruler.band', { band: label })} lengthPt={Math.max(shownPt, MIN_BAND_PX / scale)} scale={scale} unit={ctx.settings.unit}
             guides={yGuides} onChange={(gs) => ctx.setYGuides(el, gs)} />
         </div>
       )}
       {hiddenBand ? (
-        <div className="flex h-5 items-center bg-sunken px-2 text-[10px] italic text-ink-faint">Hidden in the designer (still printed): show it from the structure tree</div>
+        <div className="flex h-5 items-center bg-sunken px-2 text-[10px] italic text-ink-faint">{tx('canvas.hiddenBand')}</div>
       ) : collapsed ? (
         <div className="h-4 bg-sunken" />
       ) : (
@@ -507,14 +527,14 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
         // what prints below the band's elements: sub-reports and crosstabs (RD-9.1)
         <div className="flex flex-wrap gap-1 bg-sunken px-1 py-0.5" style={{ width }}>
           {el.subreports.map((s) => (
-            <button key={s.id} type="button" data-subreport={s.id} aria-pressed={selection.includes(s.id)} title={`Prints below this band's elements. Double-click to ${s.crosstab ? 'edit it' : 'open it'}.`}
+            <button key={s.id} type="button" data-subreport={s.id} aria-pressed={selection.includes(s.id)} title={s.crosstab ? tx('canvas.editBelow') : tx('canvas.openBelow')}
               className={cx('max-w-full truncate rounded border bg-surface px-1.5 py-0.5 text-[11px] text-ink-soft hover:border-accent', selection.includes(s.id) ? 'border-accent text-accent-strong' : 'border-line')}
-              onClick={() => ctx.select([s.id])} onDoubleClick={() => { if (s.crosstab || s.type === 'sub-report') ctx.open?.(s.id); }}>{s.crosstab ? crosstabLabel(s) : s.type === 'sub-report' ? subReportLabel(s) : s.type}</button>
+              onClick={() => ctx.select([s.id])} onDoubleClick={() => { if (s.crosstab || isSubReport(s)) ctx.open?.(s.id); }}>{s.crosstab ? crosstabLabel(s) : isSubReport(s) ? subReportLabel(s) : s.type}</button>
           ))}
         </div>
       )}
       {!collapsed && !hiddenBand && (
-        <div role="separator" aria-orientation="horizontal" aria-label={`Resize ${label}`} aria-valuenow={Math.round(shownPt)}
+        <div role="separator" aria-orientation="horizontal" aria-label={tx('canvas.resize', { band: label })} aria-valuenow={Math.round(shownPt)}
           className="absolute inset-x-0 -bottom-1 z-20 h-2 cursor-ns-resize hover:bg-accent/30" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} />
       )}
       {drag != null && <span className="absolute -bottom-5 right-0 rounded bg-ink px-1 text-[10px] text-white">{drag} pt</span>}
@@ -608,18 +628,19 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
   const preview = el.type === 'content' ? previewSrc(el) : null;
   const b = ctx.preview.get(el.id) ?? ctx.placed.get(el.id)!.box;
   const moving = ctx.preview.has(el.id);
-  const css = cssFor(el, ctx.inheritedOf.get(el.id) ?? {}, scale);
+  const css = cssFor(withRules(el, ctx.ruled), ctx.inheritedOf.get(el.id) ?? {}, scale);
   const shape = SHAPES.has(el.type);
-  const text = shape ? '' : designText(el);
+  const text = shape ? '' : designText(el, ctx.fieldNames);
+  const field = fieldOf(el);
   const readOnly = !!el.readOnly;
   const selected = ctx.selection.includes(el.id);
   const overlap = ctx.overlapping.has(el.id);
   return (
-    <button type="button" title={`${el.type}${el.name && !el.name.startsWith('anonymous') ? ` · ${el.name}` : ''}${readOnly ? ` · read-only: ${el.readOnly}` : ''}`}
+    <button type="button" title={`${el.type}${field ? tx('canvas.field', { field }) : ''}${el.name && !el.name.startsWith('anonymous') ? ` · ${el.name}` : ''}${readOnly ? tx('canvas.readOnly', { reason: el.readOnly }) : ''}`}
       aria-pressed={selected} data-element={el.id} data-overlap={overlap || undefined} data-drop-band={el.type === 'band' ? el.id : undefined}
       onPointerDown={(e) => { e.stopPropagation(); if (e.button === 0) ctx.startMove(el.id, e); }}
       onContextMenu={(e) => { if (!ctx.menu) return; e.preventDefault(); e.stopPropagation(); if (!ctx.selection.includes(el.id)) ctx.select([el.id]); ctx.menu(el, { x: e.clientX, y: e.clientY }); }}
-      onDoubleClick={(e) => { if ((el.type === 'sub-report' || el.type === CHART) && ctx.open) { e.stopPropagation(); ctx.open(el.id); } }}
+      onDoubleClick={(e) => { if ((isSubReport(el) || el.type === CHART) && ctx.open) { e.stopPropagation(); ctx.open(el.id); } }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.select(e.shiftKey ? toggle(ctx.selection, el.id) : [el.id]); } }}
       className={cx('absolute box-border overflow-hidden whitespace-nowrap text-left', el.type === 'band' ? 'border border-dashed border-line' : !css.borderTop && !css.borderLeft && !shape && 'outline outline-1 outline-line/70',
         el.type === 'ellipse' && 'rounded-[50%] border border-ink', el.type === 'rectangle' && !css.borderTop && 'border border-ink',
@@ -629,7 +650,7 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
       style={{ ...css, left: b.x * scale, top: b.y * scale, width: Math.max(b.width * scale, 1), height: Math.max(b.height * scale, 1), padding: css.paddingTop ? undefined : `0 ${2 * scale}px` }}>
       {el.type === 'horizontal-line' && <span aria-hidden="true" className="absolute inset-x-0 top-1/2 border-t border-ink" />}
       {el.type === 'vertical-line' && <span aria-hidden="true" className="absolute inset-y-0 left-1/2 border-l border-ink" />}
-      {readOnly ? <span className="text-[10px] font-semibold text-[#7a5300]">{el.type} · read-only</span>
+      {readOnly ? <span className="text-[10px] font-semibold text-[#7a5300]">{tx('canvas.readOnlyBox', { type: el.type })}</span>
         : preview ? <img src={preview} alt="" className="pointer-events-none h-full w-full object-contain" /> : text}
     </button>
   );

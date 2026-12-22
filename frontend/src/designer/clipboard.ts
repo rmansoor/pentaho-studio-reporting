@@ -1,7 +1,8 @@
 import { CHART, chartUses, pasteableChart } from './charts';
 import type { DesignerDocument, DesignerElement, DesignerMetadata, DocValue } from './designerApi';
-import { messageFields } from './morph';
+import { messageFields } from '@studio/common/report/formatPatterns';
 import { CONTAINERS, newId, type Op } from './ops';
+import { designerTexts as tx } from '../i18n/designer';
 
 /**
  * Copy, cut, paste, duplicate and paste format (RD-1.7, CWBA-236). The clipboard holds elements as JSON: in this page,
@@ -19,7 +20,7 @@ export const MAX_DEPTH = 8;
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
 
 /** Types that can be pasted: those the palette inserts (RD-1.3); others are read-only on the web. */
-export const PASTEABLE = new Set(['label', 'text-field', 'number-field', 'date-field', 'message', 'content', 'content-field', 'rectangle', 'ellipse', 'horizontal-line', 'vertical-line', 'band', CHART, 'simple-barcodes', 'bar-sparkline', 'line-sparkline', 'pie-sparkline', 'survey-scale']);
+export const PASTEABLE = new Set(['label', 'text-field', 'number-field', 'date-field', 'message', 'content', 'content-field', 'rectangle', 'ellipse', 'horizontal-line', 'vertical-line', 'band', CHART, 'simple-barcodes', 'bar-sparkline', 'line-sparkline', 'pie-sparkline', 'survey-scale', 'resource-label', 'resource-field', 'resource-message']);
 
 export interface Clip {
   kind: typeof CLIP_KIND;
@@ -50,22 +51,22 @@ export function copyClip(doc: DesignerDocument, ids: string[]): Clip | null {
 
 /** Clipboard text as a clip, rebuilt from its known parts only, or why it isn't one. */
 export function parseClip(text: string | null | undefined): { clip: Clip } | { error: string } {
-  if (!text) return { error: 'The clipboard is empty' };
-  if (text.length > MAX_CLIP_CHARS) return { error: 'The clipboard holds too much to paste' };
+  if (!text) return { error: tx('clipboard.empty') };
+  if (text.length > MAX_CLIP_CHARS) return { error: tx('clipboard.tooMuch') };
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return { error: "The clipboard doesn't hold report elements" };
+    return { error: tx('clipboard.notElements') };
   }
-  if (!isObj(raw) || raw.kind !== CLIP_KIND || raw.version !== 1 || !Array.isArray(raw.elements)) return { error: "The clipboard doesn't hold report elements" };
+  if (!isObj(raw) || raw.kind !== CLIP_KIND || raw.version !== 1 || !Array.isArray(raw.elements)) return { error: tx('clipboard.notElements') };
   const count = { n: 0 };
   try {
     const elements = raw.elements.map((e) => element(e, 0, count));
-    if (!elements.length) return { error: 'The clipboard holds no elements' };
+    if (!elements.length) return { error: tx('clipboard.noElements') };
     return { clip: { kind: CLIP_KIND, version: 1, source: typeof raw.source === 'string' ? raw.source.slice(0, 2000) : '', elements } };
   } catch (e) {
-    return { error: `The clipboard's elements can't be pasted: ${(e as Error).message}` };
+    return { error: tx('clipboard.cantPaste', { reason: (e as Error).message }) };
   }
 }
 
@@ -170,11 +171,11 @@ export function pasteOps(clip: Clip, doc: DesignerDocument, band: DesignerElemen
   const fields = new Set<string>();
   const label = (e: DesignerElement) => `${e.type}${e.name && !e.name.startsWith('anonymous') ? ` "${e.name}"` : ''}`;
   const problem = (e: DesignerElement): string | null => {
-    if (e.readOnly || !PASTEABLE.has(e.type)) return `${label(e)} can't be added on the web yet`;
+    if (e.readOnly || !PASTEABLE.has(e.type)) return tx('clipboard.cantAdd', { element: label(e) });
     for (const ns of Object.values(e.attributes)) {
       for (const v of Object.values(ns)) {
-        if (isObj(v) && '$embedded' in v) return `${label(e)}: an image embedded in a report can't be copied; add it again from the palette`;
-        if (isObj(v) && '$resource' in v && clip.source !== doc.path) return `${label(e)}: its image is a file inside the other report; add it again from the palette`;
+        if (isObj(v) && '$embedded' in v) return tx('clipboard.embedded', { element: label(e) });
+        if (isObj(v) && '$resource' in v && clip.source !== doc.path) return tx('clipboard.otherReport', { element: label(e) });
       }
     }
     for (const c of e.children ?? []) {

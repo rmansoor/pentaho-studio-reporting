@@ -1,0 +1,183 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { metaApi, sourcesApi } from '@studio/common/lib/api';
+import { md } from './charts.fixture';
+import { DesignerApp } from './DesignerApp';
+import { designerApi, fieldsApi, layoutApi, metadataApi, type DesignerDocument, type DesignerElement } from './designerApi';
+import { quickApi } from './quickApi';
+import { PMD_CLASS, START_MODEL, START_NS, TABLE_CLASS, startModel } from './dataSources';
+
+// the shared dialog brings its own copy of React under vitest; only its frame is replaced
+vi.mock('@studio/common/components/ui', async (original) => ({
+  ...(await original<typeof import('@studio/common/components/ui')>()),
+  Modal: ({ open = true, title, children, footer }: { open?: boolean; title: string; children: ReactNode; footer?: ReactNode }) => (open ? <div role="dialog" aria-label={title}>{children}{footer}</div> : null),
+  Menu: () => null, Pop: () => null, PointMenu: () => null, toast: vi.fn(),
+}));
+// the file dialog answers with a place for the new report
+vi.mock('@studio/common/components/FileDialog', () => ({
+  FileDialog: ({ open, mode, onChoose }: { open: boolean; mode: string; onChoose: (p: string) => void }) => (open && mode === 'save' ? <button onClick={() => onChoose('/home/suzy/Claims.prpt')}>Save here</button> : null),
+}));
+
+const el = (id: string, type: string, more: Partial<DesignerElement> = {}): DesignerElement => ({ id, type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, ...more });
+const doc = (path: string): DesignerDocument => ({ version: 1, path, fileVersion: '1', lastModified: 1, bundle: [], opaqueValues: 0, parameters: [], report: el('r', 'master-report', { name: 'Claims', children: [el('r.0', 'report-header', { children: [] })],
+  // as the server sends a new report: the engine's empty Table "default" is its query (CWBA-596)
+  query: 'default', dataSources: [{ id: 'd0', class: TABLE_CLASS, label: 'Table', queries: ['default'], editable: true, readOnly: null, table: { tables: { default: { columns: [], rows: [] } } } }] }) });
+
+describe('New › Report (CWBA-383, screen 1b)', () => {
+  let root: ReturnType<typeof createRoot>;
+  let host: HTMLElement;
+  let on = true;
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  const until = async (ready: () => boolean) => { for (let i = 0; i < 150 && !ready(); i++) await settle(); expect(ready()).toBe(true); };
+  const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((e) => e.textContent?.trim().startsWith(name) || e.getAttribute('aria-label') === name)!;
+  const click = async (name: string) => { await act(async () => button(name).click()); await settle(); };
+  const quickCreate = vi.spyOn(quickApi, 'create');
+  const blankCreate = vi.spyOn(designerApi, 'create');
+  const save = vi.spyOn(designerApi, 'save');
+
+  beforeEach(async () => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    Element.prototype.scrollIntoView ??= () => {};
+    vi.spyOn(quickApi, 'enabled').mockImplementation(async () => ({ enabled: on }));
+    vi.spyOn(metaApi, 'models').mockResolvedValue([{ domain: 'claims.xmi', model: 'BV_CLAIMS', name: 'Claims', description: '' }] as never);
+    vi.spyOn(metaApi, 'model').mockResolvedValue({ domain: 'claims.xmi', model: 'BV_CLAIMS', name: 'Claims', categories: [{ id: 'cat', name: 'Claims', columns: [
+      { id: 'REGION', name: 'Region', category: 'cat', dataType: 'STRING', aggregations: [], defaultAggregation: 'NONE' },
+      { id: 'PAID', name: 'Paid', category: 'cat', dataType: 'NUMERIC', aggregations: ['SUM'], defaultAggregation: 'SUM', mask: '$#,##0.00' },
+    ] }] } as never);
+    vi.spyOn(sourcesApi, 'list').mockResolvedValue({ approved: { sql: [], olap: [] }, author: false, admin: false });
+    vi.spyOn(designerApi, 'document').mockImplementation(async (p) => doc(p));
+    vi.spyOn(metadataApi, 'get').mockResolvedValue(md);
+    vi.spyOn(layoutApi, 'stored').mockResolvedValue({ bands: {}, elements: {} } as never);
+    vi.spyOn(layoutApi, 'edited').mockResolvedValue({ bands: {}, elements: {} } as never);
+    vi.spyOn(fieldsApi, 'get').mockResolvedValue({ fields: [], notes: [] });
+    quickCreate.mockReset().mockImplementation(async (path) => ({ path }));
+    blankCreate.mockReset().mockImplementation(async (path) => ({ path }));
+    save.mockReset().mockResolvedValue({ saved: true, fileVersion: '2', lastModified: 2 });
+    window.history.replaceState(null, '', '/?type=designer&new');
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DesignerApp /></QueryClientProvider>));
+    await until(() => !!document.querySelector('[role=dialog][aria-label="New report"]') && !!button('Claims'));
+  });
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    on = true;
+  });
+
+  it('a Quick report: the server makes the .prpt from its settings, and it opens', async () => {
+    expect(button('Quick report').getAttribute('aria-checked')).toBe('true');
+    expect(button('Create report').disabled).toBe(true); // Quick needs data
+    await click('Claims');
+    // and its first fields: the server makes no Quick report without columns
+    await until(() => !!document.querySelector('[role=group][aria-label=Fields] input'));
+    expect(button('Create report').disabled).toBe(true);
+    const paid = [...document.querySelectorAll<HTMLLabelElement>('[role=group][aria-label=Fields] label')].find((l) => l.textContent === 'Paid')!.querySelector('input')!;
+    await act(async () => paid.click());
+    await settle();
+    await click('Create report');
+    await click('Save here');
+    await until(() => (designerApi.document as unknown as { mock: { calls: unknown[][] } }).mock.calls.some((c) => c[0] === '/home/suzy/Claims.prpt'));
+    expect(quickCreate).toHaveBeenCalledTimes(1);
+    const [path, settings] = quickCreate.mock.calls[0];
+    expect([path, settings.domain, settings.model, settings.title]).toEqual(['/home/suzy/Claims.prpt', 'claims.xmi', 'BV_CLAIMS', 'Claims']);
+    expect(settings.columns.map((c) => [c.column, c.summary, c.format?.category])).toEqual([['PAID', 'SUM', 'currency']]);
+    expect(blankCreate).not.toHaveBeenCalled();
+  });
+
+  it('a blank canvas on a model starts with the model\'s data source and no empty query, still to be saved', async () => {
+    await click('Blank canvas');
+    await click('Claims');
+    await click('Create report');
+    await click('Save here');
+    await until(() => !!button('Save') && !button('Save').disabled);
+    expect(blankCreate).toHaveBeenCalledWith('/home/suzy/Claims.prpt');
+    await click('Save');
+    await until(() => save.mock.calls.length === 1);
+    const sent = save.mock.calls[0][0].report;
+    const ds = sent.dataSources!;
+    // the server saves no Metadata query without columns: the source has none yet, and the model waits on the report;
+    // the new report's empty Table "default" is gone, so the first Metadata query becomes the report's query (CWBA-596)
+    expect([ds.length, ds[0].class, ds[0].mql?.domain, ds[0].queries, sent.query ?? null]).toEqual([1, PMD_CLASS, 'claims.xmi', [], null]);
+    expect(Object.keys(ds[0].mql!.builder)).toEqual([]);
+    expect(sent.attributes[START_NS]?.[START_MODEL]).toBe('claims.xmi/BV_CLAIMS');
+    expect(startModel(sent, 'claims.xmi')).toBe('BV_CLAIMS');
+    expect(startModel(sent, 'other.xmi')).toBeNull();
+  });
+
+  it('from a template (RD-12.1): the report is made from the chosen template and opens', async () => {
+    vi.spyOn(designerApi, 'templates').mockResolvedValue({ folder: '/public/Templates', folderExists: true, templates: [
+      { id: 'shipped:cobalt', name: 'Cobalt', shipped: true }, { id: 'shipped:jade', name: 'Jade', shipped: true },
+      { id: '/public/Templates/Invoice.prpt', name: 'Invoice', shipped: false },
+    ] });
+    await click('From a template');
+    await until(() => !!button('Jade'));
+    expect(button('Create report').disabled).toBe(true); // a template first
+    expect(button('Invoice').textContent).toContain('/public/Templates');
+    await click('Jade');
+    await click('Create report');
+    await click('Save here');
+    await until(() => blankCreate.mock.calls.length === 1);
+    expect(blankCreate).toHaveBeenCalledWith('/home/suzy/Claims.prpt', 'shipped:jade');
+    await until(() => (designerApi.document as unknown as { mock: { calls: unknown[][] } }).mock.calls.some((c) => c[0] === '/home/suzy/Claims.prpt'));
+    expect(quickCreate).not.toHaveBeenCalled();
+  });
+
+  it('a blank canvas can start without data; with the setting off there is no Quick report', async () => {
+    await act(async () => root.unmount());
+    on = false;
+    root = createRoot(host);
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DesignerApp /></QueryClientProvider>));
+    // ?new with the setting off: the welcome page, as before; its New report opens the chooser without Quick
+    await until(() => !!button('New report'));
+    expect(document.querySelector('[role=dialog][aria-label="New report"]')).toBeNull();
+    await click('New report');
+    await until(() => !!button('Quick report') && button('Quick report').disabled);
+    expect(button('Blank canvas').getAttribute('aria-checked')).toBe('true');
+    await click('Create report');
+    await click('Save here');
+    await until(() => blankCreate.mock.calls.length === 1);
+    expect(quickCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('a link to a new report on a model (CWBA-386)', () => {
+  let root: ReturnType<typeof createRoot>;
+  let host: HTMLElement;
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  const until = async (ready: () => boolean) => { for (let i = 0; i < 150 && !ready(); i++) await settle(); expect(ready()).toBe(true); };
+  const option = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role=listbox][aria-label=Data] [role=option]')].find((e) => e.textContent?.startsWith(name));
+  const open = async (search: string) => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    vi.spyOn(quickApi, 'enabled').mockResolvedValue({ enabled: true });
+    vi.spyOn(metaApi, 'models').mockResolvedValue([{ domain: 'claims.xmi', model: 'BV_CLAIMS', name: 'Claims', description: '' }] as never);
+    vi.spyOn(metaApi, 'model').mockResolvedValue({ domain: 'claims.xmi', model: 'BV_CLAIMS', name: 'Claims', categories: [{ id: 'cat', name: 'Claims', columns: [
+      { id: 'PAID', name: 'Paid', category: 'cat', dataType: 'NUMERIC', aggregations: ['SUM'], defaultAggregation: 'SUM' },
+    ] }] } as never);
+    vi.spyOn(sourcesApi, 'list').mockResolvedValue({ approved: { sql: [], olap: [] }, author: false, admin: false });
+    window.history.replaceState(null, '', `/${search}`);
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DesignerApp /></QueryClientProvider>));
+    await until(() => !!document.querySelector('[role=dialog][aria-label="New report"]') && !!option('Claims'));
+  };
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
+  it('starts a Quick report on the model the address asks for', async () => {
+    await open('?type=designer&new=&domain=claims.xmi&model=BV_CLAIMS');
+    await until(() => option('Claims')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('[role=group][aria-label=Fields] input'));
+    expect(document.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('says so when the user may not read that model, and chooses nothing', async () => {
+    await open('?type=designer&new=&domain=hr.xmi&model=BV_SALARIES');
+    await until(() => !!document.querySelector('[role=alert]'));
+    expect(document.querySelector('[role=alert]')?.textContent).toContain('BV_SALARIES');
+    expect(option('Claims')?.getAttribute('aria-selected')).toBe('false');
+  });
+});

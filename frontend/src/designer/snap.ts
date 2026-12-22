@@ -1,7 +1,9 @@
 import type { DesignerElement } from './designerApi';
 import { SHAPES } from './canvasStyle';
+import { isSubReport } from './subreports';
 import type { Box, Handle, Placed } from './arrange';
 import type { CanvasSettings } from './canvasSettings';
+import { designerTexts as t } from '../i18n/designer';
 
 /**
  * Grid, snapping, guides, rulers and overlaps (RD-1.5, CWBA-234), as Report Designer has them. Positions are in points
@@ -108,7 +110,7 @@ export function overlaps(placed: Map<string, Placed>): Set<string> {
   const out = new Set<string>();
   const byParent = new Map<string, Placed[]>();
   for (const p of placed.values()) {
-    if (SHAPES.has(p.el.type) || p.el.type === 'sub-report') continue;
+    if (SHAPES.has(p.el.type) || isSubReport(p.el)) continue;
     const list = byParent.get(p.parent.id) ?? [];
     list.push(p);
     byParent.set(p.parent.id, list);
@@ -132,10 +134,11 @@ export function overlaps(placed: Map<string, Placed>): Set<string> {
 
 /** Ruler units: points per unit, and the major and minor tick steps in that unit. */
 export const UNITS = {
-  in: { label: 'Inches', perUnit: 72, major: 1, minor: 1 / 8 },
-  mm: { label: 'Millimetres', perUnit: 72 / 25.4, major: 10, minor: 1 },
-  cm: { label: 'Centimetres', perUnit: 72 / 2.54, major: 1, minor: 0.1 },
-  pt: { label: 'Points', perUnit: 1, major: 72, minor: 9 },
+  // labels in the user's language when read (CWBA-54)
+  in: { get label() { return t('units.in'); }, perUnit: 72, major: 1, minor: 1 / 8 },
+  mm: { get label() { return t('units.mm'); }, perUnit: 72 / 25.4, major: 10, minor: 1 },
+  cm: { get label() { return t('units.cm'); }, perUnit: 72 / 2.54, major: 1, minor: 0.1 },
+  pt: { get label() { return t('units.pt'); }, perUnit: 1, major: 72, minor: 9 },
 } as const;
 export type Unit = keyof typeof UNITS;
 

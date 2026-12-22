@@ -1,20 +1,24 @@
 import { CROSSTAB, crosstabLabel } from './crosstab';
-import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, FunctionSquare, Hash, ListTree, Rows3, SlidersHorizontal, Type as TextIcon } from 'lucide-react';
+import { afterEdit } from './dataChange';
+import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, ListChecks, FunctionSquare, Hash, ListTree, Rows3, SlidersHorizontal, Type as TextIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { PointMenu, cx, toast, type MenuItem } from '@studio/common/components/ui';
-import { BAND_LABEL, fieldsApi, type DataSource, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
+import { BAND_LABEL, fieldsApi, type DataSource, type DesignerDocument, type DesignerMetadata, type DesignerElement, type ParameterMapping, type ReportField } from './designerApi';
 import { DataSourcesPanel } from './DataSourcesPanel';
 import { ParameterEditor } from './ParameterEditor';
 import { GroupEditor } from './GroupEditor';
 import { FunctionEditor } from './FunctionEditor';
 import { specsOf } from './groups';
-import { BANDED_IN, isUnsaved, newSubReport, newSubReportName } from './subreports';
+import { BANDED_IN, INDEX, isSubReport, isUnsaved, newSubReport, newSubReportName, newTocIndex, passesAll, subReportLabel, TOC } from './subreports';
+import { MappingEditor } from './MappingEditor';
+import { InspectionsPanel, useInspections } from './InspectionsPanel';
 import { isStored } from './dataSources';
 import { FIELD_MIME, elementTypeFor } from './fieldsModel';
 import { layerOps } from './arrange';
-import { CONTAINERS, inCrosstab, lockedBy, type Op } from './ops';
+import { CONTAINERS, inCrosstab, lockedBy, type Op, type Edited } from './ops';
 import { hideOp, isHiddenInDesigner, parentOf, pathTo, treeDrop, whereOnRow, type Where } from './structure';
+import { designerTexts as t } from '../i18n/designer';
 
 /**
  * The structure panel (RD-1.8, CWBA-237): a Report tab with every element of the report (bands, groups, elements,
@@ -35,12 +39,16 @@ export interface TreeActions {
 export function label(e: DesignerElement): string {
   const base = BAND_LABEL[e.type] ?? e.type;
   if (e.type === CROSSTAB) return crosstabLabel(e);
-  if (e.type === 'relational-group') return `Group: ${(e.fields ?? []).join(', ') || e.name || '(no fields)'}`;
+  if (e.type === TOC || e.type === INDEX) return subReportLabel(e);
+  if (e.type === 'relational-group') return t('structure.group', { fields: (e.fields ?? []).join(', ') || e.name || t('structure.noFields') });
   return e.name && !e.name.startsWith('anonymous') ? `${base}  ${e.name}` : base;
 }
 
-export function StructurePanel({ doc, stored, selection, onSelect, edit, actions, onOpen, onLook }: {
+export function StructurePanel({ doc, stored, selection, onSelect, edit, actions, onOpen, onLook, md, overlaps }: {
   doc: DesignerDocument;
+  /** RD-12.3: what the Checks tab inspects with (the metadata, and the elements drawn over another). */
+  md?: DesignerMetadata;
+  overlaps?: Set<string>;
   /** RD-9.1: open a crosstab's headers and cells in its own tab. */
   onLook?: (id: string) => void;
   /** RD-6.1: open a sub-report in its own tab. */
@@ -49,30 +57,40 @@ export function StructurePanel({ doc, stored, selection, onSelect, edit, actions
   stored?: DataSource[];
   selection: string[];
   onSelect: (ids: string[]) => void;
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
   actions: TreeActions;
 }) {
-  const [chosen, setTab] = useState<'report' | 'data'>('report');
+  const [chosen, setTab] = useState<'report' | 'data' | 'checks'>('report');
   // a crosstab has no data of its own here: its query and fields are chosen in its dialog
-  const tabs = doc.report.crosstab ? (['report'] as const) : (['report', 'data'] as const);
+  const tabs = doc.report.crosstab ? (['report'] as const) : (['report', 'data', 'checks'] as const);
   const tab = doc.report.crosstab ? 'report' : chosen;
   return (
     <div className="flex min-h-0 flex-col">
-      <div role="tablist" aria-label="Structure" className="flex gap-1 px-3 pb-1">
-        {tabs.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-            className={cx('flex items-center gap-1 border-b-2 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide', tab === t ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
-            {t === 'report' ? <ListTree size={12} /> : <Database size={12} />} {t === 'report' ? 'Report' : 'Data'}
+      <div role="tablist" aria-label={t('editor.structure')} className="flex gap-1 px-3 pb-1">
+        {tabs.map((k) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+            className={cx('flex items-center gap-1 border-b-2 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
+            {k === 'report' ? <ListTree size={12} /> : k === 'data' ? <Database size={12} /> : <ListChecks size={12} />} {t(`structure.${k}`)}
           </button>
         ))}
       </div>
-      {tab === 'report' ? <ReportTree doc={doc} selection={selection} onSelect={onSelect} edit={edit} actions={actions} onOpen={onOpen} onLook={onLook} /> : <DataTab doc={doc} stored={stored} edit={edit} />}
+      {tab === 'report' ? <ReportTree doc={doc} selection={selection} onSelect={onSelect} edit={edit} actions={actions} onOpen={onOpen} onLook={onLook} />
+        : tab === 'data' ? <DataTab doc={doc} stored={stored} edit={edit} />
+        : <ChecksTab doc={doc} md={md} overlaps={overlaps ?? NO_OVERLAPS} onSelect={(id) => onSelect([id])} />}
     </div>
   );
 }
 
+const NO_OVERLAPS: Set<string> = new Set();
+
+/** RD-12.3: the inspections, worked out only while the tab is shown (they list the fields and check the formulas). */
+function ChecksTab({ doc, md, overlaps, onSelect }: { doc: DesignerDocument; md?: DesignerMetadata; overlaps: Set<string>; onSelect: (id: string) => void }) {
+  const { list, notes } = useInspections(doc, md, overlaps);
+  return <InspectionsPanel inspections={list} notes={notes} onSelect={onSelect} />;
+}
+
 function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }: {
-  doc: DesignerDocument; selection: string[]; onSelect: (ids: string[]) => void; edit: (op: Op) => boolean | void; actions: TreeActions;
+  doc: DesignerDocument; selection: string[]; onSelect: (ids: string[]) => void; edit: (op: Op) => Edited; actions: TreeActions;
   onOpen?: (id: string) => void;
   onLook?: (id: string) => void;
 }) {
@@ -82,6 +100,14 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
     (doc.report.children ?? []).forEach((c) => s.add(c.id));
     return s;
   });
+  // the first Quick change gives every element a new id (CWBA-383): the bands stay open
+  const bands = useRef(doc.report.children);
+  useEffect(() => {
+    const now = doc.report.children ?? [];
+    const before = new Set(bands.current?.map((c) => c.id));
+    bands.current = now;
+    if (before.size && !now.some((c) => before.has(c.id))) setOpen((o) => new Set([...o, ...now.map((c) => c.id)]));
+  }, [doc.report]);
   const primary = selection[selection.length - 1];
   const treeRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -105,23 +131,30 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
   const subReportItems = (el: DesignerElement): MenuItem[] => {
     const items: MenuItem[] = [];
     const add = (sub: DesignerElement, op: Op) => {
-      if (edit(op) !== false) onOpen?.(sub.id);
+      afterEdit(edit(op), () => onOpen?.(sub.id));
     };
     if (CONTAINERS.has(el.type) && !lockedBy(doc.report, el.id)) {
-      items.push({ label: 'Add a sub-report here', onSelect: () => {
+      items.push({ label: t('structure.addSubReport'), onSelect: () => {
         const sub = newSubReport(newSubReportName(doc.whole?.report ?? doc.report), true);
         add(sub, { kind: 'insert', parent: el.id, index: (el.children ?? []).length, element: sub });
       } });
+      // RD-11.1: a table of contents or an index, inline as Report Designer places them
+      for (const [type, what, base] of [[TOC, 'structure.addToc', 'Table of contents'], [INDEX, 'structure.addIndex', 'Index']] as const) {
+        items.push({ label: t(what), onSelect: () => {
+          const sub = newTocIndex(type, newSubReportName(doc.whole?.report ?? doc.report, base));
+          add(sub, { kind: 'insert', parent: el.id, index: (el.children ?? []).length, element: sub });
+        } });
+      }
     }
     if (BANDED_IN.has(el.type) && !lockedBy(doc.report, el.id)) {
-      items.push({ label: 'Add a banded sub-report', hint: 'runs after the band', onSelect: () => {
+      items.push({ label: t('structure.addBanded'), hint: t('structure.afterBand'), onSelect: () => {
         const sub = newSubReport(newSubReportName(doc.whole?.report ?? doc.report), false);
         add(sub, { kind: 'subreports', band: el.id, subreports: [...(el.subreports ?? []), sub] });
       } });
     }
     const owner = bandedOwner(doc.report, el.id);
-    if (el.type === 'sub-report' && owner) {
-      items.push({ label: 'Delete sub-report', danger: true, onSelect: () => run({ kind: 'subreports', band: owner.id, subreports: (owner.subreports ?? []).filter((s) => s.id !== el.id) }) });
+    if (isSubReport(el) && owner) {
+      items.push({ label: t(el.type === TOC ? 'structure.deleteToc' : el.type === INDEX ? 'structure.deleteIndex' : 'structure.deleteSubReport'), danger: true, onSelect: () => run({ kind: 'subreports', band: owner.id, subreports: (owner.subreports ?? []).filter((s) => s.id !== el.id) }) });
     }
     return items.length ? [...items, { separator: true } as MenuItem] : [];
   };
@@ -135,25 +168,25 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
     const layer = (how: 'top' | 'bottom') => () => { const ops = layerOps(doc.report, selection.includes(el.id) ? selection : [el.id], how); if (ops.length) run({ kind: 'batch', ops }); };
     return [
       // RD-6.1: a sub-report opens in its own tab (its data, groups, functions and bands)
-      ...(el.type === 'sub-report' && el.id !== doc.report.id && onOpen ? [{ label: 'Open sub-report', onSelect: () => onOpen(el.id) }, { separator: true } as MenuItem] : []),
+      ...(isSubReport(el) && el.id !== doc.report.id && onOpen ? [{ label: t(el.type === TOC ? 'structure.openToc' : el.type === INDEX ? 'structure.openIndex' : 'structure.openSubReport'), onSelect: () => onOpen(el.id) }, { separator: true } as MenuItem] : []),
       // RD-6.1: adding one, inline in a band or banded after it; removing a banded one
       ...subReportItems(el),
       // RD-9.1: a crosstab is changed in its dialog
-      ...(el.type === CROSSTAB && onOpen ? [{ label: 'Edit crosstab…', disabled: !!lock, onSelect: () => onOpen(el.id) }] : []),
-      ...(el.type === CROSSTAB && onLook && el.id !== doc.report.id ? [{ label: 'Headers and cells…', disabled: !!lock, onSelect: () => onLook(el.id) }] : []),
+      ...(el.type === CROSSTAB && onOpen ? [{ label: t('structure.editCrosstab'), disabled: !!lock, onSelect: () => onOpen(el.id) }] : []),
+      ...(el.type === CROSSTAB && onLook && el.id !== doc.report.id ? [{ label: t('structure.headersCells'), disabled: !!lock, onSelect: () => onLook(el.id) }] : []),
       ...(el.type === CROSSTAB ? [{ separator: true } as MenuItem] : []),
-      { label: 'Cut', disabled: !element, onSelect: actions.cut },
-      { label: 'Copy', disabled: !element, onSelect: actions.copy },
-      { label: 'Paste', disabled: !band && !element, onSelect: actions.paste },
-      { label: 'Duplicate', disabled: !element, onSelect: actions.duplicate },
+      { label: t('structure.cut'), disabled: !element, onSelect: actions.cut },
+      { label: t('structure.copy'), disabled: !element, onSelect: actions.copy },
+      { label: t('structure.paste'), disabled: !band && !element, onSelect: actions.paste },
+      { label: t('structure.duplicate'), disabled: !element, onSelect: actions.duplicate },
       { separator: true },
-      { label: 'Bring to front', disabled: !element, onSelect: layer('top') },
-      { label: 'Send to back', disabled: !element, onSelect: layer('bottom') },
+      { label: t('structure.bringToFront'), disabled: !element, onSelect: layer('top') },
+      { label: t('structure.sendToBack'), disabled: !element, onSelect: layer('bottom') },
       { separator: true },
-      { label: hidden ? 'Show in the designer' : 'Hide in the designer', icon: <EyeOff size={14} />, disabled: el.id === 'r' || (!!lock && lock.id !== el.id) || !(band || element),
-        hint: 'still printed', onSelect: () => run(hideOp(el, !hidden)) },
+      { label: hidden ? t('structure.show') : t('structure.hide'), icon: <EyeOff size={14} />, disabled: el.id === 'r' || (!!lock && lock.id !== el.id) || !(band || element),
+        hint: t('structure.stillPrinted'), onSelect: () => run(hideOp(el, !hidden)) },
       { separator: true },
-      { label: 'Delete', danger: true, disabled: !(element || el.type === CROSSTAB) || (!!lock && lock.id !== el.id), onSelect: actions.del },
+      { label: t('structure.delete'), danger: true, disabled: !(element || el.type === CROSSTAB) || (!!lock && lock.id !== el.id), onSelect: actions.del },
     ];
   };
 
@@ -202,11 +235,11 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
           {d === 'before' && <span aria-hidden="true" className="absolute inset-x-1 top-0 h-0.5 bg-accent" />}
           {d === 'after' && <span aria-hidden="true" className="absolute inset-x-1 bottom-0 h-0.5 bg-accent" />}
           {kids.length > 0 ? (
-            <button aria-label={isOpen ? 'Collapse' : 'Expand'} className="text-ink-faint" onClick={() => toggle(el.id)}>{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
+            <button aria-label={isOpen ? t('structure.collapse') : t('structure.expand')} className="text-ink-faint" onClick={() => toggle(el.id)}>{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
           ) : <span className="w-[13px]" />}
           <button className="min-w-0 flex-1 truncate text-left" onClick={(e) => click(e, el.id)}
-            onDoubleClick={() => { if ((el.type === 'sub-report' && el.id !== doc.report.id) || (el.type === CROSSTAB && !lockedBy(doc.report, el.id))) onOpen?.(el.id); }}>{label(el)}</button>
-          {hidden && <EyeOff size={12} aria-label="hidden in the designer" className="shrink-0" />}
+            onDoubleClick={() => { if ((isSubReport(el) && el.id !== doc.report.id) || (el.type === CROSSTAB && !lockedBy(doc.report, el.id))) onOpen?.(el.id); }}>{label(el)}</button>
+          {hidden && <EyeOff size={12} aria-label={t('structure.hiddenInDesigner')} className="shrink-0" />}
         </div>
         {isOpen && kids.map((k) => row(k, depth + 1))}
       </div>
@@ -214,7 +247,7 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
   };
 
   return (
-    <div ref={treeRef} role="tree" aria-label="Report structure" aria-multiselectable="true" className="pb-2">
+    <div ref={treeRef} role="tree" aria-label={t('structure.tree')} aria-multiselectable="true" className="pb-2">
       {row(doc.report, 0)}
       <PointMenu at={menu?.at ?? null} items={menu ? menuItems(menu.el) : []} onClose={() => setMenu(null)} />
     </div>
@@ -235,17 +268,17 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
   const readable = !isUnsaved(doc.focus) && ( active === null || !source || isStored(source, active, stored) );
   const q = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active, doc.focus), staleTime: Infinity, retry: false, enabled: readable });
   const groups: [string, ReportField[]][] = [
-    ['Query columns', (q.data?.fields ?? []).filter((f) => f.source === 'table')],
-    ['Functions', (q.data?.fields ?? []).filter((f) => f.source === 'expression')],
-    ['Parameters', (q.data?.fields ?? []).filter((f) => f.source === 'parameter')],
+    [t('fields.columns'), (q.data?.fields ?? []).filter((f) => f.source === 'table')],
+    [t('fields.functions'), (q.data?.fields ?? []).filter((f) => f.source === 'expression')],
+    [t('fields.parameters'), (q.data?.fields ?? []).filter((f) => f.source === 'parameter')],
     // RD-4.3: who runs the report, the server's address, the locale (env::username, env::roles...)
-    ['System values', (q.data?.fields ?? []).filter((f) => f.source === 'environment')],
+    [t('fields.system'), (q.data?.fields ?? []).filter((f) => f.source === 'environment')],
   ];
   return (
-    <section aria-label="Fields">
-      <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><ListTree size={12} /> Fields</h3>
-      {!readable && <p className="text-xs text-ink-faint">{isUnsaved(doc.focus) ? 'Save the report to see this new sub-report\'s fields.' : `Save the report to see the fields of ${active}.`}</p>}
-      {readable && q.isLoading && <p className="text-xs text-ink-faint">Reading the report's fields…</p>}
+    <section aria-label={t('fields.title')}>
+      <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><ListTree size={12} /> {t('fields.title')}</h3>
+      {!readable && <p className="text-xs text-ink-faint">{isUnsaved(doc.focus) ? t('fields.saveSubReport') : t('fields.saveQuery', { query: active })}</p>}
+      {readable && q.isLoading && <p className="text-xs text-ink-faint">{t('fields.reading')}</p>}
       {q.error && <p role="alert" className="text-xs text-danger">{(q.error as Error).message}</p>}
       {q.data?.error && <p role="alert" className="mb-1 text-xs text-danger">{q.data.error}</p>}
       {q.data?.notes.map((n) => <p key={n} className="mb-1 text-xs text-[#7a5300]">{n}</p>)}
@@ -254,7 +287,7 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
           <div className="text-[11px] text-ink-faint">{title}</div>
           <ul>
             {list.map((f) => (
-              <li key={f.name} draggable title={`${f.name} · ${short(f.type)}. Drag it onto a band to place a ${elementTypeFor(f.type).replace('-', ' ')}.`}
+              <li key={f.name} draggable title={t('fields.drag', { name: f.name, type: short(f.type), element: t(FIELD_KIND[elementTypeFor(f.type)]) })}
                 onDragStart={(e) => { e.dataTransfer.setData(FIELD_MIME, JSON.stringify(f)); e.dataTransfer.effectAllowed = 'copy'; }}
                 className="flex cursor-grab items-center gap-1.5 rounded px-1 py-0.5 hover:bg-sunken">
                 <span aria-hidden="true" className="text-ink-faint">{ICON[elementTypeFor(f.type)]}</span>
@@ -271,6 +304,7 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
 }
 
 const short = (cls: string) => cls.slice(cls.lastIndexOf('.') + 1);
+const FIELD_KIND = { 'number-field': 'fields.numberField', 'date-field': 'fields.dateField', 'text-field': 'fields.textField' } as const;
 
 /** RD-6.1: the band whose banded sub-reports include this one, or null. */
 function bandedOwner(root: DesignerElement, id: string): DesignerElement | null {
@@ -282,14 +316,26 @@ function bandedOwner(root: DesignerElement, id: string): DesignerElement | null 
   return null;
 }
 
-/** RD-6.1: a sub-report's imported parameters (parent field or parameter → its own name). */
-const importsOf = (el: DesignerElement): { name: string; alias: string }[] =>
-  ((el as unknown as { inputMappings?: { name: string; alias: string }[] }).inputMappings ?? []).filter((m) => m.alias !== '*');
+/** RD-6.2: a sub-report's imports or exports; own: the side that receives the value. */
+function Passed({ title, list, own }: { title: string; list: ParameterMapping[] | undefined; own: 'name' | 'alias' }) {
+  const from = own === 'name' ? 'alias' : 'name';
+  return (
+    <div className="mb-1.5">
+      <div className="text-[11px] text-ink-faint">{title}</div>
+      {passesAll(list) ? <p className="text-xs">{t('dataTab.everyField')}</p> : !list?.length && <p className="text-xs text-ink-faint">{t('dataTab.none')}</p>}
+      {!passesAll(list) && (list ?? []).map((m) => (
+        <div key={m[own]} className="flex justify-between gap-2"><span className="truncate">{m[own]}</span><span className="shrink-0 truncate text-xs text-ink-faint">{m.name === m.alias ? '' : t('dataTab.from', { name: m[from] })}</span></div>
+      ))}
+    </div>
+  );
+}
 
 /** The report's data: its data sources with their queries (the one it uses marked), parameters and functions. */
-function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSource[]; edit: (op: Op) => boolean | void }) {
+function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSource[]; edit: (op: Op) => Edited }) {
   /** RD-4.1: the parameter editor. */
   const [params, setParams] = useState(false);
+  /** RD-6.2: the editor of a sub-report's imports and exports. */
+  const [mappings, setMappings] = useState(false);
   /** RD-5.1: the group editor. */
   const [groups, setGroups] = useState(false);
   /** RD-5.2: the function editor. */
@@ -301,20 +347,26 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
     <div className="flex flex-col gap-3 px-3 pb-3 text-[13px]">
       <Fields doc={doc} stored={stored} />
       <DataSourcesPanel doc={doc} stored={stored} edit={edit} />
-      {doc.focus ? (
-        // RD-6.1: a sub-report's parameters are what it imports from its parent (RD-6.2 edits them)
-        <section aria-label="Imported parameters">
-          <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> Imported from the parent</h3>
-          {importsOf(r).length === 0 && <p className="text-xs text-ink-faint">None</p>}
-          {importsOf(r).map((m) => (
-            <div key={`${m.name}>${m.alias}`} className="flex justify-between gap-2"><span className="truncate">{m.alias}</span><span className="shrink-0 truncate text-xs text-ink-faint">{m.name === m.alias ? '' : `from ${m.name}`}</span></div>
-          ))}
-        </section>
+      {doc.focus && (r.type === TOC || r.type === INDEX) ? (
+        // RD-11.1: what fills it comes from the report as it runs, not from parameters
+        <p className="text-xs text-ink-faint">{r.type === TOC
+          ? t('dataTab.toc')
+          : t('dataTab.index')}</p>
+      ) : doc.focus ? (
+        // RD-6.2: a sub-report's parameters are what it imports from its parent; it can also export to it
+        <>
+          <section aria-label={t('dataTab.subReportParameters')}>
+            <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> {t('dataTab.parameters')}<button aria-label={t('dataTab.editSubReportParameters')} title={t('dataTab.editSubReportParameters')} className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setMappings(true)}>{t('dataTab.edit')}</button></h3>
+            <Passed title={t('dataTab.imported')} list={r.inputMappings} own="alias" />
+            <Passed title={t('dataTab.exported')} list={r.exportMappings} own="name" />
+          </section>
+          <MappingEditor doc={doc} open={mappings} edit={edit} onClose={() => setMappings(false)} />
+        </>
       ) : (
         <>
-      <section aria-label="Parameters">
-        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> Parameters<button aria-label="Edit the parameters" title="Edit the parameters" className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setParams(true)}>Edit…</button></h3>
-        {doc.parameters.length === 0 && <p className="text-xs text-ink-faint">None</p>}
+      <section aria-label={t('dataTab.parameters')}>
+        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> {t('dataTab.parameters')}<button aria-label={t('dataTab.editParameters')} title={t('dataTab.editParameters')} className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setParams(true)}>{t('dataTab.edit')}</button></h3>
+        {doc.parameters.length === 0 && <p className="text-xs text-ink-faint">{t('dataTab.none')}</p>}
         {doc.parameters.map((p) => (
           <div key={p.name} className="flex justify-between gap-2"><span className="truncate">{p.name}{p.mandatory && <span className="text-danger"> *</span>}</span><span className="shrink-0 text-xs text-ink-faint">{short(p.valueType ?? p.class)}</span></div>
         ))}
@@ -322,18 +374,18 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
       <ParameterEditor doc={doc} open={params} edit={edit} onClose={() => setParams(false)} />
         </>
       )}
-      <section aria-label="Groups">
-        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><Rows3 size={12} /> Groups<button aria-label="Edit the groups" title="Edit the groups" className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setGroups(true)}>Edit…</button></h3>
+      <section aria-label={t('dataTab.groups')}>
+        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><Rows3 size={12} /> {t('dataTab.groups')}<button aria-label={t('dataTab.editGroups')} title={t('dataTab.editGroups')} className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setGroups(true)}>{t('dataTab.edit')}</button></h3>
         {specsOf(r).map((g, i) => (
-          <div key={g.id} className="flex justify-between gap-2" style={{ paddingLeft: i * 8 }}><span className="truncate">{g.name || '(no name)'}</span><span className="shrink-0 truncate text-xs text-ink-faint">{g.fields.join(', ') || 'whole report'}</span></div>
+          <div key={g.id} className="flex justify-between gap-2" style={{ paddingLeft: i * 8 }}><span className="truncate">{g.name || t('dataTab.noName')}</span><span className="shrink-0 truncate text-xs text-ink-faint">{g.fields.join(', ') || t('dataTab.wholeReport')}</span></div>
         ))}
       </section>
       <GroupEditor doc={doc} open={groups} edit={edit} onClose={() => setGroups(false)} />
-      <section aria-label="Functions">
-        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><FunctionSquare size={12} /> Functions<button aria-label="Edit the functions" title="Edit the functions" className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setFunctions(true)}>Edit…</button></h3>
-        {fns.length === 0 && <p className="text-xs text-ink-faint">None</p>}
+      <section aria-label={t('dataTab.functions')}>
+        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><FunctionSquare size={12} /> {t('dataTab.functions')}<button aria-label={t('dataTab.editFunctions')} title={t('dataTab.editFunctions')} className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setFunctions(true)}>{t('dataTab.edit')}</button></h3>
+        {fns.length === 0 && <p className="text-xs text-ink-faint">{t('dataTab.none')}</p>}
         {fns.map((f, i) => (
-          <div key={i} className="flex justify-between gap-2"><span className="truncate">{f.name ?? '(unnamed)'}</span><span className="shrink-0 text-xs text-ink-faint">{short(f.class)}</span></div>
+          <div key={i} className="flex justify-between gap-2"><span className="truncate">{f.name ?? t('dataTab.unnamed')}</span><span className="shrink-0 text-xs text-ink-faint">{short(f.class)}</span></div>
         ))}
       </section>
       <FunctionEditor doc={doc} open={functions} edit={edit} onClose={() => setFunctions(false)} />

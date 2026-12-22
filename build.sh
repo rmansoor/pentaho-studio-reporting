@@ -7,6 +7,8 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 PENTAHO_LIB="${PENTAHO_LIB:-$HOME/Downloads/pentaho-server/tomcat/webapps/pentaho/WEB-INF/lib}"
 PENTAHO_VERSION="${PENTAHO_VERSION:-$(ls "$PENTAHO_LIB" | sed -n 's/^pentaho-platform-core-\(.*\)\.jar$/\1/p' | head -1)}"
 JACKSON_VERSION="${JACKSON_VERSION:-$(ls "$PENTAHO_LIB" | sed -n 's/^jackson-databind-\(.*\)\.jar$/\1/p' | head -1)}"
+GUAVA_VERSION="${GUAVA_VERSION:-$(ls "$PENTAHO_LIB" | sed -n 's/^guava-\(.*\)\.jar$/\1/p' | head -1)}"
+FAILUREACCESS_VERSION="${FAILUREACCESS_VERSION:-$(ls "$PENTAHO_LIB" | sed -n 's/^failureaccess-\(.*\)\.jar$/\1/p' | head -1)}"
 MVN_SETTINGS="${MVN_SETTINGS:-$ROOT/../maven-config/settings.xml}"
 # The studio-common version to bundle: the sibling checkout's VERSION (0.1.0 for one from before VERSION existed).
 COMMON_VERSION="${COMMON_VERSION:-$(tr -d ' \t\r\n' 2>/dev/null < "$ROOT/../pentaho-studio-common/VERSION" || echo 0.1.0)}"
@@ -16,7 +18,7 @@ export JAVA_HOME
 
 if [[ "${SKIP_BACKEND:-0}" != "1" ]]; then
   (cd "$ROOT/backend" && mvn -q -B ${MVN_SETTINGS:+-s "$MVN_SETTINGS"} -Dpentaho.lib="$PENTAHO_LIB" \
-    -Dpentaho.version="$PENTAHO_VERSION" -Djackson.version="$JACKSON_VERSION" -Dstudio-common.version="$COMMON_VERSION" package)
+    -Dpentaho.version="$PENTAHO_VERSION" -Djackson.version="$JACKSON_VERSION" -Dguava.version="$GUAVA_VERSION" -Dfailureaccess.version="$FAILUREACCESS_VERSION" -Dstudio-common.version="$COMMON_VERSION" package)
 fi
 if [[ "${SKIP_WEB:-0}" != "1" ]]; then
   (cd "$ROOT/frontend" && npm run -s build)
@@ -25,6 +27,8 @@ fi
 OUT="$ROOT/dist/studio-reporting"
 rm -rf "$OUT" && mkdir -p "$OUT/lib" "$OUT/resources/web"
 cp "$ROOT/plugin/plugin.xml" "$ROOT/plugin/plugin.spring.xml" "$OUT/"
+# The New menu labels (overlay resource bundle: content/studio-reporting/resources/messages[_<lang>].properties, CWBA-54)
+cp "$ROOT"/plugin/resources/messages*.properties "$OUT/resources/"
 cp "$ROOT/backend/target/studio-reporting-backend.jar" "$COMMON_JAR" "$OUT/lib/"
 cp -R "$ROOT/frontend/dist/." "$OUT/resources/web/"
 # version.xml (the Pentaho plugin convention) says which build is installed: VERSION, branch and commit.

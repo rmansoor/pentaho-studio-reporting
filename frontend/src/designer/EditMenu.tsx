@@ -5,7 +5,8 @@ import { copyClip, copyable, parseClip, pasteFormatOps, pasteOps, recalled, reme
 import type { DesignerDocument, DesignerElement, DesignerMetadata } from './designerApi';
 import { insertTarget } from './paletteModel';
 import { find } from './subreports';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
+import { designerTexts as t } from '../i18n/designer';
 
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 
@@ -17,7 +18,7 @@ export function useClipboard({ doc, selection, setSelection, edit, md, duplicate
   doc: DesignerDocument;
   selection: string[];
   setSelection: (ids: string[]) => void;
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
   md?: DesignerMetadata;
   duplicateOffset: number;
 }) {
@@ -35,7 +36,7 @@ export function useClipboard({ doc, selection, setSelection, edit, md, duplicate
 
   const copy = (): Clip | null => {
     const c = copyClip(doc, selection);
-    if (!c) toast('Select elements in a band to copy them', 'error');
+    if (!c) toast(t('edit.selectToCopy'), 'error');
     else remember(c);
     return c;
   };
@@ -51,25 +52,25 @@ export function useClipboard({ doc, selection, setSelection, edit, md, duplicate
   };
   const pasteClip = (clip: Clip, band: DesignerElement, offset?: { x: number; y: number }) => {
     const r = pasteOps(clip, doc, band, offset);
-    if (r.refused.length) toast(`Not pasted: ${r.refused.join('; ')}`, 'error');
+    if (r.refused.length) toast(t('edit.notPasted', { reasons: r.refused.join('; ') }), 'error');
     if (!r.ops.length) return;
     if (edit({ kind: 'batch', ops: r.ops }) === false) return;
     if (r.notes.length) toast(`${r.notes.join('. ')}.`);
     setSelection(r.ids);
     if (r.missingFields.length) {
-      toast(`${r.missingFields.join(', ')} ${r.missingFields.length === 1 ? "isn't" : "aren't"} used in this report yet: check that its query has ${r.missingFields.length === 1 ? 'it' : 'them'}`, 'error');
+      toast(t('edit.missingFields', { count: r.missingFields.length, fields: r.missingFields.join(', ') }), 'error');
     }
   };
   const paste = (text?: string | null) => {
     const parsed = parseClip(text ?? recalled());
     if ('error' in parsed) return toast(parsed.error, 'error');
     const band = insertTarget(doc.report, selection[selection.length - 1] ?? 'r');
-    if (!band) return toast('Select a band (or an element in one) to paste into', 'error');
+    if (!band) return toast(t('edit.selectBandToPaste'), 'error');
     pasteClip(parsed.clip, band);
   };
   const duplicate = () => {
     const els = copyable(doc.report, selection);
-    if (!els.length) return toast('Select elements in a band to duplicate them', 'error');
+    if (!els.length) return toast(t('edit.selectToDuplicate'), 'error');
     // each next to itself, in its own band, as one undo step
     const ops: Op[] = [];
     const ids: string[] = [];
@@ -85,14 +86,14 @@ export function useClipboard({ doc, selection, setSelection, edit, md, duplicate
       ids.push(...r.ids);
       refused.push(...r.refused);
     }
-    if (refused.length) toast(`Not duplicated: ${refused.join('; ')}`, 'error');
+    if (refused.length) toast(t('edit.notDuplicated', { reasons: refused.join('; ') }), 'error');
     if (ops.length && edit({ kind: 'batch', ops }) !== false) setSelection(ids);
   };
   const pasteFormat = (text?: string | null) => {
     const parsed = parseClip(text ?? recalled());
     if ('error' in parsed) return toast(parsed.error, 'error');
     const targets = copyable(doc.report, selection);
-    if (!targets.length) return toast('Select the elements to give the copied format', 'error');
+    if (!targets.length) return toast(t('edit.selectToFormat'), 'error');
     const ops = pasteFormatOps(parsed.clip.elements[0], targets, md);
     if (ops.length) edit({ kind: 'batch', ops });
   };
@@ -104,7 +105,7 @@ export function useClipboard({ doc, selection, setSelection, edit, md, duplicate
       if (edit({ kind: 'batch', ops: ids.map((id) => ({ kind: 'delete' as const, id })) }) !== false) setSelection([doc.report.id]);
       return;
     }
-    if (!remove(copyable(doc.report, selection))) toast('Select elements in a band to delete them', 'error');
+    if (!remove(copyable(doc.report, selection))) toast(t('edit.selectToDelete'), 'error');
   };
 
   // keys and the browser's clipboard events, while the canvas (not a field or a dialog) has the focus
@@ -162,14 +163,14 @@ export function useClipboard({ doc, selection, setSelection, edit, md, duplicate
 
 export function EditMenu({ actions, has }: { actions: ReturnType<typeof useClipboard>; has: boolean }) {
   return (
-    <Menu trigger={<Button size="sm" variant="ghost" aria-label="Edit"><Pencil size={15} /> Edit</Button>} items={[
-      { label: 'Cut', icon: <Scissors size={14} />, hint: `${mod}X`, disabled: !has, onSelect: actions.cut },
-      { label: 'Copy', icon: <Copy size={14} />, hint: `${mod}C`, disabled: !has, onSelect: () => { const c = actions.copy(); if (c) void navigator.clipboard?.writeText(JSON.stringify(c)).catch(() => undefined); } },
-      { label: 'Paste', icon: <ClipboardPaste size={14} />, hint: `${mod}V`, onSelect: () => actions.paste() },
-      { label: 'Duplicate', icon: <CopyPlus size={14} />, hint: `${mod}D`, disabled: !has, onSelect: actions.duplicate },
-      { label: 'Paste format', icon: <Paintbrush size={14} />, hint: `${mod}⇧V`, disabled: !has, onSelect: () => actions.pasteFormat() },
+    <Menu trigger={<Button size="sm" variant="ghost" aria-label={t('edit.menu')}><Pencil size={15} /> {t('edit.menu')}</Button>} items={[
+      { label: t('edit.cut'), icon: <Scissors size={14} />, hint: `${mod}X`, disabled: !has, onSelect: actions.cut },
+      { label: t('edit.copy'), icon: <Copy size={14} />, hint: `${mod}C`, disabled: !has, onSelect: () => { const c = actions.copy(); if (c) void navigator.clipboard?.writeText(JSON.stringify(c)).catch(() => undefined); } },
+      { label: t('edit.paste'), icon: <ClipboardPaste size={14} />, hint: `${mod}V`, onSelect: () => actions.paste() },
+      { label: t('edit.duplicate'), icon: <CopyPlus size={14} />, hint: `${mod}D`, disabled: !has, onSelect: actions.duplicate },
+      { label: t('edit.pasteFormat'), icon: <Paintbrush size={14} />, hint: `${mod}⇧V`, disabled: !has, onSelect: () => actions.pasteFormat() },
       { separator: true },
-      { label: 'Delete', icon: <Trash2 size={14} />, hint: 'Del', disabled: !has, onSelect: actions.del, danger: true },
+      { label: t('edit.delete'), icon: <Trash2 size={14} />, hint: 'Del', disabled: !has, onSelect: actions.del, danger: true },
     ]} />
   );
 }

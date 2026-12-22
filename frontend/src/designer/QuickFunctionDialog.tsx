@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Button, Modal, toast } from '@studio/common/components/ui';
 import type { DesignerDocument } from './designerApi';
-import type { Op } from './ops';
+import type { Op, Edited } from './ops';
 import { QUICK, QUICK_KINDS, numericField, quickOps, scopes, type QuickKind } from './quickFunctions';
+import { propertiesTexts as t } from '../i18n/properties';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
 const label = 'flex flex-col gap-1 text-xs text-ink-soft';
@@ -15,7 +16,7 @@ export function QuickFunctionDialog({ doc, elementId, onClose, edit, onAdded }: 
   doc: DesignerDocument;
   elementId: string | null;
   onClose: () => void;
-  edit: (op: Op) => boolean | void;
+  edit: (op: Op) => Edited;
   onAdded?: (name: string) => void;
 }) {
   const options = scopes(doc);
@@ -41,17 +42,17 @@ export function QuickFunctionDialog({ doc, elementId, onClose, edit, onAdded }: 
     }
   };
   return (
-    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={`Add a total for ${field ?? 'the field'}`} width={460}
-      description={QUICK[kind].where === 'footer' ? 'A function and a field showing it, in the footer you choose, under this column.' : 'A function and a field showing it, under this field in the details.'}
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={apply} disabled={!field}>Add</Button></>}>
+    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={field ? t('total.title', { field }) : t('total.titleNoField')} width={460}
+      description={QUICK[kind].where === 'footer' ? t('total.inFooter') : t('total.inDetails')}
+      footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button onClick={apply} disabled={!field}>{t('common.add')}</Button></>}>
       <div className="flex flex-col gap-3">
-        <label className={label}>Function
-          <select aria-label="Function" className={input} value={kind} onChange={(e) => setKind(e.target.value as QuickKind)}>
-            {QUICK_KINDS.map((k) => <option key={k} value={k}>{QUICK[k].label}</option>)}
+        <label className={label}>{t('total.function')}
+          <select aria-label={t('total.function')} className={input} value={kind} onChange={(e) => setKind(e.target.value as QuickKind)}>
+            {QUICK_KINDS.map((k) => <option key={k} value={k}>{t(`total.kinds.${k}`)}</option>)}
           </select>
         </label>
-        <label className={label}>{QUICK[kind].where === 'footer' ? 'For' : 'Starting again with'}
-          <select aria-label="For" className={input} value={scope} onChange={(e) => setScope(e.target.value)}>
+        <label className={label}>{QUICK[kind].where === 'footer' ? t('total.for') : t('total.startingAgain')}
+          <select aria-label={t('total.for')} className={input} value={scope} onChange={(e) => setScope(e.target.value)}>
             {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
           </select>
         </label>

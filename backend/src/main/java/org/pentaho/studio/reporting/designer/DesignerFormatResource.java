@@ -18,7 +18,8 @@ public class DesignerFormatResource {
   private static final int MAX_BODY = 16 * 1024;
 
   /**
-   * RD-2.5 (CWBA-243): POST .../format/conditional {path, field, rules, group, groupFields, format}: Quick report's
+   * RD-2.5 (CWBA-243): POST .../format/conditional {path, field, rules, group, groupFields, format}, and
+   * {settings, rebuilt} after a Quick change: Quick report's
    * conditional formatting rules compiled for a designer element (see {@link DesignerConditional}).
    */
   @POST
@@ -26,7 +27,7 @@ public class DesignerFormatResource {
   @Consumes( MediaType.APPLICATION_JSON )
   @Produces( MediaType.APPLICATION_JSON )
   public Response conditional( String body ) {
-    if ( body == null || body.length() > MAX_BODY ) {
+    if ( body == null || body.length() > MAX_BODY + QuickSettings.MAX_BYTES ) {
       return Json.error( 413, "The request is too large" );
     }
     JsonNode req;
@@ -34,6 +35,9 @@ public class DesignerFormatResource {
       req = Json.parse( body );
     } catch ( RuntimeException e ) {
       return Json.error( 400, "The request isn't valid JSON" );
+    }
+    if ( !QuickBase.in( req ) && body.length() > MAX_BODY ) {
+      return Json.error( 413, "The request is too large" );
     }
     String path = Json.text( req, "path", null );
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
@@ -55,19 +59,14 @@ public class DesignerFormatResource {
       if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
         return Json.error( 413, "The report is too large to open in the web designer" );
       }
-      String version = f.getVersionId() != null ? String.valueOf( f.getVersionId() )
-        : String.valueOf( f.getLastModifiedDate() == null ? 0 : f.getLastModifiedDate().getTime() );
-      org.pentaho.reporting.engine.classic.core.MasterReport report = org.pentaho.studio.reporting.designer.layout.ReportCache.get(
-        org.pentaho.studio.reporting.designer.layout.ReportCache.key( user, path, version ), () -> {
-          try ( java.io.InputStream in = repo.getDataForRead( f.getId(),
-            org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData.class ).getInputStream() ) {
-            byte[] bytes = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
-            return new org.pentaho.studio.reporting.designer.layout.ReportCache.Parsed( DocumentIO.parse( bytes ), bytes.length );
-          }
-        } );
+      org.pentaho.reporting.engine.classic.core.MasterReport report = QuickBase.report( repo, f, user, req );
       return Json.ok( DesignerConditional.compile( req, report ) );
-    } catch ( DocumentApplier.Refused r ) {
+    } catch ( PrptLimits.TooLarge t ) {
+      return Json.error( 413, t.getMessage() );
+    } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
       return Json.error( 400, r.getMessage() );
+    } catch ( SecurityException e ) {
+      return Json.error( 403, e.getMessage() );
     } catch ( Exception e ) {
       return Json.error( 500, "The rules couldn't be compiled" );
     } finally {

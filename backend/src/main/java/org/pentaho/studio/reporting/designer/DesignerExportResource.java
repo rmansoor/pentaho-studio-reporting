@@ -84,8 +84,12 @@ public class DesignerExportResource {
       return Json.error( s.reason.status, message( s.reason ) );
     } catch ( Refusal r ) {
       return Json.error( r.status, r.getMessage() );
-    } catch ( DocumentApplier.Refused r ) {
+    } catch ( PrptLimits.TooLarge t ) {
+      return Json.error( 413, t.getMessage() );
+    } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
       return Json.error( 400, r.getMessage() );
+    } catch ( SecurityException e ) {
+      return Json.error( 403, e.getMessage() );
     } catch ( Exception | StackOverflowError e ) {
       String id = UUID.randomUUID().toString().substring( 0, 8 );
       LOG.error( "A report export failed [" + id + "]: " + PreviewRules.kinds( e ) );
@@ -133,6 +137,7 @@ public class DesignerExportResource {
     if ( DesignerResource.changed( f, req ) ) {
       throw new Refusal( 409, "The report was changed since you opened it; reopen it to see the changes" );
     }
+    QuickBase.check( repo, f, req );
     Semaphore slot = OpenLimit.acquire( DesignerResource.currentUser() );
     if ( slot == null ) {
       throw new Refusal( 429, OpenLimit.busyMessage() );
@@ -145,7 +150,7 @@ public class DesignerExportResource {
       if ( stored.length > DocumentIO.MAX_BYTES ) {
         throw new Refusal( 413, "The report is too large to open in the web designer" );
       }
-      byte[] prpt = ReportPreview.edited( stored, req.get( "document" ) );
+      byte[] prpt = QuickBase.edited( stored, req );
       if ( prpt == null ) {
         return stored;
       }

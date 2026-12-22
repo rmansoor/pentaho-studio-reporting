@@ -1,6 +1,8 @@
-import type { DataSource, DesignerElement, MdxSource, MqlQuery, SqlConnection, SqlSource, StaticTable } from './designerApi';
+import { mdxParameter as commonMdxParameter } from '@studio/common/report/QueryPanel';
+import type { CdaSource, PdiSource, SequenceQuery, XmlSource, DataSource, DesignerElement, MdxSource, MqlQuery, SqlConnection, SqlSource, StaticTable } from './designerApi';
 import { newId } from './ops';
 import type { Op } from './ops';
+import { en, sourcesTexts as st } from '../i18n/sources';
 
 /**
  * The data sources panel's model (RD-3.1, CWBA-245): the edits a report's data sources and active query take, as
@@ -14,8 +16,8 @@ export const MAX_QUERIES = 200;
 
 export function nameReason(name: string, others: string[]): string | null {
   // eslint-disable-next-line no-control-regex
-  if (!name.trim() || name.length > MAX_NAME || /[\u0000-\u001f\u007f]/.test(name)) return `A query name is 1 to ${MAX_NAME} characters, without control characters`;
-  if (others.includes(name)) return `There's already a query named ${name}`;
+  if (!name.trim() || name.length > MAX_NAME || /[\u0000-\u001f\u007f]/.test(name)) return st('reasons.queryName', { max: String(MAX_NAME) });
+  if (others.includes(name)) return st('reasons.queryTaken', { name });
   return null;
 }
 
@@ -23,8 +25,8 @@ const op = (report: DesignerElement, dataSources: DataSource[], query: string | 
 const sources = (report: DesignerElement) => structuredClone(report.dataSources ?? []);
 const need = (list: DataSource[], id: string) => {
   const s = list.find((x) => x.id === id);
-  if (!s) throw new Error(`No data source ${id}`);
-  if (!s.editable) throw new Error(s.readOnly ?? 'This data source is kept as it is; edit it in Report Designer');
+  if (!s) throw new Error(st('reasons.noSource', { id }));
+  if (!s.editable) throw new Error(s.readOnly ?? st('reasons.keptAsIs'));
   return s;
 };
 
@@ -37,7 +39,7 @@ export function setActive(report: DesignerElement, query: string): Op {
 export function addQuery(report: DesignerElement, sourceId: string): { op: Op; name: string } {
   const list = sources(report);
   const s = need(list, sourceId);
-  if (s.queries.length >= MAX_QUERIES) throw new Error(`A data source has at most ${MAX_QUERIES} queries`);
+  if (s.queries.length >= MAX_QUERIES) throw new Error(st('reasons.tooManyQueries', { max: String(MAX_QUERIES) }));
   const all = list.flatMap((x) => x.queries);
   let n = s.queries.length + 1;
   while (all.includes(`Query ${n}`)) n++;
@@ -60,7 +62,7 @@ export function renameQuery(report: DesignerElement, sourceId: string, from: str
   const why = nameReason(to, s.queries.filter((q) => q !== from));
   if (why) throw new Error(why);
   const i = s.queries.indexOf(from);
-  if (i < 0) throw new Error(`No query ${from}`);
+  if (i < 0) throw new Error(st('reasons.noQuery', { name: from }));
   s.queries[i] = to;
   const renamed = { ...(s.renamed ?? {}) };
   const origin = renamed[from] ?? from;
@@ -164,15 +166,15 @@ export function schemeOf(url: string | undefined): string | null {
 
 /** What the editor checks before applying (the server checks again, with the policy and the approved list). */
 export function connectionReason(c: SqlConnection): string | null {
-  if (c.kind === 'jndi') return c.name ? null : 'Choose a connection';
+  if (c.kind === 'jndi') return c.name ? null : st('reasons.chooseConnection');
   if (c.kind === 'jdbc') {
-    if (!c.url || !/^jdbc:/i.test(c.url)) return 'A JDBC URL starts with jdbc:';
+    if (!c.url || !/^jdbc:/i.test(c.url)) return st('reasons.jdbcUrl');
     const sc = schemeOf(c.url);
-    if (c.driver && sc && DRIVERS[sc] && !DRIVERS[sc].includes(c.driver)) return `${c.driver} isn't a driver for jdbc:${sc}`;
-    if (c.url.includes('********') && c.urlHidden === undefined) return 'Type the URL\'s hidden part again';
+    if (c.driver && sc && DRIVERS[sc] && !DRIVERS[sc].includes(c.driver)) return st('reasons.notDriver', { driver: c.driver, scheme: sc });
+    if (c.url.includes('********') && c.urlHidden === undefined) return st('reasons.hiddenUrl');
     return null;
   }
-  return 'This kind of connection is edited in Report Designer';
+  return st('reasons.otherConnection');
 }
 
 /**
@@ -213,34 +215,53 @@ export function newMqlSource(domain: string, model: string, taken: string[]): Da
   };
 }
 
+/**
+ * A blank canvas made on a model (New report, CWBA-383): a Metadata data source on the model's domain with no query
+ * yet, since the server saves no Metadata query without columns. The model is kept on the report in a studio attribute,
+ * and the source's first query starts on it.
+ */
+export const START_NS = 'http://studio.pentaho.org/namespaces/designer/1.0';
+export const START_MODEL = 'metadata-model';
+
+export function startMqlSource(domain: string): DataSource {
+  return { id: newId(), class: PMD_CLASS, label: 'Metadata', queries: [], editable: true, readOnly: null, mql: { domain, texts: {}, builder: {}, scripts: {}, globalScript: null } };
+}
+
+/** The model the report was started on, if it is in this domain (kept as "domain/model"). */
+export function startModel(report: DesignerElement, domain: string): string | null {
+  const v = report.attributes[START_NS]?.[START_MODEL];
+  if (typeof v !== 'string' || !v.startsWith(`${domain}/`)) return null;
+  return v.slice(domain.length + 1) || null;
+}
+
 /** The conditions that can read a report parameter (MqlFormula.buildParam on the server). */
 const PARAMETER_OPS = ['EQUAL', 'NOT_EQUAL', 'IN', 'NOT_IN', 'GT', 'GTE', 'LT', 'LTE'];
 
 /** Why a builder query can't be applied (the server checks again and builds the MQL), or null. */
 export function mqlReason(q: MqlQuery | null, text: string): string | null {
   if (q) {
-    if (!q.model) return 'Choose a model';
-    if (!q.columns.length) return 'Add at least one column';
+    if (!q.model) return st('reasons.chooseModel');
+    if (!q.columns.length) return st('reasons.addColumn');
     for (const f of q.filters) {
-      if (f.param && !/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.test(f.param)) return `${f.param}: a parameter name is letters, digits, _ and -`;
+      if (f.param && !/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.test(f.param)) return st('reasons.parameterName', { name: f.param });
       if (f.param && !PARAMETER_OPS.includes(f.op)) {
-        return f.op === 'BETWEEN' ? `The filter on ${f.column}: 'between' can't read one parameter; add two filters, 'at least' and 'at most', each with its own`
-          : `The filter on ${f.column} can't read a parameter: choose equals, is one of, greater, less, at least or at most`;
+        return f.op === 'BETWEEN' ? st('reasons.betweenParameter', { column: f.column })
+          : st('reasons.filterParameter', { column: f.column });
       }
       const twin = f.param && f.values.length ? q.filters.find((o) => o !== f && o.param === f.param && o.values.length && o.values.join('\n') !== f.values.join('\n')) : undefined;
-      if (twin) return `Two filters read the parameter ${f.param} with different default values: give both the same one, or a parameter each`;
-      if (!['IS_NULL', 'NOT_NULL'].includes(f.op) && !f.values.length && !f.param) return `The filter on ${f.column} needs a value`;
+      if (twin) return st('reasons.twinParameter', { name: f.param });
+      if (!['IS_NULL', 'NOT_NULL'].includes(f.op) && !f.values.length && !f.param) return st('reasons.needsValue', { column: f.column });
     }
     return null;
   }
-  return text.trim() && !/^\s*(<\?xml[^>]*>\s*)?<mql[\s/>]/.test(text) ? 'MQL is an <mql> document' : null;
+  return text.trim() && !/^\s*(<\?xml[^>]*>\s*)?<mql[\s/>]/.test(text) ? st('reasons.mqlDocument') : null;
 }
 
 /** A readable line for a builder filter. */
 export function filterText(f: MqlQuery['filters'][number], label: (col: string) => string): string {
-  const ops: Record<string, string> = { EQUAL: '=', NOT_EQUAL: '\u2260', IN: 'in', NOT_IN: 'not in', GT: '>', GTE: '\u2265', LT: '<', LTE: '\u2264', BETWEEN: 'between', CONTAINS: 'contains', BEGINSWITH: 'begins with', ENDSWITH: 'ends with', IS_NULL: 'is empty', NOT_NULL: 'is not empty' };
+  const ops: Record<string, string> = { EQUAL: '=', NOT_EQUAL: '\u2260', IN: st('filter.in'), NOT_IN: st('filter.notIn'), GT: '>', GTE: '\u2265', LT: '<', LTE: '\u2264', BETWEEN: st('filter.between'), CONTAINS: st('filter.contains'), BEGINSWITH: st('filter.beginsWith'), ENDSWITH: st('filter.endsWith'), IS_NULL: st('filter.isEmpty'), NOT_NULL: st('filter.isNotEmpty') };
   const what = f.aggregation && f.aggregation !== 'NONE' ? `${f.aggregation}(${label(f.column)})` : label(f.column);
-  const val = f.param ? `\${${f.param}}${f.values.length ? ` (default ${f.values.join(', ')})` : ''}` : f.values.join(', ');
+  const val = f.param ? `\${${f.param}}${f.values.length ? ` ${st('filter.default', { values: f.values.join(', ') })}` : ''}` : f.values.join(', ');
   return `${what} ${ops[f.op] ?? f.op} ${['IS_NULL', 'NOT_NULL'].includes(f.op) ? '' : val}`.trim();
 }
 
@@ -253,7 +274,8 @@ export const MDX_CLASS: Record<MdxSource['mode'], string> = {
 
 /** A source in another mode (another Mondrian kind, the same connection and queries). */
 export function withMode(s: DataSource, mode: MdxSource['mode']): DataSource {
-  if (!s.mdx || s.mdx.family !== 'mondrian') throw new Error('Only Mondrian sources change their mode');
+  if (s.mdx?.family === 'olap4j' && s.id.startsWith('new')) return { ...s, class: OLAP4J_CLASS[mode], mdx: { ...s.mdx, mode } };
+  if (!s.mdx || s.mdx.family !== 'mondrian') throw new Error(st('reasons.mondrianOnly'));
   return { ...s, class: MDX_CLASS[mode], mdx: { ...s.mdx, mode } };
 }
 
@@ -276,8 +298,7 @@ export function approvedCatalog(name: string | null | undefined, approved: strin
 
 /** A Mondrian Parameter() for a report parameter, as the MDX guard accepts. */
 export function mdxParameter(name: string, valueType: string | null): string {
-  const numeric = /Integer|Long|Double|Float|BigDecimal|Number|Short/.test(valueType ?? '');
-  return `Parameter("${name}", ${numeric ? 'NUMERIC' : 'STRING'}, ${numeric ? '0' : '""'})`;
+  return commonMdxParameter(name, /Integer|Long|Double|Float|BigDecimal|Number|Short/.test(valueType ?? ''));
 }
 
 /** RD-3.5: the column types the table editor offers (the server's TableSources.TYPES), with labels. */
@@ -286,43 +307,63 @@ export const TABLE_TYPES: [string, string][] = [
   ['java.lang.Double', 'Decimal'], ['java.lang.Float', 'Float'], ['java.math.BigDecimal', 'Exact decimal'], ['java.lang.Number', 'Number'],
   ['java.lang.Boolean', 'True/false'], ['java.util.Date', 'Date'], ['java.sql.Date', 'Date (SQL)'], ['java.sql.Timestamp', 'Timestamp'], ['java.lang.Object', 'Any (text)'],
 ];
+const TYPE_KEYS: Record<string, keyof typeof en.table.types> = {
+  'java.lang.String': 'text', 'java.lang.Integer': 'integer', 'java.lang.Long': 'long', 'java.lang.Short': 'short', 'java.lang.Double': 'double',
+  'java.lang.Float': 'float', 'java.math.BigDecimal': 'bigDecimal', 'java.lang.Number': 'number', 'java.lang.Boolean': 'boolean', 'java.util.Date': 'date',
+  'java.sql.Date': 'sqlDate', 'java.sql.Timestamp': 'timestamp', 'java.lang.Object': 'object',
+};
+/** A column type's label in the user's language (TABLE_TYPES holds the English ones). */
+export const typeLabel = (type: string): string => {
+  const k = TYPE_KEYS[type];
+  return k ? st(`table.types.${k}`) : type;
+};
 export const TABLE_LIMITS = { columns: 100, rows: 10_000, cell: 4_000, cells: 200_000 };
 export const TABLE_CLASS = 'org.pentaho.reporting.engine.classic.core.TableDataFactory';
 
 /** Why a value can't be one of a column type (the server converts again), or null. */
 export function valueReason(type: string, v: string | null): string | null {
-  if (v === null || v.trim() === '' || type === 'java.lang.String' || type === 'java.lang.Object') return v && v.length > TABLE_LIMITS.cell ? `At most ${TABLE_LIMITS.cell} characters` : null;
+  if (v === null || v.trim() === '' || type === 'java.lang.String' || type === 'java.lang.Object') return v && v.length > TABLE_LIMITS.cell ? st('reasons.atMostChars', { max: String(TABLE_LIMITS.cell) }) : null;
   const t = v.trim();
-  if (['java.lang.Integer', 'java.lang.Long', 'java.lang.Short'].includes(type)) return /^-?\d+$/.test(t) ? null : 'A whole number';
-  if (['java.lang.Double', 'java.lang.Float', 'java.math.BigDecimal', 'java.lang.Number'].includes(type)) return /^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t) ? null : 'A number';
-  if (type === 'java.lang.Boolean') return /^(true|false)$/i.test(t) ? null : 'true or false';
+  if (['java.lang.Integer', 'java.lang.Long', 'java.lang.Short'].includes(type)) return /^-?\d+$/.test(t) ? null : st('reasons.wholeNumber');
+  if (['java.lang.Double', 'java.lang.Float', 'java.math.BigDecimal', 'java.lang.Number'].includes(type)) return /^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t) ? null : st('reasons.aNumber');
+  if (type === 'java.lang.Boolean') return /^(true|false)$/i.test(t) ? null : st('reasons.trueFalse');
   if (['java.util.Date', 'java.sql.Date', 'java.sql.Timestamp'].includes(type)) {
     const m = /^(\d{4})-(\d{2})-(\d{2})(T\d{2}:\d{2}:\d{2}(\.\d{3})?)?$/.exec(t);
-    if (!m) return 'A date, yyyy-MM-dd';
+    if (!m) return st('reasons.aDate');
     const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-    return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? null : 'Not a date';
+    return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? null : st('reasons.notDate');
   }
-  return 'A type the editor doesn\'t offer';
+  return st('reasons.unknownType');
 }
 
 /** Why a table can't be applied, or null (the first problem, with where it is). */
 export function tableReason(t: StaticTable): string | null {
   if (t.columns.length > TABLE_LIMITS.columns || t.rows.length > TABLE_LIMITS.rows || t.columns.length * t.rows.length > TABLE_LIMITS.cells) {
-    return `A table has at most ${TABLE_LIMITS.columns} columns, ${TABLE_LIMITS.rows} rows and ${TABLE_LIMITS.cells} values`;
+    return st('reasons.tableLimits', { columns: String(TABLE_LIMITS.columns), rows: String(TABLE_LIMITS.rows), cells: String(TABLE_LIMITS.cells) });
   }
   const names = t.columns.map((c) => c.name);
   // eslint-disable-next-line no-control-regex
   const badName = t.columns.findIndex((c, i) => !c.name.trim() || c.name.length > 200 || /[\u0000-\u001f\u007f]/.test(c.name) || names.indexOf(c.name) !== i);
-  if (badName >= 0) return `Column ${badName + 1} needs its own name`;
+  if (badName >= 0) return st('reasons.columnName', { n: badName + 1 });
   const badType = t.columns.find((c) => !TABLE_TYPES.some(([v]) => v === c.type));
-  if (badType) return `${badType.name}: choose a type`;
+  if (badType) return st('reasons.chooseType', { name: badType.name });
   for (let r = 0; r < t.rows.length; r++) {
     for (let c = 0; c < t.columns.length; c++) {
       const why = valueReason(t.columns[c].type, t.rows[r][c] ?? null);
-      if (why) return `Row ${r + 1}, ${t.columns[c].name}: ${why}`;
+      if (why) return st('reasons.rowCell', { n: String(r + 1), name: t.columns[c].name, problem: why });
     }
   }
   return null;
+}
+
+/**
+ * The empty Table "default" a new report starts with (the engine's MasterReport makes it; CWBA-596). Nothing reads it:
+ * a blank canvas started on a model drops it, so the model's first query becomes the report's query.
+ */
+export function isStarterTable(s: DataSource): boolean {
+  if (s.class !== TABLE_CLASS || s.queries.length !== 1 || s.queries[0] !== 'default') return false;
+  const t = s.table?.tables.default;
+  return !t || (t.columns.length === 0 && t.rows.length === 0);
 }
 
 /** A new table data source with one table. */
@@ -332,4 +373,149 @@ export function newTableSource(taken: string[]): DataSource {
   const q = `Query ${n}`;
   return { id: newId(), class: TABLE_CLASS, label: 'Table', queries: [q], editable: true, readOnly: null,
     table: { tables: { [q]: { columns: [{ name: 'Column 1', type: 'java.lang.String' }], rows: [[null]] } } } };
+}
+
+/** RD-13.2: the XML (XPath) data source. */
+export const XML_CLASS = 'org.pentaho.reporting.engine.classic.extensions.datasources.xpath.XPathDataFactory';
+
+/**
+ * Why an XML file's path isn't kept (as the server checks it), or null: one of the report's files (data/c.xml) or a
+ * repository file (/public/c.xml); no web addresses or server files, no empty parts, . or .., and a .xml name.
+ */
+export function xmlPathReason(path: string): string | null {
+  const p = path.trim();
+  if (!p) return st('reasons.chooseXml');
+  if (p.length > 1000 || /[\x00-\x1f\x7f]/.test(p)) return st('reasons.pathLength');
+  if (p.includes(':') || p.includes('\\') || p.startsWith('//')) return st('reasons.reportOrRepository');
+  if ((p.startsWith('/') ? p.slice(1) : p).split('/').some((x) => x === '' || x === '.' || x === '..')) return st('reasons.emptyPart');
+  if (!p.toLowerCase().endsWith('.xml')) return st('reasons.xmlFile');
+  return null;
+}
+
+/** A new XML data source with one query that lists the file's rows. */
+export function newXmlSource(file: string, taken: string[]): DataSource {
+  let n = 1;
+  while (taken.includes(`Query ${n}`)) n++;
+  const q = `Query ${n}`;
+  const xml: XmlSource = { file, queries: { [q]: { xpath: '/*/*', legacy: false } } };
+  return { id: newId(), class: XML_CLASS, label: 'XML', queries: [q], editable: true, readOnly: null, xml };
+}
+
+/** RD-13.1: the PDI (Kettle) data source. */
+export const PDI_CLASS = 'org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory';
+
+/** Why a transformation path isn't kept (as the server checks it), or null: a repository .ktr file. */
+export function pdiPathReason(path: string): string | null {
+  const p = path.trim();
+  if (!p) return st('reasons.chooseTransformation');
+  if (!p.startsWith('/') || p.startsWith('//') || p.includes(':') || p.includes('\\') || p.length > 1000) return st('reasons.repositoryKtr', { example: '/public/datasets/transformations/sales.ktr' });
+  if (p.slice(1).split('/').some((x) => x === '' || x === '.' || x === '..')) return st('reasons.emptyPart');
+  if (!p.toLowerCase().endsWith('.ktr')) return st('reasons.ktrFile');
+  return null;
+}
+
+/** A new PDI data source with one query on a transformation. */
+export function newPdiSource(file: string, taken: string[]): DataSource {
+  let n = 1;
+  while (taken.includes(`Query ${n}`)) n++;
+  const q = `Query ${n}`;
+  const pdi: PdiSource = { queries: { [q]: { kind: 'file', file, step: '', arguments: [], parameters: [] } } };
+  return { id: newId(), class: PDI_CLASS, label: 'PDI', queries: [q], editable: true, readOnly: null, pdi };
+}
+
+/** RD-13.3: the sequence, CDA and external data sources, and olap4j sources the server connects. */
+export const SEQUENCE_CLASS = 'org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sequence.SequenceDataFactory';
+export const CDA_CLASS = 'org.pentaho.reporting.engine.classic.extensions.datasources.cda.CdaDataFactory';
+export const EXTERNAL_CLASS = 'org.pentaho.reporting.engine.classic.core.ExternalDataFactory';
+export const OLAP4J_CLASS: Record<MdxSource['mode'], string> = {
+  banded: 'org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.BandedMDXDataFactory',
+  denormalized: 'org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.DenormalizedMDXDataFactory',
+  legacy: 'org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.LegacyBandedMDXDataFactory',
+};
+export const MAX_SEQUENCE_ROWS = 10000;
+
+function firstFree(taken: string[]): string {
+  let n = 1;
+  while (taken.includes(`Query ${n}`)) n++;
+  return `Query ${n}`;
+}
+
+/** A new sequence data source with one query: the numbers 1 to 10. */
+export function newSequenceSource(taken: string[]): DataSource {
+  const q = firstFree(taken);
+  return { id: newId(), class: SEQUENCE_CLASS, label: 'Sequence', queries: [q], editable: true, readOnly: null,
+    sequence: { queries: { [q]: defaultSequence('number') } } };
+}
+
+/** A sequence of a kind with its starting values. */
+export function defaultSequence(kind: 'number' | 'boolean' | 'array'): SequenceQuery {
+  if (kind === 'number') return { kind, start: '1', step: '1', limit: 10, ascending: true };
+  if (kind === 'boolean') return { kind, trueFirst: true, trueText: 'true', falseText: 'false' };
+  return { kind, column: '', label: null };
+}
+
+/** Why a sequence isn't kept (as the server checks it), or null. */
+export function sequenceReason(s: SequenceQuery): string | null {
+  if (s.kind === 'other') return st('reasons.otherSequence');
+  if (s.kind === 'number') {
+    if (!Number.isInteger(s.limit) || (s.limit ?? 0) < 1 || (s.limit ?? 0) > MAX_SEQUENCE_ROWS) return st('reasons.sequenceRows', { max: MAX_SEQUENCE_ROWS });
+    for (const v of [s.start, s.step]) if (v != null && v !== '' && !/^-?\d{1,15}(\.\d{1,10})?$/.test(v)) return st('reasons.startStep');
+  }
+  if (s.kind === 'array' && !(s.column ?? '').trim()) return st('reasons.chooseArray');
+  return null;
+}
+
+/** Why a CDA file's path isn't kept (as the server checks it), or null: a repository .cda file. */
+export function cdaPathReason(path: string): string | null {
+  const p = path.trim();
+  if (!p) return st('reasons.chooseCda');
+  if (!p.startsWith('/') || p.startsWith('//') || p.includes(':') || p.includes('\\') || p.length > 1000) return st('reasons.repositoryCda', { example: '/public/sales/orders.cda' });
+  if (p.slice(1).split('/').some((x) => x === '' || x === '.' || x === '..')) return st('reasons.emptyPart');
+  if (!p.toLowerCase().endsWith('.cda')) return st('reasons.cdaFile');
+  return null;
+}
+
+/** Why a CDA query id or parameter name isn't kept, or null. */
+export function cdaIdReason(id: string): string | null {
+  return /^[A-Za-z0-9_.-]{1,100}$/.test(id.trim()) ? null : st('reasons.cdaId');
+}
+
+/** A new CDA data source with one query. */
+export function newCdaSource(path: string, taken: string[]): DataSource {
+  const q = firstFree(taken);
+  const cda: CdaSource = { path, queries: { [q]: { id: '', parameters: [] } } };
+  return { id: newId(), class: CDA_CLASS, label: 'CDA', queries: [q], editable: true, readOnly: null, cda };
+}
+
+/** A new external data source: no queries; the caller hands over its table. */
+export function newExternalSource(): DataSource {
+  return { id: newId(), class: EXTERNAL_CLASS, label: 'External', queries: [], editable: true, readOnly: null, external: true };
+}
+
+/** A new olap4j data source on an approved catalog: the server makes its connection (Mondrian's driver). */
+export function newOlap4jSource(catalog: string, taken: string[]): DataSource {
+  const q = firstFree(taken);
+  return {
+    id: newId(), class: OLAP4J_CLASS.banded, label: 'OLAP (olap4j)', queries: [q], editable: true, readOnly: null,
+    mdx: { family: 'olap4j', mode: 'banded', catalog, connection: 'jdbc', texts: { [q]: '' }, scripts: {}, globalScript: null, serverMade: true },
+  };
+}
+
+/** RD-13.4: the scriptable data source; JavaScript or Groovy when edited on the web. */
+export const SCRIPT_CLASS = 'org.pentaho.reporting.engine.classic.extensions.datasources.scriptable.ScriptableDataFactory';
+export const SCRIPT_LANGUAGES = ['javascript', 'groovy'] as const;
+export const MAX_SCRIPT = 100000;
+
+/** A new scriptable data source with one empty query script. */
+export function newScriptSource(taken: string[]): DataSource {
+  const q = firstFree(taken);
+  return { id: newId(), class: SCRIPT_CLASS, label: 'Scriptable', queries: [q], editable: true, readOnly: null,
+    script: { language: 'javascript', init: null, shutdown: null, queries: { [q]: '' } } };
+}
+
+/** Why a scriptable source's edits aren't kept (as the server checks them), or null. */
+export function scriptReason(s: { language: string | null; init: string | null; shutdown: string | null; queries: Record<string, string> }): string | null {
+  if (!SCRIPT_LANGUAGES.includes((s.language ?? '').toLowerCase() as typeof SCRIPT_LANGUAGES[number])) return st('reasons.chooseLanguage');
+  for (const t of [s.init, s.shutdown, ...Object.values(s.queries)]) if ((t ?? '').length > MAX_SCRIPT) return st('reasons.scriptLength', { max: MAX_SCRIPT });
+  return null;
 }

@@ -50,6 +50,7 @@ public final class ReportOutput {
         InlineHtml.stream( report, out );
         break;
       case "prpt":
+        StudioPmdDataFactory.forBundle( report );
         BundleWriter.writeReportToZipStream( report, out );
         break;
       default:

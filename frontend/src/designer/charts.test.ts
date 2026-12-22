@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHARTING, KIND, changeChart, changeCollector, changeData, chartFields, chartOf, chartOp, collectorTypes, firstType, fontOf, fontText, leftBehind, newChart, partRows, withChart } from './charts';
+import { CHARTING, KIND, changeChart, changeCollector, changeData, chartFields, chartFormulas, chartOf, chartOp, collectorTypes, firstType, fontOf, fontText, formulaAllowed, leftBehind, newChart, partRows, withChart, withChartFormula } from './charts';
 import { chart as P, chartElement, md } from './charts.fixture';
 import { apply } from './ops';
 import type { DesignerDocument, ExpressionInfo } from './designerApi';
@@ -70,6 +70,26 @@ describe('the chart dialog model (RD-8.1)', () => {
     expect(bars.chart.properties).not.toHaveProperty('postProcessingScript');
     expect(leftBehind(d, bars)).toEqual([expect.stringMatching(/script/), expect.stringMatching(/formulas on titleText/), expect.stringMatching(/check the fields/)]);
     expect(leftBehind(d, d)).toEqual([]);
+  });
+
+  it('RD-8.4: sets, changes and removes a property formula, and offers formulas only on plain values', () => {
+    const d = chartOf(chartElement())!;
+    const F = 'org.pentaho.reporting.engine.classic.core.function.FormulaExpression';
+    const one = withChartFormula(d.chart, 'titleText', '=[Region]');
+    expect(chartFormulas(one)).toEqual({ titleText: '=[Region]' });
+    expect(one.properties!.expressionMap).toEqual({ class: 'java.util.LinkedHashMap', $map: { titleText: { $expression: { class: F, properties: { active: 'true', dependencyLevel: '0', preserve: 'false', formula: '=[Region]' } } } } });
+    const two = withChartFormula(withChartFormula(one, 'showLegend', '=TRUE()'), 'titleText', '="Sales " & [Region]');
+    expect(chartFormulas(two)).toEqual({ titleText: '="Sales " & [Region]', showLegend: '=TRUE()' });
+    expect(chartFormulas(withChartFormula(two, 'titleText', undefined))).toEqual({ showLegend: '=TRUE()' });
+    expect(chartFormulas(d.chart)).toEqual({});
+    const p = (name: string, type: string | null, role: string | null = null) => ({ name, label: name, type, role, mandatory: false, computed: false, hidden: false, expert: false, deprecated: false });
+    expect(formulaAllowed(p('titleText', 'java.lang.String'))).toBe(true);
+    expect(formulaAllowed(p('showLegend', 'boolean'))).toBe(true);
+    expect(formulaAllowed(p('plotBackgroundColor', 'java.awt.Color'))).toBe(true);
+    for (const bad of [p('postProcessingScript', 'java.lang.String'), p('backgroundImage', 'java.lang.String'), p('urlFormula', 'java.lang.String'),
+      p('x', 'java.lang.String', 'Resource'), p('x', 'java.lang.String', 'Formula'), p('seriesColor', '[Ljava.lang.String;'), p('expressionMap', 'java.util.Map')]) {
+      expect(formulaAllowed(bad)).toBe(false);
+    }
   });
 
   it('reads the columns a chart can use: texts and dates name things, measures come before numbers that name a row', () => {

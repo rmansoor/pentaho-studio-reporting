@@ -194,6 +194,26 @@ public final class DesignerFormulas {
     return out;
   }
 
+  /** RD-12.3: at most this many formulas are checked in one request, in at most this many bytes. */
+  public static final int MAX_BATCH = 500;
+  public static final int MAX_BATCH_BYTES = 1024 * 1024;
+
+  /** Checks each formula ({results: [check, ...]} in the same order); refuses a list that isn't one, or is too long. */
+  public static ObjectNode checkAll( JsonNode formulas ) {
+    if ( formulas == null || !formulas.isArray() ) {
+      throw new IllegalArgumentException( "A list of formulas is expected" );
+    }
+    if ( formulas.size() > MAX_BATCH ) {
+      throw new IllegalArgumentException( "At most " + MAX_BATCH + " formulas are checked at once" );
+    }
+    ObjectNode out = F.objectNode();
+    ArrayNode results = out.putArray( "results" );
+    for ( JsonNode f : formulas ) {
+      results.add( check( f.isTextual() ? f.asText() : null ) );
+    }
+    return out;
+  }
+
   /** Whether a formula's text is allowed in a report saved from the web (its functions; parse errors are left to the engine). */
   public static String refusal( String text ) {
     ObjectNode c = check( text );

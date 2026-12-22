@@ -1,5 +1,6 @@
 import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
 import type { Op } from './ops';
+import { propertiesTexts as tx } from '../i18n/properties';
 
 /**
  * The property sheet's model (RD-2.1, CWBA-239): the style keys and attributes of the selected elements' types, from
@@ -47,6 +48,8 @@ export interface Row {
   readOnly?: string;
   /** RD-8.3: what it shows when only a formula can set it. */
   formulaOnly?: string;
+  /** RD-10.3: what a suggestion stands for (a key's default text), shown next to it. */
+  suggestionLabels?: Record<string, string>;
 }
 
 /**
@@ -69,6 +72,8 @@ export function editorFor(info: StyleInfo | AttributeInfo, name: string): Editor
   if (t === 'java.awt.Color') return 'color';
   if (LENGTHS.has(name)) return 'length';
   if (NUMBER_TYPES.has(t)) return 'number';
+  // RD-11.1: a table of contents' levels, field names separated by commas
+  if (t === '[Ljava.lang.String;' && name === 'group-fields') return 'text';
   if (t === 'java.lang.String' || t === 'java.lang.Object') return 'role' in info && CONTENT_ROLES.has(info.role ?? '') ? 'longtext' : 'text';
   return 'readonly';
 }
@@ -89,20 +94,22 @@ export function rows(md: DesignerMetadata & { styles?: StyleInfo[] }, selected: 
     const info = styleInfo.get(n);
     if (!info || !visible(info)) return [];
     const editor = editorFor(info, n);
-    return [{ kind: 'style' as const, key: `s:${n}`, name: n, info, editor, readOnly: info.notSaved ?? (editor === 'readonly' ? 'This kind of value is edited in Report Designer' : undefined) }];
+    return [{ kind: 'style' as const, key: `s:${n}`, name: n, info, editor, readOnly: info.notSaved ?? (editor === 'readonly' ? tx('parse.editedInDesigner') : undefined) }];
   }).sort(order);
 
   const attrs = common(meta.map((m) => m!.attributes ?? []), (a) => `${a.namespace}|${a.name}`);
   const attributes: Row[] = attrs.flatMap((a): Row[] => {
     if (a.computed && a.namespace === CORE && a.name === 'value' && types.every((t) => COMPUTED_VALUE.has(t))) {
-      return [{ kind: 'attribute' as const, key: `a:${a.namespace}|${a.name}`, name: a.name, namespace: a.namespace, info: { ...a, label: a.label ?? a.name }, editor: 'readonly' as const, formulaOnly: 'From the field, or a formula (ƒ)' }];
+      return [{ kind: 'attribute' as const, key: `a:${a.namespace}|${a.name}`, name: a.name, namespace: a.namespace, info: { ...a, label: a.label ?? a.name }, editor: 'readonly' as const, formulaOnly: tx('parse.formulaOnly') }];
     }
     if (!visible(a) || a.computed || INTERNAL_NS.test(a.namespace) || (a.namespace === CORE && (a.name === 'name' || a.name === 'element-type'))) return [];
+    // RD-10.1: the stylesheet and its file are changed with Styles…
+    if (a.namespace === CORE && (a.name === 'style-sheet' || a.name === 'style-sheet-reference')) return [];
     const info = { ...a, label: a.label ?? a.name };
     const editor = editorFor(info, a.name);
     return [{
       kind: 'attribute' as const, key: `a:${a.namespace}|${a.name}`, name: a.name, namespace: a.namespace, info, editor,
-      readOnly: a.restricted ? a.restrictedReason : editor === 'readonly' ? 'This kind of value is edited in Report Designer' : undefined,
+      readOnly: a.restricted ? a.restrictedReason : editor === 'readonly' ? tx('parse.editedInDesigner') : undefined,
     }];
   }).sort(order);
   return { styles, attributes };
@@ -161,23 +168,23 @@ export function parse(row: Row, text: string): { value: string | undefined } | {
     case 'length': {
       const pct = t.endsWith('%');
       const n = Number(pct ? t.slice(0, -1) : t.replace(/pt$/, ''));
-      if (!Number.isFinite(n) || n < 0) return { error: 'Enter points (12) or a percentage of the band (50%)' };
-      if (pct && n > 100) return { error: 'A percentage is at most 100%' };
+      if (!Number.isFinite(n) || n < 0) return { error: tx('parse.length') };
+      if (pct && n > 100) return { error: tx('parse.percentMax') };
       return { value: pct ? String(-n) : String(n) };
     }
     case 'number': {
       const n = Number(t);
-      if (!Number.isFinite(n)) return { error: 'Enter a number' };
+      if (!Number.isFinite(n)) return { error: tx('parse.number') };
       const whole = row.info.wholeNumbers || ['java.lang.Integer', 'java.lang.Short', 'java.lang.Long'].includes(row.info.type ?? '');
-      if (whole && !Number.isInteger(n)) return { error: 'Enter a whole number' };
+      if (whole && !Number.isInteger(n)) return { error: tx('parse.wholeNumber') };
       return { value: String(n) };
     }
     case 'color':
-      return /^#[0-9a-fA-F]{6}$/.test(t) || /^[a-zA-Z]+$/.test(t) ? { value: t } : { error: 'Enter a colour such as #336699' };
+      return /^#[0-9a-fA-F]{6}$/.test(t) || /^[a-zA-Z]+$/.test(t) ? { value: t } : { error: tx('parse.colour') };
     case 'boolean':
-      return t === 'true' || t === 'false' ? { value: t } : { error: 'Choose true or false' };
+      return t === 'true' || t === 'false' ? { value: t } : { error: tx('parse.boolean') };
     case 'choice':
-      return row.info.values!.includes(t) ? { value: t } : { error: `Choose one of ${row.info.values!.join(', ')}` };
+      return row.info.values!.includes(t) ? { value: t } : { error: tx('parse.choice', { values: row.info.values!.join(', ') }) };
     default:
       return { value: text };
   }
@@ -219,5 +226,5 @@ export function linkReason(target: string): string | null {
   const plain = s.replace(/[\u0000-\u0020\u007f-\u009f\u00ad\u200b-\u200f\u2028\u2029\u2060-\u2064\ufeff\s]/g, '');
   const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(plain);
   if (!m || ['http', 'https', 'mailto'].includes(m[1].toLowerCase())) return null;
-  return `A link is a web address (http or https), a mailto: address, a path in the server or a #anchor; ${m[1].toLowerCase()}: links aren't allowed`;
+  return tx('parse.link', { scheme: m[1].toLowerCase() });
 }

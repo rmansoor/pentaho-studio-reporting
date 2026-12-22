@@ -224,4 +224,26 @@ class FormulaEditorTest {
     assertEquals( 1_000, DesignerFormulas.MAX_VALUE_LENGTH );
     assertTrue( DesignerFormulas.evaluate( "=LEN([A])", F.objectNode().put( "A", "x".repeat( 1_001 ) ) ).get( "error" ).asText().contains( "characters" ) );
   }
+
+  /** RD-12.3: a report's formulas are checked in one request, in order; the list is bounded. */
+  @Test
+  void formulasAreCheckedTogether() {
+    ArrayNode list = F.arrayNode().add( "=[A] + 1" ).add( "=NOSUCH([A])" ).add( "=SINGLEVALUEQUERY(\"q\")" ).add( "=(" ).add( 3 );
+    JsonNode r = DesignerFormulas.checkAll( list ).get( "results" );
+    assertEquals( 5, r.size() );
+    assertTrue( r.get( 0 ).get( "ok" ).asBoolean() );
+    assertEquals( "A", r.get( 0 ).at( "/references/0" ).asText() );
+    assertTrue( r.get( 1 ).at( "/error/message" ).asText().contains( "isn't a formula function" ) );
+    assertTrue( r.get( 2 ).at( "/error/message" ).asText().contains( "not allowed" ) );
+    assertFalse( r.get( 3 ).get( "ok" ).asBoolean() );
+    assertFalse( r.get( 4 ).get( "ok" ).asBoolean(), "a value that isn't text is no formula" );
+
+    ArrayNode many = F.arrayNode();
+    for ( int i = 0; i <= DesignerFormulas.MAX_BATCH; i++ ) {
+      many.add( "=1" );
+    }
+    assertThrows( IllegalArgumentException.class, () -> DesignerFormulas.checkAll( many ) );
+    assertThrows( IllegalArgumentException.class, () -> DesignerFormulas.checkAll( F.objectNode() ) );
+    assertThrows( IllegalArgumentException.class, () -> DesignerFormulas.checkAll( null ) );
+  }
 }

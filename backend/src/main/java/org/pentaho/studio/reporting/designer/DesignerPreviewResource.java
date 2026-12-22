@@ -74,8 +74,12 @@ public class DesignerPreviewResource {
       return run( req, path, run );
     } catch ( PreviewRun.Stopped s ) {
       return Answer.error( s.reason.status, s.getMessage() );
-    } catch ( DocumentApplier.Refused r ) {
+    } catch ( PrptLimits.TooLarge t ) {
+      return Answer.error( 413, t.getMessage() );
+    } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
       return Answer.error( 400, r.getMessage() );
+    } catch ( SecurityException e ) {
+      return Answer.error( 403, e.getMessage() );
     } catch ( Exception | StackOverflowError e ) {
       String id = UUID.randomUUID().toString().substring( 0, 8 );
       LOG.error( "A report preview failed [" + id + "]: " + PreviewRules.kinds( e ) );
@@ -101,6 +105,7 @@ public class DesignerPreviewResource {
     if ( DesignerResource.changed( f, req ) ) {
       return Answer.error( 409, "The report was changed since you opened it; reopen it to see the changes" );
     }
+    QuickBase.check( repo, f, req );
     byte[] prpt;
     // making the .prpt costs what a save does, and shares its limit; running the report has PreviewRun's
     Semaphore slot = OpenLimit.acquire( DesignerResource.currentUser() );
@@ -115,7 +120,7 @@ public class DesignerPreviewResource {
       if ( stored.length > DocumentIO.MAX_BYTES ) {
         return Answer.error( 413, "The report is too large to open in the web designer" );
       }
-      prpt = ReportPreview.edited( stored, req.get( "document" ) );
+      prpt = QuickBase.edited( stored, req );
       if ( prpt == null ) {
         prpt = stored;
       } else if ( !repo.hasAccess( path, EnumSet.of( RepositoryFilePermission.WRITE ) ) ) {
@@ -125,7 +130,8 @@ public class DesignerPreviewResource {
       OpenLimit.release( slot );
     }
     run.check();
-    ObjectNode out = ReportPreview.render( prpt, req.get( "values" ), req.path( "page" ).asInt( 0 ), run );
+    ObjectNode out = ReportPreview.render( prpt, req.get( "values" ), req.path( "page" ).asInt( 0 ), run,
+      ReportPreview.locale( req.path( "locale" ).asText( "" ) ) );
     return new Answer( 200, out );
   }
 }

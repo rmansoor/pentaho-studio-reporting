@@ -1,7 +1,9 @@
 import { sendable } from './crosstab';
 import { ApiError, send } from '@studio/common/lib/api';
+import { quickPart } from './quickState';
 import { DESIGNER_API, strip, type DesignerDocument } from './designerApi';
 import type { PreviewValues } from './previewApi';
+import { designerTexts as t } from '../i18n/designer';
 
 /**
  * RD-7.2 (CWBA-260): exports of the unsaved document. The server makes the .prpt a save would write (as the preview
@@ -40,7 +42,7 @@ export function fileName(disposition: string | null, fallback: string): string {
 export async function exportReport(doc: DesignerDocument, format: ExportFormat): Promise<string> {
   const whole = strip(doc.whole ?? doc);
   const res = await send('POST', `${DESIGNER_API}/export`, {
-    body: JSON.stringify({ path: whole.path, fileVersion: whole.fileVersion, lastModified: whole.lastModified, document: sendable(whole), format, values: lastValues.get(whole.path) ?? {} }),
+    body: JSON.stringify({ path: whole.path, fileVersion: whole.fileVersion, lastModified: whole.lastModified, document: sendable(whole), ...quickPart(whole.quickState), format, values: lastValues.get(whole.path) ?? {} }),
     headers: { 'Content-Type': 'application/json' },
   });
   if (!res.ok) {
@@ -62,5 +64,5 @@ export async function exportReport(doc: DesignerDocument, format: ExportFormat):
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return cut ? `${name} (only the first ${Number(cut).toLocaleString()} rows of a query: run the saved report for all of them)` : name;
+  return cut ? t('export.cut', { name, rows: Number(cut) }) : name;
 }

@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * This is the first place the designer runs a report's query, so (review of #48):
  * <ul>
  * <li>only the stored report's own data sources are used (the caller passes the parsed stored file);</li>
- * <li>only data source types on {@link #QUERYABLE} are set up and asked, never scripts, PDI, XPath (files and URLs)
+ * <li>only data source types on {@link #QUERYABLE} are set up and asked, never scripts, PDI, XPath outside {@link XmlSources} (files and URLs)
  * or any other type: those are left out with a note, so their columns are missing;</li>
  * <li>the query is asked for its structure with at most one row, and stops after {@link #TIMEOUT_SECONDS} (or the
  * report's own timeout when shorter): the data source's query timeout is set, and past the limit the query is
@@ -62,7 +62,14 @@ public final class DesignerFields {
     "org.pentaho.reporting.engine.classic.extensions.datasources.mondrian.LegacyBandedMDXDataFactory",
     "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.BandedMDXDataFactory",
     "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.DenormalizedMDXDataFactory",
-    "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.LegacyBandedMDXDataFactory" );
+    "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.LegacyBandedMDXDataFactory",
+    // RD-13.2: an XML data source runs only as the copy that checks its file ({@link #flatten} makes it)
+    XmlSources.Checked.class.getName(),
+    // RD-13.1: a PDI source runs only as the copy that applies the transformation policy ({@link #flatten(DataFactory, AbstractReportDefinition)})
+    KettleSources.Checked.class.getName(),
+    // RD-13.3: sequence and CDA sources run only as the copies that check them
+    SequenceSources.Checked.class.getName(),
+    CdaSources.Checked.class.getName() );
 
   /** Whether a data source type may be asked (tests add their own slow or failing types). */
   static java.util.function.Predicate<String> queryable = QUERYABLE::contains;
@@ -110,7 +117,7 @@ public final class DesignerFields {
       out.put( "query", query );
     }
     CompoundDataFactory usable = new CompoundDataFactory();
-    for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
+    for ( DataFactory df : flatten( copy.getDataFactory(), copy ) ) {
       String cls = df.getClass().getName();
       String refused = queryable.test( cls ) ? ConnectionRules.runReason( df ) : null;
       if ( queryable.test( cls ) && refused == null ) {
@@ -198,7 +205,7 @@ public final class DesignerFields {
       copy = (MasterReport) stored.derive( true );
     }
     CompoundDataFactory usable = new CompoundDataFactory();
-    for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
+    for ( DataFactory df : flatten( copy.getDataFactory(), copy ) ) {
       if ( queryable.test( df.getClass().getName() ) && ConnectionRules.runReason( df ) == null ) {
         usable.add( df );
       }
@@ -250,7 +257,7 @@ public final class DesignerFields {
       throw new IllegalArgumentException( "The report has no query named " + query );
     }
     CompoundDataFactory usable = new CompoundDataFactory();
-    for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
+    for ( DataFactory df : flatten( copy.getDataFactory(), copy ) ) {
       if ( queryable.test( df.getClass().getName() ) && ConnectionRules.runReason( df ) == null ) {
         usable.add( df );
       }
@@ -258,7 +265,7 @@ public final class DesignerFields {
     copy.setDataFactory( usable );
     if ( usable.size() == 0 || !usable.isQueryExecutable( query, new StaticDataRow() ) ) {
       String refused = null;
-      for ( DataFactory df : flatten( stored.getDataFactory() ) ) {
+      for ( DataFactory df : flatten( stored.getDataFactory(), stored ) ) {
         if ( java.util.List.of( df.getQueryNames() ).contains( query ) && queryable.test( df.getClass().getName() ) ) {
           refused = ConnectionRules.runReason( df );
         }
@@ -445,7 +452,7 @@ public final class DesignerFields {
       copy = (MasterReport) stored.derive( true );
     }
     CompoundDataFactory usable = new CompoundDataFactory();
-    for ( DataFactory df : flatten( copy.getDataFactory() ) ) {
+    for ( DataFactory df : flatten( copy.getDataFactory(), copy ) ) {
       if ( queryable.test( df.getClass().getName() ) && ConnectionRules.runReason( df ) == null ) {
         usable.add( df );
       }
@@ -609,14 +616,27 @@ public final class DesignerFields {
   }
 
   static java.util.List<DataFactory> flatten( DataFactory df ) {
+    return flatten( df, null );
+  }
+
+  /**
+   * A report's data sources, each as the web designer runs it. RD-13.1: with the report they belong to, a PDI source of
+   * transformation files becomes the copy that applies the transformation policy and the versions approved in the
+   * report; without one, it stays as it is (not run).
+   */
+  static java.util.List<DataFactory> flatten( DataFactory df, org.pentaho.reporting.engine.classic.core.AbstractReportDefinition owner ) {
     java.util.List<DataFactory> out = new java.util.ArrayList<>();
     if ( df instanceof CompoundDataFactory ) {
       CompoundDataFactory c = (CompoundDataFactory) df;
       for ( int i = 0; i < c.size(); i++ ) {
-        out.addAll( flatten( c.getReference( i ) ) );
+        out.addAll( flatten( c.getReference( i ), owner ) );
       }
+    } else if ( owner != null && KettleSources.handles( df ) ) {
+      DataFactory checked = KettleSources.checked( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) df, owner );
+      out.add( checked != null ? checked : df );
     } else if ( df != null ) {
-      out.add( df );
+      // RD-13.2: an XML data source reads its file only through the checks; RD-13.3: so do sequence and CDA sources
+      out.add( CdaSources.checked( SequenceSources.checked( XmlSources.checked( df ) ) ) );
     }
     return out;
   }

@@ -1,6 +1,7 @@
 import type { CrosstabColumn, CrosstabDefinition, CrosstabMeasure, DesignerDocument, DesignerElement, DesignerMetadata, ReportField } from './designerApi';
 import { CORE } from './canvasStyle';
 import { newId, type Op } from './ops';
+import { elementsTexts as t } from '../i18n/elements';
 
 /**
  * Crosstabs (RD-9.1, CWBA-266). A crosstab goes below the elements of a band and is described by a definition: its
@@ -76,14 +77,14 @@ export const changeMeasure = (d: CrosstabDefinition, i: number, to: Partial<Cros
 
 /** What a crosstab still needs before it can be made, or null. */
 export function crosstabReason(d: CrosstabDefinition, query: string | null): string | null {
-  if (!query) return 'Choose a query';
-  if (!d.rows.length) return 'Add a row field';
-  if (!d.columns.length) return 'Add a column field';
-  if (!d.measures.length) return 'Add a measure';
-  for (const [what, list] of [['row', d.rows], ['column', d.columns], ['other', d.others]] as const) {
-    if (list.length > MAX_FIELDS) return `A crosstab has at most ${MAX_FIELDS} ${what} fields`;
+  if (!query) return t('crosstab.reasons.query');
+  if (!d.rows.length) return t('crosstab.reasons.row');
+  if (!d.columns.length) return t('crosstab.reasons.column');
+  if (!d.measures.length) return t('crosstab.reasons.measure');
+  for (const [key, list] of [['maxRow', d.rows], ['maxColumn', d.columns], ['maxOther', d.others]] as const) {
+    if (list.length > MAX_FIELDS) return t(`crosstab.reasons.${key}`, { max: MAX_FIELDS });
   }
-  return d.measures.length > MAX_MEASURES ? `A crosstab has at most ${MAX_MEASURES} measures` : null;
+  return d.measures.length > MAX_MEASURES ? t('crosstab.reasons.maxMeasures', { max: MAX_MEASURES }) : null;
 }
 
 export function newCrosstab(query: string, definition: CrosstabDefinition): DesignerElement {
@@ -168,7 +169,7 @@ export const WIZARD = 'http://reporting.pentaho.org/namespaces/engine/attributes
 export function fixedInCrosstab(selected: DesignerElement[], namespace: string | undefined, name: string): string | undefined {
   const fixed = namespace === XT || (namespace === CORE && name === 'field') || (namespace === WIZARD && (name === 'aggregation-type' || name === 'label-for'))
     || (namespace === CORE && name === 'value' && selected.some((e) => e.attributes[WIZARD]?.['label-for'] !== undefined));
-  return fixed ? 'This comes from the crosstab: change it with Edit crosstab…' : undefined;
+  return fixed ? t('crosstab.fixed') : undefined;
 }
 
 /** Whether the headers and cells still are those of an earlier definition: the server makes them again at the next save. */
@@ -184,10 +185,10 @@ export function partsOutdated(e: DesignerElement): boolean {
 
 /** A crosstab in a few words: "Crosstab: Line by Year". */
 export function crosstabLabel(e: DesignerElement): string {
-  if (e.name && !e.name.startsWith('anonymous')) return `Crosstab  ${e.name}`;
+  if (e.name && !e.name.startsWith('anonymous')) return t('crosstab.labelNamed', { name: e.name });
   const d = e.crosstab;
   const of = (l: CrosstabColumn[] | undefined) => (l ?? []).map((x) => x.field).join(', ');
-  return d?.rows?.length && d.columns?.length ? `Crosstab: ${of(d.rows)} by ${of(d.columns)}` : 'Crosstab';
+  return d?.rows?.length && d.columns?.length ? t('crosstab.labelBy', { rows: of(d.rows), columns: of(d.columns) }) : t('crosstab.label');
 }
 
 /**
@@ -202,5 +203,7 @@ export function sendable(doc: DesignerDocument): DesignerDocument {
     if (!e.children && !e.subreports) return e;
     return { ...e, ...(e.children ? { children: e.children.map(bare) } : {}), ...(e.subreports ? { subreports: e.subreports.map(bare) } : {}) };
   };
-  return { ...doc, report: bare(doc.report) };
+  // the server makes its comparison (CWBA-384) again, and the Quick settings go beside the document (quickPart)
+  const { quick: _q, quickState: _s, layoutBase: _l, ...rest } = doc;
+  return { ...rest, report: bare(doc.report) };
 }

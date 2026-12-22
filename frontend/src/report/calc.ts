@@ -1,13 +1,13 @@
 import type { CalcDef, CalcKind, MetaColumn, ReportColumn, ReportSpec } from '@studio/common/lib/types';
+import { reportTexts as t } from '../i18n/report';
 
-export const CALC_KINDS: { value: CalcKind; label: string; hint: string }[] = [
-  { value: 'formula', label: 'Formula', hint: 'Your own OpenFormula expression over the report fields.' },
-  { value: 'pctTotal', label: '% of total', hint: 'Each row’s share of the report total.' },
-  { value: 'pctGroup', label: '% of group', hint: 'Each row’s share of its group’s total.' },
-  { value: 'running', label: 'Running total', hint: 'Cumulative sum down the rows.' },
-  { value: 'rank', label: 'Rank', hint: 'Rank within the innermost group; sorts the rows by the column.' },
-  { value: 'diffPrev', label: 'Difference from previous', hint: 'This row minus the row above, within the innermost group.' },
-];
+/** The kinds of calculated column; label and hint are read in the user's language when used (CWBA-54). */
+const kind = (value: CalcKind) => ({
+  value,
+  get label() { return t(`calc.kinds.${value}.label`); },
+  get hint() { return t(`calc.kinds.${value}.hint`); },
+});
+export const CALC_KINDS: { readonly value: CalcKind; readonly label: string; readonly hint: string }[] = (['formula', 'pctTotal', 'pctGroup', 'running', 'rank', 'diffPrev'] as const).map(kind);
 
 /** Field names a formula references ([name]). */
 export function formulaRefs(formula: string): string[] {
@@ -43,6 +43,7 @@ export function knownFields(spec: ReportSpec, model: Map<string, MetaColumn>, se
 }
 
 export function defaultCaption(kind: CalcKind, source?: ReportColumn): string {
-  const label = CALC_KINDS.find((k) => k.value === kind)?.label ?? 'Calculated';
-  return kind === 'formula' || !source ? (kind === 'formula' ? 'Calculated' : label) : `${source.caption} ${label.toLowerCase()}`;
+  const label = CALC_KINDS.find((k) => k.value === kind)?.label ?? t('calc.calculated');
+  if (kind === 'formula') return t('calc.calculated');
+  return source ? t(`calc.captions.${kind}`, { caption: source.caption }) : label;
 }

@@ -16,7 +16,11 @@ public final class WebEditable {
     "details-header", "details-footer", "itemband", "no-data-band", "watermark", "band",
     "label", "text-field", "number-field", "date-field", "message", "content", "content-field",
     "rectangle", "ellipse", "horizontal-line", "vertical-line", ChartSources.TYPE,
-    "simple-barcodes", "bar-sparkline", "line-sparkline", "pie-sparkline", "survey-scale" );
+    "simple-barcodes", "bar-sparkline", "line-sparkline", "pie-sparkline", "survey-scale",
+    // RD-10.3 (CWBA-269): texts from the report's resource bundles
+    "resource-label", "resource-field", "resource-message",
+    // RD-11.1 (CWBA-270): a table of contents and an index, sub-reports the engine fills from the report's data
+    TocIndex.TOC, TocIndex.INDEX );
 
   /**
    * The palette (RD-1.3, CWBA-232): the types a report can gain on the web, in Report Designer's palette order.
@@ -25,7 +29,8 @@ public final class WebEditable {
   public static final java.util.List<String> PALETTE = java.util.List.of(
     "label", "text-field", "number-field", "date-field", "message", "content", "content-field",
     "rectangle", "ellipse", "horizontal-line", "vertical-line", "band", ChartSources.TYPE,
-    "simple-barcodes", "bar-sparkline", "line-sparkline", "pie-sparkline", "survey-scale" );
+    "simple-barcodes", "bar-sparkline", "line-sparkline", "pie-sparkline", "survey-scale",
+    "resource-label", "resource-field", "resource-message" );
 
   /** Types an element can be morphed between (RD-1.6): the palette's, except bands. */
   public static final java.util.Set<String> MORPHABLE = java.util.Set.of(
@@ -34,12 +39,7 @@ public final class WebEditable {
 
   /** Read-only element types and when they become editable. */
   static final Map<String, String> LATER = Map.ofEntries(
-    Map.entry( "community-chart", "this kind of chart" ),
-    Map.entry( "toc", "table of contents (RD-11)" ),
-    Map.entry( "index", "index (RD-11)" ),
-    Map.entry( "resource-label", "localisation (RD-10.3)" ),
-    Map.entry( "resource-field", "localisation (RD-10.3)" ),
-    Map.entry( "resource-message", "localisation (RD-10.3)" ) );
+    Map.entry( "community-chart", "this kind of chart" ) );
 
   private WebEditable() {
   }
@@ -69,6 +69,10 @@ public final class WebEditable {
     // RD-2.6: other outputs' code: PDF JavaScript, Swing actions (classes), Excel cell formulas
     if ( namespace != null && ( namespace.endsWith( "/pdf" ) || namespace.endsWith( "/swing" ) ) ) {
       return "Puts script or code into the report's " + namespace.substring( namespace.lastIndexOf( '/' ) + 1 ) + " output; edit it in Report Designer";
+    }
+    // RD-13.1: the approved transformation versions change only when an administrator saves a PDI data source
+    if ( KettleSources.NAMESPACE.equals( namespace ) ) {
+      return "Records the PDI transformations an administrator approved; it changes when an administrator saves a PDI data source";
     }
     if ( namespace != null && namespace.endsWith( "/excel" ) && "formula".equals( name ) ) {
       return "Puts a formula into the report's spreadsheet cells; edit it in Report Designer";

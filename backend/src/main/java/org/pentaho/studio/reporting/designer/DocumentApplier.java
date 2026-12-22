@@ -83,6 +83,11 @@ public final class DocumentApplier {
       throw new Refused( "This document was made by a different version of the designer; reopen the report" );
     }
     DocumentApplier a = new DocumentApplier( report );
+    // RD-10.2: the report's own files first, so that elements can name a file added in the same save
+    BundleResources.Changes files = edited.has( BundleResources.FIELD )
+      ? BundleResources.apply( report, stored.path( BundleResources.FIELD ), edited.get( BundleResources.FIELD ) )
+      : BundleResources.Changes.NONE;
+    a.changes += files.count();
     a.index( report, "r" );
     Map<String, JsonNode> storedNodes = new HashMap<>();
     indexJson( stored.get( "report" ), storedNodes );
@@ -94,6 +99,10 @@ public final class DocumentApplier {
     // RD-2.6: the report's own settings (properties, encodings)
     if ( edited.has( "properties" ) ) {
       a.changes += ReportSettings.apply( report, stored.path( "properties" ), edited.get( "properties" ) );
+    }
+    // RD-10.1: the stylesheet's rules and the style file it uses (after the files: it can name one added now)
+    if ( edited.has( StyleSheets.FIELD ) ) {
+      a.changes += StyleSheets.apply( report, stored.path( StyleSheets.FIELD ), edited.get( StyleSheets.FIELD ) );
     }
     if ( idsOut != null ) {
       idsOut.putAll( a.clientIds );
@@ -117,6 +126,7 @@ public final class DocumentApplier {
       }
       reports.forEach( band::addSubReport );
     } );
+    files.checkUnused( report );
     return a.changes;
   }
 
@@ -213,8 +223,14 @@ public final class DocumentApplier {
     attributeExpressions( e, id, before.path( "attributeExpressions" ), after.path( "attributeExpressions" ) );
     styleExpressions( e, id, before.path( "styleExpressions" ), after.path( "styleExpressions" ) );
     // RD-3.1: data sources and the active query
-    if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition ) {
+    if ( TocIndex.TYPES.contains( after.path( "type" ).asText() ) ) {
+      TocIndex.keepData( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before, after ); // RD-11.1
+    } else if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition ) {
       changes += ReportData.apply( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before, after );
+    }
+    // RD-6.2: what a sub-report imports from its parent and exports to it
+    if ( e instanceof SubReport ) {
+      changes += SubReportParameters.apply( (SubReport) e, id, before, after );
     }
     if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition && after.has( "expressions" ) ) {
       reportFunctions( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before.path( "expressions" ), after.path( "expressions" ) );
@@ -545,6 +561,9 @@ public final class DocumentApplier {
     if ( "sub-report".equals( type ) ) {
       return new SubReport(); // RD-6.1: its own data comes later; without a data source it uses its parent's
     }
+    if ( TocIndex.TYPES.contains( type ) ) {
+      return TocIndex.create( type, "Element " + id ); // RD-11.1: with the data the engine fills it from
+    }
     if ( !WebEditable.PALETTE.contains( type ) ) {
       // a report, a band of a report... has its place in the report's structure
       throw new Refused( "Element " + id + ": a " + type + " can't be added to a band" );
@@ -581,6 +600,10 @@ public final class DocumentApplier {
           changes++;
           continue;
         }
+        // RD-10.1: the stylesheet and its file change only as the document's "stylesheet" (StyleSheets checks them)
+        if ( CORE_NS.equals( ns ) && StyleSheets.ATTRIBUTES.contains( name ) && !same( bv, av ) ) {
+          throw new Refused( id + ": the stylesheet is changed with Styles…" );
+        }
         // RD-2.1: raw HTML and script attributes stay as they are (a report from Report Designer keeps its own)
         String restricted = WebEditable.attributeReason( ns, name );
         if ( restricted != null && !same( bv, av ) ) {
@@ -602,8 +625,9 @@ public final class DocumentApplier {
         if ( av != null && av.has( DocumentReader.EMBEDDED ) ) {
           throw new Refused( id + ": an image embedded in a report can't be copied or moved to another element; add it again from the palette" );
         }
-        // RD-1.3: an image (or any other resource) is a web address, a file in the report, or an embedded upload
-        if ( resource && ImageValues.editable( bv ) && ImageValues.editable( av ) ) {
+        // RD-1.3: an image (or any other resource) is a web address, a file in the report, or an embedded upload;
+        // RD-10.2: an image embedded in the report can be replaced by one of those too
+        if ( resource && ( ImageValues.editable( bv ) || ImageValues.embedded( bv ) ) && ImageValues.editable( av ) ) {
           e.setAttribute( ns, name, av == null ? null : ImageValues.toValue( report, av, id + ": " + name ) );
           changes++;
           continue;
@@ -611,13 +635,24 @@ public final class DocumentApplier {
         if ( ( bv != null && !bv.isTextual() ) || ( av != null && !av.isTextual() ) ) {
           throw new Refused( id + ": " + name + " can't be edited in the web designer yet" );
         }
+        // RD-11.1: a formula the engine runs (a table of contents' titles, an index's entries) is checked as any formula
+        if ( av != null && am != null && "Formula".equalsIgnoreCase( am.getValueRole() ) ) {
+          String why = DesignerFormulas.problem( av.asText() );
+          if ( why != null ) {
+            throw new Refused( id + ": " + name + ": " + why );
+          }
+        }
         Class<?> type = String.class;
         if ( am != null && am.getTargetType() != null ) {
           type = am.getTargetType();
         } else if ( DESIGNER_NS.equals( ns ) && HIDE_IN_DESIGNER.equals( name ) ) {
           type = Boolean.class; // Report Designer reads it as a Boolean (ModelUtility.isHideInLayoutGui)
         }
-        e.setAttribute( ns, name, av == null ? null : convert( av.asText(), type, id + ": " + name ) );
+        Object value = av == null ? null : convert( av.asText(), type, id + ": " + name );
+        if ( value instanceof String[] && TocIndex.TYPES.contains( e.getElementTypeName() ) ) {
+          value = TocIndex.fields( (String[]) value, id + ": " + name ); // RD-11.1: a table of contents' levels
+        }
+        e.setAttribute( ns, name, value );
         changes++;
       }
     }
@@ -838,6 +873,11 @@ public final class DocumentApplier {
         if ( DocumentReader.OPAQUE.equals( p ) || "name".equals( p ) || "class".equals( p ) ) {
           throw new Refused( where + ": its values can't be edited on the web; edit it in Report Designer" );
         }
+        // RD-8.4: a chart's properties worked out by formulas
+        if ( ChartSources.FORMULAS.equals( p ) && x instanceof org.pentaho.plugin.jfreereport.reportcharts.ChartExpression ) {
+          ChartSources.formulas( x, b.get( p ), a.get( p ), where );
+          continue;
+        }
         JsonNode v = a.get( p );
         java.beans.PropertyDescriptor pd = null;
         for ( java.beans.PropertyDescriptor d : bean.getPropertyInfos() ) {
@@ -980,7 +1020,7 @@ public final class DocumentApplier {
     return x;
   }
 
-  private static Object convert( String value, Class<?> type, String where ) {
+  static Object convert( String value, Class<?> type, String where ) {
     if ( type == String.class || type == Object.class ) {
       return value;
     }
@@ -995,7 +1035,7 @@ public final class DocumentApplier {
     }
   }
 
-  private static java.util.Set<String> union( JsonNode a, JsonNode b ) {
+  static java.util.Set<String> union( JsonNode a, JsonNode b ) {
     java.util.Set<String> s = new java.util.LinkedHashSet<>();
     a.fieldNames().forEachRemaining( s::add );
     b.fieldNames().forEachRemaining( s::add );

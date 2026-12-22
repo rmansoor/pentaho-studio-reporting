@@ -86,7 +86,103 @@ final class MdxSources {
 
   /** Whether a new source of this class is an MDX source the editor creates (Mondrian's three kinds). */
   static boolean creates( String className ) {
-    return MODES.values().stream().anyMatch( c -> c.getName().equals( className ) );
+    return MODES.values().stream().anyMatch( c -> c.getName().equals( className ) ) || OLAP4J.containsValue( className );
+  }
+
+  /** RD-13.3: the olap4j kinds a new olap4j source may be (by mode). */
+  static final Map<String, String> OLAP4J = Map.of(
+    "banded", "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.BandedMDXDataFactory",
+    "denormalized", "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.DenormalizedMDXDataFactory",
+    "legacy", "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.LegacyBandedMDXDataFactory" );
+  /** The only olap4j driver a new olap4j source uses: Mondrian's, on the server. */
+  static final String OLAP4J_DRIVER = "mondrian.olap4j.MondrianOlap4jDriver";
+  /** Catalog and connection names the server writes into an olap4j URL. */
+  private static final java.util.regex.Pattern OLAP4J_NAME = java.util.regex.Pattern.compile( "[A-Za-z0-9 _.\\-]{1,200}" );
+  private static final java.util.regex.Pattern OLAP4J_URL =
+    java.util.regex.Pattern.compile( "jdbc:mondrian:DataSource=([A-Za-z0-9 _.\\-]{1,200});Catalog=mondrian:/([A-Za-z0-9 _.\\-]{1,200})" );
+
+  /** The olap4j URL the server builds for an approved catalog and its JNDI data source, or null when either name won't do. */
+  static String olap4jUrl( String catalog, String jndi ) {
+    if ( catalog == null || jndi == null || !OLAP4J_NAME.matcher( catalog ).matches() || !OLAP4J_NAME.matcher( jndi ).matches() ) {
+      return null;
+    }
+    return "jdbc:mondrian:DataSource=" + jndi + ";Catalog=mondrian:/" + catalog;
+  }
+
+  /** Whether an olap4j source's connection has the shape the server builds (Mondrian's driver, a JNDI data source and a catalog). */
+  static boolean olap4jServerShaped( DataFactory df ) {
+    Object[] c = ConnectionRules.embedded( df );
+    return c != null && c.length > 3 && Boolean.TRUE.equals( c[ 3 ] ) && c[ 1 ] != null
+      && ( (String) c[ 1 ] ).regionMatches( true, 0, "jdbc:mondrian:DataSource=", 0, 25 );
+  }
+
+  /**
+   * RD-13.3: the approved catalog of an olap4j source whose connection the server built (Mondrian's driver, no
+   * properties, the URL exactly as {@link #olap4jUrl} writes it for an approved catalog and that catalog's own JNDI
+   * data source), or null for any other olap4j source.
+   */
+  static String olap4jCatalog( DataFactory df ) {
+    if ( df instanceof AbstractMDXDataFactory || !handles( df ) ) {
+      return null;
+    }
+    Object[] c = ConnectionRules.embedded( df );
+    if ( c == null || c.length < 4 || !Boolean.TRUE.equals( c[ 3 ] ) || !OLAP4J_DRIVER.equals( c[ 0 ] ) || c[ 1 ] == null ) {
+      return null;
+    }
+    if ( c[ 2 ] instanceof Map && !( (Map<?, ?>) c[ 2 ] ).isEmpty() ) {
+      return null;
+    }
+    java.util.regex.Matcher m = OLAP4J_URL.matcher( (String) c[ 1 ] );
+    if ( !m.matches() ) {
+      return null;
+    }
+    String catalog = approved( m.group( 2 ) );
+    if ( catalog == null || !catalog.equals( m.group( 2 ) ) || !m.group( 1 ).equals( catalogJndi.apply( catalog ) ) ) {
+      return null;
+    }
+    return catalog;
+  }
+
+  /** RD-13.3: a new olap4j source on an approved catalog: Mondrian's driver and the URL the server builds, nothing typed in. */
+  static DataFactory createOlap4j( AbstractReportDefinition report, String where, String className, JsonNode a, JsonNode mdx ) {
+    String catalog = approved( mdx.path( "catalog" ).asText( null ) );
+    if ( catalog == null ) {
+      throw new DocumentApplier.Refused( where + ": choose an approved catalog" );
+    }
+    for ( String typed : new String[] { "url", "driver", "properties", "server", "jdbc" } ) {
+      if ( mdx.has( typed ) && !mdx.get( typed ).isNull() ) {
+        throw new DocumentApplier.Refused( where + ": an olap4j source's connection is made by the server from the catalog" );
+      }
+    }
+    String url = olap4jUrl( catalog, catalogJndi.apply( catalog ) );
+    if ( url == null ) {
+      throw new DocumentApplier.Refused( where + ": the catalog " + catalog + " has no JNDI data source the server can use for olap4j" );
+    }
+    DataFactory df;
+    try {
+      org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.connections.DriverConnectionProvider p =
+        new org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.connections.DriverConnectionProvider();
+      p.setDriver( OLAP4J_DRIVER );
+      p.setUrl( url );
+      df = (DataFactory) Class.forName( className ).getConstructor(
+        org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.connections.OlapConnectionProvider.class ).newInstance( p );
+    } catch ( ReflectiveOperationException | LinkageError e ) {
+      throw new DocumentApplier.Refused( where + ": olap4j isn't available on this server" );
+    }
+    String why = ConnectionRules.runReason( df );
+    if ( why != null ) {
+      throw new DocumentApplier.Refused( where + ": " + why );
+    }
+    for ( JsonNode q : a.path( "queries" ) ) {
+      ReportData.name( q.asText(), where );
+      try {
+        df.getClass().getMethod( "setQuery", String.class, String.class, String.class, String.class ).invoke( df, q.asText(), "", null, null );
+      } catch ( ReflectiveOperationException e ) {
+        throw new DocumentApplier.Refused( where + ": the query couldn't be set" );
+      }
+    }
+    texts( report, where, df, mdx.path( "texts" ) );
+    return df;
   }
 
   static boolean handles( Object df ) {
@@ -102,6 +198,9 @@ final class MdxSources {
 
   /** The catalog a source stands for: its cube connection name, else its design-time file's name. */
   static String catalog( DataFactory df ) {
+    if ( !( df instanceof AbstractMDXDataFactory ) ) {
+      return olap4jCatalog( df );
+    }
     if ( df instanceof AbstractMDXDataFactory ) {
       CubeFileProvider c = ( (AbstractMDXDataFactory) df ).getCubeFileProvider();
       String name = c == null ? null : c.getCubeConnectionName();
@@ -141,6 +240,9 @@ final class MdxSources {
   static ObjectNode read( DataFactory df ) {
     ObjectNode n = F.objectNode();
     n.put( "family", df instanceof AbstractNamedMDXDataFactory ? "mondrian" : "olap4j" );
+    if ( !( df instanceof AbstractNamedMDXDataFactory ) ) {
+      n.put( "serverMade", olap4jCatalog( df ) != null ); // RD-13.3: its MDX can be edited on the web
+    }
     n.put( "mode", mode( df ) );
     n.put( "catalog", catalog( df ) );
     if ( df instanceof AbstractMDXDataFactory ) {
@@ -222,6 +324,12 @@ final class MdxSources {
       throw new DocumentApplier.Refused( where + ": scripts can't be set on the web" );
     }
     SqlSources.mayWrite( where );
+    if ( OLAP4J.containsValue( a.path( "class" ).asText() ) ) {
+      if ( !a.path( "class" ).asText().equals( OLAP4J.get( mdx.path( "mode" ).asText( "banded" ) ) ) ) {
+        throw new DocumentApplier.Refused( where + ": the mode is banded, denormalized or legacy" );
+      }
+      return createOlap4j( report, where, a.path( "class" ).asText(), a, mdx );
+    }
     Class<? extends AbstractNamedMDXDataFactory> type = MODES.get( mdx.path( "mode" ).asText( "banded" ) );
     if ( type == null || !type.getName().equals( a.path( "class" ).asText() ) ) {
       throw new DocumentApplier.Refused( where + ": the mode is banded, denormalized or legacy" );
@@ -332,8 +440,8 @@ final class MdxSources {
     if ( text.length() > MAX_TEXT ) {
       return "MDX is at most " + MAX_TEXT + " characters";
     }
-    if ( !( df instanceof AbstractMDXDataFactory ) ) {
-      return "an olap4j source's queries are edited in Report Designer";
+    if ( !( df instanceof AbstractMDXDataFactory ) && olap4jCatalog( df ) == null ) {
+      return "an olap4j source's queries are edited in Report Designer, unless the server made its connection from an approved catalog";
     }
     String catalog = catalog( df );
     if ( approved( catalog ) == null ) {

@@ -21,15 +21,24 @@ import static org.junit.jupiter.api.Assertions.*;
 class ReadOnlyFallbackTest {
   static byte[] inventory;
   static byte[] script;
+  static final String EXTERNAL = "external-element-field";
 
   @BeforeAll
   static void boot() throws Exception {
     ClassicEngineBoot.getInstance().start();
-    inventory = Files.readAllBytes( new File( DocumentReaderTest.CORPUS, "Operational Reports/Inventory.prpt" ).toPath() );
+    // RD-11.1 made the table of contents and the index editable; an element type the web doesn't edit stands in for them
+    org.pentaho.reporting.engine.classic.core.MasterReport r = DocumentIO.parse( Files.readAllBytes( new File( DocumentReaderTest.CORPUS, "Operational Reports/Inventory.prpt" ).toPath() ) );
+    org.pentaho.reporting.engine.classic.core.Element external = new org.pentaho.reporting.engine.classic.core.Element();
+    external.setElementType( new org.pentaho.reporting.engine.classic.core.filter.types.ExternalElementType() );
+    external.setName( "outside" );
+    external.getStyle().setStyleProperty( org.pentaho.reporting.engine.classic.core.style.ElementStyleKeys.MIN_WIDTH, 50f );
+    external.getStyle().setStyleProperty( org.pentaho.reporting.engine.classic.core.style.ElementStyleKeys.MIN_HEIGHT, 20f );
+    r.getReportHeader().addElement( external );
+    inventory = DocumentWriter.write( r );
     script = Files.readAllBytes( new File( DocumentReaderTest.CORPUS, "Advanced/ScriptDataSource.prpt" ).toPath() );
   }
 
-  /** Elements outside read-only parts (editing inside a TOC changes the TOC, which is refused). */
+  /** Elements outside read-only parts (editing inside one changes it, which is refused). */
   static ObjectNode editable( JsonNode n, java.util.function.Predicate<JsonNode> p ) {
     if ( n.has( "readOnly" ) ) return null;
     if ( p.test( n ) ) return (ObjectNode) n;
@@ -58,17 +67,15 @@ class ReadOnlyFallbackTest {
   @Test
   void unsupportedPartsAreMarkedWithTheirReason() throws Exception {
     ObjectNode doc = DocumentSaveTest.doc( inventory );
-    for ( String type : new String[] { "toc", "index" } ) {
-      List<ObjectNode> found = ofType( doc.get( "report" ), type, new ArrayList<>() );
-      assertFalse( found.isEmpty(), type + " in Inventory" );
-      assertTrue( found.get( 0 ).path( "readOnly" ).asText().contains( "later release" ), type );
-    }
+    List<ObjectNode> found = ofType( doc.get( "report" ), EXTERNAL, new ArrayList<>() );
+    assertFalse( found.isEmpty(), EXTERNAL + " in the report" );
+    assertTrue( found.get( 0 ).path( "readOnly" ).asText().contains( "isn't edited on the web" ), found.get( 0 ).toString() );
     assertTrue( ofType( doc.get( "report" ), "label", new ArrayList<>() ).stream().noneMatch( n -> n.has( "readOnly" ) ), "labels are editable" );
 
     ObjectNode s = DocumentSaveTest.doc( script );
     JsonNode ds = s.at( "/report/dataSources/0" );
     assertTrue( ds.get( "restricted" ).asBoolean(), "a scripting data source is restricted" );
-    assertTrue( ds.get( "readOnly" ).asText().contains( "scripts" ) );
+    assertEquals( ScriptSources.OFF, ds.get( "readOnly" ).asText(), "read-only while scripting is off (RD-13.4)" );
   }
 
   @Test
@@ -77,7 +84,7 @@ class ReadOnlyFallbackTest {
     ObjectNode label = editable( edited.get( "report" ), n -> "label".equals( n.path( "type" ).asText() ) );
     label.put( "name", "editedNextToReadOnlyParts" );
     ObjectNode reopened = DocumentSaveTest.doc( DocumentSave.save( inventory, edited ) );
-    assertEquals( List.of(), DocumentSaveTest.diff( edited, reopened ), "TOC, index and the rest come back as they were" );
+    assertEquals( List.of(), DocumentSaveTest.diff( edited, reopened ), "the read-only element and the rest come back as they were" );
 
     ObjectNode s = DocumentSaveTest.doc( script );
     ObjectNode l2 = editable( s.get( "report" ), n -> "label".equals( n.path( "type" ).asText() ) );
@@ -89,14 +96,14 @@ class ReadOnlyFallbackTest {
   @Test
   void readOnlyPartsCanBeMovedButNotEdited() throws Exception {
     ObjectNode edit = DocumentSaveTest.doc( inventory );
-    ObjectNode toc = ofType( edit.get( "report" ), "toc", new ArrayList<>() ).get( 0 );
+    ObjectNode toc = ofType( edit.get( "report" ), EXTERNAL, new ArrayList<>() ).get( 0 );
     ( (ObjectNode) toc.get( "styles" ) ).put( "font-size", "30" );
     DocumentApplier.Refused r = assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( inventory, edit ) );
     assertTrue( r.getMessage().contains( "Report Designer" ) );
 
     ObjectNode add = DocumentSaveTest.doc( inventory );
     ObjectNode band = editableBands( add.get( "report" ), new ArrayList<>() ).get( 0 );
-    ( (ArrayNode) band.get( "children" ) ).addObject().put( "id", "new:t" ).put( "type", "toc" );
+    ( (ArrayNode) band.get( "children" ) ).addObject().put( "id", "new:t" ).put( "type", EXTERNAL );
     assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( inventory, add ) );
 
     // the barcode next to them (editable since RD-8.3) moves into another band

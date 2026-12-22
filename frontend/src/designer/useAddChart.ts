@@ -3,9 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '@studio/common/components/ui';
 import { chartFields, firstType, newChart, withChart } from './charts';
 import { fieldsApi, type DesignerDocument, type DesignerElement, type DesignerMetadata, type ElementTypeInfo, type ReportField } from './designerApi';
-import { lockedBy, type Op } from './ops';
+import { lockedBy, type Op, type Edited } from './ops';
 import { insertOp, paletteElement } from './paletteModel';
 import { find } from './subreports';
+import { designerTexts as tx } from '../i18n/designer';
 
 /** How long a new chart waits for the report's fields. */
 export const CHART_FIELDS_MS = 5000;
@@ -21,7 +22,7 @@ export const CHART_FIELDS_MS = 5000;
  * @param current the whole document as it is now
  */
 export function useAddChart({ doc, md, current, edit, onAdded }: {
-  doc: DesignerDocument; md: DesignerMetadata | undefined; current: () => DesignerDocument; edit: (op: Op) => boolean | void; onAdded: (id: string) => void;
+  doc: DesignerDocument; md: DesignerMetadata | undefined; current: () => DesignerDocument; edit: (op: Op) => Edited; onAdded: (id: string) => void;
 }) {
   const client = useQueryClient();
   const [adding, setAdding] = useState(false);
@@ -37,7 +38,7 @@ export function useAddChart({ doc, md, current, edit, onAdded }: {
   const add = useCallback(async (t: ElementTypeInfo, band: DesignerElement, at?: { x: number; y: number }) => {
     if (busy.current) return;
     const type = firstType(md);
-    if (!type) return toast("This server doesn't offer any chart types", 'error');
+    if (!type) return toast(tx('chart.noTypes'), 'error');
     busy.current = true;
     setAdding(true);
     const focus = doc.focus ?? null;
@@ -54,11 +55,11 @@ export function useAddChart({ doc, md, current, edit, onAdded }: {
       if (here.current) setAdding(false);
     }
     if (!here.current) return; // the report was closed
-    if (open.current !== focus) return toast("The chart wasn't added: you opened another part of the report while its fields were being read", 'error');
+    if (open.current !== focus) return toast(tx('chart.otherPart'), 'error');
     // the band as it is now: it may have been deleted, or have got other elements
     const report = current().report;
     const now = find(report, band.id);
-    if (!now || lockedBy(report, now.id)) return toast("The chart wasn't added: its band is no longer in the report", 'error');
+    if (!now || lockedBy(report, now.id)) return toast(tx('chart.bandGone'), 'error');
     const el = withChart(paletteElement(t, at), newChart(type, md, chartFields(fields)));
     if (edit(insertOp(now, el)) !== false) onAdded(el.id);
   }, [client, current, doc, edit, md, onAdded]);

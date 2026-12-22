@@ -2,9 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
-import { fieldsApi, type DesignerDocument, type ReportParameter } from './designerApi';
-import type { Op } from './ops';
+import { ParameterFields } from '@studio/common/report/ParameterFields';
+import { fieldsApi, formulaApi, type DesignerDocument, type ReportParameter } from './designerApi';
+import type { Op, Edited } from './ops';
 import { ParameterPreview } from './ParameterPreview';
+import { elementsTexts as t } from '../i18n/elements';
 import { LIST, PLAIN, RENDER_TYPES, VALUE_TYPES, arrayType, attr, defaultFrom, defaultText, defaultValues, defaultsFrom, elementType, newParameter, parametersReason, withAttr } from './parameters';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink disabled:bg-sunken disabled:text-ink-soft';
@@ -22,10 +24,16 @@ const label = 'flex flex-col gap-1 text-xs text-ink-soft';
 function DefaultLines({ p, set }: { p: ReportParameter; set: (v: ReportParameter['defaultValue']) => void }) {
   const [before] = useState(() => defaultValues(p));
   const [text, setText] = useState(() => defaultText(p));
-  return <textarea aria-label="Default value" rows={3} className={cx(input, 'h-auto py-1')} value={text} onChange={(e) => { setText(e.target.value); set(defaultsFrom(e.target.value, before)); }} />;
+  return <textarea aria-label={t('parameters.defaultValue')} rows={3} className={cx(input, 'h-auto py-1')} value={text} onChange={(e) => { setText(e.target.value); set(defaultsFrom(e.target.value, before)); }} />;
 }
 
-export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => boolean | void; onClose: () => void }) {
+/** What the server says about a default formula (it checks it again on save). */
+const checkFormula = (formula: string, signal?: AbortSignal) => formulaApi.check(formula, signal).then((r) => {
+  if (!r.ok) throw new Error(r.error?.message ?? t('parameters.formulaInvalid'));
+  return [t('parameters.formulaValid'), ...(r.notes ?? [])].join(' ');
+});
+
+export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDocument; open: boolean; edit: (op: Op) => Edited; onClose: () => void }) {
   const [ps, setPs] = useState<ReportParameter[]>([]);
   const [sel, setSel] = useState(0);
   const [opened, setOpened] = useState(0);
@@ -77,95 +85,99 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
   };
   const fattr = (name: string) => attr(p, name) ?? '';
   return (
-    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title="Parameters" width={980}
-      description="What the report asks for when it runs. Default values are converted to the parameter's type on the server."
+    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={t('parameters.title')} width={980}
+      description={t('parameters.description')}
       footer={<>
-        <Button variant="ghost" className="mr-auto" onClick={preview}>{previewing ? <><Pencil size={13} /> Edit</> : <><Eye size={13} /> Preview</>}</Button>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={apply}>Apply</Button>
+        <Button variant="ghost" className="mr-auto" onClick={preview}>{previewing ? <><Pencil size={13} /> {t('parameters.edit')}</> : <><Eye size={13} /> {t('parameters.preview')}</>}</Button>
+        <Button variant="ghost" onClick={onClose}>{t('parameters.cancel')}</Button><Button onClick={apply}>{t('parameters.apply')}</Button>
       </>}>
       {previewing ? <ParameterPreview path={doc.path} fileVersion={doc.fileVersion} parameters={ps} /> : (
       <div className="grid grid-cols-[230px_minmax(0,1fr)] gap-4">
-        <section aria-label="Parameter list" className="flex flex-col gap-1">
+        <section aria-label={t('parameters.list')} className="flex flex-col gap-1">
           <div className="flex gap-1">
-            <Button size="sm" variant="ghost" onClick={() => { setPs([...ps, newParameter('plain', ps.map((x) => x.name))]); setSel(ps.length); }}><Plus size={13} /> Plain</Button>
-            <Button size="sm" variant="ghost" onClick={() => { setPs([...ps, newParameter('list', ps.map((x) => x.name), queries[0])]); setSel(ps.length); }}><Plus size={13} /> List</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setPs([...ps, newParameter('plain', ps.map((x) => x.name))]); setSel(ps.length); }}><Plus size={13} /> {t('parameters.plain')}</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setPs([...ps, newParameter('list', ps.map((x) => x.name), queries[0])]); setSel(ps.length); }}><Plus size={13} /> {t('parameters.listKind')}</Button>
           </div>
-          <ul role="listbox" aria-label="Parameters" className="flex flex-col">
+          <ul role="listbox" aria-label={t('parameters.title')} className="flex flex-col">
             {ps.map((x, i) => (
               <li key={i} role="option" aria-selected={i === sel} onClick={() => setSel(i)}
                 className={cx('flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-sm', i === sel ? 'bg-accent-soft font-medium text-accent-strong' : 'hover:bg-sunken')}>
-                <span className="min-w-0 flex-1 truncate">{x.name || '(no name)'}</span>
-                <span className="text-[10px] text-ink-faint">{x.class === LIST ? 'list' : x.class === PLAIN ? 'plain' : 'other'}</span>
+                <span className="min-w-0 flex-1 truncate">{x.name || t('parameters.noName')}</span>
+                <span className="text-[10px] text-ink-faint">{t(`parameters.kinds.${x.class === LIST ? 'list' : x.class === PLAIN ? 'plain' : 'other'}`)}</span>
               </li>
             ))}
           </ul>
           {p && (
             <div className="flex gap-1">
-              <button aria-label="Move up" disabled={sel === 0} className="rounded p-1 text-ink-faint hover:bg-sunken disabled:opacity-30" onClick={() => move(-1)}><ArrowUp size={13} /></button>
-              <button aria-label="Move down" disabled={sel === ps.length - 1} className="rounded p-1 text-ink-faint hover:bg-sunken disabled:opacity-30" onClick={() => move(1)}><ArrowDown size={13} /></button>
-              <button aria-label={`Delete ${p.name}`} className="ml-auto rounded p-1 text-ink-faint hover:bg-sunken hover:text-danger"
+              <button aria-label={t('parameters.moveUp')} disabled={sel === 0} className="rounded p-1 text-ink-faint hover:bg-sunken disabled:opacity-30" onClick={() => move(-1)}><ArrowUp size={13} /></button>
+              <button aria-label={t('parameters.moveDown')} disabled={sel === ps.length - 1} className="rounded p-1 text-ink-faint hover:bg-sunken disabled:opacity-30" onClick={() => move(1)}><ArrowDown size={13} /></button>
+              <button aria-label={t('parameters.delete', { name: p.name })} className="ml-auto rounded p-1 text-ink-faint hover:bg-sunken hover:text-danger"
                 onClick={() => { setPs(ps.filter((_, i) => i !== sel)); setSel(Math.max(0, sel - 1)); }}><Trash2 size={13} /></button>
             </div>
           )}
         </section>
-        {!p ? <p className="text-sm text-ink-faint">No parameters. Add a plain or list parameter.</p> : !editable ? (
-          <p className="text-sm text-ink-soft">{p.name} is a {p.class.split('.').pop()}; it is kept as it is. Edit it in Report Designer.</p>
+        {!p ? <p className="text-sm text-ink-faint">{t('parameters.none')}</p> : !editable ? (
+          <p className="text-sm text-ink-soft">{t('parameters.kept', { name: p.name, kind: p.class.split('.').pop() })}</p>
         ) : (
-          <section aria-label={`Parameter ${p.name}`} className="grid grid-cols-2 gap-3">
-            <label className={label}>Name<input aria-label="Name" className={input} value={p.name} onChange={(e) => set({ ...p, name: e.target.value })} /></label>
-            <label className={label}>Label<input aria-label="Label" className={input} value={fattr('label')} onChange={(e) => set(withAttr(p, 'label', e.target.value))} /></label>
-            <label className={label}>Value type
-              <select aria-label="Value type" className={input} value={et.type} onChange={(e) => setType(e.target.value, et.multi)}>
-                {VALUE_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          <section aria-label={t('parameters.section', { name: p.name })} className="grid grid-cols-2 gap-3">
+            <label className={label}>{t('parameters.name')}<input aria-label={t('parameters.name')} className={input} value={p.name} onChange={(e) => set({ ...p, name: e.target.value })} /></label>
+            <label className={label}>{t('parameters.valueType')}
+              <select aria-label={t('parameters.valueType')} className={input} value={et.type} onChange={(e) => setType(e.target.value, et.multi)}>
+                {VALUE_TYPES.map(([v, k]) => <option key={v} value={v}>{t(`parameters.types.${k}`)}</option>)}
               </select>
             </label>
-            <label className={label}>Display type
-              <select aria-label="Display type" className={input} value={fattr('parameter-render-type')} onChange={(e) => set(withAttr(p, 'parameter-render-type', e.target.value))}>
-                <option value="">(default)</option>
-                {RENDER_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </label>
+            <div className="col-span-2">
+              <ParameterFields key={`${opened}/${sel}`} controls={RENDER_TYPES}
+                value={{ label: fattr('label'), control: fattr('parameter-render-type'), multi: et.multi, required: p.mandatory, formula: fattr('default-value-formula') }}
+                onChange={(c) => {
+                  if (c.multi !== undefined) return setType(et.type, c.multi);
+                  let next = p;
+                  if (c.required !== undefined) next = { ...next, mandatory: c.required };
+                  if (c.label !== undefined) next = withAttr(next, 'label', c.label);
+                  if (c.control !== undefined) next = withAttr(next, 'parameter-render-type', c.control);
+                  if (c.formula !== undefined) next = withAttr(next, 'default-value-formula', c.formula);
+                  set(next);
+                }}
+                checkFormula={checkFormula} formulaHint={t('parameters.formulaHint')} />
+            </div>
             <div className="col-span-2 flex flex-wrap gap-4 text-sm">
-              <label className="flex items-center gap-1"><input type="checkbox" checked={p.mandatory} onChange={(e) => set({ ...p, mandatory: e.target.checked })} /> Mandatory</label>
-              <label className="flex items-center gap-1"><input type="checkbox" checked={fattr('hidden') === 'true'} onChange={(e) => set(withAttr(p, 'hidden', e.target.checked ? 'true' : null))} /> Hidden</label>
-              <label className="flex items-center gap-1"><input type="checkbox" checked={et.multi} onChange={(e) => setType(et.type, e.target.checked)} /> Several values</label>
+              <label className="flex items-center gap-1"><input type="checkbox" checked={fattr('hidden') === 'true'} onChange={(e) => set(withAttr(p, 'hidden', e.target.checked ? 'true' : null))} /> {t('parameters.hidden')}</label>
             </div>
             {p.class === LIST && (
               <>
-                <label className={label}>Values from query
-                  <select aria-label="Query" className={input} value={p.query ?? ''} onChange={(e) => set({ ...p, query: e.target.value })}>
-                    {!queries.includes(p.query ?? '') && <option value={p.query ?? ''}>{p.query || '(choose)'}</option>}
+                <label className={label}>{t('parameters.valuesFrom')}
+                  <select aria-label={t('parameters.query')} className={input} value={p.query ?? ''} onChange={(e) => set({ ...p, query: e.target.value })}>
+                    {!queries.includes(p.query ?? '') && <option value={p.query ?? ''}>{p.query || t('parameters.choose')}</option>}
                     {queries.map((q) => <option key={q} value={q}>{q}</option>)}
                   </select>
                 </label>
-                <label className={label}>Visible items<input aria-label="Visible items" inputMode="numeric" className={input} value={fattr('parameter-visible-items')} onChange={(e) => set(withAttr(p, 'parameter-visible-items', e.target.value))} /></label>
+                <label className={label}>{t('parameters.visibleItems')}<input aria-label={t('parameters.visibleItems')} inputMode="numeric" className={input} value={fattr('parameter-visible-items')} onChange={(e) => set(withAttr(p, 'parameter-visible-items', e.target.value))} /></label>
                 <datalist id={columnList}>{(columns.data?.fields ?? []).filter((f) => f.source === 'table').map((f) => <option key={f.name} value={f.name}>{f.label}</option>)}</datalist>
-                <label className={label}>Value column<input aria-label="Value column" list={columnList} className={input} value={p.keyColumn ?? ''} onChange={(e) => set({ ...p, keyColumn: e.target.value })} /></label>
-                <label className={label}>Label column<input aria-label="Label column" list={columnList} className={input} value={p.textColumn ?? ''} onChange={(e) => set({ ...p, textColumn: e.target.value })} /></label>
+                <label className={label}>{t('parameters.valueColumn')}<input aria-label={t('parameters.valueColumn')} list={columnList} className={input} value={p.keyColumn ?? ''} onChange={(e) => set({ ...p, keyColumn: e.target.value })} /></label>
+                <label className={label}>{t('parameters.labelColumn')}<input aria-label={t('parameters.labelColumn')} list={columnList} className={input} value={p.textColumn ?? ''} onChange={(e) => set({ ...p, textColumn: e.target.value })} /></label>
                 <div className="col-span-2 flex flex-wrap gap-4 text-sm">
-                  <label className="flex items-center gap-1"><input type="checkbox" checked={p.strict !== false} onChange={(e) => set({ ...p, strict: e.target.checked })} /> Strict values</label>
-                  <label className="flex items-center gap-1"><input type="checkbox" checked={fattr('re-evaluate-on-failed-values') === 'true'} onChange={(e) => set(withAttr(p, 're-evaluate-on-failed-values', e.target.checked ? 'true' : null))} /> Re-evaluate on failed values</label>
-                  <label className="flex items-center gap-1"><input type="checkbox" checked={fattr('autofill-selection') === 'true'} onChange={(e) => set(withAttr(p, 'autofill-selection', e.target.checked ? 'true' : null))} /> Auto-fill selection</label>
+                  <label className="flex items-center gap-1"><input type="checkbox" checked={p.strict !== false} onChange={(e) => set({ ...p, strict: e.target.checked })} /> {t('parameters.strict')}</label>
+                  <label className="flex items-center gap-1"><input type="checkbox" checked={fattr('re-evaluate-on-failed-values') === 'true'} onChange={(e) => set(withAttr(p, 're-evaluate-on-failed-values', e.target.checked ? 'true' : null))} /> {t('parameters.reevaluate')}</label>
+                  <label className="flex items-center gap-1"><input type="checkbox" checked={fattr('autofill-selection') === 'true'} onChange={(e) => set(withAttr(p, 'autofill-selection', e.target.checked ? 'true' : null))} /> {t('parameters.autofill')}</label>
                 </div>
               </>
             )}
-            <label className={label}>Default value{et.multi ? ' (one per line)' : ''}
+            <label className={label}>{t('parameters.defaultValue')}{et.multi ? t('parameters.onePerLine') : ''}
               {et.multi
                 ? <DefaultLines key={`${opened}/${sel}/${ps.length}`} p={p} set={(defaultValue) => set({ ...p, defaultValue })} />
-                : <input aria-label="Default value" className={input} value={defaultText(p)} placeholder={et.type.includes('Date') || et.type.includes('Timestamp') ? 'yyyy-MM-dd' : ''} onChange={(e) => set({ ...p, defaultValue: defaultFrom(e.target.value) })} />}
+                : <input aria-label={t('parameters.defaultValue')} className={input} value={defaultText(p)} placeholder={et.type.includes('Date') || et.type.includes('Timestamp') ? 'yyyy-MM-dd' : ''} onChange={(e) => set({ ...p, defaultValue: defaultFrom(e.target.value) })} />}
             </label>
-            <label className={label}>Data format<input aria-label="Data format" className={input} value={fattr('data-format')} placeholder={et.type.includes('Date') ? 'yyyy-MM-dd' : '#,##0.00'} onChange={(e) => set(withAttr(p, 'data-format', e.target.value))} /></label>
-            <label className={label}>Default value formula<input aria-label="Default value formula" className={cx(input, 'font-mono text-xs')} value={fattr('default-value-formula')} placeholder="=TODAY()" onChange={(e) => set(withAttr(p, 'default-value-formula', e.target.value))} /></label>
-            <label className={label}>Post-processing formula<input aria-label="Post-processing formula" className={cx(input, 'font-mono text-xs')} value={fattr('post-processor-formula')} onChange={(e) => set(withAttr(p, 'post-processor-formula', e.target.value))} /></label>
+            <label className={label}>{t('parameters.dataFormat')}<input aria-label={t('parameters.dataFormat')} className={input} value={fattr('data-format')} placeholder={et.type.includes('Date') ? 'yyyy-MM-dd' : '#,##0.00'} onChange={(e) => set(withAttr(p, 'data-format', e.target.value))} /></label>
+            <label className={label}>{t('parameters.postFormula')}<input aria-label={t('parameters.postFormula')} className={cx(input, 'font-mono text-xs')} value={fattr('post-processor-formula')} onChange={(e) => set(withAttr(p, 'post-processor-formula', e.target.value))} /></label>
             {(et.type.includes('Date') || et.type.includes('Timestamp')) && (
-              <label className={label}>Time zone
-                <select aria-label="Time zone" className={input} value={fattr('timezone')} onChange={(e) => set(withAttr(p, 'timezone', e.target.value))}>
-                  <option value="">(default)</option><option value="server">Server</option><option value="client">Viewer's</option><option value="utc">UTC</option>
+              <label className={label}>{t('parameters.timeZone')}
+                <select aria-label={t('parameters.timeZone')} className={input} value={fattr('timezone')} onChange={(e) => set(withAttr(p, 'timezone', e.target.value))}>
+                  <option value="">{t('parameters.zoneDefault')}</option><option value="server">{t('parameters.zoneServer')}</option><option value="client">{t('parameters.zoneViewer')}</option><option value="utc">UTC</option>
                   {fattr('timezone') && !['server', 'client', 'utc'].includes(fattr('timezone')) && <option value={fattr('timezone')}>{fattr('timezone')}</option>}
                 </select>
               </label>
             )}
-            <p className="col-span-2 text-[11px] text-ink-faint">Formulas can't run data source queries (SINGLEVALUEQUERY, MULTIVALUEQUERY); the server checks them on save.</p>
+            <p className="col-span-2 text-[11px] text-ink-faint">{t('parameters.noQueries')}</p>
           </section>
         )}
       </div>

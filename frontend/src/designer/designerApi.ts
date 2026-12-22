@@ -1,6 +1,10 @@
+import type { FormulaCatalog, FormulaCheck, FormulaResult } from '@studio/common/report/FormulaPanel';
+import type { FormatPreview, FormatPreviewRequest } from '@studio/common/report/FormatEditor';
 import { sendable } from './crosstab';
+import { openQuick, quickPart } from './quickState';
 import { ApiError, CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
 import { pathId } from '@studio/common/lib/repo';
+import { designerTexts as t } from '../i18n/designer';
 
 /** The web Report Designer's API (RD-0, CWBA-209): /pentaho/plugin/studio-reporting/api/designer. */
 export const DESIGNER_API = `${CONTEXT}/plugin/studio-reporting/api/designer`;
@@ -30,6 +34,15 @@ export interface DesignerElement {
   dataSources?: DataSource[];
   /** RD-9.1: a crosstab's definition; its children are what the server made from it. */
   crosstab?: CrosstabDefinition;
+  /** RD-6.2: what a sub-report takes from its parent as it starts, and what the parent can read after it. */
+  inputMappings?: ParameterMapping[];
+  exportMappings?: ParameterMapping[];
+}
+
+/** RD-6.2: name is always the parent's field, alias the sub-report's; * on both sides stands for every field. */
+export interface ParameterMapping {
+  name: string;
+  alias: string;
 }
 
 /** RD-9.1: a row or column field of a crosstab. kind: what it holds, for the elements a new one gets. */
@@ -124,23 +137,53 @@ export interface DesignerDocument {
   report: DesignerElement;
   parameters: ReportParameter[];
   bundle: { path: string; mimeType: string }[];
+  /** RD-10.2: the report's own files (images, resource bundles); see resources.ts. */
+  resources?: import('./resources').BundleFile[];
   opaqueValues: number;
   /** What in the stored report keeps it from running until it's changed (names of system values). */
   problems?: string[];
   /** RD-2.6: the report's properties and encodings (ReportSettings on the server). */
   properties?: import('./reportSettings').ReportProperties;
+  /** RD-10.1: the report's style rules and the style file it uses (StyleSheets on the server); see styles.ts. */
+  stylesheet?: import('./styles').StyleSheet;
   path: string;
   fileVersion: string | null;
   lastModified: number;
+  /** CWBA-384: whether the saved report opens in Quick, and why not. Missing while that is off. */
+  quick?: import('./quickMode').QuickMode;
+  /** CWBA-383: the Quick settings this state of the report belongs to, from the first Quick change on. */
+  quickState?: import('./quickState').QuickSettingsState;
+  /** CWBA-383: where the elements were when the server last said how the report opens (dataChange.layoutKey). */
+  layoutBase?: string;
+  /** CWBA-384: the server's own note about what Quick made; goes back as it came. */
+  made?: string;
+}
+
+/** RD-12.1: the shipped templates, then those in the repository's templates folder (when it exists). */
+export interface TemplateList {
+  templates: { id: string; name: string; shipped: boolean }[];
+  folder: string;
+  folderExists: boolean;
 }
 
 export const designerApi = {
   document: (path: string) => whenFree(() => getJson<DesignerDocument>(`${DESIGNER_API}/document?path=${encodeURIComponent(path)}`)),
-  create: (path: string) => postJson<{ path: string }>(`${DESIGNER_API}/document/new`, { path }),
+  /** RD-12.1: a template's id (shipped:cobalt, or a .prpt in the templates folder) starts the report from it. */
+  create: (path: string, template?: string) => postJson<{ path: string }>(`${DESIGNER_API}/document/new`, template ? { path, template } : { path }),
+  /** RD-12.1: the templates a new report can start from. */
+  templates: () => getJson<TemplateList>(`${DESIGNER_API}/templates`),
+  /** RD-12.1: the saved report as a template; 409 (ApiError) when one of that name is there and replace isn't set. */
+  saveTemplate: (path: string, name: string, replace = false) => postJson<{ path: string }>(`${DESIGNER_API}/templates`, { path, name, replace }),
+  /** RD-12.2: what the report wizard offers (the totals a field can have). */
+  wizardOptions: () => getJson<import('./wizard').WizardOptions>(`${DESIGNER_API}/wizard`),
+  /** RD-12.2: runs the report wizard on the saved report and saves what it makes. */
+  wizard: (doc: Pick<DesignerDocument, 'path' | 'fileVersion' | 'lastModified'>, answers: import('./wizard').WizardAnswers) =>
+    postJson<{ fileVersion: string | null; lastModified: number }>(`${DESIGNER_API}/document/wizard`,
+      { path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, ...answers }),
   /** RD-0.2: save the document to its file; 409 (ApiError) when the file changed since it was opened. */
   save: async (doc: DesignerDocument) => {
     const res = await send('PUT', `${DESIGNER_API}/document`, {
-      body: JSON.stringify({ path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, document: sendable(doc) }),
+      body: JSON.stringify({ path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, document: sendable(doc), ...quickPart(doc.quickState) }),
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     });
     const text = await res.text();
@@ -182,6 +225,8 @@ export function readOnlyParts(root: DesignerElement): DesignerElement[] {
 export interface DesignLayout {
   bands: Record<string, { y?: number; height: number; fromStyle?: boolean }>;
   elements: Record<string, { band?: string; x: number; y: number; width: number; height: number }>;
+  /** RD-10.1: the styles elements get from the stylesheet's rules, with the rule's selector. */
+  ruled?: import('./styles').Ruled;
   ms: number;
 }
 
@@ -236,7 +281,9 @@ export const layoutApi = {
     sendJson<DesignLayout>('GET', `${DESIGNER_API}/layout?path=${encodeURIComponent(path)}${focus ? `&focus=${encodeURIComponent(focus)}` : ''}`, undefined, signal),
   /** The layout of the current, unsaved document (RD-1.2); of one sub-report of it in that sub-report's tab (RD-6.1). */
   edited: (doc: DesignerDocument, signal?: AbortSignal) =>
-    sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, doc.focus ? { path: doc.path, document: strip(sendable(doc.whole!)), focus: doc.focus } : { path: doc.path, document: strip(sendable(doc)) }, signal),
+    sendJson<DesignLayout>('POST', `${DESIGNER_API}/layout`, {
+      path: doc.path, ...(doc.focus ? { document: strip(sendable(doc.whole!)), focus: doc.focus } : { document: strip(sendable(doc)) }), ...quickPart(doc.quickState),
+    }, signal),
 };
 
 /** An element type as the engine describes it (RD-0.3); palette types carry Report Designer's insert defaults (RD-1.3). */
@@ -246,6 +293,8 @@ export interface ElementTypeInfo {
   description?: string;
   group?: string;
   hidden: boolean;
+  /** RD-12.3: the engine keeps it for old reports; the inspections panel says so. */
+  deprecated?: boolean;
   container: boolean;
   insertable?: boolean;
   paletteOrder?: number;
@@ -299,6 +348,76 @@ export interface DataSource {
   mdx?: MdxSource;
   /** RD-3.5: a table data source's tables. */
   table?: { tables: Record<string, StaticTable> };
+  /** RD-13.2: an XML data source's file and XPath queries. */
+  xml?: XmlSource;
+  /** RD-13.1: a PDI data source's transformations (administrators change them). */
+  pdi?: PdiSource;
+  /** RD-13.3: a sequence data source's generated rows. */
+  sequence?: SequenceSource;
+  /** RD-13.3: a CDA data source's file and queries (run by the server's own CDA plugin). */
+  cda?: CdaSource;
+  /** RD-13.3: an external data source (its table is handed over by the caller; no queries of its own). */
+  external?: boolean;
+  /** RD-13.4: a scriptable data source's language and scripts (administrators edit them while scripting is allowed). */
+  script?: ScriptSource;
+}
+
+/** RD-13.4: the scripts of a scriptable data source: its language, start and end scripts, and one script per query. */
+export interface ScriptSource {
+  language: string | null;
+  init: string | null;
+  shutdown: string | null;
+  queries: Record<string, string>;
+}
+
+/** RD-13.3: a generated sequence: numbers, true and false, or an array parameter's values; other kinds are read-only. */
+export interface SequenceQuery {
+  kind: 'number' | 'boolean' | 'array' | 'other';
+  start?: string;
+  step?: string;
+  limit?: number;
+  ascending?: boolean;
+  trueFirst?: boolean;
+  trueText?: string;
+  falseText?: string;
+  column?: string;
+  label?: string | null;
+}
+
+export interface SequenceSource {
+  queries: Record<string, SequenceQuery>;
+}
+
+/** RD-13.3: a CDA query: the CDA file's query id and the report fields given to its parameters. */
+export interface CdaQuery {
+  id: string;
+  parameters: { field: string; name: string }[];
+}
+
+export interface CdaSource {
+  path: string;
+  /** Calls another server: kept as it is, read-only. */
+  remote?: boolean;
+  queries: Record<string, CdaQuery>;
+}
+
+/** RD-13.1: per query, a transformation file in the repository, its step, and the values it is given (formulas). */
+export interface PdiQuery {
+  kind: 'file' | 'other';
+  file?: string;
+  step?: string;
+  arguments?: string[];
+  parameters?: { name: string; formula: string }[];
+}
+
+export interface PdiSource {
+  queries: Record<string, PdiQuery>;
+}
+
+/** RD-13.2: an XML file (one of the report's files, or an absolute repository path) and an XPath expression a query. */
+export interface XmlSource {
+  file: string;
+  queries: Record<string, { xpath: string; legacy: boolean }>;
 }
 
 /**
@@ -351,7 +470,7 @@ export interface ParameterPanel {
 /** RD-4.2: the parameter panel for an edited parameter list and the viewer's values; queries are the saved file's. */
 export const parametersApi = {
   preview: (req: { path: string; parameters: ReportParameter[]; values: Record<string, string | string[]> }, signal?: AbortSignal) =>
-    sendJson<ParameterPanel>('POST', `${DESIGNER_API}/fields/parameters`, req, signal),
+    sendJson<ParameterPanel>('POST', `${DESIGNER_API}/fields/parameters`, { ...req, ...openQuick(req.path) }, signal),
 };
 
 /** RD-3.5: a static table: typed columns and rows of text values (null for none); the server converts them. */
@@ -371,6 +490,8 @@ export interface MdxSource {
   texts: Record<string, string>;
   scripts: Record<string, string>;
   globalScript: string | null;
+  /** RD-13.3: an olap4j source whose connection the server made from an approved catalog (its MDX can be edited). */
+  serverMade?: boolean;
 }
 
 /** RD-3.3: Quick report's query, the builder's form of an MQL query (the server builds the MQL). */
@@ -438,66 +559,34 @@ export interface ReportFields {
 export const fieldsApi = {
   /** query: RD-3.1, another of the stored report's queries (the active query chosen before saving). */
   /** report: RD-6.1, a sub-report's id (its own fields, in its tab). */
-  get: (path: string, signal?: AbortSignal, query?: string | null, report?: string) =>
-    sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}${query ? `&query=${encodeURIComponent(query)}` : ''}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal),
+  get: (path: string, signal?: AbortSignal, query?: string | null, report?: string) => {
+    const quick = openQuick(path);
+    if (quick.settings) return sendJson<ReportFields>('POST', `${DESIGNER_API}/fields`, { path, ...(query ? { query } : {}), ...(report ? { report } : {}), ...quick }, signal);
+    return sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}${query ? `&query=${encodeURIComponent(query)}` : ''}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal);
+  },
   /** RD-3.2: a query being written, run on its saved SQL source's connection. */
   test: (req: { path: string; source: string; query: string; text: string; builder?: MqlQuery }, signal?: AbortSignal) =>
-    sendJson<QueryPreview & { mql?: string }>('POST', `${DESIGNER_API}/fields/test`, req, signal),
-  preview: (path: string, query: string, signal?: AbortSignal, report?: string) =>
-    sendJson<QueryPreview>('GET', `${DESIGNER_API}/fields/preview?path=${encodeURIComponent(path)}&query=${encodeURIComponent(query)}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal),
+    sendJson<QueryPreview & { mql?: string }>('POST', `${DESIGNER_API}/fields/test`, { ...req, ...openQuick(req.path) }, signal),
+  preview: (path: string, query: string, signal?: AbortSignal, report?: string) => {
+    const quick = openQuick(path);
+    if (quick.settings) return sendJson<QueryPreview>('POST', `${DESIGNER_API}/fields`, { path, query, preview: true, ...(report ? { report } : {}), ...quick }, signal);
+    return sendJson<QueryPreview>('GET', `${DESIGNER_API}/fields/preview?path=${encodeURIComponent(path)}&query=${encodeURIComponent(query)}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal);
+  },
 };
-
-/** LibFormula's functions (RD-2.2). */
-export interface FormulaFunctionInfo {
-  name: string;
-  description: string;
-  parameters: { name: string; description: string; mandatory: boolean }[];
-  repeats: boolean;
-  /** Why it can't be used on the web (it runs data source queries). */
-  restricted?: string;
-  /** What it reaches outside the report. */
-  note?: string;
-}
-export interface FormulaCatalog {
-  categories: { name: string; functions: FormulaFunctionInfo[] }[];
-  count: number;
-}
-export interface FormulaCheck {
-  ok: boolean;
-  error?: { message: string; start: number; end: number };
-  functions?: string[];
-  references?: string[];
-  notes?: string[];
-}
-export interface FormulaResult {
-  ok: boolean;
-  value?: string | null;
-  type?: string;
-  error?: string | { message: string; start: number; end: number };
-  /** The first row of the report's data it was evaluated against. */
-  row?: Record<string, unknown>;
-}
 
 const FORMULA_API = `${DESIGNER_API}/formula`;
 export const formulaApi = {
+  /** RD-12.3: every formula of a report at once (at most 500), in order. */
+  checkAll: (formulas: string[], signal?: AbortSignal) => sendJson<{ results: FormulaCheck[] }>('POST', `${FORMULA_API}/check-all`, { formulas }, signal),
   functions: (signal?: AbortSignal) => sendJson<FormulaCatalog>('GET', `${FORMULA_API}/functions`, undefined, signal),
   check: (formula: string, signal?: AbortSignal) => sendJson<FormulaCheck>('POST', `${FORMULA_API}/check`, { formula }, signal),
   /** Against the first row of the stored report's data. */
-  evaluate: (formula: string, path: string, signal?: AbortSignal) => sendJson<FormulaResult>('POST', `${FORMULA_API}/evaluate`, { formula, path }, signal),
+  evaluate: (formula: string, path: string, signal?: AbortSignal) => sendJson<FormulaResult>('POST', `${FORMULA_API}/evaluate`, { formula, path, ...openQuick(path) }, signal),
 };
 
 /** RD-2.4: a pattern applied to a sample the way the engine applies it when the report runs. */
-export interface FormatPreview {
-  ok: boolean;
-  text?: string;
-  /** The sample was empty, so the null text shows. */
-  null?: boolean;
-  /** The engine can't use the pattern (the report shows the null text). */
-  patternError?: string;
-  error?: string;
-}
 export const formatApi = {
-  preview: (req: { kind: 'number' | 'date' | 'message'; pattern: string; sample?: string; values?: Record<string, string>; nullText?: string }, signal?: AbortSignal) =>
+  preview: (req: FormatPreviewRequest, signal?: AbortSignal) =>
     sendJson<FormatPreview>('POST', `${DESIGNER_API}/format/preview`, req, signal),
 };
 
@@ -516,7 +605,7 @@ export interface CompiledRules {
 }
 export const conditionalApi = {
   compile: (req: { path: string; field: string; rules: ConditionalRule[]; group: string | null; groupFields: string[]; format: string }) =>
-    sendJson<CompiledRules>('POST', `${DESIGNER_API}/format/conditional`, req),
+    sendJson<CompiledRules>('POST', `${DESIGNER_API}/format/conditional`, { ...req, ...openQuick(req.path) }),
 };
 
 export const metadataApi = {
@@ -543,26 +632,29 @@ export function openFromUrl(search: string): { paths: string[]; active: string |
 export const isDesignerUrl = (search: string) => new URLSearchParams(search).get('type') === 'designer';
 
 /** Band types in the order Report Designer shows them, with their labels. */
-export const BAND_LABEL: Record<string, string> = {
-  'page-header': 'Page Header',
-  'report-header': 'Report Header',
-  'group-header': 'Group Header',
-  'details-header': 'Details Header',
-  itemband: 'Details',
-  'details-footer': 'Details Footer',
-  'no-data-band': 'No Data',
-  'group-footer': 'Group Footer',
-  'report-footer': 'Report Footer',
-  'page-footer': 'Page Footer',
-  watermark: 'Watermark',
-};
+const BAND_KEY = {
+  'page-header': 'pageHeader',
+  'report-header': 'reportHeader',
+  'group-header': 'groupHeader',
+  'details-header': 'detailsHeader',
+  itemband: 'details',
+  'details-footer': 'detailsFooter',
+  'no-data-band': 'noData',
+  'group-footer': 'groupFooter',
+  'report-footer': 'reportFooter',
+  'page-footer': 'pageFooter',
+  watermark: 'watermark',
+} as const;
+/** Band types in the order Report Designer shows them, with their labels (in the user's language when read, CWBA-54). */
+export const BAND_LABEL: Record<string, string> = Object.defineProperties({} as Record<string, string>,
+  Object.fromEntries(Object.entries(BAND_KEY).map(([type, key]) => [type, { enumerable: true, get: () => t(`bands.${key}`) }])));
 
 /** The root-level bands of a report in layout order (groups opened up), each with its group's fields. */
 export function bands(report: DesignerElement): { el: DesignerElement; label: string; group?: string }[] {
   const out: { el: DesignerElement; label: string; group?: string }[] = [];
   const walk = (e: DesignerElement, group?: string) => {
     for (const c of e.children ?? []) {
-      if (c.type === 'relational-group' || c.type === 'crosstab-group') walk(c, (c.fields ?? []).join(', ') || c.name || 'group');
+      if (c.type === 'relational-group' || c.type === 'crosstab-group') walk(c, (c.fields ?? []).join(', ') || c.name || t('bands.group'));
       else if (c.type === 'group-data-body' || c.type === 'sub-group-body') walk(c, group);
       else if (BAND_LABEL[c.type]) out.push({ el: c, label: BAND_LABEL[c.type], group: c.type.startsWith('group-') ? group : undefined });
     }

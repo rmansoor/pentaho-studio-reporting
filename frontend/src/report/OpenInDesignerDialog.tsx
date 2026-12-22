@@ -3,6 +3,7 @@ import { Button, Field, Modal, inputCls } from '@studio/common/components/ui';
 import { designerUrl } from '../designer/designerApi';
 import { ConversionNotes } from './ConversionNotes';
 import { conversionApi, isPrptPath, prptPathFor } from './conversion';
+import { reportEditorsTexts as t } from '../i18n/reportEditors';
 
 /**
  * CWBA-262: converts the saved Quick report to a new Report Designer report and opens it in the web Report Designer.
@@ -40,19 +41,19 @@ export function OpenInDesignerDialog({ open, onClose, path, dirty, go = (url) =>
   };
 
   return (
-    <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Open in Report Designer" description="Makes a new Report Designer report (.prpt) from this Quick report." width={600}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ready || !read || busy || !isPrptPath(target)} onClick={convert}>{busy ? 'Converting…' : 'Convert and open'}</Button></>}>
+    <Modal open={open} onOpenChange={(o) => !o && onClose()} title={t('designer.title')} description={t('designer.description')} width={600}
+      footer={<><Button onClick={onClose}>{t('common.cancel')}</Button><Button variant="primary" disabled={!ready || !read || busy || !isPrptPath(target)} onClick={convert}>{busy ? t('designer.converting') : t('designer.convertOpen')}</Button></>}>
       <div className="space-y-3 text-sm">
         <p className="rounded-md border border-line bg-sunken p-3 text-ink-soft">
-          <b className="text-ink">This is one-way.</b> A Report Designer report can't be turned back into a Quick report. The Quick report stays as it is, and dashboards, links and schedules keep using it.
+          <b className="text-ink">{t('designer.oneWay')}</b> {t('designer.oneWayText')}
         </p>
         {!ready ? (
-          <p className="text-danger">Save the report first. The saved report is what gets converted.</p>
+          <p className="text-danger">{t('designer.saveFirst')}</p>
         ) : (
           <>
             {open && <ConversionNotes path={path} onRead={() => setRead(true)} />}
-            <Field label="New report">
-              <input className={inputCls} value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Repository path of the new report" />
+            <Field label={t('designer.newReport')}>
+              <input className={inputCls} value={target} onChange={(e) => setTarget(e.target.value)} aria-label={t('designer.pathLabel')} />
             </Field>
           </>
         )}
