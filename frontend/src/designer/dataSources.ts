@@ -344,6 +344,16 @@ export function tableReason(t: StaticTable): string | null {
   return null;
 }
 
+/**
+ * The empty Table "default" a new report starts with (the engine's MasterReport makes it; CWBA-596). Nothing reads it:
+ * a blank canvas started on a model drops it, so the model's first query becomes the report's query.
+ */
+export function isStarterTable(s: DataSource): boolean {
+  if (s.class !== TABLE_CLASS || s.queries.length !== 1 || s.queries[0] !== 'default') return false;
+  const t = s.table?.tables.default;
+  return !t || (t.columns.length === 0 && t.rows.length === 0);
+}
+
 /** A new table data source with one table. */
 export function newTableSource(taken: string[]): DataSource {
   let n = 1;
