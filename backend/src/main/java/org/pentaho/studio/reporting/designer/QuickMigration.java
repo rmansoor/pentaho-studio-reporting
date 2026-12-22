@@ -309,11 +309,12 @@ public final class QuickMigration {
       if ( acl == null ) {
         return new Result( path, Outcome.NOT_ALLOWED, targetPath, "The report's permissions can't be read, so they can't be copied" );
       }
+      // converted in memory on a dry run too (nothing is written), so it reports what a real run would, such as a
+      // report with no saved query
+      byte[] prpt = converter.convert( file );
       if ( dryRun ) {
         return new Result( path, Outcome.CONVERTED, targetPath, null );
       }
-
-      byte[] prpt = converter.convert( file );
       RepositoryFile folder = repo.getFile( folderPath.isEmpty() ? "/" : folderPath );
       String name = targetPath.substring( targetPath.lastIndexOf( '/' ) + 1 );
       RepositoryFile wanted = new RepositoryFile.Builder( name ).title( xtable.getTitle() ).description( xtable.getDescription() ).build();
