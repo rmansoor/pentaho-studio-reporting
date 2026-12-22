@@ -93,6 +93,17 @@ class QuickTableTest {
     assertThrows( Json.BadRequest.class, () -> QuickResource.readableSettings( PATH ) );
   }
 
+  /** The bean Studio Dashboards' PDFs read a .prpt widget through: the same access rules. */
+  @Test
+  void theDashboardBeanReadsWithTheSameRules() {
+    QuickTableProvider bean = new QuickTableProvider();
+    JsonNode s = Json.parse( bean.apply( "{\"path\":\"" + PATH + "\"}" ) );
+    assertEquals( "Grouped", s.path( "title" ).asText() );
+    granted = EnumSet.noneOf( RepositoryFilePermission.class );
+    assertThrows( SecurityException.class, () -> bean.apply( "{\"path\":\"" + PATH + "\"}" ) );
+    assertThrows( IllegalArgumentException.class, () -> bean.apply( "{}" ) );
+  }
+
   /** A viewer runs the query saved in the .prpt, never one in the request. */
   @Test
   void aViewerRunsTheQuerySavedInTheReport() {
