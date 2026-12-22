@@ -47,7 +47,8 @@ import java.util.regex.Pattern;
  * </ul>
  * New files are PNG, JPEG or GIF images under {@value #IMAGES} (the checks of an embedded image, {@link ImageValues})
  * and resource bundles at the top of the report ({@code name.properties}, {@code name_de.properties}), which must read
- * as one; nothing else can be added, so a save can't put content, scripts or another report's parts into the file.
+ * as one, and style files ({@code name.prptstyle}, RD-10.1), which the engine must read and which are written again from
+ * their rules (an entry with {@code "rules"} writes one from the designer, {@link StyleSheets}); nothing else can be added, so a save can't put content, scripts or another report's parts into the file.
  * Images embedded in a single element ({@code resources/image<n>}) are not listed: the writer makes them from the
  * element, which can replace its image with a new upload. Model files a Metadata source embeds are not listed either.
  */
@@ -60,6 +61,8 @@ final class BundleResources {
   /** The most bytes one save can add. */
   static final int MAX_ADDED_BYTES = 20 * 1024 * 1024;
   private static final String PROPERTIES = ".properties";
+  /** RD-10.1: a style file's rules (see {@link StyleSheets}). */
+  static final String RULES = "rules";
   private static final Pattern NAME = Pattern.compile( "[A-Za-z0-9][A-Za-z0-9_.-]{0,99}" );
   private static final Pattern LOCALE = Pattern.compile( "_[a-z]{2,3}(_[A-Z]{2})?(_[A-Za-z0-9]+)?$" );
   private static final JsonNodeFactory F = JsonNodeFactory.instance;
@@ -120,6 +123,14 @@ final class BundleResources {
       if ( texts != null ) {
         f.set( BundleTexts.FIELD, BundleTexts.json( texts ) ); // RD-10.3: edited in the designer
       }
+      if ( p.endsWith( StyleSheets.EXTENSION ) ) {
+        // RD-10.1: a style file's rules, edited in the designer
+        byte[] style = bytes( b, p );
+        org.pentaho.reporting.engine.classic.core.style.css.ElementStyleDefinition d = style == null ? null : StyleSheets.parse( report, style );
+        if ( d != null ) {
+          f.set( RULES, StyleSheets.rules( d ) );
+        }
+      }
     }
     return a;
   }
@@ -170,6 +181,27 @@ final class BundleResources {
         types.put( path, "text/plain" );
         continue;
       }
+      if ( !e.has( ImageValues.EMBED ) && e.has( RULES ) && path.endsWith( StyleSheets.EXTENSION ) ) {
+        // RD-10.1: a style file written from its rules; the same rules as stored are no change
+        String where = "The style file " + path;
+        checkPath( path, before, where );
+        org.pentaho.reporting.engine.classic.core.style.css.ElementStyleDefinition old = null;
+        if ( before.contains( path ) ) {
+          byte[] was = bytes( b, path );
+          old = was == null ? null : StyleSheets.parse( report, was );
+          if ( old == null ) {
+            throw new Refused( where + " doesn't read as a style file; replace it with an upload" );
+          }
+          if ( DocumentApplier.same( StyleSheets.rules( old ), e.get( RULES ) ) ) {
+            continue;
+          }
+        }
+        byte[] bytes = StyleSheets.write( StyleSheets.rules( old, e.get( RULES ), where ) );
+        added = add( added, bytes, where );
+        put.put( path, bytes );
+        types.put( path, "text/xml" );
+        continue;
+      }
       if ( !e.has( ImageValues.EMBED ) ) {
         if ( !before.contains( path ) ) {
           throw new Refused( "The report has no file " + path + "; add it as an upload" );
@@ -184,10 +216,15 @@ final class BundleResources {
         checkPath( path, before, where );
         bytes = properties( up, where );
         type = "text/plain";
+      } else if ( path.endsWith( StyleSheets.EXTENSION ) ) {
+        // RD-10.1: an uploaded style file is read by the engine and written again, so only its rules are stored
+        checkPath( path, before, where );
+        bytes = styleFile( report, up, where );
+        type = "text/xml";
       } else {
         String ext = ImageValues.extension( up.path( "mimeType" ).asText() );
         if ( ext == null || !matches( path, ext ) ) {
-          throw new Refused( where + ": only PNG, JPEG and GIF images and resource bundles (.properties) can be added" );
+          throw new Refused( where + ": only PNG, JPEG and GIF images, resource bundles (.properties) and style files (" + StyleSheets.EXTENSION + ") can be added" );
         }
         checkPath( path, before, where );
         bytes = ImageValues.image( up, where );
@@ -224,15 +261,47 @@ final class BundleResources {
     if ( before.contains( path ) ) {
       return;
     }
-    String name = path.endsWith( PROPERTIES ) ? path : path.startsWith( IMAGES ) ? path.substring( IMAGES.length() ) : null;
+    String name = path.endsWith( PROPERTIES ) || path.endsWith( StyleSheets.EXTENSION ) ? path
+      : path.startsWith( IMAGES ) ? path.substring( IMAGES.length() ) : null;
     if ( name == null || !NAME.matcher( name ).matches() || name.contains( ".." ) ) {
-      throw new Refused( where + ": a new image goes into " + IMAGES + " and a resource bundle at the top of the report, with a name of letters, digits, '.', '_' and '-'" );
+      throw new Refused( where + ": a new image goes into " + IMAGES + "; a resource bundle or style file at the top of the report, with a name of letters, digits, '.', '_' and '-'" );
     }
   }
 
   private static boolean matches( String path, String ext ) {
     String p = path.toLowerCase( Locale.ROOT );
     return p.endsWith( ext ) || ( ".jpg".equals( ext ) && p.endsWith( ".jpeg" ) );
+  }
+
+  private static long add( long added, byte[] bytes, String where ) {
+    if ( bytes.length > MAX_PROPERTIES_BYTES ) {
+      throw new Refused( where + ": a style file can be at most " + MAX_PROPERTIES_BYTES / 1024 + " KB" );
+    }
+    if ( added + bytes.length > MAX_ADDED_BYTES ) {
+      throw new Refused( "A save can add at most " + MAX_ADDED_BYTES / ( 1024 * 1024 ) + " MB of files" );
+    }
+    return added + bytes.length;
+  }
+
+  /** An uploaded style file, read by the engine and written again from its rules. */
+  private static byte[] styleFile( MasterReport report, JsonNode up, String where ) {
+    byte[] bytes;
+    try {
+      bytes = Base64.getDecoder().decode( up.path( "data" ).asText() );
+    } catch ( IllegalArgumentException ex ) {
+      throw new Refused( where + ": the data isn't valid base64" );
+    }
+    if ( bytes.length > MAX_PROPERTIES_BYTES ) {
+      throw new Refused( where + ": a style file can be at most " + MAX_PROPERTIES_BYTES / 1024 + " KB" );
+    }
+    org.pentaho.reporting.engine.classic.core.style.css.ElementStyleDefinition d = StyleSheets.parse( report, bytes );
+    if ( d == null ) {
+      throw new Refused( where + ": the file isn't a style file the report engine reads" );
+    }
+    if ( d.getRuleCount() > StyleSheets.MAX_RULES ) {
+      throw new Refused( where + ": a style file can have at most " + StyleSheets.MAX_RULES + " rules" );
+    }
+    return StyleSheets.write( d );
   }
 
   /** A resource bundle's bytes, once they read as one (UTF-8 or ISO-8859-1, as Java reads them). */
@@ -297,6 +366,9 @@ final class BundleResources {
           : v instanceof ResourceKey && ( (ResourceKey) v ).getIdentifier() instanceof String ? (String) ( (ResourceKey) v ).getIdentifier() : null;
         if ( s == null ) {
           continue;
+        }
+        if ( paths.contains( s ) && s.endsWith( StyleSheets.EXTENSION ) ) {
+          return "The report uses the style file " + s + "; choose another in Styles first, or keep the file";
         }
         if ( paths.contains( s ) ) {
           return label( e ) + " uses the file " + s + "; give it another image first, or keep the file";

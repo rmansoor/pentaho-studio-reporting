@@ -73,6 +73,7 @@ public final class DocumentReader {
     doc.set( "bundle", bundle( report.getBundle() ) );
     doc.set( BundleResources.FIELD, BundleResources.read( report ) );
     doc.set( "properties", ReportSettings.read( report ) );
+    doc.set( StyleSheets.FIELD, StyleSheets.read( report ) );
     doc.put( "opaqueValues", r.opaque );
     return doc;
   }
@@ -84,6 +85,11 @@ public final class DocumentReader {
     out.set( "attributes", n.get( "attributes" ) );
     out.set( "styles", n.get( "styles" ) );
     return out;
+  }
+
+  /** RD-10.1: a style rule's own styles, as an element's are given. */
+  static ObjectNode stylesOf( ElementStyleSheet style ) {
+    return new DocumentReader( Locale.ROOT ).styles( style );
   }
 
   /** One expression as the document gives it (CWBA-263: what a new chart or collector starts with). */
@@ -153,6 +159,10 @@ public final class DocumentReader {
         }
         if ( "name".equals( name ) && org.pentaho.reporting.engine.classic.core.AttributeNames.Core.NAMESPACE.equals( ns ) ) {
           continue; // the element's name, given once as "name"
+        }
+        if ( e instanceof MasterReport && StyleSheets.ATTRIBUTES.contains( name )
+          && org.pentaho.reporting.engine.classic.core.AttributeNames.Core.NAMESPACE.equals( ns ) ) {
+          continue; // RD-10.1: the stylesheet and its file, given once as "stylesheet"
         }
         Object v = e.getAttribute( ns, name );
         if ( v != null && !( v instanceof Element ) && !internal( v ) ) {

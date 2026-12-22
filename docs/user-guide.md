@@ -353,6 +353,38 @@ its key from the data.
 The texts are saved with the report. A file that was written on the web keeps its texts, but loses the comments it
 had. Files you don't change are kept exactly as they were.
 
+### Styles in the web Report Designer
+
+A report's stylesheet gives many elements the same look at once, as in Report Designer. A **rule** has a selector, which
+says which elements it applies to, and the styles it gives them:
+
+| Selector | Applies to |
+| --- | --- |
+| `label` | every label |
+| `.header` | every element whose *style class* is `header` |
+| `text-field[field="CUSTOMERNAME"]` | text fields that show the CUSTOMERNAME field |
+| `report-header label` | labels in the report header |
+| `.header, .title` | either one |
+
+- **Styles…** in the designer's toolbar lists the report's rules. Change a rule's selector, add a style to it, change
+  or remove one, move a rule up or down, or add and delete rules. Each change is one step to undo.
+- An element's own styles win over a rule's, and a rule's win over what the bands around it pass down. Where more than
+  one rule sets the same style, the report engine chooses one (not always the most specific, as a web page would); the
+  canvas, the property sheet and the preview all show the one it prints.
+- An element's *style class* is in the property sheet's Attributes tab. Once the rules name classes, it is shown
+  without **Expert** and offers them. Typing two classes separated by a space gives the element both.
+- Where an element doesn't set a style, the property sheet shows the value a rule gives it in grey, with the rule's
+  selector, for example `20 (rule .header1)`.
+- **Style files** (`.prptstyle`, as Report Designer saves them) can be kept inside the report: add an empty one with
+  **File**, or **Upload…** one made in Report Designer. **Rules of** switches between the report's own rules and a style
+  file's. **Also uses** chooses the style file the report uses as well as its own rules. An uploaded file is read and
+  written again when the report is saved, so only its rules are kept.
+- A report from Report Designer that uses a style file stored elsewhere (in the repository or at an address) keeps
+  that reference. The web designer doesn't load it or show its rules, and can remove it. A report can only be given a
+  style file it holds.
+
+The rules are saved with the report. A style file can't be deleted under **Files…** while the report uses it.
+
 ### Templates in the web Report Designer
 
 **New › Report › From a template** starts a report from a finished look: Report Designer's four templates (Cobalt,

@@ -39,6 +39,8 @@ export type Op =
   /** Several operations as one undo step (for example a paste or an alignment of many elements). */
   /** RD-10.2: the report's own files, as the save sends them */
   | { kind: 'resources'; resources: import('./resources').BundleFile[] }
+  /** RD-10.1: the report's style rules and the style file it uses. */
+  | { kind: 'stylesheet'; stylesheet: import('./styles').StyleSheet }
   | { kind: 'batch'; ops: Op[] };
 
 /** What an edit answers: whether it was made; later, when the author is asked first (a change of the data, CWBA-383). */
@@ -139,6 +141,7 @@ function guard(root: DesignerElement, op: Op) {
     case 'property':
     case 'parameters':
     case 'resources':
+    case 'stylesheet':
       return;
   }
 }
@@ -236,6 +239,11 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       const old = structuredClone(next.resources ?? []);
       next.resources = structuredClone(op.resources);
       return { doc: next, inverse: { kind: 'resources', resources: old } };
+    }
+    case 'stylesheet': {
+      const old = structuredClone(next.stylesheet ?? { rules: [], reference: null });
+      next.stylesheet = structuredClone(op.stylesheet);
+      return { doc: next, inverse: { kind: 'stylesheet', stylesheet: old } };
     }
     case 'property': {
       const props = (next.properties ??= {});
