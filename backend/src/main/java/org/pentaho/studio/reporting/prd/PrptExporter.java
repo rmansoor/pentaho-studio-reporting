@@ -175,6 +175,8 @@ public class PrptExporter {
       try ( OutputStream os = bundle.createEntry( xmiPath, "text/xml" ) ) {
         os.write( xmi.getBytes( StandardCharsets.UTF_8 ) );
       }
+      // CWBA-545: kept when Report Designer or the web designer saves the file again (their writer drops the rest)
+      bundle.getWriteableDocumentMetaData().setEntryAttribute( xmiPath, BundleUtilities.STICKY_FLAG, "true" );
     }
     if ( quick != null ) {
       org.pentaho.studio.reporting.designer.QuickSettings.add( bundle, quick );

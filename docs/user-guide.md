@@ -88,6 +88,13 @@ Studio Report and the web Report Designer (coming in a later release) both work 
 the files it saves. **Report Designer 11.0 can't open them**; use Report Designer 11.1 or later. This applies to
 **Save a copy for Report Designer** today, and to every save from the web Report Designer.
 
+The web Report Designer opens, previews, exports and saves reports of up to 50 MB, and up to 200 MB unpacked (a `.prpt`
+is a packed file). A larger report can't be used there, and the message says which limit it is over. Real reports are far
+below: the samples unpack to less than 1 MB, and pictures unpack to about their packed size. An administrator can change
+the limits with system properties: `helix.prpt.maxUnpackedMB` (200), `helix.prpt.maxEntries`, the most files inside a
+report (10000), and `helix.prpt.maxRatio`, how many times larger one file in a report may get unpacked (100). The same
+limits apply when the server imports a `.prpt`.
+
 ### Opening a Quick report in the web Report Designer
 
 **Export → Open in Report Designer…** makes a new Report Designer report (`.prpt`) from a saved Quick report

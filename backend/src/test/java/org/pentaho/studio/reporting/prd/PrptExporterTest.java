@@ -99,4 +99,59 @@ class PrptExporterTest {
     org.junit.jupiter.api.Assertions.assertTrue( PrptExporter.note( null, sql ).contains( "database account must be read-only" ) );
     org.junit.jupiter.api.Assertions.assertNull( PrptExporter.note( null, org.pentaho.studio.util.Json.parse( "{\"source\":{\"type\":\"olap\"}}" ) ) );
   }
+
+  // ---- CWBA-545: the embedded model survives a save ------------------------------------------------------------------
+
+  private static final String MODEL = "metadata/healthcare.xmi";
+
+  private static byte[] exported( String xmi ) throws Exception {
+    MasterReport r = new MasterReport();
+    ReportCompiler.layout( r, Json.parse( "{\"kind\":\"report\",\"title\":\"T\",\"columns\":[{\"column\":\"A\",\"caption\":\"A\",\"summary\":\"NONE\"}]}" ) );
+    return PrptExporter.write( r, xmi == null ? null : MODEL, xmi );
+  }
+
+  /** The file's entries, by name. */
+  static java.util.Map<String, String> entries( byte[] prpt ) throws Exception {
+    java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
+    try ( ZipInputStream z = new ZipInputStream( new ByteArrayInputStream( prpt ) ) ) {
+      for ( ZipEntry e; ( e = z.getNextEntry() ) != null; ) {
+        m.put( e.getName(), new String( z.readAllBytes(), StandardCharsets.UTF_8 ) );
+      }
+    }
+    return m;
+  }
+
+  /** A save in the web Report Designer with one change: the first label's font size. */
+  private static byte[] savedWithAFontChange( byte[] prpt, int size ) throws Exception {
+    com.fasterxml.jackson.databind.node.ObjectNode doc =
+      org.pentaho.studio.reporting.designer.DocumentReader.read( org.pentaho.studio.reporting.designer.DocumentIO.parse( prpt ), java.util.Locale.US );
+    com.fasterxml.jackson.databind.JsonNode label = doc.get( "report" ).findParents( "type" ).stream()
+      .filter( n -> "label".equals( n.path( "type" ).asText() ) ).findFirst().orElseThrow();
+    ( (com.fasterxml.jackson.databind.node.ObjectNode) label ).with( "styles" ).put( "font-size", String.valueOf( size ) );
+    byte[] saved = org.pentaho.studio.reporting.designer.DocumentSave.save( prpt, doc );
+    org.junit.jupiter.api.Assertions.assertNotNull( saved, "the change was saved" );
+    return saved;
+  }
+
+  @Test
+  void theEmbeddedModelIsKeptWhenTheDesignerSavesTheFile() throws Exception {
+    String xmi = "<xmi>the model</xmi>";
+    byte[] prpt = exported( xmi );
+    assertTrue( entries( prpt ).get( "META-INF/manifest.xml" ).matches( "(?s).*sticky=\"true\"[^>]*full-path=\"" + MODEL + "\".*" ),
+      "marked to be kept by Report Designer's writer" );
+
+    byte[] once = savedWithAFontChange( prpt, 23 );
+    assertEquals( xmi, entries( once ).get( MODEL ) );
+    assertEquals( xmi, entries( savedWithAFontChange( once, 24 ) ).get( MODEL ), "and after a second save" );
+  }
+
+  @Test
+  void aFileThatAlreadyLostItsModelStillOpensAndSaves() throws Exception {
+    // saved by the web designer before the fix (CWBA-224 to CWBA-545): the model file is gone
+    byte[] lost = savedWithAFontChange( exported( null ), 23 );
+    assertNull( entries( lost ).get( MODEL ) );
+    byte[] again = savedWithAFontChange( lost, 24 );
+    assertNull( entries( again ).get( MODEL ) );
+    assertTrue( entries( again ).containsKey( "layout.xml" ) );
+  }
 }

@@ -25,10 +25,13 @@ public final class DocumentIO {
   private DocumentIO() {
   }
 
+  /** The report, or {@link PrptLimits.TooLarge} when it is over the packed or the unpacked limits. */
   public static MasterReport parse( byte[] prpt ) throws Exception {
     if ( prpt.length > MAX_BYTES ) {
-      throw new IllegalArgumentException( "The report is larger than " + MAX_BYTES / ( 1024 * 1024 ) + " MB" );
+      throw new PrptLimits.TooLarge( "The report is larger than " + MAX_BYTES / ( 1024 * 1024 ) + " MB" );
     }
+    // the engine unpacks the whole file into memory: bound that first (CWBA-528)
+    PrptLimits.configured().check( prpt );
     return (MasterReport) confined().createDirectly( prpt, MasterReport.class ).getResource();
   }
 

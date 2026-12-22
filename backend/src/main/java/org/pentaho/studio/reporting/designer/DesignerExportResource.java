@@ -84,6 +84,8 @@ public class DesignerExportResource {
       return Json.error( s.reason.status, message( s.reason ) );
     } catch ( Refusal r ) {
       return Json.error( r.status, r.getMessage() );
+    } catch ( PrptLimits.TooLarge t ) {
+      return Json.error( 413, t.getMessage() );
     } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
       return Json.error( 400, r.getMessage() );
     } catch ( SecurityException e ) {
