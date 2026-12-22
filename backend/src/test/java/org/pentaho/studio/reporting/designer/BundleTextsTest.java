@@ -9,7 +9,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.pentaho.reporting.engine.classic.core.AttributeNames;
 import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
+import org.pentaho.reporting.engine.classic.core.Element;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
+import org.pentaho.reporting.engine.classic.core.RootLevelBand;
+import org.pentaho.reporting.engine.classic.core.Section;
+import org.pentaho.reporting.engine.classic.core.SubReport;
+import org.pentaho.reporting.engine.classic.core.style.ElementStyleKeys;
 import org.pentaho.reporting.engine.classic.core.TableDataFactory;
 import org.pentaho.studio.reporting.sources.JdbcPolicy;
 import org.pentaho.studio.util.Json;
@@ -36,7 +41,23 @@ class BundleTextsTest {
     ClassicEngineBoot.getInstance().start();
     MasterReport r = DocumentIO.parse( Files.readAllBytes( new File( DocumentReaderTest.CORPUS, "Operational Reports/Inventory.prpt" ).toPath() ) );
     r.setDataFactory( new TableDataFactory( r.getQuery(), new DefaultTableModel( new Object[] { "PRODUCTLINE" }, 0 ) ) );
+    noLinks( r ); // its drill-down links need the platform
+
     inventory = DocumentWriter.write( r );
+  }
+
+  private static void noLinks( Element e ) {
+    e.setStyleExpression( ElementStyleKeys.HREF_TARGET, null );
+    if ( e instanceof Section ) {
+      for ( int i = 0; i < ( (Section) e ).getElementCount(); i++ ) {
+        noLinks( ( (Section) e ).getElement( i ) );
+      }
+    }
+    if ( e instanceof RootLevelBand ) {
+      for ( SubReport s : ( (RootLevelBand) e ).getSubReports() ) {
+        noLinks( s );
+      }
+    }
   }
 
   @BeforeEach
@@ -77,8 +98,8 @@ class BundleTextsTest {
     // in the file's order; "Test" is a line of its own there: a key with an empty text
     assertEquals( List.of( "EntityTitle", "Test", "reportTitle", "dateTitle" ), List.copyOf( iterable( en ) ), en.toString() );
     assertEquals( "Detail Inventory Report", en.get( "reportTitle" ).asText() );
-    // ISO-8859-1 in the file, as Report Designer wrote it
-    assertEquals( "Rapport d'Inventaire de D\u00e9tail", file( doc, "InventoryList_fr.properties" ).get( BundleTexts.FIELD ).get( "reportTitle" ).asText() );
+    // not UTF-8, so read as ISO-8859-1, as the engine reads it: the sample's byte 0xC8 is an È there
+    assertEquals( "Rapport d'Inventaire de D\u00c8tail", file( doc, "InventoryList_fr.properties" ).get( BundleTexts.FIELD ).get( "reportTitle" ).asText() );
     assertNull( DocumentSave.save( inventory, doc ), "texts sent back as they are change nothing: the files keep their comments" );
   }
 
@@ -113,7 +134,7 @@ class BundleTextsTest {
     assertTrue( german.contains( "Detaillierter Bestandsbericht" ) && german.contains( "Hauptlager M\u00fcnchen" ), german );
     assertFalse( german.contains( "Detail Inventory Report" ), german );
     String french = text( saved, Locale.FRENCH );
-    assertTrue( french.contains( "Rapport d'Inventaire de D\u00e9tail" ), french );
+    assertTrue( french.contains( "Rapport d'Inventaire de D\u00c8tail" ), french );
     assertTrue( french.contains( "Main warehouse" ), "a key the French file lacks comes from the default file: " + french );
     assertFalse( text( inventory, Locale.GERMAN ).contains( "Detaillierter" ), "before the save there are no German texts" );
   }
