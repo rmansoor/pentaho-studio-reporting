@@ -24,6 +24,8 @@ import org.pentaho.metadata.util.XmiParser;
 import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory;
+import org.pentaho.studio.util.Json;
+import com.fasterxml.jackson.databind.JsonNode;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -194,12 +196,19 @@ class StudioPmdDataFactoryTest {
   }
 
   @Test
-  void withoutEmbeddedMetadataTheNoteNamesWhatTheCopyWontAddUp() throws Exception {
+  void theNoteBeforeSavingNamesTheColumnsACopyWontAddUp() {
     Domain d = domain();
-    PmdDataFactory df = new StudioPmdDataFactory();
-    df.setQuery( "q", mql( d ), null, null );
-    String unlisted = PrptExporter.unlisted( d, "BV_ACCOUNTS", StudioPmdDataFactory.aggregations( df ) );
-    assertEquals( "count distinct of COUNTRY, MRR not added up", unlisted );
+    JsonNode file = Json.parse( "{\"columns\":[{\"column\":\"COUNTRY\",\"caption\":\"Countries\"},"
+      + "{\"column\":\"MRR\",\"caption\":\"MRR\"}],\"exec\":{\"query\":{\"model\":\"BV_ACCOUNTS\","
+      + "\"columns\":[{\"column\":\"COUNTRY\",\"aggregation\":\"COUNT_DISTINCT\"},{\"column\":\"MRR\",\"aggregation\":\"AVERAGE\"}],"
+      + "\"sorts\":[{\"column\":\"COUNTRY\",\"aggregation\":\"COUNT_DISTINCT\",\"dir\":\"DESC\"}]}}}" );
+    // MRR lists AVERAGE, so only the countries
+    List<String> cols = PrptExporter.unlisted( d, file );
+    assertEquals( List.of( "Countries (distinct count)" ), cols );
+    String note = PrptExporter.unlistedNote( cols, true );
+    assertTrue( note.contains( "Countries (distinct count)" ) && note.contains( "Report Designer" ), note );
+    assertFalse( PrptExporter.unlistedNote( cols, false ).contains( "Report Designer" ) );
+    assertNull( PrptExporter.unlistedNote( List.of(), true ) );
     assertFalse( StudioPmdDataFactory.listed( d.findLogicalModel( "BV_ACCOUNTS" ).findLogicalColumnInCategories( "COUNTRY" ),
       AggregationType.SUM ) );
   }
