@@ -89,6 +89,8 @@
     <dependency><groupId>org.pentaho.studio</groupId><artifactId>studio-common</artifactId><version>${studio-common.version}</version><exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
     <!-- in-memory SQL data for engine tests (sub-reports, query sources); the server keeps it in tomcat/lib, which CI doesn't unpack -->
     <dependency><groupId>org.hsqldb</groupId><artifactId>hsqldb</artifactId><version>2.7.4</version><scope>test</scope></dependency>
+    <!-- CWBA-695: the shared .ktr fixtures of the transformation policy, also checked by data-access -->
+    <dependency><groupId>org.pentaho.studio</groupId><artifactId>studio-common</artifactId><version>${studio-common.version}</version><classifier>tests</classifier><scope>test</scope><exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.10.2</version><scope>test</scope></dependency>
     <!-- RD-13.1: libraries the PDI engine needs to run a transformation in the tests; the server has its own -->
     <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId><version>2.0.12</version><scope>test</scope></dependency>
