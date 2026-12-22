@@ -171,7 +171,7 @@ export const properties: Shape<typeof en> = {
   total: {
     title: 'Summe für {field} hinzufügen',
     titleNoField: 'Summe für das Feld hinzufügen',
-    inFooter: 'Eine Funktion und ein Feld, das sie zeigt, im gewählten Fußbereich unter dieser Spalte.',
+    inFooter: 'Eine Funktion und ein Feld, das sie zeigt, im gewählten Fuß unter dieser Spalte.',
     inDetails: 'Eine Funktion und ein Feld, das sie zeigt, unter diesem Feld in den Details.',
     function: 'Funktion',
     for: 'Für',

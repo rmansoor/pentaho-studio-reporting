@@ -148,11 +148,11 @@ export const report: Shape<typeof en> = {
     hideRepeated: 'Wiederholte Werte ausblenden',
     newPage: 'Jede auf neuer Seite beginnen',
     keepTogether: 'Auf einer Seite zusammenhalten',
-    repeatHeader: 'Kopfbereich auf neuen Seiten wiederholen',
+    repeatHeader: 'Kopf auf neuen Seiten wiederholen',
     totalLabel: 'Beschriftung der Summenzeile',
     totalLabelHint: '{value} ist der Gruppenwert',
     totalLabelPlaceholder: '{value} gesamt',
-    note: 'Seitenumbrüche beginnen in Excel auch ein neues Blatt. Zusammenhalten und wiederholte Kopfbereiche wirken im Drucklayout und in Exporten.',
+    note: 'Seitenumbrüche beginnen in Excel auch ein neues Blatt. Zusammenhalten und wiederholte Köpfe wirken im Drucklayout und in Exporten.',
   },
   format: {
     selectColumn: 'Wählen Sie im Bericht einen Spaltenkopf aus, um ihn zu formatieren.',
