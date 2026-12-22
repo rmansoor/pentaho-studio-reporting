@@ -67,6 +67,46 @@ public class QuickResource {
     return DesignerResource.response( change( body, false ) );
   }
 
+  /** Whether Quick settings in .prpt files are on: New › Report offers "Quick report" only then. */
+  @GET
+  @Path( "enabled" )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response enabled() {
+    return Json.ok( Json.MAPPER.createObjectNode().put( "enabled", Boolean.TRUE.equals( QuickBase.enabled.get() ) ) );
+  }
+
+  /**
+   * New › Report, "Quick report" (CWBA-383): {@code {path, settings}} creates a new .prpt at {@code path} from the Quick
+   * settings (with exec), made as {@code apply} makes one. 409 when a file is already there.
+   */
+  @POST
+  @Path( "new" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response create( String body ) {
+    return DesignerResource.response( created( body ) );
+  }
+
+  static Answer created( String body ) {
+    if ( !Boolean.TRUE.equals( QuickBase.enabled.get() ) ) {
+      return Answer.error( 404, "Quick settings in Report Designer files aren't turned on" );
+    }
+    if ( body == null || body.length() > DesignerResource.MAX_SAVE_CHARS ) {
+      return Answer.error( 413, "The settings are too large" );
+    }
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Answer.error( 400, "The request isn't valid JSON" );
+    }
+    if ( !req.path( "settings" ).isObject() ) {
+      return Answer.error( 400, "settings are required" );
+    }
+    return DesignerResource.createReport( repository, Json.text( req, "path", null ), "Created as a Quick report in the web Report Designer",
+      title -> QuickBase.fresh( req.get( "settings" ) ) );
+  }
+
   static Answer settingsOf( String path ) {
     return with( path, null, ( stored, f ) -> {
       MasterReport report = DocumentIO.parse( stored );

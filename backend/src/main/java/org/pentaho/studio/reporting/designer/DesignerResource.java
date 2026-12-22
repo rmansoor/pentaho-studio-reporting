@@ -220,7 +220,7 @@ public class DesignerResource {
       return new DesignerPreviewResource.Answer( 200, out );
     } catch ( org.pentaho.platform.api.repository2.unified.UnifiedRepositoryAccessDeniedException e ) {
       return DesignerPreviewResource.Answer.error( 403, "You don't have permission to create a report in that folder" );
-    } catch ( Json.BadRequest e ) {
+    } catch ( Json.BadRequest | DocumentApplier.Refused e ) {
       return DesignerPreviewResource.Answer.error( 400, e.getMessage() );
     } catch ( SecurityException e ) {
       return DesignerPreviewResource.Answer.error( 403, e.getMessage() );

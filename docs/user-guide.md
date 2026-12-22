@@ -147,6 +147,17 @@ In the web Report Designer, such a report has a **Quick | Designer** switch in t
   then, change it in Designer.
 - Other reports have no switch, and neither does a report whose data source or query was changed.
 
+**New › Report** then asks how to start:
+
+- **Quick report**: choose a data model, or a query on an approved SQL or OLAP source, and a name. The server makes the
+  `.prpt` from Quick settings the same way it makes a Quick change, and the report opens in Quick.
+- **Blank canvas**: an empty report for forms, letters and special layouts. Choose a data model, or no data yet; SQL
+  queries, cubes and typed-in tables are added in Designer's Data tab. The model's data source is the new report's first
+  change, so save the report to keep it.
+
+Without the setting, New › Report opens the web Report Designer as before, and its **New report** offers only the
+blank canvas.
+
 ### Previewing a report in the web Report Designer
 
 **Preview** in the toolbar shows the report as it is now, with your unsaved changes, page by page.
