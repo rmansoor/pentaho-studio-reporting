@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import { apply } from './ops';
-import { MDX_CLASS, PMD_CLASS, PDI_CLASS, newPdiSource, pdiPathReason, TABLE_CLASS, XML_CLASS, newXmlSource, xmlPathReason, newTableSource, tableReason, isStarterTable, valueReason, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
+import { CDA_CLASS, EXTERNAL_CLASS, OLAP4J_CLASS, SEQUENCE_CLASS, cdaIdReason, cdaPathReason, newCdaSource, newExternalSource, newOlap4jSource, newSequenceSource, sequenceReason, MDX_CLASS, PMD_CLASS, PDI_CLASS, newPdiSource, pdiPathReason, TABLE_CLASS, XML_CLASS, newXmlSource, xmlPathReason, newTableSource, tableReason, isStarterTable, valueReason, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
 
 const sql: DataSource = { id: 'd0', class: 'SQLReportDataFactory', label: 'JDBC', queries: ['Query 1', 'TerritoryList'], editable: true, readOnly: null };
 const script: DataSource = { id: 'd1', class: 'ScriptableDataFactory', label: 'Scripting', queries: ['s'], editable: false, readOnly: 'Runs a script' };
@@ -276,5 +276,40 @@ describe('PDI data sources (RD-13.1)', () => {
     expect(s.class).toBe(PDI_CLASS);
     const d = run(r, sqlEditOp(r, s, {})).doc;
     expect(d.report.dataSources?.at(-1)?.pdi?.queries['Query 2']).toEqual({ kind: 'file', file: '/public/datasets/transformations/sales.ktr', step: '', arguments: [], parameters: [] });
+  });
+});
+
+describe('sequence, CDA, external and olap4j data sources (RD-13.3)', () => {
+  it('bounds number sequences and checks their values', () => {
+    expect(sequenceReason({ kind: 'number', start: '1', step: '0.5', limit: 10, ascending: true })).toBeNull();
+    expect(sequenceReason({ kind: 'number', start: '1', step: '1', limit: 10001 })).not.toBeNull();
+    expect(sequenceReason({ kind: 'number', start: 'x', step: '1', limit: 5 })).not.toBeNull();
+    expect(sequenceReason({ kind: 'array', column: '' })).not.toBeNull();
+    expect(sequenceReason({ kind: 'other' })).not.toBeNull();
+  });
+
+  it('keeps repository .cda files and plain ids only', () => {
+    expect(cdaPathReason('/public/sales/orders.cda')).toBeNull();
+    for (const bad of ['', 'orders.cda', 'http://x/a.cda', '/public/../a.cda', '//h/a.cda', '/public/a.xml', 'C:\\a.cda'])
+      expect(cdaPathReason(bad), bad).not.toBeNull();
+    expect(cdaIdReason('regions-1')).toBeNull();
+    expect(cdaIdReason('a b')).not.toBeNull();
+  });
+
+  it('adds each new source with its own part', () => {
+    const r = report();
+    const seq = newSequenceSource(['Query 1']);
+    expect(seq.class).toBe(SEQUENCE_CLASS);
+    expect(run(r, sqlEditOp(r, seq, {})).doc.report.dataSources?.at(-1)?.sequence?.queries['Query 2'].kind).toBe('number');
+    const cda = newCdaSource('/public/o.cda', []);
+    expect(cda.class).toBe(CDA_CLASS);
+    expect(cda.cda?.queries['Query 1']).toEqual({ id: '', parameters: [] });
+    const ext = newExternalSource();
+    expect(ext.class).toBe(EXTERNAL_CLASS);
+    expect(ext.queries).toEqual([]);
+    const o = newOlap4jSource('SteelWheels', []);
+    expect(o.class).toBe(OLAP4J_CLASS.banded);
+    expect(o.mdx).toMatchObject({ family: 'olap4j', catalog: 'SteelWheels', serverMade: true });
+    expect(withMode(o, 'denormalized').class).toBe(OLAP4J_CLASS.denormalized);
   });
 });

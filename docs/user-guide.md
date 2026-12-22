@@ -274,6 +274,22 @@ one; the edit button next to it changes its file and queries.
 The sample *XML controls JDBC* reads `customer.xml` from the folder it was published to. Point it at the repository
 path of that file (for example `/public/Steel Wheels/customer.xml`) to run it here.
 
+### Sequence, CDA, external and olap4j data sources in the web Report Designer
+
+- **Sequence** (**+ Sequence**) makes rows without a database: a run of numbers (a start, a step and how many, at most
+  10,000), *true* and *false* with the texts you choose, or the values of a parameter that holds a list. Sequences of
+  other kinds that Report Designer offers (such as the server's printers) are shown read-only and aren't run here.
+- **CDA** (**+ CDA**) runs the queries of a CDA file in the repository (a path such as `/public/sales/orders.cda`),
+  through this server's CDA plugin, as you. Each query names the CDA file's query id; its parameters take the values
+  of report fields or parameters. A CDA source from Report Designer that calls another server (an address, a user
+  name or a password) is kept as it is, read-only, and isn't run here.
+- **External** (**+ External**) adds a data source whose table is handed over by whatever runs the report, as a
+  parameter. It has no queries of its own, so the web designer doesn't run it.
+- **olap4j**: in **+ OLAP**, tick **Through olap4j** before choosing the catalog. The server makes the connection from
+  the approved catalog and its database, with Mondrian's olap4j driver; addresses, other drivers and connection
+  settings aren't typed in. Its MDX is edited and run like a Mondrian source's. Other olap4j sources from Report
+  Designer are shown read-only.
+
 ### Charts in the web Report Designer
 
 **To add a chart**, select a band and click **Chart** in the palette, or drag it onto a band. The report header or footer,

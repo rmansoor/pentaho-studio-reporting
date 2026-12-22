@@ -65,6 +65,10 @@ final class ConnectionRules {
     String why = c.length > 3 && Boolean.TRUE.equals( c[ 3 ] )
       ? policy.get().olapReason( (String) c[ 0 ], (String) c[ 1 ], props, administrator )
       : policy.get().reason( (String) c[ 0 ], (String) c[ 1 ], props, administrator );
+    // RD-13.3: an olap4j connection of the shape the server builds runs only on an approved catalog and its own data source
+    if ( why == null && MdxSources.olap4jServerShaped( df ) && MdxSources.olap4jCatalog( df ) == null ) {
+      why = "This olap4j connection names a catalog or data source that isn't approved for reports; an administrator approves catalogs";
+    }
     if ( why != null && LOG.isDebugEnabled() ) {
       LOG.debug( "A report connection was refused: " + why );
     }

@@ -349,6 +349,43 @@ export interface DataSource {
   xml?: XmlSource;
   /** RD-13.1: a PDI data source's transformations (administrators change them). */
   pdi?: PdiSource;
+  /** RD-13.3: a sequence data source's generated rows. */
+  sequence?: SequenceSource;
+  /** RD-13.3: a CDA data source's file and queries (run by the server's own CDA plugin). */
+  cda?: CdaSource;
+  /** RD-13.3: an external data source (its table is handed over by the caller; no queries of its own). */
+  external?: boolean;
+}
+
+/** RD-13.3: a generated sequence: numbers, true and false, or an array parameter's values; other kinds are read-only. */
+export interface SequenceQuery {
+  kind: 'number' | 'boolean' | 'array' | 'other';
+  start?: string;
+  step?: string;
+  limit?: number;
+  ascending?: boolean;
+  trueFirst?: boolean;
+  trueText?: string;
+  falseText?: string;
+  column?: string;
+  label?: string | null;
+}
+
+export interface SequenceSource {
+  queries: Record<string, SequenceQuery>;
+}
+
+/** RD-13.3: a CDA query: the CDA file's query id and the report fields given to its parameters. */
+export interface CdaQuery {
+  id: string;
+  parameters: { field: string; name: string }[];
+}
+
+export interface CdaSource {
+  path: string;
+  /** Calls another server: kept as it is, read-only. */
+  remote?: boolean;
+  queries: Record<string, CdaQuery>;
 }
 
 /** RD-13.1: per query, a transformation file in the repository, its step, and the values it is given (formulas). */
@@ -440,6 +477,8 @@ export interface MdxSource {
   texts: Record<string, string>;
   scripts: Record<string, string>;
   globalScript: string | null;
+  /** RD-13.3: an olap4j source whose connection the server made from an approved catalog (its MDX can be edited). */
+  serverMade?: boolean;
 }
 
 /** RD-3.3: Quick report's query, the builder's form of an MQL query (the server builds the MQL). */

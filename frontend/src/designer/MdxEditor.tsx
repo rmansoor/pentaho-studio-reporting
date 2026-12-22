@@ -7,7 +7,7 @@ import { sourcesApi } from '@studio/common/lib/api';
 import { ApprovedSourceSelect, CantWriteQueries, QueryPanel } from '@studio/common/report/QueryPanel';
 import { fieldsApi, type DataSource, type DesignerDocument, type MdxSource, type QueryPreview } from './designerApi';
 import type { Op, Edited } from './ops';
-import { approvedCatalog, mdxParameter, nameReason, newMdxSource, sqlEditOp, withMode } from './dataSources';
+import { approvedCatalog, mdxParameter, nameReason, newMdxSource, newOlap4jSource, sqlEditOp, withMode } from './dataSources';
 
 /**
  * The Mondrian (MDX) editor (RD-3.4, CWBA-248): an MDX data source's catalog (an approved Mondrian schema; its
@@ -28,6 +28,8 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
   const [active, setActive] = useState('');
   const [result, setResult] = useState<QueryPreview | null>(null);
   const [testing, setTesting] = useState(false);
+  /** RD-13.3: a new source through olap4j (Mondrian's driver; the server makes the connection from the catalog). */
+  const [olap4j, setOlap4j] = useState(false);
   useEffect(() => {
     if (!sourceId) return;
     const s = sourceId === 'new' ? null : structuredClone((r.dataSources ?? []).find((x) => x.id === sourceId) ?? null);
@@ -42,10 +44,13 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
       <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title="New OLAP (Mondrian) data source" width={520} description="Choose an approved catalog; its connection comes with it.">
         {access.isLoading && <p className="text-sm text-ink-soft">Loading the catalogs…</p>}
         {!access.isLoading && !catalogs.length && <p className="text-sm text-ink-soft">No catalogs are approved for reports; an administrator approves them.</p>}
+        <label className="mb-2 flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={olap4j} onChange={(e) => setOlap4j(e.target.checked)} /> Through olap4j (Mondrian's olap4j driver; the server makes the connection from the catalog)
+        </label>
         <div className="flex flex-col gap-1">
           {catalogs.map((c) => (
             <button key={c} className="rounded border border-line px-3 py-2 text-left text-sm hover:border-accent" disabled={!mayWrite}
-              onClick={() => { const s = newMdxSource(c, taken); setSrc(s); setActive(s.queries[0]); }}>{c}</button>
+              onClick={() => { const s = olap4j ? newOlap4jSource(c, taken) : newMdxSource(c, taken); setSrc(s); setActive(s.queries[0]); }}>{c}</button>
           ))}
         </div>
       </Modal>
@@ -57,7 +62,8 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
   const setText = (t: string) => setM({ texts: { ...m.texts, [active]: t } });
   const scripted = m.globalScript ?? m.scripts[active];
   const known = approvedCatalog(m.catalog, catalogs);
-  const readOnly = !mayWrite || m.family !== 'mondrian';
+  const madeHere = m.family === 'olap4j' && !!m.serverMade;
+  const readOnly = !mayWrite || (m.family !== 'mondrian' && !madeHere);
   const addQuery = () => {
     let n = src.queries.length + 1;
     const taken = (r.dataSources ?? []).flatMap((s) => s.queries).concat(src.queries);
@@ -90,13 +96,14 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
       {!access.isLoading && !mayWrite && (
         <CantWriteQueries />
       )}
-      {m.family === 'olap4j' && <p role="note" className="mb-2 text-xs text-[#7a5300]">An olap4j source is edited in Report Designer; its queries are shown read-only.</p>}
+      {m.family === 'olap4j' && madeHere && <p role="note" className="mb-2 text-xs text-ink-faint">olap4j, through Mondrian's driver: the server makes the connection from the catalog.</p>}
+      {m.family === 'olap4j' && !madeHere && <p role="note" className="mb-2 text-xs text-[#7a5300]">An olap4j source is edited in Report Designer; its queries are shown read-only.</p>}
       <div className="grid grid-cols-[220px_minmax(0,1fr)] gap-4">
         <section aria-label="Connection" className="flex flex-col gap-2">
-          <ApprovedSourceSelect label="Catalog" what="catalogs" value={known ?? m.catalog ?? ''} approved={access.data?.approved.olap ?? []} loading={access.isLoading} disabled={readOnly} onChange={(catalog) => setM({ catalog })} />
+          <ApprovedSourceSelect label="Catalog" what="catalogs" value={known ?? m.catalog ?? ''} approved={access.data?.approved.olap ?? []} loading={access.isLoading} disabled={readOnly || (m.family === 'olap4j' && !src.id.startsWith('new'))} onChange={(catalog) => setM({ catalog })} />
           {m.cubeFile && <span className="text-[11px] text-ink-faint">Report Designer's schema file: {m.cubeFile}</span>}
           {m.jndi && <span className="text-[11px] text-ink-faint">Connection: {m.jndi}</span>}
-          <fieldset className="flex flex-col gap-0.5 text-xs" aria-label="Mode" disabled={readOnly}>
+          <fieldset className="flex flex-col gap-0.5 text-xs" aria-label="Mode" disabled={readOnly || (m.family === 'olap4j' && !src.id.startsWith('new'))}>
             <legend className="text-ink-soft">Mode</legend>
             {(['banded', 'denormalized', 'legacy'] as const).map((md) => (
               <label key={md} className="flex items-center gap-1"><input type="radio" name="mdx-mode" checked={m.mode === md} onChange={() => setSrc(withMode(src, md))} />

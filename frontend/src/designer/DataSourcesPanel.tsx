@@ -5,13 +5,15 @@ import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { QueryRows } from '@studio/common/report/QueryPanel';
 import { fieldsApi, type DataSource, type DesignerDocument } from './designerApi';
 import type { Op, Edited } from './ops';
-import { addQuery, deleteQuery, deleteSource, isStored, nameReason, renameQuery, setActive } from './dataSources';
+import { addQuery, deleteQuery, deleteSource, isStored, nameReason, newExternalSource, renameQuery, setActive, sqlEditOp } from './dataSources';
 import { SqlEditor } from './SqlEditor';
 import { MqlEditor } from './MqlEditor';
 import { MdxEditor } from './MdxEditor';
 import { TableEditor } from './TableEditor';
 import { XmlEditor } from './XmlEditor';
 import { PdiEditor } from './PdiEditor';
+import { SequenceEditor } from './SequenceEditor';
+import { CdaEditor } from './CdaEditor';
 import { sourcesApi } from '@studio/common/lib/api';
 
 /**
@@ -43,6 +45,9 @@ export function DataSourcesPanel({ doc, stored, edit }: {
   const [editingXml, setEditingXml] = useState<string | null>(null);
   /** RD-13.1: the PDI editor's source ('new' for a new one); administrators only. */
   const [editingPdi, setEditingPdi] = useState<string | null>(null);
+  /** RD-13.3: the sequence and CDA editors' sources ('new' for a new one). */
+  const [editingSequence, setEditingSequence] = useState<string | null>(null);
+  const [editingCda, setEditingCda] = useState<string | null>(null);
   const access = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, staleTime: 60_000 });
   const admin = !!access.data?.admin;
   const run = (make: () => Op) => {
@@ -67,6 +72,9 @@ export function DataSourcesPanel({ doc, stored, edit }: {
         <button aria-label="Add a table data source" title="Add a table of static data" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingTable('new')}>+ Table</button>
         <button aria-label="Add an OLAP data source" title="Add an OLAP (Mondrian) data source" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingMdx('new')}>+ OLAP</button>
         <button aria-label="Add an XML data source" title="Add an XML (XPath) data source" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingXml('new')}>+ XML</button>
+        <button aria-label="Add a sequence data source" title="Add generated rows: numbers, true and false, or a parameter's values" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingSequence('new')}>+ Sequence</button>
+        <button aria-label="Add a CDA data source" title="Add a CDA file's queries, run by this server's CDA plugin" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingCda('new')}>+ CDA</button>
+        <button aria-label="Add an external data source" title="Add a data source whose table the caller hands over (no queries of its own)" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => run(() => sqlEditOp(r, newExternalSource(), {}))}>+ External</button>
         {admin && <button aria-label="Add a PDI data source" title="Add a PDI transformation data source (administrators)" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingPdi('new')}>+ PDI</button>}
       </h3>
       {sources.length === 0 && <p className="text-xs text-ink-faint">None. Add an SQL, Metadata, OLAP, XML or table data source.</p>}
@@ -78,6 +86,14 @@ export function DataSourcesPanel({ doc, stored, edit }: {
             {s.pdi && s.editable && (
               <button aria-label={`Edit the transformations of ${s.label}`} title="Edit the transformations, steps and values" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
                 onClick={() => setEditingPdi(s.id)}><FileCode2 size={13} /></button>
+            )}
+            {s.sequence && s.editable && (
+              <button aria-label={`Edit the sequences of ${s.label}`} title="Edit the generated rows" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
+                onClick={() => setEditingSequence(s.id)}><FileCode2 size={13} /></button>
+            )}
+            {s.cda && (
+              <button aria-label={`Edit the CDA queries of ${s.label}`} title="Edit the CDA file and queries" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
+                onClick={() => setEditingCda(s.id)}><FileCode2 size={13} /></button>
             )}
             {s.xml && (
               <button aria-label={`Edit the XML of ${s.label}`} title="Edit the file and XPath" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
@@ -101,14 +117,15 @@ export function DataSourcesPanel({ doc, stored, edit }: {
             )}
             {s.editable && (
               <>
-                <button aria-label={`Add a query to ${s.label}`} title="Add a query" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
-                  onClick={() => { try { const a = addQuery(r, s.id); if (edit(a.op) !== false) setRenaming({ source: s.id, query: a.name, text: a.name }); } catch (e) { toast((e as Error).message, 'error'); } }}><Plus size={13} /></button>
+                {!s.external && <button aria-label={`Add a query to ${s.label}`} title="Add a query" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
+                  onClick={() => { try { const a = addQuery(r, s.id); if (edit(a.op) !== false) setRenaming({ source: s.id, query: a.name, text: a.name }); } catch (e) { toast((e as Error).message, 'error'); } }}><Plus size={13} /></button>}
                 <button aria-label={`Delete ${s.label}`} title="Delete this data source" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-danger"
                   onClick={() => run(() => deleteSource(r, s.id))}><Trash2 size={13} /></button>
               </>
             )}
           </div>
           {!s.editable && s.readOnly && <p className="pl-3 text-[11px] text-ink-faint">{s.readOnly}</p>}
+          {s.external && <p className="pl-3 text-[11px] text-ink-faint">Its table is handed over by the report's caller as a parameter; the web designer doesn't run it.</p>}
           <ul role="radiogroup" aria-label={`Queries of ${s.label}`}>
             {s.queries.map((q) => {
               const active = q === r.query;
@@ -145,6 +162,8 @@ export function DataSourcesPanel({ doc, stored, edit }: {
           </ul>
         </div>
       ))}
+      <SequenceEditor doc={doc} sourceId={editingSequence} edit={edit} onClose={() => setEditingSequence(null)} />
+      <CdaEditor doc={doc} sourceId={editingCda} edit={edit} onClose={() => setEditingCda(null)} />
       <PdiEditor doc={doc} sourceId={editingPdi} edit={edit} onClose={() => setEditingPdi(null)} />
       <XmlEditor doc={doc} sourceId={editingXml} edit={edit} onClose={() => setEditingXml(null)} />
       <TableEditor doc={doc} sourceId={editingTable} edit={edit} onClose={() => setEditingTable(null)} />
