@@ -121,7 +121,7 @@ class XmlSourcesTest {
         + "<result-set><row><CUSTOMERS_CUSTOMERNAME>&x;</CUSTOMERS_CUSTOMERNAME></row></result-set>";
       repo.put( "/public/data/evil.xml", xxe.getBytes( StandardCharsets.UTF_8 ) );
       assertTrue( XmlSources.contentReason( xxe.getBytes( StandardCharsets.UTF_8 ) ).contains( "DOCTYPE" ) );
-      // the source the designer runs: the engine's own XPath queries (not its older ones) would read the file
+      // the source the designer runs, in both query styles
       for ( boolean legacy : new boolean[] { false, true } ) {
         XmlSources.Checked c = new XmlSources.Checked();
         c.setXqueryDataFile( "/public/data/evil.xml" );
