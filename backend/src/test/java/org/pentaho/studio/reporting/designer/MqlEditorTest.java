@@ -311,6 +311,43 @@ class MqlEditorTest {
     assertTrue( pmdOf( saved( r, again ) ).getQuery( "Query 1" ).contains( "BV_ACCOUNTS" ) );
   }
 
+  /**
+   * CWBA-596: a blank canvas on a model drops the empty Table "default" every new report starts with, and has no query
+   * until its first Metadata query. The server saves such a report: only the Metadata source is written.
+   */
+  @Test
+  void aBlankCanvasOnAModelSavesWithoutTheStarterTable() throws Exception {
+    byte[] blank = BlankReport.create( "Accounts" );
+    ObjectNode doc = DocumentSaveTest.doc( blank );
+    ArrayNode list = ( (ObjectNode) doc.get( "report" ) ).withArray( "dataSources" );
+    // what the browser sees of a new report: the engine's empty Table "default" as its query
+    assertEquals( 1, list.size(), list.toString() );
+    assertTrue( list.get( 0 ).path( "class" ).asText().endsWith( "TableDataFactory" ), list.toString() );
+    assertEquals( "default", list.get( 0 ).path( "queries" ).path( 0 ).asText() );
+    list.removeAll();
+    ObjectNode n = list.addObject();
+    n.put( "id", "new:1" ).put( "class", MqlSources.PMD ).putArray( "queries" );
+    ObjectNode m = n.putObject( "mql" ).put( "domain", "accounts.xmi" );
+    m.putObject( "texts" );
+    m.putObject( "builder" );
+    m.putObject( "scripts" );
+    m.putNull( "globalScript" );
+    ( (ObjectNode) doc.get( "report" ) ).remove( "query" );
+    java.util.Set<String> before = files( blank ).keySet(), after = files( DocumentSave.save( blank, doc ) ).keySet();
+    assertTrue( before.stream().anyMatch( f -> f.startsWith( "datasources/" ) && !f.startsWith( "datasources/pmd" ) ), before.toString() );
+    assertTrue( after.stream().filter( f -> f.startsWith( "datasources/" ) && !f.endsWith( "/" ) ).allMatch( f -> f.startsWith( "datasources/pmd" ) ), after.toString() );
+  }
+
+  private static java.util.Map<String, String> files( byte[] prpt ) throws Exception {
+    java.util.Map<String, String> out = new java.util.TreeMap<>();
+    try ( java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream( new java.io.ByteArrayInputStream( prpt ) ) ) {
+      for ( java.util.zip.ZipEntry e; ( e = z.getNextEntry() ) != null; ) {
+        out.put( e.getName(), new String( z.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8 ) );
+      }
+    }
+    return out;
+  }
+
   @Test
   void theTestRunBuildsOrChecksTheQuery() throws Exception {
     MasterReport r = report();
