@@ -31,7 +31,9 @@ class ChartFormulaTest {
     if ( text == null ) {
       entries.remove( property );
     } else {
-      entries.putObject( property ).putObject( "$expression" ).put( "class", F ).putObject( "properties" ).put( "formula", text );
+      // as the document gives it: the formula, and the engine's own values
+      entries.putObject( property ).putObject( "$expression" ).put( "class", F ).putObject( "properties" )
+        .put( "active", "true" ).put( "dependencyLevel", "0" ).put( "formula", text ).put( "preserve", "false" );
     }
     return doc;
   }
@@ -89,6 +91,9 @@ class ChartFormulaTest {
     ObjectNode other = formula( DocumentSaveTest.doc( ChartEditTest.pie ), "titleText", "=1" );
     ( (ObjectNode) ChartEditTest.props( ChartEditTest.chart( other ) ).at( "/expressionMap/$map/titleText/$expression" ) ).put( "class", TotalItemCountFunction.class.getName() );
     assertTrue( assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( ChartEditTest.pie, other ) ).getMessage().contains( "formula expression only" ) );
+    ObjectNode inactive = formula( DocumentSaveTest.doc( ChartEditTest.pie ), "titleText", "=1" );
+    ( (ObjectNode) ChartEditTest.props( ChartEditTest.chart( inactive ) ).at( "/expressionMap/$map/titleText/$expression/properties" ) ).put( "dependencyLevel", "5" );
+    assertTrue( assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( ChartEditTest.pie, inactive ) ).getMessage().contains( "only its formula" ) );
   }
 
   /**

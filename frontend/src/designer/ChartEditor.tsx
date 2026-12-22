@@ -135,11 +135,11 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
         </div>
         <DialogPreview title="Chart preview" kind="chart" doc={changed} />
       </div>
-      <FormulaEditor open={!!writing} title={writing ? `Formula for ${writing.label}` : ''} formula={writing ? formulas[writing.name] ?? '' : ''}
+      {writing && <FormulaEditor open title={`Formula for ${writing.label}`} formula={formulas[writing.name] ?? ''}
         path={doc.path} fileVersion={doc.fileVersion ?? null}
         onCancel={() => setWriting(null)}
-        onRemove={writing && writing.name in formulas ? () => { setDraft({ ...draft, chart: withChartFormula(draft.chart, writing.name, undefined) }); setWriting(null); } : undefined}
-        onSave={(text) => { if (writing) setDraft({ ...draft, chart: withChartFormula(draft.chart, writing.name, text) }); setWriting(null); }} />
+        onRemove={writing.name in formulas ? () => { setDraft({ ...draft, chart: withChartFormula(draft.chart, writing.name, undefined) }); setWriting(null); } : undefined}
+        onSave={(text) => { setDraft({ ...draft, chart: withChartFormula(draft.chart, writing.name, text) }); setWriting(null); }} />}
     </Modal>
   );
 }

@@ -299,6 +299,7 @@ export function pasteableChart(el: DesignerElement, sameReport: boolean): { el: 
 
 /** RD-8.4: the one expression type a chart property is worked out by. */
 export const FORMULA_CLASS = 'org.pentaho.reporting.engine.classic.core.function.FormulaExpression';
+const FORMULA_DEFAULTS = { active: 'true', dependencyLevel: '0', preserve: 'false' };
 type FormulaMap = { class?: string; $map?: Record<string, { $expression?: ChartPart } | null> };
 const PLAIN = new Set(['java.lang.String', 'java.lang.Boolean', 'boolean', 'java.lang.Integer', 'int', 'java.lang.Double', 'double', 'java.lang.Float', 'float',
   'java.lang.Long', 'long', 'java.lang.Short', 'short', 'java.lang.Number', 'java.math.BigDecimal', 'java.awt.Color', 'java.awt.Font']);
@@ -333,7 +334,12 @@ export function withChartFormula(chart: ChartPart, property: string, formula: st
   const was = chart.properties?.expressionMap as FormulaMap | undefined;
   const map = { ...(was?.$map ?? {}) };
   if (formula === undefined || formula.trim() === '') delete map[property];
-  else map[property] = { $expression: { class: FORMULA_CLASS, properties: { formula } } };
+  else {
+    // the engine's own values, as the document gives them, so a save changes only the formula
+    const was = map[property]?.$expression;
+    const kept = was?.class === FORMULA_CLASS ? was.properties : FORMULA_DEFAULTS;
+    map[property] = { $expression: { class: FORMULA_CLASS, properties: { ...kept, formula } } };
+  }
   const properties = { ...(chart.properties ?? {}) };
   if (Object.keys(map).length || was) properties.expressionMap = { class: was?.class ?? 'java.util.LinkedHashMap', $map: map };
   return { ...chart, properties };

@@ -77,7 +77,7 @@ describe('the chart dialog model (RD-8.1)', () => {
     const F = 'org.pentaho.reporting.engine.classic.core.function.FormulaExpression';
     const one = withChartFormula(d.chart, 'titleText', '=[Region]');
     expect(chartFormulas(one)).toEqual({ titleText: '=[Region]' });
-    expect(one.properties!.expressionMap).toEqual({ class: 'java.util.LinkedHashMap', $map: { titleText: { $expression: { class: F, properties: { formula: '=[Region]' } } } } });
+    expect(one.properties!.expressionMap).toEqual({ class: 'java.util.LinkedHashMap', $map: { titleText: { $expression: { class: F, properties: { active: 'true', dependencyLevel: '0', preserve: 'false', formula: '=[Region]' } } } } });
     const two = withChartFormula(withChartFormula(one, 'showLegend', '=TRUE()'), 'titleText', '="Sales " & [Region]');
     expect(chartFormulas(two)).toEqual({ titleText: '="Sales " & [Region]', showLegend: '=TRUE()' });
     expect(chartFormulas(withChartFormula(two, 'titleText', undefined))).toEqual({ showLegend: '=TRUE()' });

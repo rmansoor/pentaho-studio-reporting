@@ -175,9 +175,11 @@ final class ChartSources {
         throw new Refused( where + ": " + FORMULAS + ": " + p + " is worked out by a formula expression only" );
       }
       JsonNode text = x.path( "properties" ).path( "formula" );
+      // the document gives a formula expression's other values too: they may only be what the engine starts with
+      JsonNode defaults = DocumentReader.read( new org.pentaho.reporting.engine.classic.core.function.FormulaExpression() ).path( "properties" );
       for ( java.util.Iterator<String> it = x.path( "properties" ).fieldNames(); it.hasNext(); ) {
         String k = it.next();
-        if ( !k.equals( "formula" ) ) {
+        if ( !k.equals( "formula" ) && !x.path( "properties" ).get( k ).equals( defaults.get( k ) ) ) {
           throw new Refused( where + ": " + FORMULAS + ": " + p + ": only its formula is set on the web" );
         }
       }
