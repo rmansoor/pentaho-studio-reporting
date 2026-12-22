@@ -16,7 +16,9 @@ public final class WebEditable {
     "details-header", "details-footer", "itemband", "no-data-band", "watermark", "band",
     "label", "text-field", "number-field", "date-field", "message", "content", "content-field",
     "rectangle", "ellipse", "horizontal-line", "vertical-line", ChartSources.TYPE,
-    "simple-barcodes", "bar-sparkline", "line-sparkline", "pie-sparkline", "survey-scale" );
+    "simple-barcodes", "bar-sparkline", "line-sparkline", "pie-sparkline", "survey-scale",
+    // RD-10.3 (CWBA-269): texts from the report's resource bundles
+    "resource-label", "resource-field", "resource-message" );
 
   /**
    * The palette (RD-1.3, CWBA-232): the types a report can gain on the web, in Report Designer's palette order.
@@ -25,7 +27,8 @@ public final class WebEditable {
   public static final java.util.List<String> PALETTE = java.util.List.of(
     "label", "text-field", "number-field", "date-field", "message", "content", "content-field",
     "rectangle", "ellipse", "horizontal-line", "vertical-line", "band", ChartSources.TYPE,
-    "simple-barcodes", "bar-sparkline", "line-sparkline", "pie-sparkline", "survey-scale" );
+    "simple-barcodes", "bar-sparkline", "line-sparkline", "pie-sparkline", "survey-scale",
+    "resource-label", "resource-field", "resource-message" );
 
   /** Types an element can be morphed between (RD-1.6): the palette's, except bands. */
   public static final java.util.Set<String> MORPHABLE = java.util.Set.of(
@@ -36,10 +39,7 @@ public final class WebEditable {
   static final Map<String, String> LATER = Map.ofEntries(
     Map.entry( "community-chart", "this kind of chart" ),
     Map.entry( "toc", "table of contents (RD-11)" ),
-    Map.entry( "index", "index (RD-11)" ),
-    Map.entry( "resource-label", "localisation (RD-10.3)" ),
-    Map.entry( "resource-field", "localisation (RD-10.3)" ),
-    Map.entry( "resource-message", "localisation (RD-10.3)" ) );
+    Map.entry( "index", "index (RD-11)" ) );
 
   private WebEditable() {
   }

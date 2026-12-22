@@ -130,7 +130,8 @@ public class DesignerPreviewResource {
       OpenLimit.release( slot );
     }
     run.check();
-    ObjectNode out = ReportPreview.render( prpt, req.get( "values" ), req.path( "page" ).asInt( 0 ), run );
+    ObjectNode out = ReportPreview.render( prpt, req.get( "values" ), req.path( "page" ).asInt( 0 ), run,
+      ReportPreview.locale( req.path( "locale" ).asText( "" ) ) );
     return new Answer( 200, out );
   }
 }

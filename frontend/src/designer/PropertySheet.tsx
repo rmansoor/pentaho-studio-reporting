@@ -3,6 +3,8 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { Button, cx, toast } from '@studio/common/components/ui';
 import { formatApi, type DesignerElement, type DesignerMetadata, type DocValue } from './designerApi';
 import type { Op, Edited } from './ops';
+import type { BundleFile } from './resources';
+import { keyChoices } from './texts';
 import { hexOf, inherited, parse, rows, setOps, shared, showLength, type Row } from './properties';
 import { FormulaEditor } from './FormulaEditor';
 import { FormatEditor } from '@studio/common/report/FormatEditor';
@@ -34,7 +36,7 @@ export function formatOps(selected: DesignerElement[], patternName: string, patt
   });
 }
 
-export function PropertySheet({ md, report, selected, edit, locked, path, fileVersion, fixed }: {
+export function PropertySheet({ md, report, selected, edit, locked, path, fileVersion, fixed, bundles }: {
   md: DesignerMetadata | undefined;
   report: DesignerElement;
   /** The report (the formula editor's fields and data, RD-2.2). */
@@ -46,6 +48,8 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   locked?: string;
   /** Why a property of the selection can't be changed here, if it can't (RD-9.1: a crosstab's fields and titles). */
   fixed?: (selected: DesignerElement[], namespace: string | undefined, name: string) => string | undefined;
+  /** RD-10.3: the report's resource bundles, for the key picker. */
+  bundles?: Map<string, BundleFile[]>;
 }) {
   const [tab, setTab] = useState<'style' | 'attributes' | 'expressions'>('style');
   const [editing, setEditing] = useState<FormulaRef | null>(null);
@@ -64,7 +68,10 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   const all = useMemo(() => (md ? rows(md, selected, expert) : { styles: [], attributes: [] }), [md, selected, expert]);
   const list = (tab === 'style' ? all.styles : all.attributes).map((r) => {
     const why = fixed && r.kind === 'attribute' ? fixed(selected, r.namespace, r.name) : undefined;
-    return why ? { ...r, readOnly: why } : r;
+    if (why) return { ...r, readOnly: why };
+    // RD-10.3: the key picker
+    const picked = r.kind === 'attribute' && bundles ? keyChoices(selected, r.namespace, r.name, bundles) : null;
+    return picked ? { ...r, editor: 'text' as const, info: { ...r.info, suggestions: picked.suggestions }, suggestionLabels: picked.labels } : r;
   }).filter((r) => !filter || `${r.info.label} ${r.name} ${r.info.group ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
   const groups = useMemo(() => {
     const g = new Map<string, Row[]>();
@@ -223,7 +230,7 @@ function PropertyRow({ row, report, selected, disabled, onSet, onFormula }: {
       <>
         <input id={id} list={listId} inputMode={row.editor === 'number' || row.editor === 'length' ? 'decimal' : undefined} className={input} value={draft} placeholder={placeholder}
           onChange={(e) => setDraft(e.target.value)} onBlur={() => commit(draft)} onKeyDown={(e) => { if (e.key === 'Enter') commit(draft); }} />
-        {listId && <datalist id={listId}>{row.info.suggestions!.slice(0, 200).map((s) => <option key={s} value={s} />)}</datalist>}
+        {listId && <datalist id={listId}>{row.info.suggestions!.slice(0, 200).map((s) => <option key={s} value={s} label={row.suggestionLabels?.[s] || undefined} />)}</datalist>}
       </>
     );
   }

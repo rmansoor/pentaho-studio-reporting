@@ -47,6 +47,8 @@ export interface Row {
   readOnly?: string;
   /** RD-8.3: what it shows when only a formula can set it. */
   formulaOnly?: string;
+  /** RD-10.3: what a suggestion stands for (a key's default text), shown next to it. */
+  suggestionLabels?: Record<string, string>;
 }
 
 /**
