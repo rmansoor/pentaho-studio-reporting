@@ -137,8 +137,8 @@ public class SourcesResource {
     return sourceFor( requested, path, Access.canWriteQueries() );
   }
 
-  static JsonNode sourceFor( JsonNode requested, String path, boolean mayWrite ) {
-    return sourceFor( requested, path, mayWrite, ReportCompiler::readRepositoryJson );
+  public static JsonNode sourceFor( JsonNode requested, String path, boolean mayWrite ) {
+    return sourceFor( requested, path, mayWrite, SourcesResource::savedReport );
   }
 
   static JsonNode sourceFor( JsonNode requested, String path, boolean mayWrite, java.util.function.Function<String, JsonNode> files ) {
@@ -156,6 +156,13 @@ public class SourcesResource {
       throw new Json.BadRequest( path + " has no query data source" );
     }
     return saved;
+  }
+
+  /** A saved report's settings: a Studio report (.xtable), or the Quick settings of a .prpt (CWBA-706). */
+  static JsonNode savedReport( String path ) {
+    return path.toLowerCase( java.util.Locale.ROOT ).endsWith( ".prpt" )
+      ? org.pentaho.studio.reporting.designer.QuickResource.readableSettings( path )
+      : ReportCompiler.readRepositoryJson( path );
   }
 
   static List<String> connections() {

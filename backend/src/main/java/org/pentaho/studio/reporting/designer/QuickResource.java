@@ -37,7 +37,12 @@ import java.util.function.Supplier;
  * Quick change, {@code change} being the new settings;</li>
  * <li>{@code POST rebuild}, the same without {@code change}: the state with Quick's own layout.</li>
  * </ul>
- * All need the right to save the report. Off unless {@link QuickSettings#enabled()}.
+ * All need the right to save the report, except:
+ * <ul>
+ * <li>{@code GET table?path=} (CWBA-706): the same settings for whoever may read the report, so a dashboard's report
+ * widget shows it as a table to its viewers.</li>
+ * </ul>
+ * Off unless {@link QuickSettings#enabled()}.
  */
 @Path( "/studio-reporting/api/designer/quick" )
 public class QuickResource {
@@ -49,6 +54,13 @@ public class QuickResource {
   @Produces( MediaType.APPLICATION_JSON )
   public Response settings( @QueryParam( "path" ) String path ) {
     return DesignerResource.response( settingsOf( path ) );
+  }
+
+  @GET
+  @Path( "table" )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response table( @QueryParam( "path" ) String path ) {
+    return DesignerResource.response( tableOf( path ) );
   }
 
   @POST
@@ -108,7 +120,7 @@ public class QuickResource {
   }
 
   static Answer settingsOf( String path ) {
-    return with( path, null, ( stored, f ) -> {
+    return with( path, null, RepositoryFilePermission.WRITE, ( stored, f ) -> {
       MasterReport report = DocumentIO.parse( stored );
       QuickSettings.Opened o = QuickSettings.open( report );
       if ( o.settings == null || o.edits.dataChanged() ) {
@@ -120,6 +132,44 @@ public class QuickResource {
       out.put( "lastModified", f.getLastModifiedDate() == null ? 0L : f.getLastModifiedDate().getTime() );
       return new Answer( 200, out );
     } );
+  }
+
+  /**
+   * CWBA-706: a report's Quick settings for a reader, only while its data is still Quick's (else 404). As stored: no
+   * query text and no connection details; a saved query runs on the server from the file itself.
+   */
+  static Answer tableOf( String path ) {
+    return readable( path, false );
+  }
+
+  private static Answer readable( String path, boolean withQuery ) {
+    return with( path, null, RepositoryFilePermission.READ, ( stored, f ) -> {
+      MasterReport report = DocumentIO.parse( stored );
+      QuickSettings.Opened o = QuickSettings.open( report );
+      if ( o.settings == null || o.edits.dataChanged() ) {
+        return Answer.error( 404, "This report has no Quick settings that can be used" );
+      }
+      ObjectNode out = Json.MAPPER.createObjectNode();
+      out.set( "settings", withQuery ? QuickSettings.full( report, o.settings ) : o.settings.deepCopy() );
+      return new Answer( 200, out );
+    } );
+  }
+
+  /**
+   * The Quick settings of a .prpt a reader may open, with the query saved in it, for the server to run (a saved
+ * query's rows, CWBA-706; never sent to the browser); refused as the endpoint
+   * refuses: a {@link SecurityException} without access, a {@link Json.BadRequest} otherwise.
+   */
+  public static JsonNode readableSettings( String path ) {
+    Answer a = readable( path, true );
+    if ( a.status() == 200 ) {
+      return a.body().get( "settings" );
+    }
+    String why = Json.text( a.body(), "error", "The report can't be read" );
+    if ( a.status() == 403 ) {
+      throw new SecurityException( why );
+    }
+    throw new Json.BadRequest( why );
   }
 
   static Answer change( String body, boolean change ) {
@@ -135,7 +185,7 @@ public class QuickResource {
     if ( !req.path( "document" ).isObject() || change && !req.path( "change" ).isObject() ) {
       return Answer.error( 400, change ? "document and change are required" : "document is required" );
     }
-    return with( Json.text( req, "path", null ), req, ( stored, f ) ->
+    return with( Json.text( req, "path", null ), req, RepositoryFilePermission.WRITE, ( stored, f ) ->
       new Answer( 200, QuickBase.change( stored, req, change ? req.get( "change" ) : null, LocaleHelper.getLocale() ) ) );
   }
 
@@ -143,7 +193,7 @@ public class QuickResource {
     Answer on( byte[] stored, RepositoryFile f ) throws Exception;
   }
 
-  private static Answer with( String path, JsonNode req, Work work ) {
+  private static Answer with( String path, JsonNode req, RepositoryFilePermission needed, Work work ) {
     if ( !Boolean.TRUE.equals( QuickBase.enabled.get() ) ) {
       return Answer.error( 404, "Quick settings in Report Designer files aren't turned on" );
     }
@@ -163,8 +213,8 @@ public class QuickResource {
       if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
         return Answer.error( 413, "The report is too large to open in the web designer" );
       }
-      if ( !repo.hasAccess( path, EnumSet.of( RepositoryFilePermission.WRITE ) ) ) {
-        return Answer.error( 403, "You can't save changes to this report" );
+      if ( !repo.hasAccess( path, EnumSet.of( needed ) ) ) {
+        return Answer.error( 403, needed == RepositoryFilePermission.WRITE ? "You can't save changes to this report" : "You can't open this report" );
       }
       if ( req != null && DesignerResource.changed( f, req ) ) {
         return Answer.error( 409, "The report was changed since you opened it; reopen it to see the changes" );
