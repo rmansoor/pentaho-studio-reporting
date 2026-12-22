@@ -83,6 +83,11 @@ public final class DocumentApplier {
       throw new Refused( "This document was made by a different version of the designer; reopen the report" );
     }
     DocumentApplier a = new DocumentApplier( report );
+    // RD-10.2: the report's own files first, so that elements can name a file added in the same save
+    BundleResources.Changes files = edited.has( BundleResources.FIELD )
+      ? BundleResources.apply( report, stored.path( BundleResources.FIELD ), edited.get( BundleResources.FIELD ) )
+      : BundleResources.Changes.NONE;
+    a.changes += files.count();
     a.index( report, "r" );
     Map<String, JsonNode> storedNodes = new HashMap<>();
     indexJson( stored.get( "report" ), storedNodes );
@@ -117,6 +122,7 @@ public final class DocumentApplier {
       }
       reports.forEach( band::addSubReport );
     } );
+    files.checkUnused( report );
     return a.changes;
   }
 
@@ -606,8 +612,9 @@ public final class DocumentApplier {
         if ( av != null && av.has( DocumentReader.EMBEDDED ) ) {
           throw new Refused( id + ": an image embedded in a report can't be copied or moved to another element; add it again from the palette" );
         }
-        // RD-1.3: an image (or any other resource) is a web address, a file in the report, or an embedded upload
-        if ( resource && ImageValues.editable( bv ) && ImageValues.editable( av ) ) {
+        // RD-1.3: an image (or any other resource) is a web address, a file in the report, or an embedded upload;
+        // RD-10.2: an image embedded in the report can be replaced by one of those too
+        if ( resource && ( ImageValues.editable( bv ) || ImageValues.embedded( bv ) ) && ImageValues.editable( av ) ) {
           e.setAttribute( ns, name, av == null ? null : ImageValues.toValue( report, av, id + ": " + name ) );
           changes++;
           continue;

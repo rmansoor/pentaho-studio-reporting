@@ -1,4 +1,4 @@
-import { Barcode, Calendar, ChartColumn, ChartLine, ChartNoAxesColumn, ChartPie, Circle, Gauge, Hash, Image, ImagePlus, Link, MessageSquareText, Minus, Rows3, SeparatorVertical, Shapes, Square, Table2, TextCursorInput, Type, Upload } from 'lucide-react';
+import { Barcode, Calendar, ChartColumn, ChartLine, ChartNoAxesColumn, ChartPie, Circle, Gauge, Hash, Image, ImagePlus, Link, MessageSquareText, Minus, Paperclip, Rows3, SeparatorVertical, Shapes, Square, Table2, TextCursorInput, Type, Upload } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Button, Field, Modal, inputCls } from '@studio/common/components/ui';
 import { CHART } from './charts';
@@ -51,16 +51,21 @@ export function Palette({ types, onInsert }: { types: ElementTypeInfo[]; onInser
 }
 
 /** An image's source: a web address (linked) or an uploaded file (embedded in the report). */
-export function ImageDialog({ open, onCancel, onChoose }: { open: boolean; onCancel: () => void; onChoose: (value: DocValue) => void }) {
-  const [mode, setMode] = useState<'upload' | 'url'>('upload');
+export function ImageDialog({ open, files = [], onCancel, onChoose }: {
+  open: boolean; files?: { path: string }[]; onCancel: () => void; onChoose: (value: DocValue) => void;
+}) {
+  const [mode, setMode] = useState<'upload' | 'url' | 'file'>('upload');
+  const [path, setPath] = useState('');
   const [url, setUrl] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const reset = () => { setUrl(''); setFile(null); setError(null); setBusy(false); };
+  const reset = () => { setUrl(''); setFile(null); setPath(''); setError(null); setBusy(false); };
   const choose = async () => {
     setBusy(true);
-    const r = mode === 'url' ? imageUrl(url) : file ? await embeddedImage(file) : { error: 'Choose an image file' };
+    // RD-10.2: an image among the report's files is named by its path
+    const r = mode === 'file' ? (path ? { value: path } : { error: 'Choose one of the report\'s images' })
+      : mode === 'url' ? imageUrl(url) : file ? await embeddedImage(file) : { error: 'Choose an image file' };
     setBusy(false);
     if ('error' in r) return setError(r.error);
     reset();
@@ -76,8 +81,16 @@ export function ImageDialog({ open, onCancel, onChoose }: { open: boolean; onCan
       <div role="radiogroup" aria-label="Image source" className="mb-3 flex gap-1">
         <Button size="sm" variant={mode === 'upload' ? undefined : 'ghost'} role="radio" aria-checked={mode === 'upload'} onClick={() => { setMode('upload'); setError(null); }}><Upload size={14} /> Embed a file</Button>
         <Button size="sm" variant={mode === 'url' ? undefined : 'ghost'} role="radio" aria-checked={mode === 'url'} onClick={() => { setMode('url'); setError(null); }}><Link size={14} /> Link to a web address</Button>
+        {files.length > 0 && <Button size="sm" variant={mode === 'file' ? undefined : 'ghost'} role="radio" aria-checked={mode === 'file'} onClick={() => { setMode('file'); setError(null); }}><Paperclip size={14} /> A file in the report</Button>}
       </div>
-      {mode === 'upload' ? (
+      {mode === 'file' ? (
+        <Field label="Report file" hint="One of the images saved in the report (Files…). Elements can share it.">
+          <select aria-label="Report file" className={inputCls} value={path} onChange={(e) => { setPath(e.target.value); setError(null); }}>
+            <option value="">Choose…</option>
+            {files.map((f) => <option key={f.path} value={f.path}>{f.path}</option>)}
+          </select>
+        </Field>
+      ) : mode === 'upload' ? (
         <Field label="Image file" hint={`PNG, JPEG or GIF, up to ${MAX_IMAGE_BYTES / (1024 * 1024)} MB. It is saved inside the report.`}>
           <input type="file" accept={IMAGE_TYPES.join(',')} className="block w-full text-sm" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setError(null); }} />
         </Field>
