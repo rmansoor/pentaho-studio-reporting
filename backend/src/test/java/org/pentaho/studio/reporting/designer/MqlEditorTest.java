@@ -287,9 +287,8 @@ class MqlEditorTest {
     mm.with( "texts" ).put( "Query 1", "" );
     mm.with( "builder" ).putObject( "Query 1" ).put( "domain", "accounts.xmi" ).put( "model", "BV_ACCOUNTS" ).putArray( "columns" ).addObject().put( "column", "BC_ACCOUNT" );
     ( (ObjectNode) again.get( "report" ) ).put( "query", "Query 1" );
-    byte[] third = DocumentSave.save( saved, again );
-    PmdDataFactory df = (PmdDataFactory) ReportData.sources( DocumentIO.parse( third ).getDataFactory() ).get( 0 );
-    assertTrue( df.getQuery( "Query 1" ).contains( "BV_ACCOUNTS" ), df.getQuery( "Query 1" ) );
+    MasterReport reopened = DocumentIO.parse( saved );
+    assertTrue( pmdOf( saved( reopened, again ) ).getQuery( "Query 1" ).contains( "BV_ACCOUNTS" ) );
   }
 
   @Test
