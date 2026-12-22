@@ -9,6 +9,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
+import org.pentaho.studio.pdi.TransformationFiles;
+import org.pentaho.studio.pdi.TransformationRules;
+import org.pentaho.studio.pdi.fixtures.PolicyFixtures;
 import org.pentaho.studio.reporting.sources.JdbcPolicy;
 
 import java.nio.charset.StandardCharsets;
@@ -55,8 +58,8 @@ class KettleSourcesTest {
     stamps.put( CITIES, "1@100" );
     repo.put( SCRIPT, ktr( "<step><name>js</name><type>ScriptValueMod</type></step>" ).getBytes( StandardCharsets.UTF_8 ) );
     stamps.put( SCRIPT, "1@100" );
-    PdiPolicy.settings = () -> new PdiPolicy.Settings( FOLDER, allowCode );
-    PdiPolicy.files = new PdiPolicy.Files() {
+    PdiPolicy.settings = () -> new TransformationRules( FOLDER, allowCode );
+    PdiPolicy.files = new TransformationFiles() {
       @Override
       public String stamp( String path ) {
         return stamps.get( path );
@@ -73,7 +76,7 @@ class KettleSourcesTest {
   @AfterEach
   void ended() {
     ConnectionRules.admin = () -> false;
-    PdiPolicy.settings = () -> new PdiPolicy.Settings( PdiPolicy.DEFAULT_FOLDER, false );
+    PdiPolicy.settings = () -> TransformationRules.defaults();
     PdiPolicy.content = p -> null;
   }
 
@@ -179,5 +182,27 @@ class KettleSourcesTest {
   void theCodeStepListIsDataAccesss() {
     assertEquals( 16, PdiPolicy.CODE_STEPS.size() );
     assertTrue( PdiPolicy.CODE_STEPS.containsAll( java.util.List.of( "ExecProcess", "UserDefinedJavaClass", "ScriptValueMod", "SCRIPT", "TransExecutor", "MetaInject" ) ) );
+  }
+
+  /**
+   * CWBA-695: on studio-common's shared .ktr fixtures this plugin reaches the verdict data-access reaches: the same
+   * code steps refused, and the same files refused as unreadable (no DTDs, no external entities).
+   */
+  @Test
+  void theSharedFixturesGetTheSharedVerdicts() throws Exception {
+    java.util.Map<String, PolicyFixtures.Verdict> verdicts = PolicyFixtures.verdicts();
+    assertTrue( verdicts.size() >= 7 );
+    for ( java.util.Map.Entry<String, PolicyFixtures.Verdict> e : verdicts.entrySet() ) {
+      byte[] ktr = PolicyFixtures.ktr( e.getKey() );
+      PolicyFixtures.Verdict v = e.getValue();
+      if ( v.unreadable ) {
+        org.junit.jupiter.api.Assertions.assertThrows( java.io.IOException.class, () -> PdiPolicy.codeReason( ktr ), e.getKey() );
+      } else if ( v.codeSteps.isEmpty() ) {
+        assertNull( PdiPolicy.codeReason( ktr ), e.getKey() );
+      } else {
+        assertEquals( "its steps " + String.join( ", ", v.codeSteps ) + " run code, which administrators haven't allowed",
+          PdiPolicy.codeReason( ktr ), e.getKey() );
+      }
+    }
   }
 }
