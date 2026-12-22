@@ -6,6 +6,7 @@ import { RulesDialog, newRule, type RuleSample } from '@studio/common/report/Rul
 import { conditionalApi, fieldsApi, type ConditionalRule, type DesignerElement, type QueryPreview } from './designerApi';
 import { appliedRules, applyOps, scopes } from './conditional';
 import type { Op, Edited } from './ops';
+import { isSubReport } from './subreports';
 
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
 
@@ -48,7 +49,7 @@ export function ConditionalDialog({ open, el, report, path, fileVersion, edit, o
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const field = el.attributes[CORE]?.field;
   const opt = options.find((o) => (o.group ?? '') === scope) ?? options[0];
-  const focus = report.type === 'sub-report' ? report.id : undefined;
+  const focus = isSubReport(report) ? report.id : undefined;
   const preview = useQuery({
     queryKey: ['designerPreview', path, fileVersion, report.query ?? null, focus ?? ''],
     queryFn: ({ signal }) => fieldsApi.preview(path, report.query!, signal, focus),

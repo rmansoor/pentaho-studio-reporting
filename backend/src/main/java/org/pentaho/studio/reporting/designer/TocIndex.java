@@ -25,6 +25,7 @@ final class TocIndex {
   /** The engine keeps a group value for at most ten levels (group-value-0 to group-value-9). */
   static final int MAX_LEVELS = 10;
   static final int MAX_FIELD = 256;
+  static final String DATA = "Filled with the report's entries as it runs; its fields can be placed, its data can't be changed";
 
   private TocIndex() {
   }
@@ -46,16 +47,20 @@ final class TocIndex {
     }
   }
 
-  /** Refuses a list of field names (a table of contents' levels) with more than ten, or an empty or long one. */
-  static void fields( String[] names, String where ) {
+  /** A table of contents' levels, trimmed: at most ten field names, none empty or long. */
+  static String[] fields( String[] names, String where ) {
     if ( names.length > MAX_LEVELS ) {
       throw new Refused( where + ": at most " + MAX_LEVELS + " fields" );
     }
-    for ( String n : names ) {
-      if ( n == null || n.isBlank() || n.length() > MAX_FIELD ) {
+    String[] out = new String[ names.length ];
+    for ( int i = 0; i < names.length; i++ ) {
+      String n = names[ i ] == null ? "" : names[ i ].trim();
+      if ( n.isEmpty() || n.length() > MAX_FIELD ) {
         throw new Refused( where + ": each entry is a field name of at most " + MAX_FIELD + " characters" );
       }
+      out[ i ] = n;
     }
+    return out;
   }
 
   /**

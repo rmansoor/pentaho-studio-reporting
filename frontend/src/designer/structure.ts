@@ -1,5 +1,6 @@
 import type { DesignerElement } from './designerApi';
 import { CONTAINERS, lockedBy, type Op } from './ops';
+import { isSubReport } from './subreports';
 
 /**
  * The structure tree (RD-1.8, CWBA-237): what can be dragged where, and hiding bands or elements in the designer as
@@ -60,7 +61,7 @@ export function treeDrop(report: DesignerElement, ids: string[], targetId: strin
     const el = pathTo(report, id).at(-1)!;
     if (!p || !CONTAINERS.has(p.type)) return { error: `The ${BAND_NAME(el)} is part of the report's fixed structure` };
     if (id === band.id || pathTo(el, band.id).length) return { error: "An element can't go inside itself" };
-    if (el.type === 'sub-report' && p.id !== band.id) return { error: 'Moving a sub-report to another band isn\'t supported yet' };
+    if (isSubReport(el) && p.id !== band.id) return { error: 'Moving a sub-report to another band isn\'t supported yet' };
     const lock = lockedBy(report, id);
     if (lock && lock.id !== id) return { error: `It's inside a read-only ${lock.type}` };
   }

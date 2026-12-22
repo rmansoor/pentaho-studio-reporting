@@ -1,5 +1,5 @@
 import { crosstabLabel } from './crosstab';
-import { subReportLabel } from './subreports';
+import { isSubReport, subReportLabel } from './subreports';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
@@ -195,7 +195,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
     const rootRect = (root: string) => canvasRef.current?.querySelector(`[data-root="${CSS.escape(root)}"]`)?.getBoundingClientRect();
     const to = target ? rootRect(target.root) : undefined;
     // sub-reports stay in their band (moving one to another band isn't supported yet)
-    const into = (p: Placed) => (target && target.band.id !== p.parent.id && p.el.type !== 'sub-report' ? target : null);
+    const into = (p: Placed) => (target && target.band.id !== p.parent.id && !isSubReport(p.el) ? target : null);
     const boxes = new Map(g.ids.map((id) => {
       const p = placed.get(id)!;
       const t = into(p);
@@ -509,7 +509,7 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
           {el.subreports.map((s) => (
             <button key={s.id} type="button" data-subreport={s.id} aria-pressed={selection.includes(s.id)} title={`Prints below this band's elements. Double-click to ${s.crosstab ? 'edit it' : 'open it'}.`}
               className={cx('max-w-full truncate rounded border bg-surface px-1.5 py-0.5 text-[11px] text-ink-soft hover:border-accent', selection.includes(s.id) ? 'border-accent text-accent-strong' : 'border-line')}
-              onClick={() => ctx.select([s.id])} onDoubleClick={() => { if (s.crosstab || s.type === 'sub-report') ctx.open?.(s.id); }}>{s.crosstab ? crosstabLabel(s) : s.type === 'sub-report' ? subReportLabel(s) : s.type}</button>
+              onClick={() => ctx.select([s.id])} onDoubleClick={() => { if (s.crosstab || isSubReport(s)) ctx.open?.(s.id); }}>{s.crosstab ? crosstabLabel(s) : isSubReport(s) ? subReportLabel(s) : s.type}</button>
           ))}
         </div>
       )}
@@ -619,7 +619,7 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
       aria-pressed={selected} data-element={el.id} data-overlap={overlap || undefined} data-drop-band={el.type === 'band' ? el.id : undefined}
       onPointerDown={(e) => { e.stopPropagation(); if (e.button === 0) ctx.startMove(el.id, e); }}
       onContextMenu={(e) => { if (!ctx.menu) return; e.preventDefault(); e.stopPropagation(); if (!ctx.selection.includes(el.id)) ctx.select([el.id]); ctx.menu(el, { x: e.clientX, y: e.clientY }); }}
-      onDoubleClick={(e) => { if ((el.type === 'sub-report' || el.type === CHART) && ctx.open) { e.stopPropagation(); ctx.open(el.id); } }}
+      onDoubleClick={(e) => { if ((isSubReport(el) || el.type === CHART) && ctx.open) { e.stopPropagation(); ctx.open(el.id); } }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.select(e.shiftKey ? toggle(ctx.selection, el.id) : [el.id]); } }}
       className={cx('absolute box-border overflow-hidden whitespace-nowrap text-left', el.type === 'band' ? 'border border-dashed border-line' : !css.borderTop && !css.borderLeft && !shape && 'outline outline-1 outline-line/70',
         el.type === 'ellipse' && 'rounded-[50%] border border-ink', el.type === 'rectangle' && !css.borderTop && 'border border-ink',

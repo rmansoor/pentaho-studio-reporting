@@ -109,6 +109,8 @@ class TocIndexTest {
     assertFalse( index.has( "readOnly" ) );
     assertEquals( "PRODUCTLINE", core( toc ).path( "group-fields" ).asText(), "a list of fields, as the engine writes it" );
     assertEquals( "PRODUCTNAME", core( index ).path( "data-field" ).asText() );
+    assertFalse( toc.at( "/dataSources/0/editable" ).asBoolean(), "its data is shown, not edited" );
+    assertEquals( TocIndex.DATA, index.at( "/dataSources/0/readOnly" ).asText() );
     assertNull( DocumentSave.save( inventory, doc ), "read and sent back, nothing changes" );
   }
 
@@ -170,7 +172,7 @@ class TocIndexTest {
 
     // levels: a second one
     ObjectNode again = DocumentSaveTest.doc( saved );
-    core( of( again, "toc" ) ).put( "group-fields", "PRODUCTLINE,PRODUCTVENDOR" );
+    core( of( again, "toc" ) ).put( "group-fields", "PRODUCTLINE, PRODUCTVENDOR" );
     byte[] two = DocumentSave.save( saved, again );
     assertEquals( "PRODUCTLINE,PRODUCTVENDOR", core( of( DocumentSaveTest.doc( two ), "toc" ) ).path( "group-fields" ).asText() );
     String levels = text( two );

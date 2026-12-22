@@ -641,8 +641,8 @@ public final class DocumentApplier {
           type = Boolean.class; // Report Designer reads it as a Boolean (ModelUtility.isHideInLayoutGui)
         }
         Object value = av == null ? null : convert( av.asText(), type, id + ": " + name );
-        if ( value instanceof String[] ) {
-          TocIndex.fields( (String[]) value, id + ": " + name ); // RD-11.1: a list of field names (levels)
+        if ( value instanceof String[] && TocIndex.TYPES.contains( e.getElementTypeName() ) ) {
+          value = TocIndex.fields( (String[]) value, id + ": " + name ); // RD-11.1: a table of contents' levels
         }
         e.setAttribute( ns, name, value );
         changes++;

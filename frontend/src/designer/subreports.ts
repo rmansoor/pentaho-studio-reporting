@@ -2,6 +2,13 @@ import { crosstabLabel } from './crosstab';
 import type { DesignerDocument, DesignerElement, ParameterMapping } from './designerApi';
 import { newElement } from './ops';
 
+const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
+/** RD-11.1 (CWBA-270): a table of contents and an index are sub-reports whose rows the engine collects as the report runs. */
+export const TOC = 'toc';
+export const INDEX = 'index';
+/** Whether an element is a report of its own, opened in its own tab: a sub-report, a table of contents or an index. */
+export const isSubReport = (e: { type: string } | null | undefined) => !!e && (e.type === 'sub-report' || e.type === TOC || e.type === INDEX);
+
 /**
  * RD-6.1 (CWBA-257): a sub-report opened in its own tab is a view of the document: the same document with the
  * sub-report as its report. Everything the designer does is by element id, so edits made in the view go to the whole
@@ -20,7 +27,7 @@ export function find(e: DesignerElement, id: string): DesignerElement | null {
 export function viewOf(doc: DesignerDocument, focus: string | null): DesignerDocument {
   if (!focus) return doc;
   const sub = find(doc.report, focus);
-  if (!sub || (sub.type !== 'sub-report' && !sub.crosstab)) return doc;
+  if (!sub || (!isSubReport(sub) && !sub.crosstab)) return doc;
   return { ...doc, report: sub, focus, whole: doc };
 }
 
@@ -28,7 +35,7 @@ export function viewOf(doc: DesignerDocument, focus: string | null): DesignerDoc
 export function pathTo(doc: DesignerDocument, focus: string | null): DesignerElement[] {
   const out: DesignerElement[] = [];
   const walk = (e: DesignerElement, trail: DesignerElement[]): boolean => {
-    const here = e.type === 'sub-report' || e.crosstab ? [...trail, e] : trail;
+    const here = isSubReport(e) || e.crosstab ? [...trail, e] : trail;
     if (e.id === focus) {
       out.push(...here);
       return true;
@@ -42,7 +49,10 @@ export function pathTo(doc: DesignerDocument, focus: string | null): DesignerEle
 /** A sub-report's name for tabs and menus. */
 export function subReportLabel(el: DesignerElement): string {
   if (el.crosstab) return crosstabLabel(el);
-  return el.name && !el.name.startsWith('anonymous') ? el.name : el.query ? `Sub-report (${el.query})` : 'Sub-report';
+  if (el.name && !el.name.startsWith('anonymous')) return el.name;
+  if (el.type === TOC) return 'Table of contents';
+  if (el.type === INDEX) return 'Index';
+  return el.query ? `Sub-report (${el.query})` : 'Sub-report';
 }
 
 /** Root-level bands a banded sub-report can follow (Report Designer's choices). */
@@ -66,17 +76,40 @@ export function newSubReport(name: string, inline: boolean): DesignerElement {
   });
 }
 
+/**
+ * RD-11.1: a new table of contents or index, inline in a band, with the engine's data and a first line in its details:
+ * a table of contents lists each value of its first level (`group-fields`, chosen in its properties) with its page; an index
+ * lists each value of its data field with the pages it is on.
+ */
+export function newTocIndex(type: typeof TOC | typeof INDEX, name: string): DesignerElement {
+  const band = (t: string, children: DesignerElement[] = []) => newElement(t, { children });
+  const field = (t: string, f: string, x: number, w: number, align?: string) =>
+    newElement(t, { attributes: { [CORE]: { field: f } }, styles: { x: String(x), y: '0.0', 'min-width': String(w), 'min-height': '16.0', ...(align ? { alignment: align } : {}) } });
+  const line = type === TOC
+    ? [field('text-field', 'group-value-0', 0, 400), field('number-field', 'item-page', 420, 60, 'right')]
+    : [field('text-field', 'item-key', 0, 300), field('text-field', 'item-pages', 320, 160)];
+  const details = newElement('group-data-body', { children: [band('details-header'), band('itemband', line), band('no-data-band'), band('details-footer')] });
+  const group = newElement('relational-group', { children: [band('group-header'), details, band('group-footer')], fields: [] });
+  return newElement(type, {
+    name,
+    query: 'design-time-data',
+    attributes: type === TOC ? {} : { [CORE]: { 'index-separator': ', ' } },
+    children: [band('page-header'), band('report-header'), group, band('report-footer'), band('page-footer'), band('watermark')],
+    styles: { x: '0.0', y: '0.0', 'min-width': '480.0', 'min-height': '40.0' },
+  });
+}
+
 /** A name for a new sub-report, not yet taken in the report. */
-export function newSubReportName(report: DesignerElement): string {
+export function newSubReportName(report: DesignerElement, base = 'Sub-report'): string {
   const taken = new Set<string>();
   const walk = (e: DesignerElement) => {
-    if (e.type === 'sub-report' && e.name) taken.add(e.name);
+    if (isSubReport(e) && e.name) taken.add(e.name);
     [...(e.children ?? []), ...(e.subreports ?? [])].forEach(walk);
   };
   walk(report);
   let n = 1;
-  while (taken.has(`Sub-report ${n}`)) n++;
-  return `Sub-report ${n}`;
+  while (taken.has(`${base} ${n}`)) n++;
+  return `${base} ${n}`;
 }
 
 /** Whether a sub-report is new (not saved yet): its fields and groups wait for the first save. */

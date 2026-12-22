@@ -71,6 +71,8 @@ export function editorFor(info: StyleInfo | AttributeInfo, name: string): Editor
   if (t === 'java.awt.Color') return 'color';
   if (LENGTHS.has(name)) return 'length';
   if (NUMBER_TYPES.has(t)) return 'number';
+  // RD-11.1: a table of contents' levels, field names separated by commas
+  if (t === '[Ljava.lang.String;' && name === 'group-fields') return 'text';
   if (t === 'java.lang.String' || t === 'java.lang.Object') return 'role' in info && CONTENT_ROLES.has(info.role ?? '') ? 'longtext' : 'text';
   return 'readonly';
 }
