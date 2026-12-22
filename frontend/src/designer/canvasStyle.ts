@@ -25,6 +25,18 @@ export function inherit(parent: StyleMap, el: DesignerElement): StyleMap {
   return out;
 }
 
+/**
+ * RD-10.1: the element with the styles the stylesheet's rules give it under its own (the engine puts a rule's value over
+ * what the bands pass down, and the element's own over both).
+ */
+export function withRules(el: DesignerElement, ruled: Record<string, Record<string, { value: DocValue }>> | undefined): DesignerElement {
+  const got = ruled?.[el.id];
+  if (!got) return el;
+  const styles: Record<string, DocValue> = {};
+  for (const [k, v] of Object.entries(got)) if (typeof v.value === 'string') styles[k] = v.value;
+  return { ...el, styles: { ...styles, ...el.styles } };
+}
+
 /** The engine's colour strings are #rrggbb or a name; anything else is left to the browser. */
 const color = (v: string | undefined) => v;
 

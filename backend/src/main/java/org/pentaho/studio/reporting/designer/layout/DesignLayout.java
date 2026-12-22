@@ -46,7 +46,10 @@ public final class DesignLayout {
     return out.getLogicalPage();
   }
 
-  /** {"bands": {id: {y, height, fromStyle?}}, "elements": {id: {band, x, y, width, height}}, "ms"}. */
+  /**
+   * {"bands": {id: {y, height, fromStyle?}}, "elements": {id: {band, x, y, width, height}}, "ruled"?: {id: {style:
+   * {value, rule}}}, "ms"}.
+   */
   public static ObjectNode layout( MasterReport report ) throws Exception {
     return layout( report, null );
   }
@@ -110,6 +113,13 @@ public final class DesignLayout {
       n.put( "y", box[ 1 ] - ( bandBox == null ? 0 : bandBox[ 1 ] ) );
       n.put( "width", box[ 2 ] );
       n.put( "height", box[ 3 ] );
+    }
+    // RD-10.1: the styles elements get from the stylesheet's rules (the canvas and the property sheet show them)
+    java.util.Map<Element, String> named = new java.util.IdentityHashMap<>();
+    l.elements.forEach( ( iid, e ) -> named.put( e, l.ids.get( iid ) ) );
+    ObjectNode ruled = org.pentaho.studio.reporting.designer.StyleSheets.ruled( report, named );
+    if ( ruled.size() > 0 ) {
+      out.set( "ruled", ruled );
     }
     out.put( "ms", ( System.nanoTime() - t ) / 1_000_000.0 );
     return out;

@@ -73,6 +73,7 @@ public final class DocumentReader {
     doc.set( "bundle", bundle( report.getBundle() ) );
     doc.set( BundleResources.FIELD, BundleResources.read( report ) );
     doc.set( "properties", ReportSettings.read( report ) );
+    doc.set( StyleSheets.FIELD, StyleSheets.read( report ) );
     doc.put( "opaqueValues", r.opaque );
     return doc;
   }
@@ -86,6 +87,11 @@ public final class DocumentReader {
     return out;
   }
 
+  /** RD-10.1: a style rule's own styles, as an element's are given. */
+  static ObjectNode stylesOf( ElementStyleSheet style ) {
+    return new DocumentReader( Locale.ROOT ).styles( style );
+  }
+
   /** One expression as the document gives it (CWBA-263: what a new chart or collector starts with). */
   static ObjectNode read( Expression x ) {
     return new DocumentReader( Locale.ROOT ).expression( x );
@@ -97,6 +103,12 @@ public final class DocumentReader {
     n.put( "queryLimit", report.getQueryLimit() );
     n.put( "queryTimeout", report.getQueryTimeout() );
     n.set( "dataSources", dataSources( report.getDataFactory() ) );
+    if ( TocIndex.TYPES.contains( report.getElementTypeName() ) ) {
+      // RD-11.1: what the engine fills it with as the report runs; shown so its fields can be placed
+      for ( JsonNode d : n.get( "dataSources" ) ) {
+        ( (ObjectNode) d ).put( "editable", false ).put( "readOnly", TocIndex.DATA );
+      }
+    }
     n.set( "expressions", expressions( report.getExpressions() ) );
     if ( Crosstabs.TYPE.equals( report.getElementTypeName() ) ) {
       // RD-9.1: what its groups and cells are made from, which the web changes; not yet what it is made of
@@ -153,6 +165,10 @@ public final class DocumentReader {
         }
         if ( "name".equals( name ) && org.pentaho.reporting.engine.classic.core.AttributeNames.Core.NAMESPACE.equals( ns ) ) {
           continue; // the element's name, given once as "name"
+        }
+        if ( e instanceof MasterReport && StyleSheets.ATTRIBUTES.contains( name )
+          && org.pentaho.reporting.engine.classic.core.AttributeNames.Core.NAMESPACE.equals( ns ) ) {
+          continue; // RD-10.1: the stylesheet and its file, given once as "stylesheet"
         }
         Object v = e.getAttribute( ns, name );
         if ( v != null && !( v instanceof Element ) && !internal( v ) ) {

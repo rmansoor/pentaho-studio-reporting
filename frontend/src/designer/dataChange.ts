@@ -1,12 +1,13 @@
 import type { DesignerDocument, DesignerElement } from './designerApi';
 import { apply, type Edited, type Op } from './ops';
 import { dataChanged, hasQuick, type QuickMode } from './quickMode';
+import { isSubReport } from './subreports';
 
 /** What the server compares to say "data" (CWBA-384, QuickPrint): every report's query, limits, parameters and sources. */
 export function dataKey(report: DesignerElement): string {
   const found: unknown[] = [];
   const walk = (e: DesignerElement) => {
-    if (e.type === 'master-report' || e.type === 'sub-report' || e.dataSources || e.crosstab) {
+    if (e.type === 'master-report' || isSubReport(e) || e.dataSources || e.crosstab) {
       found.push([e.query ?? null, e.queryLimit ?? null, e.queryTimeout ?? null, e.inputMappings ?? [], e.exportMappings ?? [],
         (e.dataSources ?? []).map((s) => [s.class, s.queries, s.table, s.mdx, s.mql && { ...s.mql, builder: undefined }, s.sql])]);
     }

@@ -1,5 +1,6 @@
 import type { DesignerElement } from './designerApi';
 import { SHAPES } from './canvasStyle';
+import { isSubReport } from './subreports';
 import type { Box, Handle, Placed } from './arrange';
 import type { CanvasSettings } from './canvasSettings';
 
@@ -108,7 +109,7 @@ export function overlaps(placed: Map<string, Placed>): Set<string> {
   const out = new Set<string>();
   const byParent = new Map<string, Placed[]>();
   for (const p of placed.values()) {
-    if (SHAPES.has(p.el.type) || p.el.type === 'sub-report') continue;
+    if (SHAPES.has(p.el.type) || isSubReport(p.el)) continue;
     const list = byParent.get(p.parent.id) ?? [];
     list.push(p);
     byParent.set(p.parent.id, list);

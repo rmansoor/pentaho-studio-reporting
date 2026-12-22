@@ -141,6 +141,8 @@ export interface DesignerDocument {
   opaqueValues: number;
   /** RD-2.6: the report's properties and encodings (ReportSettings on the server). */
   properties?: import('./reportSettings').ReportProperties;
+  /** RD-10.1: the report's style rules and the style file it uses (StyleSheets on the server); see styles.ts. */
+  stylesheet?: import('./styles').StyleSheet;
   path: string;
   fileVersion: string | null;
   lastModified: number;
@@ -220,6 +222,8 @@ export function readOnlyParts(root: DesignerElement): DesignerElement[] {
 export interface DesignLayout {
   bands: Record<string, { y?: number; height: number; fromStyle?: boolean }>;
   elements: Record<string, { band?: string; x: number; y: number; width: number; height: number }>;
+  /** RD-10.1: the styles elements get from the stylesheet's rules, with the rule's selector. */
+  ruled?: import('./styles').Ruled;
   ms: number;
 }
 

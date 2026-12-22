@@ -2,6 +2,7 @@ import type { DataSource, DesignerDocument, DesignerElement } from './designerAp
 import { CORE } from './canvasStyle';
 import { WIZARD, XT } from './crosstab';
 import { newId, type Op } from './ops';
+import type { StyleRule } from './styles';
 
 /**
  * Each item of a list with the one it became in the saved file, which may list them in another order (CWBA-425): the
@@ -61,11 +62,35 @@ export class SavedIds {
   private gone = new Map<string, string>();
 
   private crosstabs = new Map<string, { sent: DesignerElement; saved: DesignerElement }>();
+  /** RD-10.1: style rules ("<style file, or empty for the report's own> <old id>"), whose ids are their places as stored. */
+  private rules = new Map<string, string>();
 
   /** The ids of the document that was sent, as the saved file now gives them; null when the two don't have the same shape. */
   static between(sent: DesignerDocument, saved: DesignerDocument): SavedIds | null {
     const m = new SavedIds();
-    return m.pair(sent.report, saved.report) ? m : null;
+    if (!m.pair(sent.report, saved.report)) return null;
+    m.ruleIds('', sent.stylesheet?.rules, saved.stylesheet?.rules);
+    for (const f of sent.resources ?? []) m.ruleIds(f.path, f.rules, saved.resources?.find((x) => x.path === f.path)?.rules);
+    return m;
+  }
+
+  /** A sheet's rules are saved in the order they were sent, each at its place. */
+  private ruleIds(sheet: string, sent: StyleRule[] | undefined, saved: StyleRule[] | undefined) {
+    if (!sent || !saved || sent.length !== saved.length) return;
+    sent.forEach((r, i) => {
+      if (r.id && saved[i].id) this.rules.set(`${sheet} ${r.id}`, saved[i].id!);
+    });
+  }
+
+  /** Rules of an older state: a rule the save kept takes its new place; one it no longer has is made anew. */
+  private ruleList(sheet: string, rules: StyleRule[]): StyleRule[] {
+    return rules.map((r) => {
+      if (!r.id) return r;
+      const now = this.rules.get(`${sheet} ${r.id}`);
+      if (now) return { ...r, id: now };
+      const { id: _gone, ...rest } = r;
+      return rest;
+    });
   }
 
   private pair(a: DesignerElement, b: DesignerElement): boolean {
@@ -179,8 +204,11 @@ export class SavedIds {
         return op.report ? { ...op, report: this.id(op.report) } : op;
       case 'parameters':
       case 'property':
-      case 'resources':
         return op;
+      case 'resources':
+        return { ...op, resources: op.resources.map((f) => (f.rules ? { ...f, rules: this.ruleList(f.path, f.rules) } : f)) };
+      case 'stylesheet':
+        return { ...op, stylesheet: { ...op.stylesheet, rules: this.ruleList('', op.stylesheet.rules) } };
       default:
         return { ...op, id: this.id(op.id) };
     }

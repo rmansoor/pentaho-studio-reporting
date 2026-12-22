@@ -18,7 +18,9 @@ public final class WebEditable {
     "rectangle", "ellipse", "horizontal-line", "vertical-line", ChartSources.TYPE,
     "simple-barcodes", "bar-sparkline", "line-sparkline", "pie-sparkline", "survey-scale",
     // RD-10.3 (CWBA-269): texts from the report's resource bundles
-    "resource-label", "resource-field", "resource-message" );
+    "resource-label", "resource-field", "resource-message",
+    // RD-11.1 (CWBA-270): a table of contents and an index, sub-reports the engine fills from the report's data
+    TocIndex.TOC, TocIndex.INDEX );
 
   /**
    * The palette (RD-1.3, CWBA-232): the types a report can gain on the web, in Report Designer's palette order.
@@ -37,9 +39,7 @@ public final class WebEditable {
 
   /** Read-only element types and when they become editable. */
   static final Map<String, String> LATER = Map.ofEntries(
-    Map.entry( "community-chart", "this kind of chart" ),
-    Map.entry( "toc", "table of contents (RD-11)" ),
-    Map.entry( "index", "index (RD-11)" ) );
+    Map.entry( "community-chart", "this kind of chart" ) );
 
   private WebEditable() {
   }

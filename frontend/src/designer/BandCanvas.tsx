@@ -1,11 +1,11 @@
 import { crosstabLabel } from './crosstab';
-import { subReportLabel } from './subreports';
+import { isSubReport, subReportLabel } from './subreports';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { ErrorBox, cx } from '@studio/common/components/ui';
 import { bands, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
-import { SHAPES, cssFor, designText, inherit, pageWidth, type StyleMap } from './canvasStyle';
+import { SHAPES, cssFor, designText, inherit, pageWidth, withRules, type StyleMap } from './canvasStyle';
 import { CHART } from './charts';
 import { lockedBy, type Op, type Edited } from './ops';
 import { HANDLES, batch, movable, placeOps, placements, rect, resized, rubberBand, type Box as Geom, type Handle, type Placed, type Target } from './arrange';
@@ -51,7 +51,7 @@ const MIN_BAND_PX = 22;
 
 const NONE: Set<string> = new Set();
 
-export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api, onMenu, onOpen, onOverlaps }: {
+export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api, onMenu, onOpen, onOverlaps, onRuled }: {
   doc: DesignerDocument;
   /** Whether the document differs from the stored file (the layout then comes from the document). */
   edited: boolean;
@@ -73,12 +73,16 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   onOverlaps?: (ids: Set<string>) => void;
   /** RD-1.6: filled with what the Arrange menu calls. */
   api?: MutableRefObject<CanvasApi | null>;
+  /** RD-10.1: told the styles the stylesheet's rules give elements, as each layout comes. */
+  onRuled?: (ruled: DesignLayout['ruled']) => void;
 }) {
   const layout = useLayout(doc, edited);
   const scale = zoom * PX_PER_PT;
   const width = pageWidth(doc.report) * scale;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const inheritedOf = useMemo(() => inheritance(doc.report), [doc.report]);
+  const ruled = layout.data?.ruled;
+  useEffect(() => onRuled?.(ruled), [ruled, onRuled]);
+  const inheritedOf = useMemo(() => inheritance(doc.report, ruled), [doc.report, ruled]);
   // a failed re-layout (an edit the server refuses, a lost connection) keeps the last good one on screen
   const lastGood = useRef<(DesignLayout & { v: number }) | undefined>(undefined);
   if (layout.data) lastGood.current = layout.data;
@@ -199,7 +203,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
     const rootRect = (root: string) => canvasRef.current?.querySelector(`[data-root="${CSS.escape(root)}"]`)?.getBoundingClientRect();
     const to = target ? rootRect(target.root) : undefined;
     // sub-reports stay in their band (moving one to another band isn't supported yet)
-    const into = (p: Placed) => (target && target.band.id !== p.parent.id && p.el.type !== 'sub-report' ? target : null);
+    const into = (p: Placed) => (target && target.band.id !== p.parent.id && !isSubReport(p.el) ? target : null);
     const boxes = new Map(g.ids.map((id) => {
       const p = placed.get(id)!;
       const t = into(p);
@@ -266,7 +270,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   const setGuides = (el: DesignerElement, name: string, gs: Guide[]) =>
     edit({ kind: 'attribute', id: el.id, ns: DESIGNER_NS, name, value: formatGuides([...gs].sort((a, b) => a.position - b.position)) });
   const ctx: Ctx = {
-    placed, preview, scale, selection, inheritedOf, onDrop, settings, overlapping, xGuides,
+    placed, preview, scale, selection, inheritedOf, ruled, onDrop, settings, overlapping, xGuides,
     hints: settings.alignmentHints && snap ? snap.hints : {},
     setYGuides: (band, gs) => setGuides(band, Y_GUIDES, gs),
     handlesFor: new Set(movable(doc.report, placed, selection)),
@@ -376,6 +380,8 @@ interface Ctx {
   scale: number;
   selection: string[];
   inheritedOf: Map<string, StyleMap>;
+  /** RD-10.1: the styles the stylesheet's rules give elements (the layout's). */
+  ruled?: DesignLayout['ruled'];
   onDrop?: DropHandler;
   /** Selected elements that get resize handles (those a move or resize changes). */
   handlesFor: Set<string>;
@@ -387,7 +393,7 @@ interface Ctx {
 }
 
 /** The layout for the current document, re-asked shortly after edits stop. */
-function useLayout(doc: DesignerDocument, edited: boolean) {
+export function useLayout(doc: DesignerDocument, edited: boolean) {
   const [debounced, setDebounced] = useState(doc);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(doc), 250);
@@ -420,11 +426,11 @@ function versionOf(doc: DesignerDocument): number {
 }
 
 /** Each element's inherited text styles, from the report down through its bands. */
-function inheritance(report: DesignerElement): Map<string, StyleMap> {
+function inheritance(report: DesignerElement, ruled?: DesignLayout['ruled']): Map<string, StyleMap> {
   const out = new Map<string, StyleMap>();
   const walk = (e: DesignerElement, parent: StyleMap) => {
     out.set(e.id, parent);
-    const mine = inherit(parent, e);
+    const mine = inherit(parent, withRules(e, ruled));
     (e.children ?? []).forEach((c) => walk(c, mine));
   };
   walk(report, {});
@@ -515,7 +521,7 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
           {el.subreports.map((s) => (
             <button key={s.id} type="button" data-subreport={s.id} aria-pressed={selection.includes(s.id)} title={`Prints below this band's elements. Double-click to ${s.crosstab ? 'edit it' : 'open it'}.`}
               className={cx('max-w-full truncate rounded border bg-surface px-1.5 py-0.5 text-[11px] text-ink-soft hover:border-accent', selection.includes(s.id) ? 'border-accent text-accent-strong' : 'border-line')}
-              onClick={() => ctx.select([s.id])} onDoubleClick={() => { if (s.crosstab || s.type === 'sub-report') ctx.open?.(s.id); }}>{s.crosstab ? crosstabLabel(s) : s.type === 'sub-report' ? subReportLabel(s) : s.type}</button>
+              onClick={() => ctx.select([s.id])} onDoubleClick={() => { if (s.crosstab || isSubReport(s)) ctx.open?.(s.id); }}>{s.crosstab ? crosstabLabel(s) : isSubReport(s) ? subReportLabel(s) : s.type}</button>
           ))}
         </div>
       )}
@@ -614,7 +620,7 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
   const preview = el.type === 'content' ? previewSrc(el) : null;
   const b = ctx.preview.get(el.id) ?? ctx.placed.get(el.id)!.box;
   const moving = ctx.preview.has(el.id);
-  const css = cssFor(el, ctx.inheritedOf.get(el.id) ?? {}, scale);
+  const css = cssFor(withRules(el, ctx.ruled), ctx.inheritedOf.get(el.id) ?? {}, scale);
   const shape = SHAPES.has(el.type);
   const text = shape ? '' : designText(el);
   const readOnly = !!el.readOnly;
@@ -625,7 +631,7 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
       aria-pressed={selected} data-element={el.id} data-overlap={overlap || undefined} data-drop-band={el.type === 'band' ? el.id : undefined}
       onPointerDown={(e) => { e.stopPropagation(); if (e.button === 0) ctx.startMove(el.id, e); }}
       onContextMenu={(e) => { if (!ctx.menu) return; e.preventDefault(); e.stopPropagation(); if (!ctx.selection.includes(el.id)) ctx.select([el.id]); ctx.menu(el, { x: e.clientX, y: e.clientY }); }}
-      onDoubleClick={(e) => { if ((el.type === 'sub-report' || el.type === CHART) && ctx.open) { e.stopPropagation(); ctx.open(el.id); } }}
+      onDoubleClick={(e) => { if ((isSubReport(el) || el.type === CHART) && ctx.open) { e.stopPropagation(); ctx.open(el.id); } }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctx.select(e.shiftKey ? toggle(ctx.selection, el.id) : [el.id]); } }}
       className={cx('absolute box-border overflow-hidden whitespace-nowrap text-left', el.type === 'band' ? 'border border-dashed border-line' : !css.borderTop && !css.borderLeft && !shape && 'outline outline-1 outline-line/70',
         el.type === 'ellipse' && 'rounded-[50%] border border-ink', el.type === 'rectangle' && !css.borderTop && 'border border-ink',

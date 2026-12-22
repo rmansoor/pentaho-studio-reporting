@@ -71,6 +71,8 @@ export function editorFor(info: StyleInfo | AttributeInfo, name: string): Editor
   if (t === 'java.awt.Color') return 'color';
   if (LENGTHS.has(name)) return 'length';
   if (NUMBER_TYPES.has(t)) return 'number';
+  // RD-11.1: a table of contents' levels, field names separated by commas
+  if (t === '[Ljava.lang.String;' && name === 'group-fields') return 'text';
   if (t === 'java.lang.String' || t === 'java.lang.Object') return 'role' in info && CONTENT_ROLES.has(info.role ?? '') ? 'longtext' : 'text';
   return 'readonly';
 }
@@ -100,6 +102,8 @@ export function rows(md: DesignerMetadata & { styles?: StyleInfo[] }, selected: 
       return [{ kind: 'attribute' as const, key: `a:${a.namespace}|${a.name}`, name: a.name, namespace: a.namespace, info: { ...a, label: a.label ?? a.name }, editor: 'readonly' as const, formulaOnly: 'From the field, or a formula (ƒ)' }];
     }
     if (!visible(a) || a.computed || INTERNAL_NS.test(a.namespace) || (a.namespace === CORE && (a.name === 'name' || a.name === 'element-type'))) return [];
+    // RD-10.1: the stylesheet and its file are changed with Styles…
+    if (a.namespace === CORE && (a.name === 'style-sheet' || a.name === 'style-sheet-reference')) return [];
     const info = { ...a, label: a.label ?? a.name };
     const editor = editorFor(info, a.name);
     return [{
