@@ -796,6 +796,9 @@ public final class DocumentApplier {
       if ( !name.isEmpty() && !names.add( name ) ) {
         throw new Refused( id + ": two functions are named " + name + "; give each a name of its own" );
       }
+      if ( at == null || !name.equals( before.get( at ).path( "name" ).asText( "" ).trim() ) ) {
+        SystemValues.free( name, id + ": a function" );
+      }
       if ( at == null ) {
         if ( name.isEmpty() ) {
           throw new Refused( id + ": a new report function needs a name" );

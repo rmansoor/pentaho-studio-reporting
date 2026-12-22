@@ -33,6 +33,9 @@ final class ParameterDefaults {
     ParameterDefinitionEntry[] entries = report.getParameterDefinition() == null ? new ParameterDefinitionEntry[ 0 ]
       : report.getParameterDefinition().getParameterDefinitions();
     for ( ParameterDefinitionEntry p : entries ) {
+      if ( SystemValues.reserved( p.getName() ) ) {
+        continue; // a system value's name: the report's own value for it isn't used
+      }
       Object v = p instanceof AbstractParameter ? ( (AbstractParameter) p ).getDefaultValue() : null;
       String formula = p.getParameterAttribute( ParameterAttributeNames.Core.NAMESPACE, ParameterAttributeNames.Core.DEFAULT_VALUE_FORMULA, null );
       if ( formula != null && !formula.isBlank() ) {

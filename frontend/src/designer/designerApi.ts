@@ -140,6 +140,8 @@ export interface DesignerDocument {
   /** RD-10.2: the report's own files (images, resource bundles); see resources.ts. */
   resources?: import('./resources').BundleFile[];
   opaqueValues: number;
+  /** What in the stored report keeps it from running until it's changed (names of system values). */
+  problems?: string[];
   /** RD-2.6: the report's properties and encodings (ReportSettings on the server). */
   properties?: import('./reportSettings').ReportProperties;
   /** RD-10.1: the report's style rules and the style file it uses (StyleSheets on the server); see styles.ts. */

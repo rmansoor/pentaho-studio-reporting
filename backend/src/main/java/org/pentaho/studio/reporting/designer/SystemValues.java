@@ -11,6 +11,15 @@
  ******************************************************************************/
 package org.pentaho.studio.reporting.designer;
 
+import java.util.Set;
+import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.ArrayList;
+import org.pentaho.reporting.engine.classic.core.AbstractReportDefinition;
+import org.pentaho.reporting.engine.classic.core.MasterReport;
+import org.pentaho.reporting.engine.classic.core.ParameterMapping;
+import org.pentaho.reporting.engine.classic.core.SubReport;
+import org.pentaho.reporting.engine.classic.core.function.Expression;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.util.LinkedHashMap;
@@ -51,6 +60,54 @@ final class SystemValues {
   static Function<String, Object> lookup = SystemValues::pentaho;
 
   private SystemValues() {
+  }
+
+  /** The engine's own fields: a report reads them; nothing in it may have such a name of its own. */
+  static boolean reserved( String name ) {
+    return name != null && name.startsWith( "env::" );
+  }
+
+  /** Refuses a name of a system value; {@code what} has it ("Parameter env::username"). */
+  static void free( String name, String what ) {
+    if ( reserved( name ) ) {
+      throw new DocumentApplier.Refused( what + ": " + name + " is the name of a system value; choose another name" );
+    }
+  }
+
+  /** Refuses a report that has something named like a system value. */
+  static void check( MasterReport report ) {
+    List<String> found = problems( report );
+    if ( !found.isEmpty() ) {
+      throw new DocumentApplier.Refused( found.get( 0 ) );
+    }
+  }
+
+  /** What in a report has a system value's name: parameters, functions, and what sub-reports import or export. */
+  static List<String> problems( MasterReport report ) {
+    Set<String> found = new LinkedHashSet<>();
+    ParameterPreview.names( report ).forEach( n -> problem( found, n, "A parameter of the report" ) );
+    PreviewRules.walk( report, e -> {
+      if ( e instanceof AbstractReportDefinition ) {
+        for ( Expression x : ( (AbstractReportDefinition) e ).getExpressions().getExpressions() ) {
+          problem( found, x.getName(), "A function of the report" );
+        }
+      }
+      if ( e instanceof SubReport ) {
+        for ( ParameterMapping m : ( (SubReport) e ).getInputMappings() ) {
+          problem( found, m.getAlias(), "A sub-report's imported parameter" );
+        }
+        for ( ParameterMapping m : ( (SubReport) e ).getExportMappings() ) {
+          problem( found, m.getName(), "A sub-report's exported parameter" );
+        }
+      }
+    } );
+    return new ArrayList<>( found );
+  }
+
+  private static void problem( Set<String> found, String name, String what ) {
+    if ( reserved( name ) ) {
+      found.add( what + " is named " + name + ", the name of a system value. Rename or remove it" );
+    }
   }
 
   /** A field's label, or null when it isn't a system value. */

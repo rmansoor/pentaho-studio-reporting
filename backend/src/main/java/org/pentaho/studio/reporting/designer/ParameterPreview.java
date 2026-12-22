@@ -90,6 +90,10 @@ final class ParameterPreview {
     ParameterDefinitionEntry[] entries = copy.getParameterDefinition() == null ? new ParameterDefinitionEntry[ 0 ]
       : copy.getParameterDefinition().getParameterDefinitions();
 
+    for ( ParameterDefinitionEntry p : entries ) {
+      SystemValues.free( p.getName(), "A parameter of the report" ); // its value would go to the lists' queries
+    }
+
     // the data sources a list may read: the types the designer runs, with connections the policy allows
     List<DataFactory> all = DesignerFields.flatten( copy.getDataFactory(), copy );
     CompoundDataFactory usable = new CompoundDataFactory();

@@ -29,6 +29,7 @@ import org.pentaho.reporting.libraries.docbundle.DocumentBundle;
 
 import java.beans.PropertyDescriptor;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -75,6 +76,11 @@ public final class DocumentReader {
     doc.set( "properties", ReportSettings.read( report ) );
     doc.set( StyleSheets.FIELD, StyleSheets.read( report ) );
     doc.put( "opaqueValues", r.opaque );
+    List<String> problems = SystemValues.problems( report );
+    if ( !problems.isEmpty() ) {
+      // it opens and can be repaired; until then preview and export refuse it
+      problems.forEach( doc.putArray( "problems" )::add );
+    }
     return doc;
   }
 

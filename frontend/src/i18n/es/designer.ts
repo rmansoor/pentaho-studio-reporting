@@ -77,6 +77,9 @@ export const designer: Shape<typeof en> = {
     edit: 'Editar en Report Designer',
     dismiss: 'Descartar',
   },
+  problems: {
+    title: 'Este informe aún no se puede previsualizar ni exportar aquí',
+  },
   details: {
     opens: 'Abre {file}',
     computedLink: 'Un enlace calculado',

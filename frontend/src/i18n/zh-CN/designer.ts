@@ -77,6 +77,9 @@ export const designer: Shape<typeof en> = {
     edit: '在 Report Designer 中编辑',
     dismiss: '关闭',
   },
+  problems: {
+    title: '此报表暂时无法在此预览或导出',
+  },
   details: {
     opens: '打开 {file}',
     computedLink: '计算得出的链接',
