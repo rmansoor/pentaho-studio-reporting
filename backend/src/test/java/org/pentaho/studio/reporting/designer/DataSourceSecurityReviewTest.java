@@ -70,9 +70,13 @@ class DataSourceSecurityReviewTest {
     assertTrue( why.contains( "characters in all" ), why );
   }
 
-  /** Scripting stays read-only: a scripting or PDI data source can't be added from the web, by any id. */
+  /**
+   * Scripting stays read-only: a scripting data source can't be added from the web, by any id. A PDI source (RD-13.1)
+   * only by an administrator, under the transformation policy (KettleSourcesTest).
+   */
   @Test
   void scriptingAndPdiSourcesCantBeAdded() throws Exception {
+    ConnectionRules.admin = () -> false;
     for ( String cls : new String[] { "org.pentaho.reporting.engine.classic.extensions.datasources.scriptable.ScriptableDataFactory",
       "org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory",
       "org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.NamedStaticDataFactory" } ) {
@@ -80,7 +84,7 @@ class DataSourceSecurityReviewTest {
       ObjectNode n = ( (ArrayNode) doc.at( "/report/dataSources" ) ).addObject();
       n.put( "id", "new:x" ).put( "class", cls ).putArray( "queries" ).add( "q" );
       String why = assertThrows( DocumentApplier.Refused.class, () -> DocumentSave.save( pie, doc ) ).getMessage();
-      assertTrue( why.contains( "can't be added" ), cls + ": " + why );
+      assertTrue( why.contains( cls.endsWith( "KettleDataFactory" ) ? KettleSources.ADMINS : "can't be added" ), cls + ": " + why );
     }
   }
 }
