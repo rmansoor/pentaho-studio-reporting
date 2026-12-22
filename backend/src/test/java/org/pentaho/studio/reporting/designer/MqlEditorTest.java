@@ -334,8 +334,11 @@ class MqlEditorTest {
     m.putNull( "globalScript" );
     ( (ObjectNode) doc.get( "report" ) ).remove( "query" );
     java.util.Set<String> before = files( blank ).keySet(), after = files( DocumentSave.save( blank, doc ) ).keySet();
-    assertTrue( before.stream().anyMatch( f -> f.startsWith( "datasources/" ) && !f.startsWith( "datasources/pmd" ) ), before.toString() );
-    assertTrue( after.stream().filter( f -> f.startsWith( "datasources/" ) && !f.endsWith( "/" ) ).allMatch( f -> f.startsWith( "datasources/pmd" ) ), after.toString() );
+    // the starter table's own file (beside the compound wrapper) is written for the blank report, not after the save
+    java.util.List<String> table = before.stream().filter( f -> f.startsWith( "datasources/" ) && !f.startsWith( "datasources/compound" ) && !f.startsWith( "datasources/pmd" ) ).toList();
+    assertFalse( table.isEmpty(), before.toString() );
+    assertTrue( table.stream().noneMatch( after::contains ), after.toString() );
+    assertTrue( after.contains( "datasources/pmd-ds.xml" ), after.toString() );
   }
 
   private static java.util.Map<String, String> files( byte[] prpt ) throws Exception {
