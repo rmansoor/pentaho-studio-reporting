@@ -197,6 +197,8 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
   const [preview, setPreview] = useState<'off' | 'split' | 'full'>('off');
   /** RD-8.1: the chart open in the chart dialog. */
   const [charting, setCharting] = useState<string | null>(null);
+  /** RD-12.3: the canvas's elements drawn over another, for the Checks tab. */
+  const [overlaps, setOverlaps] = useState<Set<string>>(() => new Set());
   /** RD-9.1: the crosstab open in its dialog: one in the report, or a new one for a band. */
   const [crosstab, setCrosstab] = useState<{ id?: string; band?: string } | null>(null);
   /** RD-3.1: the data sources as last saved (a preview and a field list read the stored file). */
@@ -563,12 +565,12 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
               else toast(`Select a band (or an element in one) to add a ${typeLabel(t).toLowerCase()} to it, or drag it onto a band`, 'error');
             }} />}
           <div className="mt-3 border-t border-line pt-2">
-            <StructurePanel doc={v} onOpen={open} onLook={look} stored={storedSources} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit} actions={clip} />
+            <StructurePanel doc={v} md={md.data} overlaps={overlaps} onOpen={open} onLook={look} stored={storedSources} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit} actions={clip} />
           </div>
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
         <main className={cx('min-h-0 flex-1 overflow-auto bg-canvas p-6', preview === 'full' && 'hidden')}>
-          {inner ? <CrosstabCanvas report={v.report} zoom={zoom} selection={selection} onSelect={setSelection} onEdit={() => setCrosstab({ id: v.report.id })} /> : <BandCanvas doc={v} edited={h.dirty || !!d.quickState} onRuled={setRuled} onOpen={open} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
+          {inner ? <CrosstabCanvas report={v.report} zoom={zoom} selection={selection} onSelect={setSelection} onEdit={() => setCrosstab({ id: v.report.id })} /> : <BandCanvas doc={v} edited={h.dirty || !!d.quickState} onRuled={setRuled} onOpen={open} onOverlaps={setOverlaps} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
             onMenu={(el, at) => setCanvasMenu({ el, at })}
             onDrop={(what, band, at) => {
               if ('palette' in what) {

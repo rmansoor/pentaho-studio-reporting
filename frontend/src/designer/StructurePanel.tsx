@@ -1,10 +1,10 @@
 import { CROSSTAB, crosstabLabel } from './crosstab';
 import { afterEdit } from './dataChange';
-import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, FunctionSquare, Hash, ListTree, Rows3, SlidersHorizontal, Type as TextIcon } from 'lucide-react';
+import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, ListChecks, FunctionSquare, Hash, ListTree, Rows3, SlidersHorizontal, Type as TextIcon } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { PointMenu, cx, toast, type MenuItem } from '@studio/common/components/ui';
-import { BAND_LABEL, fieldsApi, type DataSource, type DesignerDocument, type DesignerElement, type ParameterMapping, type ReportField } from './designerApi';
+import { BAND_LABEL, fieldsApi, type DataSource, type DesignerDocument, type DesignerMetadata, type DesignerElement, type ParameterMapping, type ReportField } from './designerApi';
 import { DataSourcesPanel } from './DataSourcesPanel';
 import { ParameterEditor } from './ParameterEditor';
 import { GroupEditor } from './GroupEditor';
@@ -12,6 +12,7 @@ import { FunctionEditor } from './FunctionEditor';
 import { specsOf } from './groups';
 import { BANDED_IN, INDEX, isSubReport, isUnsaved, newSubReport, newSubReportName, newTocIndex, passesAll, subReportLabel, TOC } from './subreports';
 import { MappingEditor } from './MappingEditor';
+import { InspectionsPanel, useInspections } from './InspectionsPanel';
 import { isStored } from './dataSources';
 import { FIELD_MIME, elementTypeFor } from './fieldsModel';
 import { layerOps } from './arrange';
@@ -42,8 +43,11 @@ export function label(e: DesignerElement): string {
   return e.name && !e.name.startsWith('anonymous') ? `${base}  ${e.name}` : base;
 }
 
-export function StructurePanel({ doc, stored, selection, onSelect, edit, actions, onOpen, onLook }: {
+export function StructurePanel({ doc, stored, selection, onSelect, edit, actions, onOpen, onLook, md, overlaps }: {
   doc: DesignerDocument;
+  /** RD-12.3: what the Checks tab inspects with (the metadata, and the elements drawn over another). */
+  md?: DesignerMetadata;
+  overlaps?: Set<string>;
   /** RD-9.1: open a crosstab's headers and cells in its own tab. */
   onLook?: (id: string) => void;
   /** RD-6.1: open a sub-report in its own tab. */
@@ -55,9 +59,9 @@ export function StructurePanel({ doc, stored, selection, onSelect, edit, actions
   edit: (op: Op) => Edited;
   actions: TreeActions;
 }) {
-  const [chosen, setTab] = useState<'report' | 'data'>('report');
+  const [chosen, setTab] = useState<'report' | 'data' | 'checks'>('report');
   // a crosstab has no data of its own here: its query and fields are chosen in its dialog
-  const tabs = doc.report.crosstab ? (['report'] as const) : (['report', 'data'] as const);
+  const tabs = doc.report.crosstab ? (['report'] as const) : (['report', 'data', 'checks'] as const);
   const tab = doc.report.crosstab ? 'report' : chosen;
   return (
     <div className="flex min-h-0 flex-col">
@@ -65,13 +69,23 @@ export function StructurePanel({ doc, stored, selection, onSelect, edit, actions
         {tabs.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
             className={cx('flex items-center gap-1 border-b-2 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide', tab === t ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
-            {t === 'report' ? <ListTree size={12} /> : <Database size={12} />} {t === 'report' ? 'Report' : 'Data'}
+            {t === 'report' ? <ListTree size={12} /> : t === 'data' ? <Database size={12} /> : <ListChecks size={12} />} {t === 'report' ? 'Report' : t === 'data' ? 'Data' : 'Checks'}
           </button>
         ))}
       </div>
-      {tab === 'report' ? <ReportTree doc={doc} selection={selection} onSelect={onSelect} edit={edit} actions={actions} onOpen={onOpen} onLook={onLook} /> : <DataTab doc={doc} stored={stored} edit={edit} />}
+      {tab === 'report' ? <ReportTree doc={doc} selection={selection} onSelect={onSelect} edit={edit} actions={actions} onOpen={onOpen} onLook={onLook} />
+        : tab === 'data' ? <DataTab doc={doc} stored={stored} edit={edit} />
+        : <ChecksTab doc={doc} md={md} overlaps={overlaps ?? NO_OVERLAPS} onSelect={(id) => onSelect([id])} />}
     </div>
   );
+}
+
+const NO_OVERLAPS: Set<string> = new Set();
+
+/** RD-12.3: the inspections, worked out only while the tab is shown (they list the fields and check the formulas). */
+function ChecksTab({ doc, md, overlaps, onSelect }: { doc: DesignerDocument; md?: DesignerMetadata; overlaps: Set<string>; onSelect: (id: string) => void }) {
+  const { list, notes } = useInspections(doc, md, overlaps);
+  return <InspectionsPanel inspections={list} notes={notes} onSelect={onSelect} />;
 }
 
 function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }: {
