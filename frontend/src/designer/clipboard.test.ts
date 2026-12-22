@@ -195,6 +195,13 @@ describe('charts (RD-8.2)', () => {
     const formulas = pasted(from({ expressionMap: { class: 'java.util.LinkedHashMap', $map: { titleText: { $expression: { class: 'x' } } } } }), into('/b.prpt'));
     expect(formulas.notes).toEqual([expect.stringMatching(/without the formulas on titleText/)]);
     expect(formulas.chart.chart.properties).not.toHaveProperty('expressionMap');
+    // RD-8.4: a formula the web may set comes along; one on an image doesn't
+    const F = 'org.pentaho.reporting.engine.classic.core.function.FormulaExpression';
+    const kept = pasted(from({ expressionMap: { class: 'java.util.LinkedHashMap', $map: {
+      titleText: { $expression: { class: F, properties: { formula: '=[Region]' } } },
+      backgroundImage: { $expression: { class: F, properties: { formula: '="file:///etc/x"' } } } } } }), into('/b.prpt'));
+    expect(kept.notes).toEqual([expect.stringMatching(/without the formulas on backgroundImage/)]);
+    expect(kept.chart.chart.properties!.expressionMap).toEqual({ class: 'java.util.LinkedHashMap', $map: { titleText: { $expression: { class: F, properties: { formula: '=[Region]' } } } } });
     for (const image of ['resources/image0.png', 'file:///etc/x.png', { $resource: 'x' }]) {
       const r = pasted(from({ backgroundImage: image }), into('/b.prpt'));
       expect(r.notes).toEqual([expect.stringMatching(/without its background image/)]);
