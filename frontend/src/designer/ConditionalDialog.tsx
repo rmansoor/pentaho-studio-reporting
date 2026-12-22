@@ -62,7 +62,7 @@ export function ConditionalDialog({ open, el, report, path, fileVersion, edit, o
     try {
       const fmt = el.attributes[CORE]?.['format-string'];
       const compiled = await conditionalApi.compile({ path, field, rules: rules.map(({ id: _, ...r }) => r as ConditionalRule), group: opt.group, groupFields: opt.fields, format: typeof fmt === 'string' ? fmt : '' });
-      if (edit({ kind: 'batch', ops: applyOps(report, el, compiled) }) !== false) {
+      if (edit({ kind: 'batch', ops: applyOps(report, el, compiled, { rules: rules.map(({ id: _, ...r }) => r as ConditionalRule), group: opt.group }) }) !== false) {
         if (compiled.note) toast(compiled.note);
         onClose();
       }

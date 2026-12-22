@@ -1,0 +1,184 @@
+[ {
+  "request" : {
+    "field" : "AMOUNT",
+    "format" : "#,##0",
+    "rules" : [ {
+      "kind" : "value",
+      "op" : "LT",
+      "values" : [ 0 ],
+      "style" : {
+        "color" : "#c62828"
+      }
+    }, {
+      "kind" : "value",
+      "op" : "BETWEEN",
+      "values" : [ 1, 5 ],
+      "style" : {
+        "italic" : true
+      }
+    }, {
+      "kind" : "rank",
+      "rank" : {
+        "dir" : "top",
+        "n" : 1,
+        "percent" : false
+      },
+      "style" : {
+        "bold" : true,
+        "background" : "#fff3cd"
+      }
+    }, {
+      "kind" : "scale",
+      "scale" : {
+        "low" : "#fde0dc",
+        "high" : "#c8e6c9"
+      }
+    }, {
+      "kind" : "icons",
+      "icons" : "arrows"
+    } ]
+  },
+  "compiled" : {
+    "styleExpressions" : {
+      "paint" : {
+        "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
+        "properties" : {
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]<0);\"#c62828\";IF(ISNUMBER([AMOUNT]);IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))>=2/3;\"#2e7d32\";IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<=1/3;\"#c62828\";\"#b26a00\"));NA()))"
+        }
+      },
+      "font-italic" : {
+        "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
+        "properties" : {
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);AND([AMOUNT]>=1;[AMOUNT]<=5));TRUE();NA())"
+        }
+      },
+      "background-color" : {
+        "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
+        "properties" : {
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=40);\"#fff3cd\";IF(ISNUMBER([AMOUNT]);IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<1/5;\"#fde0dc\";IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<2/5;\"#f0e2d7\";IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<3/5;\"#e3e3d3\";IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<4/5;\"#d5e5ce\";\"#c8e6c9\"))));\"\"))"
+        }
+      },
+      "font-bold" : {
+        "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
+        "properties" : {
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=40);TRUE();NA())"
+        }
+      }
+    },
+    "attributeExpressions" : {
+      "http://reporting.pentaho.org/namespaces/engine/attributes/core" : {
+        "format-string" : {
+          "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
+          "properties" : {
+            "formula" : "=IF(NOT(ISNUMBER([AMOUNT]));\"#,##0\";IF(ISEXPORTTYPE(\"pageable/pdf\");IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))>=2/3;\"^ #,##0;^ -#,##0\";IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<=1/3;\"v #,##0;v -#,##0\";\"> #,##0;> -#,##0\"));IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))>=2/3;\"▲ #,##0;▲ -#,##0\";IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<=1/3;\"▼ #,##0;▼ -#,##0\";\"► #,##0;► -#,##0\"))))"
+          }
+        }
+      }
+    },
+    "functions" : [ {
+      "class" : "org.pentaho.reporting.engine.classic.core.function.TotalItemMinFunction",
+      "name" : "studio_cf_min_AMOUNT",
+      "properties" : {
+        "field" : "AMOUNT"
+      }
+    }, {
+      "class" : "org.pentaho.reporting.engine.classic.core.function.TotalItemMaxFunction",
+      "name" : "studio_cf_max_AMOUNT",
+      "properties" : {
+        "field" : "AMOUNT"
+      }
+    } ]
+  }
+}, {
+  "request" : {
+    "field" : "AMOUNT",
+    "format" : "#,##0",
+    "rules" : [ {
+      "kind" : "value",
+      "op" : "GT",
+      "values" : [ 0 ],
+      "style" : {
+        "color" : "#2e7d32"
+      }
+    }, {
+      "kind" : "rank",
+      "rank" : {
+        "dir" : "top",
+        "n" : 3,
+        "percent" : false
+      },
+      "style" : {
+        "bold" : true,
+        "background" : "#c8e6c9"
+      }
+    } ]
+  },
+  "compiled" : {
+    "styleExpressions" : {
+      "paint" : {
+        "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
+        "properties" : {
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>0);\"#2e7d32\";NA())"
+        }
+      },
+      "background-color" : {
+        "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
+        "properties" : {
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=3);\"#c8e6c9\";NA())"
+        }
+      },
+      "font-bold" : {
+        "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
+        "properties" : {
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=3);TRUE();NA())"
+        }
+      }
+    },
+    "attributeExpressions" : { },
+    "functions" : [ ]
+  }
+}, {
+  "request" : {
+    "field" : "AMOUNT",
+    "format" : "#,##0",
+    "rules" : [ {
+      "kind" : "rank",
+      "rank" : {
+        "dir" : "bottom",
+        "n" : 25,
+        "percent" : true
+      },
+      "style" : {
+        "italic" : true,
+        "color" : "#1565c0"
+      }
+    }, {
+      "kind" : "value",
+      "op" : "GTE",
+      "values" : [ 10 ],
+      "style" : {
+        "color" : "#c62828"
+      }
+    } ],
+    "group" : "by \"name\"",
+    "groupFields" : [ "NAME" ]
+  },
+  "compiled" : {
+    "styleExpressions" : {
+      "paint" : {
+        "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
+        "properties" : {
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]<=IF([NAME]=\"a\";-5;IF([NAME]=\"b\";3;IF([NAME]=\"c\";10;IF([NAME]=\"d\";40;NA())))));\"#1565c0\";IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=10);\"#c62828\";NA()))"
+        }
+      },
+      "font-italic" : {
+        "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
+        "properties" : {
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]<=IF([NAME]=\"a\";-5;IF([NAME]=\"b\";3;IF([NAME]=\"c\";10;IF([NAME]=\"d\";40;NA())))));TRUE();NA())"
+        }
+      }
+    },
+    "attributeExpressions" : { },
+    "functions" : [ ]
+  }
+} ]
