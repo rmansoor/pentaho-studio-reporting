@@ -11,6 +11,7 @@ import org.pentaho.reporting.engine.classic.core.AttributeNames;
 import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.reporting.engine.classic.core.TableDataFactory;
+import org.pentaho.studio.reporting.sources.JdbcPolicy;
 import org.pentaho.studio.util.Json;
 
 import javax.swing.table.DefaultTableModel;
