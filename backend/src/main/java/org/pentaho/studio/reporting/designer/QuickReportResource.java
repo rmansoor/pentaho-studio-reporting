@@ -221,7 +221,19 @@ public class QuickReportResource {
   Answer notes( String path ) {
     try {
       ObjectNode out = Json.MAPPER.createObjectNode();
-      out.set( "notes", Json.MAPPER.valueToTree( QuickReportConversion.notes( read( path ) ) ) );
+      JsonNode file = read( path );
+      java.util.List<String> notes = new java.util.ArrayList<>( QuickReportConversion.notes( file ) );
+      // CWBA-714: what the copy won't add up as Studio does, named before the copy is made
+      String model;
+      try {
+        model = new org.pentaho.studio.reporting.prd.PrptExporter().modelNote( file );
+      } catch ( RuntimeException | LinkageError e ) {
+        model = null; // the other notes still help
+      }
+      if ( model != null ) {
+        notes.add( model );
+      }
+      out.set( "notes", Json.MAPPER.valueToTree( notes ) );
       return new Answer( 200, out );
     } catch ( Json.BadRequest e ) {
       return Answer.error( 400, e.getMessage() );
