@@ -30,7 +30,11 @@ import org.pentaho.reporting.engine.classic.core.style.BandStyleKeys;
 import org.pentaho.reporting.engine.classic.core.style.ElementStyleKeys;
 import org.pentaho.reporting.engine.classic.core.style.StyleKey;
 import org.pentaho.reporting.engine.classic.core.style.StyleSheet;
+import org.pentaho.reporting.engine.classic.core.style.TextStyleKeys;
+import org.pentaho.reporting.engine.classic.core.style.TextWrap;
 import org.pentaho.reporting.engine.classic.core.util.InstanceID;
+
+import java.util.Set;
 
 public class DesignerLayoutModelBuilder extends DefaultLayoutModelBuilder {
   private static class DesignerSubReportStyleSheet extends AbstractStyleSheet {
@@ -70,6 +74,84 @@ public class DesignerLayoutModelBuilder extends DefaultLayoutModelBuilder {
       final Object[] objects = parent.toArray();
       objects[ ElementStyleKeys.MIN_HEIGHT.getIdentifier() ] = minHeight;
       return objects;
+    }
+  }
+
+  /**
+   * CWBA-454: element types whose design-time text is a field's id (the canvas shows the field's name over it). In
+   * design mode that text stays on one line, cut off at the field's edge, so the field and its band are laid out at the
+   * height the field has, not the height of a long id wrapped over several lines. Labels and messages still wrap, as
+   * they print.
+   */
+  static final Set<String> FIELDS = Set.of( "text-field", "number-field", "date-field", "resource-field" );
+
+  /** The element's style with its text kept to one line; a new id, so no cache answers with the element's own style. */
+  private static final class OneLine extends AbstractStyleSheet {
+    private final Object[] values;
+    private final InstanceID id = new InstanceID();
+    private final long tracker;
+
+    OneLine( StyleSheet parent ) {
+      Object[] v = parent.toArray();
+      int wrap = TextStyleKeys.TEXT_WRAP.getIdentifier();
+      int overflow = ElementStyleKeys.OVERFLOW_X.getIdentifier();
+      if ( v.length <= Math.max( wrap, overflow ) ) {
+        v = java.util.Arrays.copyOf( v, Math.max( wrap, overflow ) + 1 );
+      }
+      // no breaks between words, and a word wider than the field isn't broken either: the line runs on, cut off
+      v[ wrap ] = TextWrap.NONE;
+      v[ overflow ] = Boolean.TRUE;
+      this.values = v;
+      this.tracker = parent.getChangeTracker();
+    }
+
+    @Override
+    public InstanceID getId() {
+      return id;
+    }
+
+    @Override
+    public long getChangeTracker() {
+      return tracker;
+    }
+
+    @Override
+    public Object getStyleProperty( final StyleKey key, final Object defaultValue ) {
+      int i = key.getIdentifier();
+      return i < values.length && values[ i ] != null ? values[ i ] : defaultValue;
+    }
+
+    @Override
+    public Object[] toArray() {
+      return values.clone();
+    }
+  }
+
+  /** Whether the element is a field whose design text is its id. */
+  static boolean isField( final ReportElement element ) {
+    try {
+      return element.getMetaData() != null && FIELDS.contains( element.getMetaData().getName() );
+    } catch ( RuntimeException e ) {
+      return false;
+    }
+  }
+
+  /**
+   * The text of a field laid out on one line: its computed style (which the engine sets for each layout run) is the
+   * same with the text kept to one line, while this text is processed.
+   */
+  @Override
+  protected void processText( final ReportElement element, final String computedValue, final Object rawValue ) {
+    final SimpleStyleSheet computed = element.getComputedStyle();
+    if ( !isField( element ) || computed == null ) {
+      super.processText( element, computedValue, rawValue );
+      return;
+    }
+    element.setComputedStyle( new SimpleStyleSheet( new OneLine( computed ) ) );
+    try {
+      super.processText( element, computedValue, rawValue );
+    } finally {
+      element.setComputedStyle( computed );
     }
   }
 

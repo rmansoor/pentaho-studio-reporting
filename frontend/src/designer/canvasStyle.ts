@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import type { DesignerElement, DocValue } from './designerApi';
+import type { DesignerElement, DocValue, ReportField } from './designerApi';
 
 /**
  * How the band canvas draws an element (RD-1.2): its own styles over the ones it inherits from its bands and the
@@ -92,8 +92,26 @@ const drawn = (el: DesignerElement, what: string, from: string | undefined) => {
   return value ? `${what}: ${value}` : what;
 };
 
-/** What an element shows in design mode. */
-export function designText(el: DesignerElement): string {
+/** CWBA-454: element types that show a field: on the canvas, its name from the field list, with its id in the tooltip. */
+export const FIELD_TYPES = new Set(['text-field', 'number-field', 'date-field', 'resource-field', 'content-field']);
+
+/** Field ids to their names, for those the field list names (a name that is only the id again isn't one). */
+export function fieldLabels(fields: ReportField[] | undefined): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  for (const f of fields ?? []) if (f.label && f.label.trim() && f.label !== f.name) out.set(f.name, f.label);
+  return out;
+}
+
+/** The field an element shows, or undefined. */
+export function fieldOf(el: DesignerElement): string | undefined {
+  return FIELD_TYPES.has(el.type) ? str(el.attributes[CORE]?.field) : undefined;
+}
+
+/**
+ * What an element shows in design mode. A field shows its name ("Total Charges") when `names` knows one (the field
+ * list's labels, CWBA-454), else its id, as before.
+ */
+export function designText(el: DesignerElement, names?: ReadonlyMap<string, string>): string {
   const core = el.attributes[CORE] ?? {};
   const field = str(core.field);
   switch (el.type) {
@@ -105,7 +123,7 @@ export function designText(el: DesignerElement): string {
     case 'date-field':
     case 'resource-field':
     case 'content-field':
-      return field ?? '(no field)';
+      return field === undefined ? '(no field)' : names?.get(field) ?? field;
     case 'message':
     case 'resource-message':
       return str(core.value) ?? '';

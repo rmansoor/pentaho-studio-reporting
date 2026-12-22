@@ -158,6 +158,54 @@ class DesignLayoutTest {
     assertTrue( DesignLayout.layout( stored ).at( "/elements/new:canvas-1" ).isMissingNode() );
   }
 
+  /**
+   * CWBA-454: a narrow field whose design text is a long id is laid out on one line, at the field's own height, so
+   * neither it nor its band grows; a label with the same long text still wraps, as it prints.
+   */
+  @Test
+  void aFieldsLongIdStaysOnOneLine() throws Exception {
+    String id = "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM";
+    MasterReport r = new MasterReport();
+    org.pentaho.reporting.engine.classic.core.ItemBand items = r.getItemBand();
+    org.pentaho.reporting.engine.classic.core.elementfactory.NumberFieldElementFactory nf =
+      new org.pentaho.reporting.engine.classic.core.elementfactory.NumberFieldElementFactory();
+    nf.setFieldname( id );
+    nf.setX( 0f );
+    nf.setY( 0f );
+    nf.setMinimumWidth( 40f );
+    nf.setMinimumHeight( 12f );
+    nf.setDynamicHeight( Boolean.TRUE );
+    items.addElement( nf.createElement() );
+    org.pentaho.reporting.engine.classic.core.elementfactory.LabelElementFactory lf =
+      new org.pentaho.reporting.engine.classic.core.elementfactory.LabelElementFactory();
+    lf.setText( "Total charges for every encounter in the period, summed" );
+    lf.setX( 100f );
+    lf.setY( 0f );
+    lf.setMinimumWidth( 40f );
+    lf.setMinimumHeight( 12f );
+    lf.setDynamicHeight( Boolean.TRUE );
+    items.addElement( lf.createElement() );
+
+    ObjectNode layout = DesignLayout.layout( r );
+    JsonNode field = null;
+    JsonNode label = null;
+    for ( JsonNode e : (Iterable<JsonNode>) () -> layout.path( "elements" ).elements() ) {
+      if ( e.path( "width" ).asDouble() > 39 && e.path( "width" ).asDouble() < 41 ) {
+        if ( e.path( "x" ).asDouble() < 1 ) {
+          field = e;
+        } else if ( Math.abs( e.path( "x" ).asDouble() - 100 ) < 1 ) {
+          label = e;
+        }
+      }
+    }
+    assertNotNull( field, layout.toString() );
+    assertNotNull( label, layout.toString() );
+    assertTrue( field.path( "height" ).asDouble() <= 15, "one line: " + field );
+    assertTrue( label.path( "height" ).asDouble() > 2 * 12, "the label wraps as it prints: " + label );
+    // the report itself keeps its styles: only the design-time layout keeps fields to one line
+    assertFalse( items.getElement( 0 ).getStyle().isLocalKey( org.pentaho.reporting.engine.classic.core.style.TextStyleKeys.TEXT_WRAP ) );
+  }
+
   static com.fasterxml.jackson.databind.node.ObjectNode firstBandWithChildren( JsonNode n ) {
     if ( "band".equals( n.path( "type" ).asText() ) && n.path( "children" ).size() > 0 ) return (com.fasterxml.jackson.databind.node.ObjectNode) n;
     for ( JsonNode c : n.path( "children" ) ) {

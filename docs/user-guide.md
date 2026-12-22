@@ -95,6 +95,16 @@ the limits with system properties: `helix.prpt.maxUnpackedMB` (200), `helix.prpt
 report (10000), and `helix.prpt.maxRatio`, how many times larger one file in a report may get unpacked (100). The same
 limits apply when the server imports a `.prpt`.
 
+### Fields on the web Report Designer's canvas
+
+A field on the canvas shows its column's name from the data model, such as **Total Charges**, once the Data tab has
+read the report's fields. Hover over it to see the field's id, such as `LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM`.
+A field without a name shows its id.
+
+That text stays on one line and is cut off at the field's edge, so the canvas draws the field and its band at the
+height they print with. Labels and messages wrap as they print. The saved report, the preview and the exports aren't
+affected.
+
 ### Opening a Quick report in the web Report Designer
 
 **Export → Open in Report Designer…** makes a new Report Designer report (`.prpt`) from a saved Quick report
