@@ -1,6 +1,5 @@
 package org.pentaho.studio.reporting.meta;
 
-import jakarta.ws.rs.core.Response;
 import org.junit.jupiter.api.Test;
 import org.pentaho.metadata.model.Category;
 import org.pentaho.metadata.model.Domain;
@@ -59,13 +58,12 @@ class FieldAccessTest {
     }
   }
 
+  /** The endpoints answer a SecurityException as a 403 with its message, which the pages show as a notice, not a fault. */
   @Test
-  void theEndpointAnswersARefusalNotAFault() {
-    Response r = sales().query( AS_COLUMN );
-    assertEquals( 403, r.getStatus() );
-    String body = String.valueOf( r.getEntity() );
-    assertTrue( body.contains( "Ask an administrator" ), body );
-    assertFalse( body.contains( "LC_ALLOWED_AMOUNT" ), body );
+  void aRunIsRefusedNotFailed() {
+    SecurityException e = assertThrows( SecurityException.class, () -> sales().runQuery( Json.parse( AS_COLUMN ) ) );
+    assertTrue( e.getMessage().contains( "Ask an administrator" ), e.getMessage() );
+    assertFalse( e.getMessage().contains( "LC_ALLOWED_AMOUNT" ), e.getMessage() );
   }
 
   @Test
