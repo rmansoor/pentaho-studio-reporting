@@ -7,7 +7,7 @@ import { md } from './charts.fixture';
 import { DesignerApp } from './DesignerApp';
 import { designerApi, fieldsApi, layoutApi, metadataApi, type DesignerDocument, type DesignerElement } from './designerApi';
 import { quickApi } from './quickApi';
-import { PMD_CLASS, START_MODEL, START_NS, startModel } from './dataSources';
+import { PMD_CLASS, START_MODEL, START_NS, TABLE_CLASS, startModel } from './dataSources';
 
 // the shared dialog brings its own copy of React under vitest; only its frame is replaced
 vi.mock('@studio/common/components/ui', async (original) => ({
@@ -21,7 +21,9 @@ vi.mock('@studio/common/components/FileDialog', () => ({
 }));
 
 const el = (id: string, type: string, more: Partial<DesignerElement> = {}): DesignerElement => ({ id, type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, ...more });
-const doc = (path: string): DesignerDocument => ({ version: 1, path, fileVersion: '1', lastModified: 1, bundle: [], opaqueValues: 0, parameters: [], report: el('r', 'master-report', { name: 'Claims', children: [el('r.0', 'report-header', { children: [] })] }) });
+const doc = (path: string): DesignerDocument => ({ version: 1, path, fileVersion: '1', lastModified: 1, bundle: [], opaqueValues: 0, parameters: [], report: el('r', 'master-report', { name: 'Claims', children: [el('r.0', 'report-header', { children: [] })],
+  // as the server sends a new report: the engine's empty Table "default" is its query (CWBA-596)
+  query: 'default', dataSources: [{ id: 'd0', class: TABLE_CLASS, label: 'Table', queries: ['default'], editable: true, readOnly: null, table: { tables: { default: { columns: [], rows: [] } } } }] }) });
 
 describe('New › Report (CWBA-383, screen 1b)', () => {
   let root: ReturnType<typeof createRoot>;
@@ -96,7 +98,8 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     await until(() => save.mock.calls.length === 1);
     const sent = save.mock.calls[0][0].report;
     const ds = sent.dataSources!;
-    // the server saves no Metadata query without columns: the source has none yet, and the model waits on the report
+    // the server saves no Metadata query without columns: the source has none yet, and the model waits on the report;
+    // the new report's empty Table "default" is gone, so the first Metadata query becomes the report's query (CWBA-596)
     expect([ds.length, ds[0].class, ds[0].mql?.domain, ds[0].queries, sent.query ?? null]).toEqual([1, PMD_CLASS, 'claims.xmi', [], null]);
     expect(Object.keys(ds[0].mql!.builder)).toEqual([]);
     expect(sent.attributes[START_NS]?.[START_MODEL]).toBe('claims.xmi/BV_CLAIMS');
