@@ -10,7 +10,7 @@ import { ParameterEditor } from './ParameterEditor';
 import { GroupEditor } from './GroupEditor';
 import { FunctionEditor } from './FunctionEditor';
 import { specsOf } from './groups';
-import { BANDED_IN, isUnsaved, newSubReport, newSubReportName, passesAll } from './subreports';
+import { BANDED_IN, INDEX, isSubReport, isUnsaved, newSubReport, newSubReportName, newTocIndex, passesAll, subReportLabel, TOC } from './subreports';
 import { MappingEditor } from './MappingEditor';
 import { isStored } from './dataSources';
 import { FIELD_MIME, elementTypeFor } from './fieldsModel';
@@ -37,6 +37,7 @@ export interface TreeActions {
 export function label(e: DesignerElement): string {
   const base = BAND_LABEL[e.type] ?? e.type;
   if (e.type === CROSSTAB) return crosstabLabel(e);
+  if (e.type === TOC || e.type === INDEX) return subReportLabel(e);
   if (e.type === 'relational-group') return `Group: ${(e.fields ?? []).join(', ') || e.name || '(no fields)'}`;
   return e.name && !e.name.startsWith('anonymous') ? `${base}  ${e.name}` : base;
 }
@@ -122,6 +123,13 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
         const sub = newSubReport(newSubReportName(doc.whole?.report ?? doc.report), true);
         add(sub, { kind: 'insert', parent: el.id, index: (el.children ?? []).length, element: sub });
       } });
+      // RD-11.1: a table of contents or an index, inline as Report Designer places them
+      for (const [type, what, base] of [[TOC, 'a table of contents', 'Table of contents'], [INDEX, 'an index', 'Index']] as const) {
+        items.push({ label: `Add ${what} here`, onSelect: () => {
+          const sub = newTocIndex(type, newSubReportName(doc.whole?.report ?? doc.report, base));
+          add(sub, { kind: 'insert', parent: el.id, index: (el.children ?? []).length, element: sub });
+        } });
+      }
     }
     if (BANDED_IN.has(el.type) && !lockedBy(doc.report, el.id)) {
       items.push({ label: 'Add a banded sub-report', hint: 'runs after the band', onSelect: () => {
@@ -130,8 +138,8 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
       } });
     }
     const owner = bandedOwner(doc.report, el.id);
-    if (el.type === 'sub-report' && owner) {
-      items.push({ label: 'Delete sub-report', danger: true, onSelect: () => run({ kind: 'subreports', band: owner.id, subreports: (owner.subreports ?? []).filter((s) => s.id !== el.id) }) });
+    if (isSubReport(el) && owner) {
+      items.push({ label: `Delete ${el.type === TOC ? 'table of contents' : el.type === INDEX ? 'index' : 'sub-report'}`, danger: true, onSelect: () => run({ kind: 'subreports', band: owner.id, subreports: (owner.subreports ?? []).filter((s) => s.id !== el.id) }) });
     }
     return items.length ? [...items, { separator: true } as MenuItem] : [];
   };
@@ -145,7 +153,7 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
     const layer = (how: 'top' | 'bottom') => () => { const ops = layerOps(doc.report, selection.includes(el.id) ? selection : [el.id], how); if (ops.length) run({ kind: 'batch', ops }); };
     return [
       // RD-6.1: a sub-report opens in its own tab (its data, groups, functions and bands)
-      ...(el.type === 'sub-report' && el.id !== doc.report.id && onOpen ? [{ label: 'Open sub-report', onSelect: () => onOpen(el.id) }, { separator: true } as MenuItem] : []),
+      ...(isSubReport(el) && el.id !== doc.report.id && onOpen ? [{ label: `Open ${el.type === TOC ? 'table of contents' : el.type === INDEX ? 'index' : 'sub-report'}`, onSelect: () => onOpen(el.id) }, { separator: true } as MenuItem] : []),
       // RD-6.1: adding one, inline in a band or banded after it; removing a banded one
       ...subReportItems(el),
       // RD-9.1: a crosstab is changed in its dialog
@@ -215,7 +223,7 @@ function ReportTree({ doc, selection, onSelect, edit, actions, onOpen, onLook }:
             <button aria-label={isOpen ? 'Collapse' : 'Expand'} className="text-ink-faint" onClick={() => toggle(el.id)}>{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
           ) : <span className="w-[13px]" />}
           <button className="min-w-0 flex-1 truncate text-left" onClick={(e) => click(e, el.id)}
-            onDoubleClick={() => { if ((el.type === 'sub-report' && el.id !== doc.report.id) || (el.type === CROSSTAB && !lockedBy(doc.report, el.id))) onOpen?.(el.id); }}>{label(el)}</button>
+            onDoubleClick={() => { if ((isSubReport(el) && el.id !== doc.report.id) || (el.type === CROSSTAB && !lockedBy(doc.report, el.id))) onOpen?.(el.id); }}>{label(el)}</button>
           {hidden && <EyeOff size={12} aria-label="hidden in the designer" className="shrink-0" />}
         </div>
         {isOpen && kids.map((k) => row(k, depth + 1))}
@@ -323,7 +331,12 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
     <div className="flex flex-col gap-3 px-3 pb-3 text-[13px]">
       <Fields doc={doc} stored={stored} />
       <DataSourcesPanel doc={doc} stored={stored} edit={edit} />
-      {doc.focus ? (
+      {doc.focus && (r.type === TOC || r.type === INDEX) ? (
+        // RD-11.1: what fills it comes from the report as it runs, not from parameters
+        <p className="text-xs text-ink-faint">{r.type === TOC
+          ? 'Lists each value of its levels (Group fields in its properties) with the page it starts on. Place item-title, item-page, item-index or group-value-0 to 9 in its details.'
+          : 'Lists each value of its data field (or formula) with the pages it is on. Place item-key and item-pages in its details.'}</p>
+      ) : doc.focus ? (
         // RD-6.2: a sub-report's parameters are what it imports from its parent; it can also export to it
         <>
           <section aria-label="Sub-report parameters">

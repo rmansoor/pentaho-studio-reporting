@@ -103,6 +103,12 @@ public final class DocumentReader {
     n.put( "queryLimit", report.getQueryLimit() );
     n.put( "queryTimeout", report.getQueryTimeout() );
     n.set( "dataSources", dataSources( report.getDataFactory() ) );
+    if ( TocIndex.TYPES.contains( report.getElementTypeName() ) ) {
+      // RD-11.1: what the engine fills it with as the report runs; shown so its fields can be placed
+      for ( JsonNode d : n.get( "dataSources" ) ) {
+        ( (ObjectNode) d ).put( "editable", false ).put( "readOnly", TocIndex.DATA );
+      }
+    }
     n.set( "expressions", expressions( report.getExpressions() ) );
     if ( Crosstabs.TYPE.equals( report.getElementTypeName() ) ) {
       // RD-9.1: what its groups and cells are made from, which the web changes; not yet what it is made of

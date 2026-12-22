@@ -1,6 +1,7 @@
 import type { CompiledRules, ConditionalRule, DesignerElement, RuleStyle } from './designerApi';
 import type { Op } from './ops';
 import { pathTo } from './structure';
+import { isSubReport } from './subreports';
 
 /** Conditional formatting in the designer (RD-2.5): the groups a rule can be evaluated per, and applying compiled rules. */
 export interface ScopeOption { group: string | null; label: string; fields: string[] }
@@ -82,7 +83,7 @@ export function applyOps(report: DesignerElement, el: DesignerElement, c: Compil
   }
   const have = new Set(((report as unknown as { expressions?: { name?: string }[] }).expressions ?? []).map((x) => x.name));
   // RD-6.1: in a sub-report's tab, its own functions
-  for (const f of c.functions) if (!have.has(f.name)) ops.push({ kind: 'addFunction', expression: f, ...(report.type === 'sub-report' ? { report: report.id } : {}) });
+  for (const f of c.functions) if (!have.has(f.name)) ops.push({ kind: 'addFunction', expression: f, ...(isSubReport(report) ? { report: report.id } : {}) });
   return ops;
 }
 

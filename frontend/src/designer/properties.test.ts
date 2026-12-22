@@ -54,6 +54,9 @@ describe('the rows', () => {
 
   it("types the engine's editors can't show here are read-only", () => {
     expect(editorFor({ name: 'stroke', label: 'stroke', type: 'java.awt.Stroke' }, 'stroke')).toBe('readonly');
+    // RD-11.1: a table of contents' levels are typed as field names separated by commas; other lists stay read-only
+    expect(editorFor({ name: 'group-fields', label: 'group-fields', type: '[Ljava.lang.String;' }, 'group-fields')).toBe('text');
+    expect(editorFor({ name: 'other', label: 'other', type: '[Ljava.lang.String;' }, 'other')).toBe('readonly');
     expect(row(rows(md, [el('b', 'text-field')], false).styles, 'stroke').readOnly).toBeTruthy();
   });
 

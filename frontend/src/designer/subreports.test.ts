@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DesignerDocument, DesignerElement } from './designerApi';
 import { strip } from './designerApi';
 import { History } from './ops';
-import { BANDED_IN, isUnsaved, mappingsReason, newSubReport, newSubReportName, parentReport, passesAll, pathTo, subReportLabel, viewOf } from './subreports';
+import { BANDED_IN, INDEX, isSubReport, isUnsaved, mappingsReason, newSubReport, newSubReportName, newTocIndex, parentReport, passesAll, pathTo, subReportLabel, TOC, viewOf } from './subreports';
 
 const el = (id: string, type: string, children?: DesignerElement[], extra: Partial<DesignerElement> = {}): DesignerElement =>
   ({ id, type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, ...(children ? { children } : {}), ...extra });
@@ -140,5 +140,44 @@ describe("a sub-report's parameters (RD-6.2)", () => {
     expect(mappingsReason([m('A', 'env::username')], true)).toContain('system value');
     expect(mappingsReason([m('env::username', 'WHO')], true)).toBeNull();
     expect(mappingsReason([m('A', 'env::username')], true, [m('A', 'env::username')])).toBeNull(); // already in the file
+  });
+});
+
+describe('a table of contents and an index (RD-11.1)', () => {
+  const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
+  const fieldsOf = (e: DesignerElement): string[] => [...(e.attributes[CORE]?.field !== undefined ? [String(e.attributes[CORE].field)] : []), ...(e.children ?? []).flatMap(fieldsOf)];
+
+  it('open in their own tab, as sub-reports do', () => {
+    const d = doc();
+    const toc = el('r.1.1', TOC, [el('r.1.1.0', 'report-header', [])], { name: 'Table of Contents' });
+    d.report.children![1].children!.push(toc);
+    expect(isSubReport(toc)).toBe(true);
+    expect(isSubReport(el('x', 'label'))).toBe(false);
+    const v = viewOf(d, 'r.1.1');
+    expect(v.report.id).toBe('r.1.1');
+    expect(pathTo(d, 'r.1.1').map((e) => e.id)).toEqual(['r.1.1']);
+    expect(subReportLabel(toc)).toBe('Table of Contents');
+    expect(subReportLabel(el('y', INDEX))).toBe('Index');
+    expect(subReportLabel(el('z', TOC))).toBe('Table of contents');
+  });
+
+  it('come with the engine’s data and a first line of its fields', () => {
+    const toc = newTocIndex(TOC, 'Table of contents 1');
+    expect(toc.type).toBe(TOC);
+    expect(toc.query).toBe('design-time-data');
+    expect(toc.dataSources).toBeUndefined();
+    expect(toc.inputMappings).toBeUndefined();
+    expect(toc.children!.map((c) => c.type)).toEqual(['page-header', 'report-header', 'relational-group', 'report-footer', 'page-footer', 'watermark']);
+    expect(fieldsOf(toc)).toEqual(['group-value-0', 'item-page']);
+    const index = newTocIndex(INDEX, 'Index 1');
+    expect(fieldsOf(index)).toEqual(['item-key', 'item-pages']);
+    expect(index.attributes[CORE]['index-separator']).toBe(', ');
+  });
+
+  it('get names not taken yet', () => {
+    const d = doc();
+    d.report.children![1].children!.push(el('r.1.1', TOC, [], { name: 'Table of contents 1' }));
+    expect(newSubReportName(d.report, 'Table of contents')).toBe('Table of contents 2');
+    expect(newSubReportName(d.report, 'Index')).toBe('Index 1');
   });
 });

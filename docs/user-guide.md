@@ -206,6 +206,32 @@ Open the sub-report (right-click it in the structure panel, **Open sub-report**)
 Names of system values, such as `env::username`, can't be used for an import or export. To pass a system value on, import
 it under another name.
 
+### Tables of contents and indexes in the web Report Designer
+
+A table of contents and an index are sub-reports that fill themselves as the report runs. A table of contents lists the
+values of the report's groups with the page each one starts on; an index lists the values of a field with the pages they
+appear on.
+
+**To add one**, right-click a band in the structure panel and choose **Add a table of contents here** or **Add an index
+here**. It opens in its own tab with a first line in its details. Put a table of contents in the report header and an
+index in the report footer, as Report Designer does.
+
+**What it lists** is set in its properties (select it in the report):
+
+- A table of contents: **group-fields**, the fields whose values it lists, separated by commas (at most ten levels).
+  Each entry's title comes from **title-field**, or from **title-formula**. Turn on **collect-details** to list the
+  details rows too; **index-separator** goes between the numbers of an entry, as in 1.2.
+- An index: **data-field**, or **data-formula**, gives the value of each entry. **index-separator** goes between the
+  page numbers, and **condensed-style** shortens runs of pages.
+
+**Its layout** is edited in its tab like any sub-report's. Its fields are the ones the report fills in:
+
+- A table of contents: `item-title`, `item-page`, `item-index` and `group-value-0` to `group-value-9`.
+- An index: `item-key`, `item-pages` and `item-data`.
+
+Its data comes from the report, so its data source and query can't be changed, and it has no parameters. The preview
+shows the entries with their page numbers.
+
 ### Charts in the web Report Designer
 
 **To add a chart**, select a band and click **Chart** in the palette, or drag it onto a band. The report header or footer,
