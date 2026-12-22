@@ -62,10 +62,17 @@ final class KettleSources {
   }
 
   /** Whether every query is a transformation file (the kind the web designer edits and runs). */
+  /**
+   * The transformation-file producers: the engine's, and the platform's (which the report parser makes on the server,
+   * where the reporting plugin's module is loaded). Matched exactly; a source of any other producer is read-only.
+   */
+  static final java.util.Set<String> FILE_PRODUCERS = java.util.Set.of( KettleTransFromFileProducer.class.getName(),
+    "org.pentaho.reporting.platform.plugin.connection.PentahoKettleTransFromFileProducer" );
+
   static boolean filesOnly( KettleDataFactory df ) {
     for ( String q : df.getQueryNames() ) {
       KettleTransformationProducer p = df.getQuery( q );
-      if ( p == null || p.getClass() != KettleTransFromFileProducer.class ) {
+      if ( p == null || !FILE_PRODUCERS.contains( p.getClass().getName() ) ) {
         return false;
       }
     }
