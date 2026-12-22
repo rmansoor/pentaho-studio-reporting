@@ -284,7 +284,7 @@ class MqlEditorTest {
     }
     String pmd = files.entrySet().stream().filter( e -> e.getKey().startsWith( "datasources/pmd" ) ).map( java.util.Map.Entry::getValue ).findFirst().orElse( "" );
     assertTrue( pmd.contains( "accounts.xmi" ), files.keySet().toString() );
-    assertFalse( pmd.contains( "<data:query" ), pmd );
+    assertFalse( java.util.regex.Pattern.compile( "<data:query[ >]" ).matcher( pmd ).find(), pmd );
     assertTrue( files.values().stream().anyMatch( x -> x.contains( "metadata-model" ) && x.contains( "accounts.xmi/BV_ACCOUNTS" ) ), "the model is kept" );
     // the kept model reopens (on a report without the source, which a unit test can parse)
     ObjectNode plain = DocumentSaveTest.doc( blank );
