@@ -665,7 +665,7 @@ public class ReportCompiler {
     report.setParameterDefinition( def );
   }
 
-  static Object typed( List<String> vals, boolean num, boolean multi ) {
+  public static Object typed( List<String> vals, boolean num, boolean multi ) {
     if ( !multi ) {
       String v = vals.isEmpty() ? null : vals.get( 0 );
       return v == null ? null : num ? (Object) Double.valueOf( v.trim() ) : v;

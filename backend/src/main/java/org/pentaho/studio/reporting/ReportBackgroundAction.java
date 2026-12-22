@@ -50,7 +50,24 @@ public class ReportBackgroundAction extends TableBackgroundAction {
 
   @Override
   protected void render( JsonNode file, TableData t, StudioParams params, String format, OutputStream out ) throws Exception {
+    // RD-14.5 (CWBA-385): a converted Quick report's schedule prints its .prpt, as its owner, with the same values
+    org.pentaho.reporting.engine.classic.core.MasterReport converted = org.pentaho.studio.reporting.designer.QuickRedirect.scheduled(
+      repository.get(), inputPath( varArgs() ), values( file, params ) );
+    if ( converted != null ) {
+      ReportOutput.write( converted, format, out );
+      return;
+    }
     ReportOutput.write( new ReportCompiler().compile( withValues( file, params ), values( file, params ), alert( t ) ), format, out );
+  }
+
+  /** The repository, as the schedule's owner. */
+  java.util.function.Supplier<org.pentaho.platform.api.repository2.unified.IUnifiedRepository> repository =
+    () -> org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
+
+  /** The Quick report the schedule runs: the scheduler gives its path among the job's values. */
+  static String inputPath( Map<String, Object> jobParams ) {
+    Object p = jobParams == null ? null : jobParams.get( "ActionAdapterQuartzJob-StreamProvider-InputFile" );
+    return p == null ? null : String.valueOf( p );
   }
 
   /** The fired alert's line ("Alert: Sales > 1000 ..."), which the base class put in front of the subtitle. */
