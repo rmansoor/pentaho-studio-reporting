@@ -40,7 +40,10 @@ import java.util.Set;
  * settings. Both are plain JSON and refer to nothing outside.
  */
 public final class QuickSettings {
-  /** Administrator setting, off unless true: write the Quick settings into reports, and open such reports in Quick. */
+  /**
+   * Administrator setting, on unless {@code false} (CWBA-707; off by default before): write the Quick settings into
+   * reports, and open such reports in Quick. The switch stays for one release so an administrator can turn it off.
+   */
   static final String ENABLED = "studio.reporting.quickInPrpt";
   static final int FORMAT = 1;
   static final String SETTINGS = "studio/quick-report.json";
@@ -58,7 +61,7 @@ public final class QuickSettings {
   }
 
   public static boolean enabled() {
-    return Boolean.parseBoolean( System.getProperty( ENABLED, "false" ) );
+    return !"false".equalsIgnoreCase( System.getProperty( ENABLED, "true" ).trim() );
   }
 
   // ------------------------------------------------------------------------------------------------------ writing

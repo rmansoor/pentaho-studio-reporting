@@ -42,7 +42,7 @@ import java.util.function.Supplier;
  * <li>{@code GET table?path=} (CWBA-706): the same settings for whoever may read the report, so a dashboard's report
  * widget shows it as a table to its viewers.</li>
  * </ul>
- * Off unless {@link QuickSettings#enabled()}.
+ * Off when {@link QuickSettings#enabled()} isn't (on by default since CWBA-707).
  */
 @Path( "/studio-reporting/api/designer/quick" )
 public class QuickResource {
