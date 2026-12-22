@@ -50,14 +50,105 @@ public class QuickReportResource {
 
   private final Converter converter;
   private final Supplier<IUnifiedRepository> repository;
+  private final java.util.function.BooleanSupplier admin;
+  private final java.util.function.BooleanSupplier quickInPrpt;
 
   public QuickReportResource() {
-    this( QuickReportConversion::convert, () -> PentahoSystem.get( IUnifiedRepository.class ) );
+    this( QuickReportConversion::convert, () -> PentahoSystem.get( IUnifiedRepository.class ), org.pentaho.studio.reporting.sources.Access::isAdmin,
+      QuickSettings::enabled );
   }
 
   QuickReportResource( Converter converter, Supplier<IUnifiedRepository> repository ) {
+    this( converter, repository, () -> false, () -> false );
+  }
+
+  QuickReportResource( Converter converter, Supplier<IUnifiedRepository> repository, java.util.function.BooleanSupplier admin,
+    java.util.function.BooleanSupplier quickInPrpt ) {
     this.converter = converter;
     this.repository = repository;
+    this.admin = admin;
+    this.quickInPrpt = quickInPrpt;
+  }
+
+  private QuickMigration migration() {
+    return new QuickMigration( repository.get(), converter, quickInPrpt );
+  }
+
+  /**
+   * RD-14.5 (CWBA-385): an administrator converts every Quick report in a folder and its sub-folders, {@code {folder,
+   * dryRun}}. Each gets a .prpt next to it with its permissions; the Quick reports stay as they are.
+   */
+  @POST
+  @Path( "/migration" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response migrateFolder( String body ) {
+    return DesignerResource.response( migrate( body ) );
+  }
+
+  Answer migrate( String body ) {
+    if ( !admin.getAsBoolean() ) {
+      return Answer.error( 403, "Converting all Quick reports is for administrators" );
+    }
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Answer.error( 400, "The request isn't valid JSON" );
+    }
+    Semaphore slots = OpenLimit.acquire( DesignerResource.currentUser() );
+    if ( slots == null ) {
+      return Answer.error( 429, OpenLimit.busyMessage() );
+    }
+    try {
+      return new Answer( 200, migration().folder( Json.text( req, "folder", null ), req.path( "dryRun" ).asBoolean( true ) ) );
+    } catch ( Json.BadRequest e ) {
+      return Answer.error( 400, e.getMessage() );
+    } catch ( Exception e ) {
+      return failed( Json.text( req, "folder", "?" ), e );
+    } finally {
+      OpenLimit.release( slots );
+    }
+  }
+
+  /** RD-14.5: converts one Quick report when it is opened, {@code {path}}, if the signed-in user may. */
+  @POST
+  @Path( "/migration/file" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response migrateFile( String body ) {
+    return DesignerResource.response( migrateOne( body ) );
+  }
+
+  Answer migrateOne( String body ) {
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Answer.error( 400, "The request isn't valid JSON" );
+    }
+    Semaphore slots = OpenLimit.acquire( DesignerResource.currentUser() );
+    if ( slots == null ) {
+      return Answer.error( 429, OpenLimit.busyMessage() );
+    }
+    try {
+      QuickMigration.Result r = migration().file( Json.text( req, "path", null ), req.path( "dryRun" ).asBoolean( false ) );
+      return new Answer( 200, r.json() );
+    } catch ( Json.BadRequest e ) {
+      return Answer.error( 400, e.getMessage() );
+    } finally {
+      OpenLimit.release( slots );
+    }
+  }
+
+  /** RD-14.5: where a converted Quick report's .prpt is, {@code {target}} (null when it isn't converted or can't be read). */
+  @GET
+  @Path( "/migration/target" )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response migrationTarget( @QueryParam( "path" ) String path ) {
+    ObjectNode out = Json.MAPPER.createObjectNode();
+    out.put( "target", migration().target( path ) );
+    return DesignerResource.response( new Answer( 200, out ) );
   }
 
   @GET
