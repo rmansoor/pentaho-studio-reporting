@@ -1,5 +1,5 @@
 import { mdxParameter as commonMdxParameter } from '@studio/common/report/QueryPanel';
-import type { PdiSource, XmlSource, DataSource, DesignerElement, MdxSource, MqlQuery, SqlConnection, SqlSource, StaticTable } from './designerApi';
+import type { CdaSource, PdiSource, SequenceQuery, XmlSource, DataSource, DesignerElement, MdxSource, MqlQuery, SqlConnection, SqlSource, StaticTable } from './designerApi';
 import { newId } from './ops';
 import type { Op } from './ops';
 
@@ -273,6 +273,7 @@ export const MDX_CLASS: Record<MdxSource['mode'], string> = {
 
 /** A source in another mode (another Mondrian kind, the same connection and queries). */
 export function withMode(s: DataSource, mode: MdxSource['mode']): DataSource {
+  if (s.mdx?.family === 'olap4j' && s.id.startsWith('new')) return { ...s, class: OLAP4J_CLASS[mode], mdx: { ...s.mdx, mode } };
   if (!s.mdx || s.mdx.family !== 'mondrian') throw new Error('Only Mondrian sources change their mode');
   return { ...s, class: MDX_CLASS[mode], mdx: { ...s.mdx, mode } };
 }
@@ -409,4 +410,82 @@ export function newPdiSource(file: string, taken: string[]): DataSource {
   const q = `Query ${n}`;
   const pdi: PdiSource = { queries: { [q]: { kind: 'file', file, step: '', arguments: [], parameters: [] } } };
   return { id: newId(), class: PDI_CLASS, label: 'PDI', queries: [q], editable: true, readOnly: null, pdi };
+}
+
+/** RD-13.3: the sequence, CDA and external data sources, and olap4j sources the server connects. */
+export const SEQUENCE_CLASS = 'org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sequence.SequenceDataFactory';
+export const CDA_CLASS = 'org.pentaho.reporting.engine.classic.extensions.datasources.cda.CdaDataFactory';
+export const EXTERNAL_CLASS = 'org.pentaho.reporting.engine.classic.core.ExternalDataFactory';
+export const OLAP4J_CLASS: Record<MdxSource['mode'], string> = {
+  banded: 'org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.BandedMDXDataFactory',
+  denormalized: 'org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.DenormalizedMDXDataFactory',
+  legacy: 'org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.LegacyBandedMDXDataFactory',
+};
+export const MAX_SEQUENCE_ROWS = 10000;
+
+function firstFree(taken: string[]): string {
+  let n = 1;
+  while (taken.includes(`Query ${n}`)) n++;
+  return `Query ${n}`;
+}
+
+/** A new sequence data source with one query: the numbers 1 to 10. */
+export function newSequenceSource(taken: string[]): DataSource {
+  const q = firstFree(taken);
+  return { id: newId(), class: SEQUENCE_CLASS, label: 'Sequence', queries: [q], editable: true, readOnly: null,
+    sequence: { queries: { [q]: defaultSequence('number') } } };
+}
+
+/** A sequence of a kind with its starting values. */
+export function defaultSequence(kind: 'number' | 'boolean' | 'array'): SequenceQuery {
+  if (kind === 'number') return { kind, start: '1', step: '1', limit: 10, ascending: true };
+  if (kind === 'boolean') return { kind, trueFirst: true, trueText: 'true', falseText: 'false' };
+  return { kind, column: '', label: null };
+}
+
+/** Why a sequence isn't kept (as the server checks it), or null. */
+export function sequenceReason(s: SequenceQuery): string | null {
+  if (s.kind === 'other') return 'This kind of sequence is edited in Report Designer.';
+  if (s.kind === 'number') {
+    if (!Number.isInteger(s.limit) || (s.limit ?? 0) < 1 || (s.limit ?? 0) > MAX_SEQUENCE_ROWS) return `A number sequence has 1 to ${MAX_SEQUENCE_ROWS.toLocaleString('en')} rows.`;
+    for (const v of [s.start, s.step]) if (v != null && v !== '' && !/^-?\d{1,15}(\.\d{1,10})?$/.test(v)) return 'The start and step are numbers.';
+  }
+  if (s.kind === 'array' && !(s.column ?? '').trim()) return 'Choose the parameter whose values are the rows.';
+  return null;
+}
+
+/** Why a CDA file's path isn't kept (as the server checks it), or null: a repository .cda file. */
+export function cdaPathReason(path: string): string | null {
+  const p = path.trim();
+  if (!p) return 'Choose the CDA file.';
+  if (!p.startsWith('/') || p.startsWith('//') || p.includes(':') || p.includes('\\') || p.length > 1000) return 'The CDA file is a repository file, such as /public/sales/orders.cda.';
+  if (p.slice(1).split('/').some((x) => x === '' || x === '.' || x === '..')) return 'The path has an empty part, . or ..';
+  if (!p.toLowerCase().endsWith('.cda')) return 'The CDA data source reads .cda files.';
+  return null;
+}
+
+/** Why a CDA query id or parameter name isn't kept, or null. */
+export function cdaIdReason(id: string): string | null {
+  return /^[A-Za-z0-9_.-]{1,100}$/.test(id.trim()) ? null : 'A CDA id or parameter name is 1 to 100 letters, digits, _ . or -';
+}
+
+/** A new CDA data source with one query. */
+export function newCdaSource(path: string, taken: string[]): DataSource {
+  const q = firstFree(taken);
+  const cda: CdaSource = { path, queries: { [q]: { id: '', parameters: [] } } };
+  return { id: newId(), class: CDA_CLASS, label: 'CDA', queries: [q], editable: true, readOnly: null, cda };
+}
+
+/** A new external data source: no queries; the caller hands over its table. */
+export function newExternalSource(): DataSource {
+  return { id: newId(), class: EXTERNAL_CLASS, label: 'External', queries: [], editable: true, readOnly: null, external: true };
+}
+
+/** A new olap4j data source on an approved catalog: the server makes its connection (Mondrian's driver). */
+export function newOlap4jSource(catalog: string, taken: string[]): DataSource {
+  const q = firstFree(taken);
+  return {
+    id: newId(), class: OLAP4J_CLASS.banded, label: 'OLAP (olap4j)', queries: [q], editable: true, readOnly: null,
+    mdx: { family: 'olap4j', mode: 'banded', catalog, connection: 'jdbc', texts: { [q]: '' }, scripts: {}, globalScript: null, serverMade: true },
+  };
 }

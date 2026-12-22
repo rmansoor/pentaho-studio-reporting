@@ -323,6 +323,15 @@ public final class DocumentReader {
       editable = files && Boolean.TRUE.equals( ConnectionRules.admin.get() );
       readOnly = editable ? null : files ? KettleSources.ADMINS : KettleSources.READ_ONLY;
     }
+    // RD-13.3: a sequence source of other kinds, or a CDA source that calls another server, is kept as it is
+    if ( SequenceSources.handles( df ) && !ReportData.editable( df ) ) {
+      editable = false;
+      readOnly = SequenceSources.READ_ONLY;
+    }
+    if ( CdaSources.handles( df ) && !ReportData.editable( df ) ) {
+      editable = false;
+      readOnly = CdaSources.REMOTE;
+    }
     n.put( "editable", editable );
     n.put( "readOnly", readOnly );
     n.put( "restricted", DesignerMetadata.restriction( df.getClass().getName() ) != null );
@@ -334,6 +343,16 @@ public final class DocumentReader {
     // RD-13.1: a PDI source's transformations, steps and values
     if ( KettleSources.handles( df ) ) {
       n.set( "pdi", KettleSources.read( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) df ) );
+    }
+    // RD-13.3: a sequence source's sequences, a CDA source's file and queries, an external source's note
+    if ( SequenceSources.handles( df ) ) {
+      n.set( "sequence", SequenceSources.read( (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sequence.SequenceDataFactory) df ) );
+    }
+    if ( CdaSources.handles( df ) ) {
+      n.set( "cda", CdaSources.read( (org.pentaho.reporting.engine.classic.extensions.datasources.cda.CdaDataFactory) df ) );
+    }
+    if ( df instanceof org.pentaho.reporting.engine.classic.core.ExternalDataFactory ) {
+      n.put( "external", true );
     }
     // RD-13.2: an XML source's file and XPath queries
     if ( XmlSources.handles( df ) ) {

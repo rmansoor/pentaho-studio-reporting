@@ -286,7 +286,7 @@ final class ParameterPreview {
       return null;
     }
     if ( MdxSources.handles( owner ) ) {
-      if ( !( owner instanceof AbstractMDXDataFactory ) ) {
+      if ( !( owner instanceof AbstractMDXDataFactory ) && MdxSources.olap4jCatalog( owner ) == null ) {
         return what + " is on an olap4j source; preview it in Report Designer";
       }
       String catalog = MdxSources.catalog( owner );

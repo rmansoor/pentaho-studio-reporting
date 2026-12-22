@@ -66,7 +66,10 @@ public final class DesignerFields {
     // RD-13.2: an XML data source runs only as the copy that checks its file ({@link #flatten} makes it)
     XmlSources.Checked.class.getName(),
     // RD-13.1: a PDI source runs only as the copy that applies the transformation policy ({@link #flatten(DataFactory, AbstractReportDefinition)})
-    KettleSources.Checked.class.getName() );
+    KettleSources.Checked.class.getName(),
+    // RD-13.3: sequence and CDA sources run only as the copies that check them
+    SequenceSources.Checked.class.getName(),
+    CdaSources.Checked.class.getName() );
 
   /** Whether a data source type may be asked (tests add their own slow or failing types). */
   static java.util.function.Predicate<String> queryable = QUERYABLE::contains;
@@ -632,7 +635,8 @@ public final class DesignerFields {
       DataFactory checked = KettleSources.checked( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) df, owner );
       out.add( checked != null ? checked : df );
     } else if ( df != null ) {
-      out.add( XmlSources.checked( df ) ); // RD-13.2: an XML data source reads its file only through the checks
+      // RD-13.2: an XML data source reads its file only through the checks; RD-13.3: so do sequence and CDA sources
+      out.add( CdaSources.checked( SequenceSources.checked( XmlSources.checked( df ) ) ) );
     }
     return out;
   }
