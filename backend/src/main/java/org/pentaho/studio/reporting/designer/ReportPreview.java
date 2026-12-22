@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.pentaho.reporting.engine.classic.core.ExtendedResourceBundleFactory;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.reporting.engine.classic.core.parameters.DefaultParameterDefinition;
 import org.pentaho.reporting.engine.classic.core.parameters.ParameterAttributeNames;
@@ -12,8 +13,10 @@ import org.pentaho.reporting.engine.classic.core.parameters.ParameterDefinitionE
 import org.pentaho.reporting.engine.classic.core.parameters.PlainParameter;
 import org.pentaho.reporting.libraries.base.config.Configuration;
 import org.pentaho.reporting.platform.plugin.PentahoReportEnvironment;
+import org.pentaho.studio.util.Json;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -49,16 +52,22 @@ final class ReportPreview {
    * html, page (0-based; the last one when the report got shorter), pages}
    */
   static ObjectNode render( byte[] prpt, JsonNode values, int page, PreviewRun run ) throws Exception {
+    return render( prpt, values, page, run, null );
+  }
+
+  /** @param locale RD-10.3: the language the report's resource bundles are read in; null for the server's. */
+  static ObjectNode render( byte[] prpt, JsonNode values, int page, PreviewRun run, Locale locale ) throws Exception {
     try {
-      return open( prpt, values, page, run );
+      return open( prpt, values, page, run, locale );
     } catch ( Exception e ) {
       run.check(); // what a stopped run fails with (a closed connection, an interrupted report) only follows from stopping it
       throw e;
     }
   }
 
-  private static ObjectNode open( byte[] prpt, JsonNode values, int page, PreviewRun run ) throws Exception {
+  private static ObjectNode open( byte[] prpt, JsonNode values, int page, PreviewRun run, Locale locale ) throws Exception {
     MasterReport report = DocumentIO.parse( prpt );
+    language( report, locale );
     run.check();
     PreviewRules.check( report );
     Map<String, Object> current = new LinkedHashMap<>();
@@ -87,7 +96,7 @@ final class ReportPreview {
     out.put( "html", shown.html() ).put( "page", shown.page() ).put( "pages", shown.pages() );
     ArrayNode notes = (ArrayNode) out.get( "notes" );
     if ( ownLimit && shown.rowLimitReached() ) {
-      notes.add( "The preview stops at the first " + String.format( java.util.Locale.US, "%,d", MAX_ROWS )
+      notes.add( "The preview stops at the first " + String.format( Locale.US, "%,d", MAX_ROWS )
         + " rows of the report's query; totals and charts cover only those" );
     }
     images.notes().forEach( notes::add );
@@ -118,6 +127,31 @@ final class ReportPreview {
       report.getParameterValues().put( p.getName(), values.get( p.getName() ) );
     }
     report.setParameterDefinition( def );
+  }
+
+  /**
+   * RD-10.3: the report reads its resource bundles in this language (de: {@code name_de.properties}, then
+   * {@code name.properties}), as Report Designer's preview does with its locale setting.
+   */
+  static void language( MasterReport report, Locale locale ) throws CloneNotSupportedException {
+    if ( locale == null || !( report.getResourceBundleFactory() instanceof ExtendedResourceBundleFactory ) ) {
+      return;
+    }
+    ExtendedResourceBundleFactory f = (ExtendedResourceBundleFactory) ( (ExtendedResourceBundleFactory) report.getResourceBundleFactory() ).clone();
+    f.setLocale( locale );
+    report.setResourceBundleFactory( f );
+  }
+
+  /** RD-10.3: a preview's language as the request gives it (de, de_AT), or null for the server's. */
+  static Locale locale( String tag ) {
+    if ( tag == null || tag.isEmpty() ) {
+      return null;
+    }
+    if ( !BundleTexts.LOCALE.matcher( tag ).matches() ) {
+      throw new Json.BadRequest( "locale is a language such as de or de_AT" );
+    }
+    String[] p = tag.split( "_" );
+    return p.length == 1 ? new Locale( p[ 0 ] ) : new Locale( p[ 0 ], p[ 1 ] );
   }
 
   static void environment( MasterReport report ) {

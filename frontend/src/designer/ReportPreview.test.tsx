@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DesignerDocument, PanelParameter } from './designerApi';
 import { EDIT_PAUSE_MS, framed, newView, previewApi, revision } from './previewApi';
 import { ReportPreview } from './ReportPreview';
+import type { BundleFile } from './resources';
 
 const document_ = (title: string): DesignerDocument => ({
   version: 1, report: { id: 'r', type: 'master-report', name: title, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {} },
@@ -51,6 +52,28 @@ describe('report preview (RD-7.1)', () => {
     await vi.waitFor(() => expect(frame()?.getAttribute('srcdoc')).toContain('Edited p0'), { timeout: EDIT_PAUSE_MS + 2000 });
     expect(calls.map((c) => c.doc.report.name)).toEqual(['First', 'Edited']);
     expect(new Set(calls.map((c) => c.view)).size).toBe(1);
+  });
+
+  it('shows the report in a language it has texts for (RD-10.3)', async () => {
+    const resources: BundleFile[] = [
+      { path: 'InventoryList.properties', mimeType: 'text/plain', size: 1, texts: { reportTitle: 'Detail Inventory Report' } },
+      { path: 'InventoryList_de.properties', mimeType: 'text/plain', size: 1, texts: { reportTitle: 'Bestandsbericht' } },
+      { path: 'InventoryList_fr.properties', mimeType: 'text/plain', size: 1, texts: {} },
+    ];
+    const doc = { ...document_('Inventory'), resources };
+    await show(doc);
+    await vi.waitFor(() => expect(calls.length).toBe(1));
+    expect(calls[0].locale).toBe('');
+    const pick = el.querySelector<HTMLSelectElement>('select[aria-label="Preview language"]')!;
+    expect([...pick.options].map((o) => o.value)).toEqual(['', 'de', 'fr']);
+    expect(pick.options[1].textContent).toBe('German (de)');
+    await act(async () => {
+      pick.value = 'de';
+      pick.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(calls.at(-1)?.locale).toBe('de'));
+    await show(document_('No texts'));
+    expect(el.querySelector('select[aria-label="Preview language"]')).toBeNull();
   });
 
   it('pages, and stays on the page the server shows when the report got shorter', async () => {

@@ -333,6 +333,26 @@ bundles (`.properties` files, which resource labels read their texts from).
 Changes are saved with the report, and each one can be undone. Other kinds of files in a report made with Report
 Designer are kept as they are and can be deleted, but not replaced, on the web.
 
+### Texts in other languages in the web Report Designer
+
+A report can show its titles and labels in the reader's language, as in Report Designer. The texts are kept in
+resource bundles inside the report: a default file (`Inventory.properties`) and one file for each language
+(`Inventory_de.properties`, `Inventory_fr.properties`). A **resource label** names a bundle (its *resource identifier*)
+and a key, and shows that key's text. A **resource message** works like a message, and a **resource field** takes
+its key from the data.
+
+- **Texts…** in the designer's toolbar shows a bundle's keys as rows and its languages as columns. Edit a text, add a
+  key with its default text, or add a language by its code (`de`, `fr`, `pt_BR`). A language's empty cell shows, in
+  grey, the default text that the report prints there. Delete a key with its bin button; delete a language's file
+  under **Files…**.
+- In the property sheet, a resource label's *resource identifier* offers the report's bundles, and its *value*
+  offers the bundle's keys with their default texts.
+- **Preview** has a **Language** list when the report has texts in other languages. It shows the report as a reader
+  with that language sees it. A key that the language's file lacks shows the default text.
+
+The texts are saved with the report. A file that was written on the web keeps its texts, but loses the comments it
+had. Files you don't change are kept exactly as they were.
+
 ### Templates in the web Report Designer
 
 **New › Report › From a template** starts a report from a finished look: Report Designer's four templates (Cobalt,

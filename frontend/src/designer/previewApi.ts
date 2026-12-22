@@ -22,10 +22,11 @@ let seq = 0;
 
 export const previewApi = {
   /** view: whose preview this is; a newer request of the same view stops the older one on the server. */
-  page: (req: { doc: DesignerDocument; values: PreviewValues; page: number; view: string }, signal?: AbortSignal) =>
+  /** locale (RD-10.3): the language the report's texts are shown in (de, de_AT); missing for the server's. */
+  page: (req: { doc: DesignerDocument; values: PreviewValues; page: number; view: string; locale?: string }, signal?: AbortSignal) =>
     sendJson<ReportPage>('POST', `${DESIGNER_API}/preview`, {
       path: req.doc.path, fileVersion: req.doc.fileVersion, lastModified: req.doc.lastModified, document: sendable(req.doc), ...quickPart(req.doc.quickState),
-      values: req.values, page: req.page, view: req.view, seq: ++seq,
+      values: req.values, page: req.page, view: req.view, seq: ++seq, ...(req.locale ? { locale: req.locale } : {}),
     }, signal),
 };
 
@@ -62,11 +63,11 @@ function useSettled<T>(value: T, ms: number): T {
  * can use it with its own `view` and the document its dialog would produce. A new `run` number reads the data again
  * for every page.
  */
-export function useReportPreview({ doc, values, page, view, run = 0 }: { doc: DesignerDocument; values: PreviewValues; page: number; view: string; run?: number }) {
+export function useReportPreview({ doc, values, page, view, run = 0, locale = '' }: { doc: DesignerDocument; values: PreviewValues; page: number; view: string; run?: number; locale?: string }) {
   const settled = useSettled(doc, EDIT_PAUSE_MS);
   return useQuery({
-    queryKey: ['reportPreview', view, settled.path, settled.fileVersion, revision(settled), JSON.stringify(values), run, page],
-    queryFn: ({ signal }) => previewApi.page({ doc: settled, values, page, view }, signal),
+    queryKey: ['reportPreview', view, settled.path, settled.fileVersion, revision(settled), JSON.stringify(values), run, page, locale],
+    queryFn: ({ signal }) => previewApi.page({ doc: settled, values, page, view, locale }, signal),
     placeholderData: keepPreviousData, retry: false, refetchOnWindowFocus: false, staleTime: Infinity, gcTime: 60_000,
   });
 }
