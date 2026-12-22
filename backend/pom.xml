@@ -25,6 +25,9 @@
     <!-- build.sh passes the sibling pentaho-studio-common checkout's VERSION -->
     <studio-common.version>0.1.0</studio-common.version>
     <jackson.version>2.17.2</jackson.version>
+    <!-- the server's Guava and its failureaccess; build.sh reads them from the server's jars, as it does Jackson's -->
+    <guava.version>33.7.2-jre</guava.version>
+    <failureaccess.version>1.0.3</failureaccess.version>
     <pentaho.lib>/Applications/Pentaho/server/pentaho-server/tomcat/webapps/pentaho/WEB-INF/lib</pentaho.lib>
   </properties>
 
@@ -87,8 +90,8 @@
     <dependency><groupId>commons-collections</groupId><artifactId>commons-collections</artifactId><version>3.2.2</version><scope>test</scope></dependency>
     <dependency><groupId>org.apache.logging.log4j</groupId><artifactId>log4j-core</artifactId><version>2.25.5</version><scope>test</scope></dependency>
     <dependency><groupId>org.apache.commons</groupId><artifactId>commons-vfs2</artifactId><version>2.10.0</version><scope>test</scope><exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
-    <dependency><groupId>com.google.guava</groupId><artifactId>guava</artifactId><version>32.1.2-jre</version><scope>test</scope><exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
-    <dependency><groupId>com.google.guava</groupId><artifactId>failureaccess</artifactId><version>1.0.1</version><scope>test</scope></dependency>
+    <dependency><groupId>com.google.guava</groupId><artifactId>guava</artifactId><version>${guava.version}</version><scope>test</scope><exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
+    <dependency><groupId>com.google.guava</groupId><artifactId>failureaccess</artifactId><version>${failureaccess.version}</version><scope>test</scope></dependency>
   </dependencies>
 
   <build>
@@ -115,7 +118,7 @@
             <additionalClasspathElement>${pentaho.lib}/libswing-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/libformat-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/commons-vfs2-2.10.0.jar</additionalClasspathElement>
-            <additionalClasspathElement>${pentaho.lib}/guava-32.1.2-jre.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/guava-${guava.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/commons-lang3-3.18.0.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/poi-ooxml-5.5.1.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/poi-5.5.1.jar</additionalClasspathElement>
