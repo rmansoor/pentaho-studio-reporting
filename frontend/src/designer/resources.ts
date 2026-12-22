@@ -1,6 +1,7 @@
 import type { DesignerDocument, DesignerElement, DocValue } from './designerApi';
 import { CORE, IMAGE_TYPES, MAX_IMAGE_BYTES } from './paletteModel';
 import { label } from './StructurePanel';
+import { propertiesTexts as t } from '../i18n/properties';
 
 /**
  * The report's own files (RD-10.2, CWBA-268): images that elements name by their path, and resource bundles
@@ -74,18 +75,18 @@ export async function upload(file: Blob, name: string, path?: string): Promise<B
   const bundle = name.toLowerCase().endsWith(PROPERTIES);
   const style = name.toLowerCase().endsWith(STYLE_FILE);
   if (style || (path && isStyleFile({ path }))) {
-    if (!style || (path && !isStyleFile({ path }))) return { error: 'Replace a style file with a .prptstyle file' };
-    if (file.size > MAX_PROPERTIES_BYTES) return { error: `The file is larger than ${MAX_PROPERTIES_BYTES / 1024} KB` };
+    if (!style || (path && !isStyleFile({ path }))) return { error: t('files.styleReplace') };
+    if (file.size > MAX_PROPERTIES_BYTES) return { error: t('files.tooLarge', { size: `${MAX_PROPERTIES_BYTES / 1024} KB` }) };
     return { path: path ?? cleanName(name), mimeType: 'text/xml', size: file.size, $embed: { name, mimeType: 'text/xml', data: await base64(file) } };
   }
   const type = bundle ? 'text/plain' : imageType(name, file.type);
-  if (!bundle && !IMAGE_TYPES.includes(type)) return { error: 'Choose a PNG, JPEG or GIF image, a resource bundle (.properties) or a style file (.prptstyle)' };
-  if (path && isBundle({ path }) !== bundle) return { error: bundle ? 'Replace an image with an image' : 'Replace a resource bundle with a .properties file' };
+  if (!bundle && !IMAGE_TYPES.includes(type)) return { error: t('files.chooseKind') };
+  if (path && isBundle({ path }) !== bundle) return { error: t(bundle ? 'files.imageWithImage' : 'files.bundleWithBundle') };
   if (path && !bundle && !path.toLowerCase().endsWith(IMAGE_EXT[type]) && !(type === 'image/jpeg' && /\.jpe?g$/i.test(path))) {
-    return { error: `Replace ${fileName(path)} with an image of the same type` };
+    return { error: t('files.sameType', { name: fileName(path) }) };
   }
   const max = bundle ? MAX_PROPERTIES_BYTES : MAX_IMAGE_BYTES;
-  if (file.size > max) return { error: `The file is larger than ${max >= 1024 * 1024 ? `${max / (1024 * 1024)} MB` : `${max / 1024} KB`}` };
+  if (file.size > max) return { error: t('files.tooLarge', { size: max >= 1024 * 1024 ? `${max / (1024 * 1024)} MB` : `${max / 1024} KB` }) };
   let target = path;
   if (!target) {
     const clean = cleanName(name);
@@ -122,7 +123,7 @@ export function usersOf(doc: DesignerDocument, file: BundleFile, files: BundleFi
   const lastOfBundle = base !== null && !files.some((f) => f !== file && isBundle(f) && bundleBase(f.path) === base);
   const out: string[] = [];
   const whole = doc.whole ?? doc;
-  if (isStyleFile(file) && whole.stylesheet?.reference === file.path) out.push('The report\'s stylesheet');
+  if (isStyleFile(file) && whole.stylesheet?.reference === file.path) out.push(t('files.stylesheet'));
   walk(whole.report, (e) => {
     const hit = Object.entries(e.attributes ?? {}).some(([, attrs]) => Object.entries(attrs ?? {}).some(([name, v]) => {
       if (v === file.path) return true;

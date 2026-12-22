@@ -3,6 +3,7 @@ import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { afterEdit } from './dataChange';
 import type { CdaQuery, DataSource, DesignerDocument } from './designerApi';
 import type { Op, Edited } from './ops';
+import { sourcesTexts as t } from '../i18n/sources';
 import { cdaIdReason, cdaPathReason, newCdaSource, nameReason, sqlEditOp } from './dataSources';
 
 const field = 'h-8 w-full rounded border px-2 text-sm';
@@ -40,42 +41,42 @@ export function CdaEditor({ doc, sourceId, edit, onClose }: {
       const w = cdaIdReason(e.id) ?? e.parameters.map((p) => nameReason(p.field, []) ?? cdaIdReason(p.name)).find(Boolean) ?? null;
       if (w) {
         setActive(name);
-        return toast(`${name}: ${w}`, 'error');
+        return toast(t('common.named', { name, problem: w }), 'error');
       }
     }
     afterEdit(edit(sqlEditOp(r, { ...src, cda: { ...cda, path: cda.path.trim() } }, {})), onClose);
   };
   const setParam = (i: number, p: { field: string; name: string }) => setQ({ ...q, parameters: q.parameters.map((x, j) => (j === i ? p : x)) });
   return (
-    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={sourceId === 'new' ? 'New CDA data source' : `CDA data source: ${src.label}`} width={720}
-      description="Queries of a CDA file in the repository, run by this server's CDA plugin as you."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={apply} disabled={remote}>Apply</Button></>}>
-      {remote && <p role="note" className="mb-2 text-xs text-[#7a5300]">This CDA data source calls another server, which the web designer doesn't do; edit it in Report Designer.</p>}
+    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={sourceId === 'new' ? t('cda.newTitle') : t('cda.title', { name: src.label })} width={720}
+      description={t('cda.description')}
+      footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button onClick={apply} disabled={remote}>{t('common.apply')}</Button></>}>
+      {remote && <p role="note" className="mb-2 text-xs text-[#7a5300]">{t('cda.remote')}</p>}
       <fieldset disabled={remote}>
-        <label className="mb-1 block text-xs font-medium" htmlFor="cda-path">CDA file</label>
+        <label className="mb-1 block text-xs font-medium" htmlFor="cda-path">{t('cda.file')}</label>
         <input id="cda-path" aria-invalid={!!why} className={cx(field, why ? 'border-danger' : 'border-line')} value={cda.path ?? ''} placeholder="/public/sales/orders.cda"
           onChange={(e) => setSrc({ ...src, cda: { ...cda, path: e.target.value } })} />
-        <p className={cx('mb-3 mt-1 text-[11px]', why ? 'text-danger' : 'text-ink-faint')}>{why ?? 'A repository file; web addresses aren\'t used.'}</p>
+        <p className={cx('mb-3 mt-1 text-[11px]', why ? 'text-danger' : 'text-ink-faint')}>{why ?? t('cda.fileHint')}</p>
         {src.queries.length > 1 && (
-          <div role="tablist" aria-label="Queries" className="mb-2 flex flex-wrap gap-1">
+          <div role="tablist" aria-label={t('common.queries')} className="mb-2 flex flex-wrap gap-1">
             {src.queries.map((name) => (
               <button key={name} type="button" role="tab" aria-selected={name === active} onClick={() => setActive(name)}
                 className={cx('rounded px-2 py-1 text-xs', name === active ? 'bg-accent-soft font-medium text-accent-strong' : 'hover:bg-sunken')}>{name}</button>
             ))}
           </div>
         )}
-        <label className="mb-1 block text-xs font-medium" htmlFor="cda-id">Query id in the CDA file, for {active}</label>
+        <label className="mb-1 block text-xs font-medium" htmlFor="cda-id">{t('cda.queryId', { name: active })}</label>
         <input id="cda-id" className={cx(field, 'border-line')} value={q.id} placeholder="1" onChange={(e) => setQ({ ...q, id: e.target.value })} />
-        <h4 className="mb-1 mt-3 flex items-center justify-between text-xs font-medium">Parameters
-          <button type="button" className="text-[11px] text-ink-faint hover:text-ink" onClick={() => setQ({ ...q, parameters: [...q.parameters, { field: '', name: '' }] })}>Add a parameter</button>
+        <h4 className="mb-1 mt-3 flex items-center justify-between text-xs font-medium">{t('cda.parameters')}
+          <button type="button" className="text-[11px] text-ink-faint hover:text-ink" onClick={() => setQ({ ...q, parameters: [...q.parameters, { field: '', name: '' }] })}>{t('cda.addParameter')}</button>
         </h4>
-        {q.parameters.length === 0 && <p className="text-[11px] text-ink-faint">None: the CDA file's defaults are used.</p>}
+        {q.parameters.length === 0 && <p className="text-[11px] text-ink-faint">{t('cda.noParameters')}</p>}
         {q.parameters.map((p, i) => (
           <div key={i} className="mb-1 grid grid-cols-[1fr_1fr_auto] gap-2">
-            <input aria-label={`Parameter ${i + 1} name`} className={cx(field, 'border-line')} value={p.name} placeholder="CDA parameter" onChange={(e) => setParam(i, { ...p, name: e.target.value })} />
-            <input aria-label={`Parameter ${i + 1} field`} className={cx(field, 'border-line')} value={p.field} placeholder="Report field or parameter" list="cda-fields"
+            <input aria-label={t('cda.parameterName', { n: i + 1 })} className={cx(field, 'border-line')} value={p.name} placeholder={t('cda.cdaParameter')} onChange={(e) => setParam(i, { ...p, name: e.target.value })} />
+            <input aria-label={t('cda.parameterField', { n: i + 1 })} className={cx(field, 'border-line')} value={p.field} placeholder={t('cda.reportField')} list="cda-fields"
               onChange={(e) => setParam(i, { ...p, field: e.target.value })} />
-            <button type="button" aria-label={`Remove parameter ${i + 1}`} className="text-xs text-ink-faint hover:text-danger" onClick={() => setQ({ ...q, parameters: q.parameters.filter((_, j) => j !== i) })}>Remove</button>
+            <button type="button" aria-label={t('cda.removeParameter', { n: i + 1 })} className="text-xs text-ink-faint hover:text-danger" onClick={() => setQ({ ...q, parameters: q.parameters.filter((_, j) => j !== i) })}>{t('cda.remove')}</button>
           </div>
         ))}
         <datalist id="cda-fields">{doc.parameters.map((p) => <option key={p.name} value={p.name} />)}</datalist>

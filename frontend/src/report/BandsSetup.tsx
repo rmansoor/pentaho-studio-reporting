@@ -2,24 +2,16 @@ import { useState } from 'react';
 import { Button, Field, Select, Toggle, inputCls } from '@studio/common/components/ui';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import type { BandPages, BandSlot, BandToken, PageBand, ReportBands } from '@studio/common/lib/types';
+import { reportEditorsTexts as t } from '../i18n/reportEditors';
 
-export const TOKENS: { value: BandToken; label: string }[] = [
+/** The slot contents, labelled in the user's language when read (CWBA-54). */
+const token = (value: Exclude<BandToken, 'none'>) => ({ value, get label() { return t(`bands.tokens.${value}`); } });
+export const TOKENS: { readonly value: BandToken; readonly label: string }[] = [
   { value: 'none', label: '—' },
-  { value: 'text', label: 'Text…' },
-  { value: 'title', label: 'Report title' },
-  { value: 'page', label: 'Page X of Y' },
-  { value: 'date', label: 'Run date' },
-  { value: 'datetime', label: 'Run date & time' },
-  { value: 'user', label: 'User' },
-  { value: 'filters', label: 'Filters used' },
+  ...(['text', 'title', 'page', 'date', 'datetime', 'user', 'filters'] as const).map(token),
 ];
-const PAGES: { value: BandPages; label: string }[] = [
-  { value: 'all', label: 'Every page' },
-  { value: 'first', label: 'First page only' },
-  { value: 'last', label: 'Last page only' },
-  { value: 'notFirst', label: 'All but the first' },
-  { value: 'notLast', label: 'All but the last' },
-];
+const PAGES = (): { value: BandPages; label: string }[] =>
+  (['all', 'first', 'last', 'notFirst', 'notLast'] as const).map((value) => ({ value, label: t(`bands.pages.${value}`) }));
 const NONE: BandSlot = { token: 'none' };
 /** Sensible starting points when a band is switched on. */
 export const DEFAULT_HEADER: PageBand = { left: { token: 'title' }, center: NONE, right: { token: 'date' }, pages: 'notFirst' };
@@ -36,19 +28,19 @@ export function BandsSetup({ bands, onChange }: { bands: ReportBands | undefined
   };
   return (
     <fieldset className="mt-3 rounded-lg border border-line p-2">
-      <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Title &amp; page bands</legend>
-      <Toggle checked={b.title} onChange={(title) => set({ title })} label="Title band (title, subtitle, logo)" />
+      <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('bands.legend')}</legend>
+      <Toggle checked={b.title} onChange={(title) => set({ title })} label={t('bands.titleBand')} />
       {b.title && (
         <div className="mb-2 flex items-center gap-1 text-xs">
-          <span className="min-w-0 flex-1 truncate text-ink-soft" title={b.logo}>{b.logo ? b.logo.split('/').pop() : 'No logo'}</span>
-          <Button size="sm" variant="ghost" onClick={() => setPickLogo(true)}>{b.logo ? 'Change' : 'Choose logo…'}</Button>
-          {b.logo && <Button size="sm" variant="ghost" onClick={() => set({ logo: undefined })}>Remove</Button>}
+          <span className="min-w-0 flex-1 truncate text-ink-soft" title={b.logo}>{b.logo ? b.logo.split('/').pop() : t('bands.noLogo')}</span>
+          <Button size="sm" variant="ghost" onClick={() => setPickLogo(true)}>{b.logo ? t('bands.change') : t('bands.chooseLogo')}</Button>
+          {b.logo && <Button size="sm" variant="ghost" onClick={() => set({ logo: undefined })}>{t('common.remove')}</Button>}
         </div>
       )}
-      <BandEditor label="Page header" band={b.header} fallback={DEFAULT_HEADER} onChange={(header) => set({ header })} />
-      <BandEditor label="Page footer" band={b.footer} fallback={DEFAULT_FOOTER} onChange={(footer) => set({ footer })} />
-      <p className="mt-1 text-[11px] text-ink-faint">Page header and footer print in PDF and the print layout, and as the Excel print header/footer.</p>
-      <FileDialog open={pickLogo} onOpenChange={setPickLogo} mode="open" extensions={['png', 'jpg', 'jpeg', 'gif']} title="Choose a logo" onChoose={(logo) => { set({ logo }); setPickLogo(false); }} />
+      <BandEditor label={t('bands.pageHeader')} band={b.header} fallback={DEFAULT_HEADER} onChange={(header) => set({ header })} />
+      <BandEditor label={t('bands.pageFooter')} band={b.footer} fallback={DEFAULT_FOOTER} onChange={(footer) => set({ footer })} />
+      <p className="mt-1 text-[11px] text-ink-faint">{t('bands.printNote')}</p>
+      <FileDialog open={pickLogo} onOpenChange={setPickLogo} mode="open" extensions={['png', 'jpg', 'jpeg', 'gif']} title={t('bands.logoTitle')} onChoose={(logo) => { set({ logo }); setPickLogo(false); }} />
     </fieldset>
   );
 }
@@ -61,16 +53,16 @@ function BandEditor({ label, band, fallback, onChange }: { label: string; band: 
         <div className="ml-1 space-y-1 border-l border-line pl-2">
           {SIDES.map((side) => (
             <div key={side} className="grid grid-cols-[3.2rem_1fr] items-center gap-1 text-[11px] capitalize text-ink-soft">
-              {side}
+              {t(`bands.side.${side}`)}
               <div className="flex gap-1">
-                <Select value={band[side].token} onChange={(t) => onChange({ ...band, [side]: { token: t as BandToken, text: band[side].text } })} options={TOKENS} />
+                <Select value={band[side].token} onChange={(t) => onChange({ ...band, [side]: { token: t as BandToken, text: band[side].text } })} options={TOKENS.map(({ value, label }) => ({ value, label }))} />
                 {band[side].token === 'text' && (
-                  <input className={inputCls} aria-label={`${label} ${side} text`} value={band[side].text ?? ''} placeholder="Text, {prompt:id}, {field:name}" onChange={(e) => onChange({ ...band, [side]: { token: 'text', text: e.target.value } })} />
+                  <input className={inputCls} aria-label={t('bands.slotText', { band: label, side: t(`bands.side.${side}`) })} value={band[side].text ?? ''} placeholder={t('bands.slotPlaceholder', { tokens: '{prompt:id}, {field:name}' })} onChange={(e) => onChange({ ...band, [side]: { token: 'text', text: e.target.value } })} />
                 )}
               </div>
             </div>
           ))}
-          <Field label="Prints on"><Select value={band.pages} onChange={(p) => onChange({ ...band, pages: p as BandPages })} options={PAGES} /></Field>
+          <Field label={t('bands.printsOn')}><Select value={band.pages} onChange={(p) => onChange({ ...band, pages: p as BandPages })} options={PAGES()} /></Field>
         </div>
       )}
     </div>

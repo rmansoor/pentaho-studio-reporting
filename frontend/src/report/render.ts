@@ -1,19 +1,19 @@
 import { pluginApi, send } from '@studio/common/lib/api';
 import type { ReportSpec } from '@studio/common/lib/types';
+import { reportTexts as t } from '../i18n/report';
 
 /** Formats the Pentaho Reporting engine renders (CWBA-88): every export goes through the same compiled report. */
 export type RenderFormat = 'pdf' | 'xlsx' | 'rtf' | 'csv' | 'html' | 'prpt';
 
-export const RENDER_FORMATS: { format: RenderFormat; label: string }[] = [
-  { format: 'pdf', label: 'PDF' },
-  { format: 'xlsx', label: 'Excel (.xlsx)' },
-  { format: 'rtf', label: 'Word (.rtf)' },
-  { format: 'csv', label: 'CSV' },
-  { format: 'html', label: 'Web page (HTML)' },
-];
+type Shown = Exclude<RenderFormat, 'prpt'>;
+/** A format's label in the user's language, read when shown (CWBA-54); PDF and CSV are names. */
+const labelOf = (format: Shown): string => (format === 'xlsx' || format === 'rtf' || format === 'html' ? t(`formats.${format}`) : format.toUpperCase());
+const SHOWN: Shown[] = ['pdf', 'xlsx', 'rtf', 'csv', 'html'];
+
+export const RENDER_FORMATS: { readonly format: RenderFormat; readonly label: string }[] = SHOWN.map((format) => ({ format, get label() { return labelOf(format); } }));
 
 /** Formats a scheduled report can be delivered in (rendered by the same engine, CWBA-90). */
-export const SCHEDULE_FORMATS = RENDER_FORMATS.map(({ format, label }) => ({ value: format as Exclude<RenderFormat, 'prpt'>, label }));
+export const SCHEDULE_FORMATS: { readonly value: Shown; readonly label: string }[] = SHOWN.map((value) => ({ value, get label() { return labelOf(value); } }));
 
 /**
  * Renders a report through the engine: POST {plugin}/report/render/{format} with the report (including its
@@ -37,7 +37,7 @@ export async function renderReport(format: RenderFormat, file: ReportSpec, param
     } catch {
       /* text */
     }
-    throw new Error(msg || `Rendering failed (${res.status})`);
+    throw new Error(msg || t('render.failed', { status: String(res.status) }));
   }
   const pages = Number(res.headers.get('X-Page-Count') ?? '') || undefined;
   return { blob: await res.blob(), pages };
@@ -48,7 +48,7 @@ export async function exportReport(format: RenderFormat, file: ReportSpec, param
   const { blob } = await renderReport(format, file, params);
   const href = URL.createObjectURL(blob);
   if (format === 'html') {
-    if (!window.open(href, '_blank')) throw new Error('Allow pop-ups to open the report');
+    if (!window.open(href, '_blank')) throw new Error(t('render.popups'));
   } else {
     const a = document.createElement('a');
     a.href = href;

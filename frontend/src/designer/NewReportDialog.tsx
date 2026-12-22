@@ -12,6 +12,7 @@ import { readableModel } from '../report/newOnModel';
 import { designerApi, type DataSource } from './designerApi';
 import { startMqlSource } from './dataSources';
 import { quickApi } from './quickApi';
+import { elementsTexts as tx } from '../i18n/elements';
 
 type Kind = 'quick' | 'blank' | 'template';
 type Data = { model: ModelRef } | { source: ReportSource } | null;
@@ -55,7 +56,7 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
     if (m) pick({ model: m });
   }, [open, usedWanted, wanted, models.data]);
   const ready = chosen === 'blank' || (chosen === 'template' ? !!template : !!data && picked.length > 0);
-  const title = chosen === 'template' ? templates.data?.templates.find((t) => t.id === template)?.name ?? '' : data && 'model' in data ? data.model.name : data ? 'Query' : '';
+  const title = chosen === 'template' ? templates.data?.templates.find((t) => t.id === template)?.name ?? '' : data && 'model' in data ? data.model.name : data ? tx('newReport.query') : '';
   const done = () => { setNaming(false); setData(null); setPicked([]); setKind(null); setTemplate(null); onClose(); };
   const create = async (path: string) => {
     setNaming(false);
@@ -87,38 +88,38 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
   );
   return (
     <>
-      <Modal open={open && !naming && !queryOpen} onOpenChange={(o) => { if (!o) done(); }} title="New report" description="You can switch between Quick and Designer later." width={640}
-        footer={<><Button variant="ghost" onClick={done}>Cancel</Button><Button variant="primary" disabled={!ready} onClick={() => setNaming(true)}>Create report</Button></>}>
-        <div role="radiogroup" aria-label="How to start" className="flex gap-3">
-          {option('quick', <Table2 size={20} />, 'Quick report', 'Choose fields and get a finished table with groups and totals.', on.data === false ? 'Quick reports as .prpt files aren’t turned on on this server.' : undefined)}
-          {option('blank', <LayoutTemplate size={20} />, 'Blank canvas', 'Place texts, fields, charts and images yourself. Good for forms, letters and special layouts.')}
-          {option('template', <Palette size={20} />, 'From a template', 'Start from a finished look: Report Designer’s templates, or your organisation’s.')}
+      <Modal open={open && !naming && !queryOpen} onOpenChange={(o) => { if (!o) done(); }} title={tx('newReport.title')} description={tx('newReport.description')} width={640}
+        footer={<><Button variant="ghost" onClick={done}>{tx('newReport.cancel')}</Button><Button variant="primary" disabled={!ready} onClick={() => setNaming(true)}>{tx('newReport.create')}</Button></>}>
+        <div role="radiogroup" aria-label={tx('newReport.howToStart')} className="flex gap-3">
+          {option('quick', <Table2 size={20} />, tx('newReport.quick'), tx('newReport.quickText'), on.data === false ? tx('newReport.quickOff') : undefined)}
+          {option('blank', <LayoutTemplate size={20} />, tx('newReport.blank'), tx('newReport.blankText'))}
+          {option('template', <Palette size={20} />, tx('newReport.template'), tx('newReport.templateText'))}
         </div>
         {chosen === 'template' ? (
           <>
-            <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Template</div>
-            {templates.isLoading && <Spinner label="Loading templates…" />}
+            <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{tx('newReport.templateHeading')}</div>
+            {templates.isLoading && <Spinner label={tx('newReport.loadingTemplates')} />}
             {templates.error && <ErrorBox error={templates.error} />}
-            <div role="listbox" aria-label="Template" className="mt-1 grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
+            <div role="listbox" aria-label={tx('newReport.templateHeading')} className="mt-1 grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
               {templates.data?.templates.map((t) => (
                 <button key={t.id} type="button" role="option" aria-selected={template === t.id} onClick={() => setTemplate(t.id)}
                   className={cx('flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm', template === t.id ? 'border-accent bg-accent-soft/40' : 'border-line')}>
-                  <Palette size={16} className="shrink-0 text-accent" /><span className="min-w-0"><span className="block truncate">{t.name}</span><span className="block truncate text-xs text-ink-soft">{t.shipped ? 'Report Designer template' : templates.data?.folder}</span></span>
+                  <Palette size={16} className="shrink-0 text-accent" /><span className="min-w-0"><span className="block truncate">{t.name}</span><span className="block truncate text-xs text-ink-soft">{t.shipped ? tx('newReport.shipped') : templates.data?.folder}</span></span>
                 </button>
               ))}
             </div>
-            <p className="mt-2 text-xs text-ink-soft">The report starts as the template is, with its sample query; change the data in Designer’s Data tab.</p>
+            <p className="mt-2 text-xs text-ink-soft">{tx('newReport.templateNote')}</p>
           </>
         ) : <>
-        <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Data</div>
-        {unavailable && <p role="alert" className="mt-1 text-sm text-[#7a5300]">The model {wanted?.model} in {wanted?.domain} isn't one you can report on; choose another.</p>}
-        <div role="listbox" aria-label="Data" className="mt-1 grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
+        <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{tx('newReport.data')}</div>
+        {unavailable && <p role="alert" className="mt-1 text-sm text-[#7a5300]">{tx('newReport.unavailable', { model: wanted?.model, domain: wanted?.domain })}</p>}
+        <div role="listbox" aria-label={tx('newReport.data')} className="mt-1 grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
           {chosen === 'blank' && (
             <button type="button" role="option" aria-selected={data === null} onClick={() => pick(null)} className={cx('flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm', data === null ? 'border-accent bg-accent-soft/40' : 'border-line')}>
-              <FileText size={16} className="text-ink-soft" /> No data yet
+              <FileText size={16} className="text-ink-soft" /> {tx('newReport.noData')}
             </button>
           )}
-          {models.isLoading && <Spinner label="Loading models…" />}
+          {models.isLoading && <Spinner label={tx('newReport.loadingModels')} />}
           {models.error && <ErrorBox error={models.error} />}
           {models.data?.map((m) => {
             const sel = !!data && 'model' in data && data.model.domain === m.domain && data.model.model === m.model;
@@ -132,16 +133,16 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
         </div>
         {chosen === 'quick' && sources.data?.author && (
           <div className="mt-2 flex items-center gap-2 text-sm">
-            <Button size="sm" variant="ghost" onClick={() => setQueryOpen(true)}>Report on a query (approved SQL or OLAP source)…</Button>
-            {data && 'source' in data && <span className="text-ink-soft">Query chosen</span>}
+            <Button size="sm" variant="ghost" onClick={() => setQueryOpen(true)}>{tx('newReport.onQuery')}</Button>
+            {data && 'source' in data && <span className="text-ink-soft">{tx('newReport.queryChosen')}</span>}
           </div>
         )}
         {chosen === 'quick' && data && (
           <>
-            <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Fields</div>
-            {model.isLoading && <Spinner label="Loading fields…" />}
+            <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{tx('newReport.fields')}</div>
+            {model.isLoading && <Spinner label={tx('newReport.loadingFields')} />}
             {model.error && <ErrorBox error={model.error} />}
-            <div role="group" aria-label="Fields" className="mt-1 grid max-h-48 gap-x-4 overflow-auto sm:grid-cols-2">
+            <div role="group" aria-label={tx('newReport.fields')} className="mt-1 grid max-h-48 gap-x-4 overflow-auto sm:grid-cols-2">
               {fields.map((f) => (
                 <label key={f.id} className="flex items-center gap-2 py-0.5 text-sm">
                   <input type="checkbox" checked={picked.includes(f.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, f.id] : p.filter((x) => x !== f.id)))} />
@@ -149,14 +150,14 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
                 </label>
               ))}
             </div>
-            {fields.length > 0 && picked.length === 0 && <p className="mt-1 text-xs text-ink-soft">Choose the fields to start with; you can add, group and sort in Quick.</p>}
+            {fields.length > 0 && picked.length === 0 && <p className="mt-1 text-xs text-ink-soft">{tx('newReport.chooseFields')}</p>}
           </>
         )}
-        {chosen === 'blank' && <p className="mt-2 text-xs text-ink-soft">SQL queries, cubes and typed-in tables are added in Designer’s Data tab.</p>}
+        {chosen === 'blank' && <p className="mt-2 text-xs text-ink-soft">{tx('newReport.blankNote')}</p>}
         </>}
       </Modal>
       <SourceDialog open={queryOpen} onClose={() => setQueryOpen(false)} source={null} onSave={(source) => { setQueryOpen(false); pick({ source }); }} />
-      <FileDialog open={naming} onOpenChange={(o) => { if (!o) setNaming(false); }} mode="save" extensions={['prpt']} title="Save the new report" defaultName={`${title || 'New report'}.prpt`} onChoose={(p) => void create(p)} />
+      <FileDialog open={naming} onOpenChange={(o) => { if (!o) setNaming(false); }} mode="save" extensions={['prpt']} title={tx('newReport.saveTitle')} defaultName={`${title || tx('newReport.title')}.prpt`} onChoose={(p) => void create(p)} />
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { crosstabLabel } from './crosstab';
 import type { DesignerDocument, DesignerElement, ParameterMapping } from './designerApi';
 import { newElement } from './ops';
+import { elementsTexts as t } from '../i18n/elements';
 
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
 /** RD-11.1 (CWBA-270): a table of contents and an index are sub-reports whose rows the engine collects as the report runs. */
@@ -50,9 +51,9 @@ export function pathTo(doc: DesignerDocument, focus: string | null): DesignerEle
 export function subReportLabel(el: DesignerElement): string {
   if (el.crosstab) return crosstabLabel(el);
   if (el.name && !el.name.startsWith('anonymous')) return el.name;
-  if (el.type === TOC) return 'Table of contents';
-  if (el.type === INDEX) return 'Index';
-  return el.query ? `Sub-report (${el.query})` : 'Sub-report';
+  if (el.type === TOC) return t('subreports.toc');
+  if (el.type === INDEX) return t('subreports.index');
+  return el.query ? t('subreports.withQuery', { query: el.query }) : t('subreports.plain');
 }
 
 /** Root-level bands a banded sub-report can follow (Report Designer's choices). */
@@ -130,13 +131,13 @@ export function mappingsReason(list: ParameterMapping[], imports: boolean, store
   const targets = new Set<string>();
   for (const m of list) {
     const target = imports ? m.alias : m.name;
-    if (targets.has(target) && target) return `Two ${imports ? 'imports' : 'exports'} set ${target}`;
+    if (targets.has(target) && target) return t(imports ? 'subreports.reasons.twoImports' : 'subreports.reasons.twoExports', { target });
     targets.add(target);
     if (stored.some((s) => s.name === m.name && s.alias === m.alias)) continue;
-    if (!m.name.trim() || !m.alias.trim()) return `Each ${imports ? 'import' : 'export'} needs a field of the parent and one of the sub-report`;
-    if ((m.name === '*') !== (m.alias === '*')) return '* stands for every field; use the checkbox instead';
-    if (!imports && (m.name === '*' || m.name !== m.alias)) return m.name === '*' ? "Choose the fields to export; every field can't be exported" : `The parent reads ${m.alias} under that name; it can't be renamed to ${m.name}`;
-    if (target.startsWith('env::')) return `${target} is a system value; it can be read, not set`;
+    if (!m.name.trim() || !m.alias.trim()) return t(imports ? 'subreports.reasons.importNeeds' : 'subreports.reasons.exportNeeds');
+    if ((m.name === '*') !== (m.alias === '*')) return t('subreports.reasons.star');
+    if (!imports && (m.name === '*' || m.name !== m.alias)) return m.name === '*' ? t('subreports.reasons.allExport') : t('subreports.reasons.rename', { alias: m.alias, name: m.name });
+    if (target.startsWith('env::')) return t('subreports.reasons.system', { target });
   }
   return null;
 }

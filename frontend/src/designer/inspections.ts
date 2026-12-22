@@ -1,5 +1,6 @@
 import type { FormulaCheck } from '@studio/common/report/FormulaPanel';
 import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
+import { designerTexts as tx } from '../i18n/designer';
 
 /**
  * RD-12.3 (CWBA-273): the inspections panel. It lists what will go wrong when the report runs, or what is likely a
@@ -16,13 +17,9 @@ export interface Inspection {
   message: string;
 }
 
-export const KIND_LABEL: Record<InspectionKind, string> = {
-  field: 'Missing fields',
-  formula: 'Formulas',
-  overlap: 'Overlapping elements',
-  deprecated: 'Deprecated',
-  resource: 'Missing files',
-};
+/** Each kind's heading, in the user's language when read (CWBA-54). */
+export const KIND_LABEL: Record<InspectionKind, string> = Object.defineProperties({} as Record<InspectionKind, string>,
+  Object.fromEntries((['field', 'formula', 'overlap', 'deprecated', 'resource'] as const).map((k) => [k, { enumerable: true, get: () => tx(`checks.kind.${k}`) }])));
 
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
 /** The sub-report's own parts (content.xml…) are written by the engine, not chosen by the author. */
@@ -60,14 +57,14 @@ export function formulasIn(report: DesignerElement): FormulaUse[] {
     if (typeof f === 'string' && f.trim()) out.push({ id, what, formula: f });
   };
   for (const e of elements(report)) {
-    for (const [name, x] of Object.entries(e.styleExpressions ?? {})) add(e.id, `the style ${name}`, formulaOf(x));
+    for (const [name, x] of Object.entries(e.styleExpressions ?? {})) add(e.id, tx('checks.style', { name }), formulaOf(x));
     for (const attrs of Object.values(e.attributeExpressions ?? {})) {
-      for (const [name, x] of Object.entries(attrs ?? {})) add(e.id, `the attribute ${name}`, formulaOf(x));
+      for (const [name, x] of Object.entries(attrs ?? {})) add(e.id, tx('checks.attribute', { name }), formulaOf(x));
     }
     // a formula kept as an attribute's value (a table of contents' title-formula, an index's data-formula)
-    for (const [name, v] of Object.entries(e.attributes?.[CORE] ?? {})) if (name.endsWith('formula')) add(e.id, `the attribute ${name}`, v);
+    for (const [name, v] of Object.entries(e.attributes?.[CORE] ?? {})) if (name.endsWith('formula')) add(e.id, tx('checks.attribute', { name }), v);
   }
-  for (const f of report.expressions ?? []) add(report.id, `the function ${f.name ?? f.class}`, formulaOf(f));
+  for (const f of report.expressions ?? []) add(report.id, tx('checks.function', { name: f.name ?? f.class }), formulaOf(f));
   return out;
 }
 
@@ -109,9 +106,9 @@ export function inspect(input: InspectInput): Inspection[] {
   if (input.fields) {
     for (const e of els) {
       const f = e.attributes?.[CORE]?.field;
-      if (typeof f === 'string' && f && !known(input, extra, f)) out.push({ id: e.id, kind: 'field', message: `${label(e)} shows ${f}, which the report doesn't have` });
+      if (typeof f === 'string' && f && !known(input, extra, f)) out.push({ id: e.id, kind: 'field', message: tx('checks.shows', { element: label(e), field: f }) });
       for (const g of e.type === 'relational-group' ? e.fields ?? [] : []) {
-        if (!known(input, extra, g)) out.push({ id: e.id, kind: 'field', message: `The group${e.name ? ` ${e.name}` : ''} is by ${g}, which the report doesn't have` });
+        if (!known(input, extra, g)) out.push({ id: e.id, kind: 'field', message: e.name ? tx('checks.namedGroupBy', { name: e.name, field: g }) : tx('checks.groupBy', { field: g }) });
       }
     }
   }
@@ -123,7 +120,7 @@ export function inspect(input: InspectInput): Inspection[] {
     if (!c) continue;
     const where = use.id === report.id ? use.what : `${label(els.find((e) => e.id === use.id) ?? report)}: ${use.what}`;
     if (!c.ok) {
-      out.push({ id: use.id, kind: 'formula', message: `${where}: ${c.error?.message ?? "the formula can't be read"}` });
+      out.push({ id: use.id, kind: 'formula', message: tx('checks.formulaError', { where, message: c.error?.message ?? tx('checks.unreadable') }) });
       continue;
     }
     if (!input.fields) continue;
@@ -131,13 +128,13 @@ export function inspect(input: InspectInput): Inspection[] {
       const key = `${use.id}|${use.what}|${r}`;
       if (!seen.has(key) && !known(input, extra, r)) {
         seen.add(key);
-        out.push({ id: use.id, kind: 'field', message: `${where} reads ${r}, which the report doesn't have` });
+        out.push({ id: use.id, kind: 'field', message: tx('checks.reads', { where, field: r }) });
       }
     }
   }
 
   // elements on top of each other
-  for (const e of els) if (input.overlaps.has(e.id)) out.push({ id: e.id, kind: 'overlap', message: `${label(e)} overlaps another element in its band` });
+  for (const e of els) if (input.overlaps.has(e.id)) out.push({ id: e.id, kind: 'overlap', message: tx('checks.overlapping', { element: label(e) }) });
 
   // deprecated element types, attributes and styles in use
   if (input.md) {
@@ -150,27 +147,27 @@ export function inspect(input: InspectInput): Inspection[] {
     const styles = new Map((input.md.styles ?? []).map((s) => [s.name, s]));
     for (const e of els) {
       const t = types.get(e.type);
-      if (t?.deprecated) out.push({ id: e.id, kind: 'deprecated', message: `${label(e)}: this element type is deprecated` });
+      if (t?.deprecated) out.push({ id: e.id, kind: 'deprecated', message: tx('checks.deprecatedType', { element: label(e) }) });
       const attrs = new Map((t?.attributes ?? []).map((a) => [`${a.namespace}|${a.name}`, a]));
       for (const [ns, values] of Object.entries(e.attributes ?? {})) {
         for (const [name, v] of Object.entries(values ?? {})) {
-          if (v !== null && v !== undefined && attrs.get(`${ns}|${name}`)?.deprecated) out.push({ id: e.id, kind: 'deprecated', message: `${label(e)}: the attribute ${name} is deprecated` });
+          if (v !== null && v !== undefined && attrs.get(`${ns}|${name}`)?.deprecated) out.push({ id: e.id, kind: 'deprecated', message: tx('checks.deprecatedAttribute', { element: label(e), name }) });
         }
       }
       for (const [name, v] of Object.entries(e.styles ?? {})) {
-        if (v !== null && v !== undefined && styles.get(name)?.deprecated) out.push({ id: e.id, kind: 'deprecated', message: `${label(e)}: the style ${name} is deprecated` });
+        if (v !== null && v !== undefined && styles.get(name)?.deprecated) out.push({ id: e.id, kind: 'deprecated', message: tx('checks.deprecatedStyle', { element: label(e), name }) });
       }
       // an expression computing a style or attribute with a deprecated type
       const exprs = [...Object.entries(e.styleExpressions ?? {}), ...Object.values(e.attributeExpressions ?? {}).flatMap((a) => Object.entries(a ?? {}))];
       for (const [name, x] of exprs) {
         const t = deprecatedExpression(classOf(x));
-        if (t) out.push({ id: e.id, kind: 'deprecated', message: `${label(e)}: ${name} is computed by ${t}, which is deprecated` });
+        if (t) out.push({ id: e.id, kind: 'deprecated', message: tx('checks.deprecatedComputed', { element: label(e), name, type: t }) });
       }
     }
     // the report's functions
     for (const f of report.expressions ?? []) {
       const t = deprecatedExpression(f.class);
-      if (t) out.push({ id: report.id, kind: 'deprecated', message: `The function ${f.name ?? t} is ${/^[aeiou]/i.test(t) ? 'an' : 'a'} ${t}, which is deprecated` });
+      if (t) out.push({ id: report.id, kind: 'deprecated', message: tx(/^[aeiou]/i.test(t) ? 'checks.deprecatedFunctionAn' : 'checks.deprecatedFunctionA', { name: f.name ?? t, type: t }) });
     }
   }
 
@@ -180,7 +177,7 @@ export function inspect(input: InspectInput): Inspection[] {
       for (const [ns, values] of Object.entries(e.attributes ?? {})) {
         for (const [name, v] of Object.entries(values ?? {})) {
           const path = resourceOf(v);
-          if (path && !STRUCTURE.has(`${ns}|${name}`) && !input.files.has(path)) out.push({ id: e.id, kind: 'resource', message: `${label(e)} uses ${path}, which isn't one of the report's files` });
+          if (path && !STRUCTURE.has(`${ns}|${name}`) && !input.files.has(path)) out.push({ id: e.id, kind: 'resource', message: tx('checks.missingFile', { element: label(e), path }) });
         }
       }
     }

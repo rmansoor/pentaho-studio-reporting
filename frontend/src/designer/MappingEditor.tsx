@@ -6,6 +6,7 @@ import { Button, Modal, toast } from '@studio/common/components/ui';
 import { fieldsApi, type DesignerDocument, type ParameterMapping, type ReportField } from './designerApi';
 import { isUnsaved, mappingsReason, parentReport, passesAll } from './subreports';
 import type { Op, Edited } from './ops';
+import { sourcesTexts as t } from '../i18n/sources';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
 const EVERY: ParameterMapping = { name: '*', alias: '*' };
@@ -42,16 +43,16 @@ export function MappingEditor({ doc, open, edit, onClose }: { doc: DesignerDocum
   };
   const unread = theirs.error || ours.error || isUnsaved(doc.focus) || isUnsaved(parentId);
   return (
-    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title="Sub-report parameters" width={720}
-      description="Import a field of the parent to use it in this sub-report, for example as ${NAME} in its query. Export one to use it in the parent, after the sub-report."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={apply}>Apply</Button></>}>
+    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={t('mapping.title')} width={720}
+      description={t('mapping.description', { example: '${NAME}' })}
+      footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button onClick={apply}>{t('common.apply')}</Button></>}>
       <div className="flex flex-col gap-5">
-        {unread && <p className="text-xs text-ink-faint">Some fields can't be listed until the report is saved and its queries run; type their names.</p>}
-        <Mappings title="Imports" every="Import every field of the parent" list={imports} set={setImports}
-          from={{ label: "Parent's field", key: 'name', fields: theirs.data?.fields }} to={{ label: 'Name in this sub-report', key: 'alias' }} />
+        {unread && <p className="text-xs text-ink-faint">{t('mapping.unread')}</p>}
+        <Mappings title={t('mapping.imports')} add={t('mapping.import')} every={t('mapping.importEvery')} list={imports} set={setImports}
+          from={{ label: t('mapping.parentField'), key: 'name', fields: theirs.data?.fields }} to={{ label: t('mapping.nameHere'), key: 'alias' }} />
         {/* the engine passes an export on under its own name, and doesn't export every field */}
-        <Mappings title="Exports" list={exports} set={setExports}
-          from={{ label: "This sub-report's field", key: 'alias', fields: ours.data?.fields }} to={{ label: 'Name in the parent', key: 'name' }} />
+        <Mappings title={t('mapping.exports')} add={t('mapping.export')} list={exports} set={setExports}
+          from={{ label: t('mapping.ownField'), key: 'alias', fields: ours.data?.fields }} to={{ label: t('mapping.nameInParent'), key: 'name' }} />
       </div>
     </Modal>
   );
@@ -59,7 +60,7 @@ export function MappingEditor({ doc, open, edit, onClose }: { doc: DesignerDocum
 
 interface Side { label: string; key: 'name' | 'alias'; fields?: ReportField[] }
 
-function Mappings({ title, every, list, set, from, to }: { title: string; every?: string; list: ParameterMapping[]; set: (l: ParameterMapping[]) => void; from: Side; to: Side }) {
+function Mappings({ title, add, every, list, set, from, to }: { title: string; add: string; every?: string; list: ParameterMapping[]; set: (l: ParameterMapping[]) => void; from: Side; to: Side }) {
   const choices = useId();
   const all = !!every && passesAll(list);
   /** Only imports have a name of their own; an export the file already renames is shown as it is. */
@@ -77,21 +78,21 @@ function Mappings({ title, every, list, set, from, to }: { title: string; every?
       <h3 className="text-xs font-semibold text-ink">{title}</h3>
       {every && <label className="flex items-center gap-1 text-sm"><input type="checkbox" checked={all} onChange={(e) => set(e.target.checked ? [EVERY, ...list] : list.filter((m) => !(m.name === '*' && m.alias === '*')))} /> {every}</label>}
       {/* with every field passed, the engine doesn't look at the others */}
-      {all && list.length > 1 && <p className="text-xs text-ink-faint">The ones below aren't used while every field is passed.</p>}
+      {all && list.length > 1 && <p className="text-xs text-ink-faint">{t('mapping.notUsed')}</p>}
       {list.some((m) => !(m.name === '*' && m.alias === '*')) && (
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_28px] items-center gap-2">
           <span className="text-xs text-ink-soft">{from.label}</span><span className="text-xs text-ink-soft">{named && to.label}</span><span />
           {list.map((m, i) => (m.name === '*' && m.alias === '*' ? null : (
             <div key={i} className="contents">
-              <input aria-label={`${from.label} ${i + 1}`} list={choices} className={input} value={m[from.key]} onChange={(e) => choose(i, e.target.value)} />
-              {every || m.name !== m.alias ? <input aria-label={`${to.label} ${i + 1}`} className={input} value={m[to.key]} onChange={(e) => change(i, { [to.key]: e.target.value })} /> : <span />}
-              <button aria-label={`Delete ${m[to.key] || 'the row'}`} title="Delete" className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-danger" onClick={() => set(list.filter((_, j) => j !== i))}><Trash2 size={13} /></button>
+              <input aria-label={t('mapping.numbered', { label: from.label, n: i + 1 })} list={choices} className={input} value={m[from.key]} onChange={(e) => choose(i, e.target.value)} />
+              {every || m.name !== m.alias ? <input aria-label={t('mapping.numbered', { label: to.label, n: i + 1 })} className={input} value={m[to.key]} onChange={(e) => change(i, { [to.key]: e.target.value })} /> : <span />}
+              <button aria-label={t('mapping.delete', { name: m[to.key] || t('mapping.theRow') })} title={t('mapping.deleteTitle')} className="rounded p-1 text-ink-faint hover:bg-sunken hover:text-danger" onClick={() => set(list.filter((_, j) => j !== i))}><Trash2 size={13} /></button>
             </div>
           )))}
         </div>
       )}
       <datalist id={choices}>{(from.fields ?? []).map((f) => <option key={f.name} value={f.name}>{f.label ?? ''}</option>)}</datalist>
-      {!all && <div><Button size="sm" variant="ghost" onClick={() => set([...list, { name: '', alias: '' }])}><Plus size={13} /> {title === 'Imports' ? 'Import' : 'Export'}</Button></div>}
+      {!all && <div><Button size="sm" variant="ghost" onClick={() => set([...list, { name: '', alias: '' }])}><Plus size={13} /> {add}</Button></div>}
     </section>
   );
 }

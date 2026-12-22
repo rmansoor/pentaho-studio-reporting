@@ -1,5 +1,7 @@
 import type { DesignerDocument } from './designerApi';
+import { currentLocale } from '@studio/common/lib/i18n';
 import { bundleBase, cleanName, isBundle, type BundleFile } from './resources';
+import { propertiesTexts as t } from '../i18n/properties';
 
 /**
  * The report's texts per language (RD-10.3, CWBA-269), as Report Designer keeps them: resource bundles in the report,
@@ -34,11 +36,11 @@ export function languages(files: BundleFile[]): string[] {
   return [...new Set(files.filter(isBundle).map((f) => localeOf(f.path)).filter(Boolean))].sort();
 }
 
-/** A language's name for people: German (de), German (Austria) (de_AT). */
+/** A language's name for people, in the user's language: German (de), German (Austria) (de_AT). */
 export function languageName(tag: string): string {
-  if (!tag) return 'Default';
+  if (!tag) return t('texts.default');
   try {
-    const name = new Intl.DisplayNames(['en'], { type: 'language' }).of(tag.replace('_', '-'));
+    const name = new Intl.DisplayNames([currentLocale()], { type: 'language' }).of(tag.replace('_', '-'));
     return name && name !== tag.replace('_', '-') ? `${name} (${tag})` : tag;
   } catch {
     return tag;
@@ -82,11 +84,11 @@ export function setText(files: BundleFile[], path: string, key: string, text: st
 
 /** Why a key can't be added to a bundle, or null. */
 export function keyProblem(key: string, files: BundleFile[]): string | null {
-  if (!key.trim()) return 'Enter a key';
+  if (!key.trim()) return t('texts.enterKey');
   // eslint-disable-next-line no-control-regex
-  if (key !== key.trim() || /[\u0000-\u001f\u007f]/.test(key)) return 'A key has no spaces at either end and no line breaks';
-  if (key.length > 200) return 'A key is at most 200 characters';
-  if (keysOf(files).includes(key)) return `The bundle already has the key ${key}`;
+  if (key !== key.trim() || /[\u0000-\u001f\u007f]/.test(key)) return t('texts.keySpaces');
+  if (key.length > 200) return t('texts.keyMax', { max: 200 });
+  if (keysOf(files).includes(key)) return t('texts.keyExists', { key });
   return null;
 }
 
@@ -112,17 +114,17 @@ export function removeKey(all: BundleFile[], base: string, key: string): BundleF
 
 /** The files with an empty file for a language, or why it can't be added. */
 export function addLanguage(all: BundleFile[], base: string, locale: string): BundleFile[] | { error: string } {
-  if (!LOCALE_RE.test(locale)) return { error: 'Enter a language code such as de, fr or pt_BR' };
+  if (!LOCALE_RE.test(locale)) return { error: t('texts.languageCode') };
   const path = `${base}_${locale}${PROPERTIES}`;
-  if (all.some((f) => f.path === path)) return { error: `The bundle already has ${languageName(locale)}` };
+  if (all.some((f) => f.path === path)) return { error: t('texts.languageExists', { language: languageName(locale) }) };
   return [...all, { path, mimeType: 'text/plain', size: -1, texts: {} }].sort(byPath);
 }
 
 /** The files with a new, empty bundle and its name, or why it can't be made. */
 export function addBundle(all: BundleFile[], name: string): { files: BundleFile[]; base: string } | { error: string } {
-  if (!name.trim()) return { error: 'Enter a name for the bundle' };
+  if (!name.trim()) return { error: t('texts.enterBundle') };
   const base = cleanName(name.trim().replace(/\.properties$/i, '')).replace(/\./g, '_');
-  if (bundles(all).has(base)) return { error: `The report already has the bundle ${base}` };
+  if (bundles(all).has(base)) return { error: t('texts.bundleExists', { name: base }) };
   return { base, files: [...all, { path: `${base}${PROPERTIES}`, mimeType: 'text/plain', size: -1, texts: {} }].sort(byPath) };
 }
 
@@ -145,7 +147,7 @@ export function keyChoices(selected: { type: string; attributes: Record<string, 
   if (namespace !== CORE_NS || !selected.length || !selected.every((e) => RESOURCE_TYPES.has(e.type))) return null;
   if (name === 'resource-identifier') {
     const names = [...all.keys()];
-    return names.length ? { suggestions: names, labels: Object.fromEntries(names.map((n) => [n, `${(all.get(n) ?? []).length} file(s)`])) } : null;
+    return names.length ? { suggestions: names, labels: Object.fromEntries(names.map((n) => [n, t('texts.files', { count: (all.get(n) ?? []).length })])) } : null;
   }
   if (name !== 'value' || !selected.every((e) => e.type === 'resource-label')) return null;
   const ids = new Set(selected.map((e) => e.attributes[CORE_NS]?.['resource-identifier']));

@@ -1,5 +1,6 @@
 import type { DesignerDocument, DesignerElement } from './designerApi';
 import type { Op } from './ops';
+import { propertiesTexts as t } from '../i18n/properties';
 
 /**
  * The report's own settings (RD-2.6, CWBA-244): its properties (title, author, description, subject, keywords), its
@@ -100,10 +101,10 @@ export function pageOf(report: DesignerElement): PageSetup | null {
 /** Why a page setup can't be used, as the server would refuse it; null when it can. */
 export function pageReason(p: PageSetup): string | null {
   const nums = [p.width, p.height, p.top, p.left, p.bottom, p.right];
-  if (nums.some((n) => !Number.isFinite(n))) return 'Enter numbers for the paper size and margins';
-  if (p.width < MIN_SIDE || p.height < MIN_SIDE || p.width > MAX_SIDE || p.height > MAX_SIDE) return 'The paper is 1 to 200 inches (72 to 14400 points) a side';
-  if ([p.top, p.left, p.bottom, p.right].some((n) => n < 0)) return 'Margins can’t be negative';
-  if (p.width - p.left - p.right < MIN_AREA || p.height - p.top - p.bottom < MIN_AREA) return 'The margins must leave at least half an inch to print on';
+  if (nums.some((n) => !Number.isFinite(n))) return t('report.enterNumbers');
+  if (p.width < MIN_SIDE || p.height < MIN_SIDE || p.width > MAX_SIDE || p.height > MAX_SIDE) return t('report.paperSide');
+  if ([p.top, p.left, p.bottom, p.right].some((n) => n < 0)) return t('report.negative');
+  if (p.width - p.left - p.right < MIN_AREA || p.height - p.top - p.bottom < MIN_AREA) return t('report.printArea');
   return null;
 }
 
@@ -124,9 +125,9 @@ export function pageOp(report: DesignerElement, p: PageSetup): Op {
 
 /** Why a property's text can't be used; null when it can. */
 export function propertyReason(key: PropertyKey, v: string): string | null {
-  if (key === 'htmlEncoding' || key === 'csvEncoding') return v === '' || ENCODINGS.includes(v) ? null : `Choose one of ${ENCODINGS.join(', ')}`;
+  if (key === 'htmlEncoding' || key === 'csvEncoding') return v === '' || ENCODINGS.includes(v) ? null : t('report.chooseEncoding', { list: ENCODINGS.join(', ') });
   const max = key === 'description' ? MAX_LONG : MAX_SHORT;
-  return v.length > max ? `At most ${max} characters` : null;
+  return v.length > max ? t('report.atMost', { max }) : null;
 }
 
 /** The edits that change the properties to the draft's (empty text clears one). */

@@ -7,6 +7,7 @@ import { conditionalApi, fieldsApi, type ConditionalRule, type DesignerElement, 
 import { appliedRules, applyOps, scopes } from './conditional';
 import type { Op, Edited } from './ops';
 import { isSubReport } from './subreports';
+import { propertiesTexts as t } from '../i18n/properties';
 
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
 
@@ -20,9 +21,10 @@ export function querySample(q: QueryPreview | undefined, field: string, groupFie
   const label = q.columns!.findIndex((c, i) => i !== ci && !by.includes(i) && c.type.endsWith('String'));
   const rows = q.rows.filter((r) => by.every((i) => r[i] === q.rows![0][i])).map((r, k) => {
     const n = r[ci] === null || r[ci] === '' ? NaN : Number(r[ci]);
-    return { label: label >= 0 ? r[label] ?? '' : `Row ${k + 1}`, value: Number.isNaN(n) ? null : n, text: r[ci] ?? '' };
+    return { label: label >= 0 ? r[label] ?? '' : t('conditional.row', { n: k + 1 }), value: Number.isNaN(n) ? null : n, text: r[ci] ?? '' };
   });
-  return { rows, note: `${by.length ? 'The first group in the' : 'The'} first ${q.rows.length} rows of the saved query${q.more ? '; the report has more, so ranks and scales can differ' : ''}` };
+  const note = by.length ? (q.more ? 'conditional.sampleGroupMore' : 'conditional.sampleGroup') : q.more ? 'conditional.sampleMore' : 'conditional.sample';
+  return { rows, note: t(note, { count: q.rows.length }) };
 }
 
 /**
@@ -74,9 +76,9 @@ export function ConditionalDialog({ open, el, report, path, fileVersion, edit, o
     }
   };
   return (
-    <RulesDialog open={open && ready} title={`Conditional formatting: ${field}`} rules={before.rules} busy={busy} sample={sample}
+    <RulesDialog open={open && ready} title={t('conditional.title', { field })} rules={before.rules} busy={busy} sample={sample}
       scopes={options.map((o) => ({ value: o.group ?? '', label: o.label }))} scope={scope} onScope={setScope}
-      notice={before.unread.length > 0 && <>Formulas on {before.unread.join(', ')} can't be shown as rules (a top/bottom rule per group, or a formula written by hand). A rule that sets the same style replaces them; the others stay, and can be removed with their ƒ button.</>}
+      notice={before.unread.length > 0 && <>{t('conditional.unread', { names: before.unread.join(', ') })}</>}
       onApply={(r) => void apply(r)} onCancel={onClose} />
   );
 }

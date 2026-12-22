@@ -2,6 +2,7 @@ import { formatValue } from '@studio/common/lib/format';
 import type { FormatPreview, FormatPreviewRequest } from '@studio/common/report/FormatEditor';
 import { PRESETS, type FormatPreset } from '@studio/common/report/formatPatterns';
 import type { ReportColumn } from '@studio/common/lib/types';
+import { reportTexts as t } from '../i18n/report';
 
 /**
  * Quick reports keep a column's format as a kind and a number of decimals, not as a pattern (CWBA-382). The shared
@@ -40,22 +41,25 @@ export function fromPattern(kind: ColumnKind, pattern: string, was?: Format): Fo
   return { category: m[4] ? 'percent' : symbol ? 'currency' : 'number', decimals, ...(symbol ? { currencySymbol: symbol } : {}), ...(scale ? { scale } : {}) };
 }
 
+/** A preset whose label is read in the user's language when shown (CWBA-54). */
+const preset = (key: 'default' | 'currency' | 'currency2' | 'percent' | 'percent1' | 'short' | 'long' | 'iso', pattern: string): FormatPreset => ({ get label() { return t(`quickFormats.${key}`); }, pattern });
+
 export const QUICK_PRESETS: Record<ColumnKind, FormatPreset[]> = {
   number: [
-    { label: 'Default', pattern: '' },
+    preset('default', ''),
     ...PRESETS.number.filter((x) => fromPattern('number', x.pattern)),
-    { label: 'Currency', pattern: "'$'#,##0" },
-    { label: 'Currency, two decimals', pattern: "'$'#,##0.00" },
-    { label: 'Percent', pattern: '#,##0%' },
-    { label: 'Percent, one decimal', pattern: '#,##0.0%' },
+    preset('currency', "'$'#,##0"),
+    preset('currency2', "'$'#,##0.00"),
+    preset('percent', '#,##0%'),
+    preset('percent1', '#,##0.0%'),
   ],
-  date: [{ label: 'Default', pattern: '' }, { label: 'Short', pattern: DATES.short }, { label: 'Long', pattern: DATES.long }, { label: 'ISO date', pattern: DATES.iso }],
+  date: [preset('default', ''), preset('short', DATES.short), preset('long', DATES.long), preset('iso', DATES.iso)],
 };
 
 export const unusable = (kind: ColumnKind) => (pattern: string) =>
   fromPattern(kind, pattern) ? undefined
-    : kind === 'date' ? `A quick report can show dates as ${DATES.short}, ${DATES.long} or ${DATES.iso}.`
-      : "A quick report can show numbers as #,##0 with up to 10 decimals (#,##0.00), with a currency symbol before ('$'#,##0.00) or with % after (#,##0.0%).";
+    : kind === 'date' ? t('quickFormats.dates', { short: DATES.short, long: DATES.long, iso: DATES.iso })
+      : t('quickFormats.numbers', { plain: '#,##0', decimals: '#,##0.00', currency: "'$'#,##0.00", percent: '#,##0.0%' });
 
 /** A sample as the quick report itself shows it. */
 export const previewAs = (kind: ColumnKind) => ({ pattern, sample = '' }: FormatPreviewRequest): FormatPreview => {
@@ -64,13 +68,13 @@ export const previewAs = (kind: ColumnKind) => ({ pattern, sample = '' }: Format
   if (!sample.trim()) return { ok: true, text: '', null: true };
   if (kind === 'date') return { ok: true, text: formatValue(sample, 'DATE', f) };
   const n = Number(sample);
-  return Number.isNaN(n) ? { ok: false, error: `“${sample}” isn't a number.` } : { ok: true, text: formatValue(n, 'NUMERIC', f) };
+  return Number.isNaN(n) ? { ok: false, error: t('quickFormats.notNumber', { sample }) } : { ok: true, text: formatValue(n, 'NUMERIC', f) };
 };
 
 /** "Percent (0.0)": what the column's setting says. */
 export function formatName(kind: ColumnKind, f: Format | undefined): string {
-  if (kind === 'date') return f?.date ? { short: 'Short date', long: 'Long date', iso: 'ISO date' }[f.date] : 'Default';
-  if (!f || f.category === 'default') return 'Default';
-  const name = { number: 'Number', currency: `Currency ${f.currencySymbol ?? '$'}`, percent: 'Percent' }[f.category];
-  return `${name} (0${f.decimals ? `.${'0'.repeat(f.decimals)}` : ''})`;
+  if (kind === 'date') return f?.date ? t(({ short: 'quickFormats.shortDate', long: 'quickFormats.longDate', iso: 'quickFormats.iso' } as const)[f.date]) : t('quickFormats.default');
+  if (!f || f.category === 'default') return t('quickFormats.default');
+  const name = f.category === 'currency' ? t('quickFormats.currencyName', { symbol: f.currencySymbol ?? '$' }) : t(f.category === 'percent' ? 'quickFormats.percent' : 'quickFormats.number');
+  return t('quickFormats.named', { name, pattern: `0${f.decimals ? `.${'0'.repeat(f.decimals)}` : ''}` });
 }

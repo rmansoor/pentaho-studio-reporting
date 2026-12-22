@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { conversionApi } from './conversion';
+import { reportEditorsTexts as t } from '../i18n/reportEditors';
 
 /** What a .prpt made from the saved Quick report won't keep, and what is different to edit (CWBA-262), shown before it is made. */
 export function ConversionNotes({ path, onRead }: { path: string; onRead?: () => void }) {
@@ -22,12 +23,12 @@ export function ConversionNotes({ path, onRead }: { path: string; onRead?: () =>
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
-  if (error) return <p role="alert" className="text-danger">What changes couldn't be worked out: {error}</p>;
-  if (!notes) return <p className="text-ink-soft">Checking what carries over…</p>;
-  if (!notes.length) return <p className="text-ink-soft">Everything in this report carries over.</p>;
+  if (error) return <p role="alert" className="text-danger">{t('notes.failed', { error })}</p>;
+  if (!notes) return <p className="text-ink-soft">{t('notes.checking')}</p>;
+  if (!notes.length) return <p className="text-ink-soft">{t('notes.allCarries')}</p>;
   return (
     <div>
-      <p className="mb-1 font-medium text-ink">Before you convert</p>
+      <p className="mb-1 font-medium text-ink">{t('notes.before')}</p>
       <ul className="list-disc space-y-1 pl-5 text-ink-soft">{notes.map((n) => <li key={n}>{n}</li>)}</ul>
     </div>
   );

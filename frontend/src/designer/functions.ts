@@ -1,5 +1,6 @@
 import type { DesignerMetadata, ExpressionInfo, ExpressionPropertyInfo, ReportFunction } from './designerApi';
 import { newId } from './ops';
+import { propertiesTexts as t } from '../i18n/properties';
 
 /**
  * RD-5.2 (CWBA-255): the function editor's model. The engine's metadata says which expression types there are and
@@ -79,9 +80,9 @@ export function newFunction(info: ExpressionInfo, taken: string[]): ReportFuncti
 
 /** Whether a function can be edited here: not a type that runs code, and every value one the web can express. */
 export function lockedReason(f: ReportFunction, info: ExpressionInfo | undefined): string | null {
-  if (!info) return `${f.class.split('.').pop()} isn't a type this server offers`;
-  if (info.restricted) return info.restrictedReason ?? 'It runs code on the server';
-  if (f.properties && '$opaque' in f.properties) return 'Some of its values can only be edited in Report Designer';
+  if (!info) return t('functions.notOffered', { type: f.class.split('.').pop() });
+  if (info.restricted) return info.restrictedReason ?? t('functions.runsCodeReason');
+  if (f.properties && '$opaque' in f.properties) return t('functions.opaque');
   return null;
 }
 
@@ -90,14 +91,14 @@ export function functionsReason(list: ReportFunction[], md: DesignerMetadata | u
   const seen = new Set<string>();
   for (const f of list) {
     const name = (f.name ?? '').trim();
-    if (!name) return 'Every function needs a name.';
-    if (seen.has(name)) return `Two functions are named ${name}.`;
+    if (!name) return t('functions.needsName');
+    if (seen.has(name)) return t('functions.twice', { name });
     seen.add(name);
     const info = infoOf(md, f.class);
     if (lockedReason(f, info)) continue;
     for (const p of propertyRows(info, true)) {
       const v = f.properties?.[p.name];
-      if (p.mandatory && (v === undefined || v === '' || (isTextArray(v) && v.$array.length === 0))) return `${name} needs ${p.label}.`;
+      if (p.mandatory && (v === undefined || v === '' || (isTextArray(v) && v.$array.length === 0))) return t('functions.needs', { name, label: p.label });
     }
   }
   return null;

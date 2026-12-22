@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { cx } from '@studio/common/components/ui';
 import { parametersApi, type PanelParameter, type ParameterPanel, type ReportParameter } from './designerApi';
 import { controlFor, dayOf, fromText, pick, sent } from './parameterPanel';
+import { elementsTexts as tx } from '../i18n/elements';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
 
@@ -24,12 +25,12 @@ export function ParameterPreview({ path, fileVersion, parameters }: { path: stri
   const set = (name: string, v: string | string[]) => setValues((old) => ({ ...old, [name]: v }));
   const panel = q.data;
   return (
-    <section aria-label="Parameter preview" aria-busy={q.isFetching} className="flex flex-col gap-3">
+    <section aria-label={tx('preview.label')} aria-busy={q.isFetching} className="flex flex-col gap-3">
       <p className="text-xs text-ink-soft">
-        As a viewer sees it. Lists are read from the saved queries with the other parameters' values; save the report to preview a new or changed query.
+        {tx('preview.intro')}
       </p>
       {q.error && <p role="alert" className="text-sm text-danger">{(q.error as Error).message}</p>}
-      {q.isLoading && <p className="text-sm text-ink-soft">Reading the parameters…</p>}
+      {q.isLoading && <p className="text-sm text-ink-soft">{tx('preview.reading')}</p>}
       {panel?.notes.map((n) => <p key={n} className="text-xs text-[#7a5300]">{n}</p>)}
       {panel && <ParameterFields panel={panel} busy={q.isFetching} onChange={set} />}
     </section>
@@ -42,13 +43,13 @@ export function ParameterFields({ panel, busy = false, onChange }: { panel: Para
   const hidden = panel.parameters.filter((p) => p.hidden);
   return (
     <>
-      {shown.length === 0 && <p className="text-sm text-ink-faint">No parameters are shown to viewers.</p>}
+      {shown.length === 0 && <p className="text-sm text-ink-faint">{tx('preview.noneShown')}</p>}
       <div className={cx('flex flex-col gap-3', busy && 'opacity-70')}>
         {shown.map((p) => <Field key={p.name} p={p} onChange={(v) => onChange(p.name, v)} />)}
       </div>
       {hidden.length > 0 && (
         <p className="text-[11px] text-ink-faint">
-          Hidden: {hidden.map((p) => `${p.name} = ${p.value.join(', ') || '(none)'}${p.error ? ` (${p.error})` : ''}`).join('; ')}
+          {tx('preview.hidden', { list: hidden.map((p) => `${p.name} = ${p.value.join(', ') || tx('preview.none')}${p.error ? ` (${p.error})` : ''}`).join('; ') })}
         </p>
       )}
     </>
@@ -66,7 +67,7 @@ function Field({ p, onChange }: { p: PanelParameter; onChange: (v: string | stri
   if (control === 'dropdown') {
     body = (
       <select id={id} aria-label={p.label} className={input} value={p.value[0] ?? ''} onChange={(e) => onChange(e.target.value)}>
-        {(!p.mandatory || p.value.length === 0) && <option value="">{p.mandatory ? '(choose)' : '(none)'}</option>}
+        {(!p.mandatory || p.value.length === 0) && <option value="">{p.mandatory ? tx('preview.choose') : tx('preview.none')}</option>}
         {choices.map((c, i) => <option key={i} value={c.value ?? ''}>{c.label ?? c.value ?? ''}</option>)}
       </select>
     );
@@ -109,8 +110,8 @@ function Field({ p, onChange }: { p: PanelParameter; onChange: (v: string | stri
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-xs font-medium text-ink-soft">{p.label}{p.mandatory && <span className="text-danger"> *</span>}</label>
       {body}
-      {p.list && p.more && <p className="text-[11px] text-ink-faint">Only the first {choices.length} values are shown.</p>}
-      {p.list && !p.note && choices.length === 0 && <p className="text-[11px] text-ink-faint">The list's query returned no values.</p>}
+      {p.list && p.more && <p className="text-[11px] text-ink-faint">{tx('preview.firstOnly', { count: choices.length })}</p>}
+      {p.list && !p.note && choices.length === 0 && <p className="text-[11px] text-ink-faint">{tx('preview.noValues')}</p>}
       {p.note && <p className="text-[11px] text-[#7a5300]">{p.note}</p>}
       {p.error && <p role="alert" className="text-[11px] text-danger">{p.error}</p>}
     </div>

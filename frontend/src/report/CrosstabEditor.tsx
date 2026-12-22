@@ -1,5 +1,6 @@
 import { Field, Select, Toggle, cx } from '@studio/common/components/ui';
 import type { ReportCrosstab, ReportSpec } from '@studio/common/lib/types';
+import { reportEditorsTexts as t } from '../i18n/reportEditors';
 
 /** CWBA-100: Table / Crosstab switch and the crosstab's fields (General panel). */
 export function LayoutEditor({ spec, onChange }: { spec: ReportSpec; onChange: (p: Partial<ReportSpec>) => void }) {
@@ -23,8 +24,8 @@ export function LayoutEditor({ spec, onChange }: { spec: ReportSpec; onChange: (
   };
   return (
     <div className="mt-3">
-      <Field label="Layout">
-        <Select value={layout} onChange={(v) => onChange({ options: { ...spec.options, layout: v === 'table' ? undefined : 'crosstab' }, ...(v === 'crosstab' && !spec.crosstab ? { crosstab: x } : {}) })} options={[{ value: 'table', label: 'Table' }, { value: 'crosstab', label: 'Crosstab' }]} />
+      <Field label={t('crosstab.layout')}>
+        <Select value={layout} onChange={(v) => onChange({ options: { ...spec.options, layout: v === 'table' ? undefined : 'crosstab' }, ...(v === 'crosstab' && !spec.crosstab ? { crosstab: x } : {}) })} options={[{ value: 'table', label: t('crosstab.table') }, { value: 'crosstab', label: t('crosstab.crosstab') }]} />
       </Field>
       {layout === 'crosstab' && (
         <div className="space-y-1 text-xs">
@@ -35,12 +36,12 @@ export function LayoutEditor({ spec, onChange }: { spec: ReportSpec; onChange: (
                 className="w-28"
                 value={role(c.column)}
                 onChange={(r) => assign(c.column, r)}
-                options={[{ value: '', label: '—' }, { value: 'rows', label: 'Rows' }, { value: 'columns', label: 'Columns' }, ...(c.dataType === 'NUMERIC' ? [{ value: 'measures', label: 'Measure (sum)' }] : [])]}
+                options={[{ value: '', label: '—' }, { value: 'rows', label: t('crosstab.rows') }, { value: 'columns', label: t('crosstab.columns') }, ...(c.dataType === 'NUMERIC' ? [{ value: 'measures', label: t('crosstab.measureSum') }] : [])]}
               />
             </div>
           ))}
-          <Toggle label="Total column" checked={x.totals !== false} onChange={(v) => setX({ totals: v })} />
-          <p className="text-ink-faint">Rows and columns are ordered by their values. The total row for the outermost row field is not available in this engine.</p>
+          <Toggle label={t('crosstab.totalColumn')} checked={x.totals !== false} onChange={(v) => setX({ totals: v })} />
+          <p className="text-ink-faint">{t('crosstab.note')}</p>
         </div>
       )}
     </div>

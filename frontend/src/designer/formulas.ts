@@ -1,5 +1,6 @@
 import type { DesignerElement } from './designerApi';
 import type { Op } from './ops';
+import { propertiesTexts as t } from '../i18n/properties';
 
 /**
  * An element's formulas (RD-2.2): its style and attribute expressions that have a formula (FormulaExpression and the
@@ -21,7 +22,7 @@ export function formulasOf(el: DesignerElement): FormulaRef[] {
   const out: FormulaRef[] = [];
   for (const [name, x] of Object.entries(el.styleExpressions ?? {})) {
     const f = (x as Expr)?.properties?.formula;
-    if (typeof f === 'string') out.push({ key: `s:${name}`, kind: 'style', name, label: `style ${name}`, formula: f, expression: x as Record<string, unknown> });
+    if (typeof f === 'string') out.push({ key: `s:${name}`, kind: 'style', name, label: t('sheet.styleProperty', { name }), formula: f, expression: x as Record<string, unknown> });
   }
   for (const [ns, list] of Object.entries(el.attributeExpressions ?? {})) {
     for (const [name, x] of Object.entries(list)) {

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ErrorBox, IconButton, Spinner } from '@studio/common/components/ui';
 import type { ReportSpec } from '@studio/common/lib/types';
 import { renderReport } from './render';
+import { reportEditorsTexts as t } from '../i18n/reportEditors';
 
 /**
  * Paper look for the engine's page HTML: a grey desk with the page centred on a white sheet. The HTML is shown
@@ -53,17 +54,17 @@ export function PrintPreview({ run, params }: { run: ReportSpec; params: Record<
         {q.error && !q.data ? (
           <div className="p-6"><ErrorBox error={q.error as Error} /></div>
         ) : q.data ? (
-          <iframe title={`Print layout, page ${page + 1} of ${pages}`} sandbox="" srcDoc={html} className="h-full w-full border-0" />
+          <iframe title={t('print.frame', { page: page + 1, pages })} sandbox="" srcDoc={html} className="h-full w-full border-0" />
         ) : (
-          <div className="flex h-full items-center justify-center"><Spinner label="Laying out pages…" /></div>
+          <div className="flex h-full items-center justify-center"><Spinner label={t('print.layingOut')} /></div>
         )}
         {q.isFetching && q.data && <div className="absolute right-3 top-3 rounded-full bg-surface px-2 py-1 shadow"><Spinner /></div>}
       </div>
       <footer className="no-print flex items-center justify-between border-t border-line bg-surface px-4 py-1.5 text-xs text-ink-soft">
-        <span>Print layout · Pentaho Reporting engine{q.data ? ` · ${q.data.ms.toLocaleString()} ms` : ''}</span>
+        <span>{t('print.footer')}{q.data ? ` · ${t('print.ms', { ms: q.data.ms })}` : ''}</span>
         <span className="flex items-center gap-1">
-          <IconButton label="First page" disabled={page === 0} onClick={() => go(0)}><ChevronFirst size={15} /></IconButton>
-          <IconButton label="Previous page" disabled={page === 0} onClick={() => go(page - 1)}><ChevronLeft size={15} /></IconButton>
+          <IconButton label={t('print.first')} disabled={page === 0} onClick={() => go(0)}><ChevronFirst size={15} /></IconButton>
+          <IconButton label={t('print.previous')} disabled={page === 0} onClick={() => go(page - 1)}><ChevronLeft size={15} /></IconButton>
           <form
             className="flex items-center gap-1"
             onSubmit={(e) => {
@@ -73,12 +74,12 @@ export function PrintPreview({ run, params }: { run: ReportSpec; params: Record<
               else setGoTo(String(page + 1));
             }}
           >
-            Page
-            <input aria-label="Go to page" inputMode="numeric" value={goTo} onChange={(e) => setGoTo(e.target.value.replace(/\D/g, ''))} onBlur={() => setGoTo(String(page + 1))} className="w-12 rounded border border-line bg-canvas px-1.5 py-0.5 text-center text-ink" />
-            of {pages}
+            {t('print.page')}
+            <input aria-label={t('print.goTo')} inputMode="numeric" value={goTo} onChange={(e) => setGoTo(e.target.value.replace(/\D/g, ''))} onBlur={() => setGoTo(String(page + 1))} className="w-12 rounded border border-line bg-canvas px-1.5 py-0.5 text-center text-ink" />
+            {t('print.of', { pages })}
           </form>
-          <IconButton label="Next page" disabled={page >= pages - 1} onClick={() => go(page + 1)}><ChevronRight size={15} /></IconButton>
-          <IconButton label="Last page" disabled={page >= pages - 1} onClick={() => go(pages - 1)}><ChevronLast size={15} /></IconButton>
+          <IconButton label={t('print.next')} disabled={page >= pages - 1} onClick={() => go(page + 1)}><ChevronRight size={15} /></IconButton>
+          <IconButton label={t('print.last')} disabled={page >= pages - 1} onClick={() => go(pages - 1)}><ChevronLast size={15} /></IconButton>
         </span>
       </footer>
     </div>

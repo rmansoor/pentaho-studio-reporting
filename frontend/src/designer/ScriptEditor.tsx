@@ -3,6 +3,7 @@ import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { afterEdit } from './dataChange';
 import type { DataSource, DesignerDocument } from './designerApi';
 import type { Op, Edited } from './ops';
+import { sourcesTexts as t } from '../i18n/sources';
 import { newScriptSource, scriptReason, sqlEditOp } from './dataSources';
 
 /**
@@ -36,34 +37,34 @@ export function ScriptEditor({ doc, sourceId, edit, onClose }: {
   };
   const area = 'w-full rounded border border-line p-2 font-mono text-xs';
   return (
-    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={sourceId === 'new' ? 'New scriptable data source' : `Scriptable data source: ${src.label}`} width={860}
-      description="Scripts that make the rows. They run on the server when the report is viewed; the web designer doesn't run them."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={apply}>Apply</Button></>}>
-      <p role="note" className="mb-2 text-xs text-[#7a5300]">Only administrators edit scripts, and only while scripting is allowed on the server. Preview the report in Report Designer.</p>
-      <label className="mb-1 block text-xs font-medium" htmlFor="script-language">Language</label>
+    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={sourceId === 'new' ? t('script.newTitle') : t('script.title', { name: src.label })} width={860}
+      description={t('script.description')}
+      footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button onClick={apply}>{t('common.apply')}</Button></>}>
+      <p role="note" className="mb-2 text-xs text-[#7a5300]">{t('script.adminOnly')}</p>
+      <label className="mb-1 block text-xs font-medium" htmlFor="script-language">{t('script.language')}</label>
       <select id="script-language" className={cx('h-8 rounded border px-2 text-sm', why ? 'border-danger' : 'border-line')} value={lang === 'javascript' || lang === 'groovy' ? lang : ''}
         onChange={(e) => set({ language: e.target.value })}>
-        {lang !== 'javascript' && lang !== 'groovy' && <option value="">{sc.language ?? 'None'} (choose another to edit)</option>}
+        {lang !== 'javascript' && lang !== 'groovy' && <option value="">{t('script.chooseAnother', { name: sc.language ?? t('script.none') })}</option>}
         <option value="javascript">JavaScript</option>
         <option value="groovy">Groovy</option>
       </select>
       {why && <p className="mt-1 text-[11px] text-danger">{why}</p>}
       {src.queries.length > 1 && (
-        <div role="tablist" aria-label="Queries" className="mb-2 mt-3 flex flex-wrap gap-1">
+        <div role="tablist" aria-label={t('common.queries')} className="mb-2 mt-3 flex flex-wrap gap-1">
           {src.queries.map((name) => (
             <button key={name} role="tab" aria-selected={name === active} onClick={() => setActive(name)}
               className={cx('rounded px-2 py-1 text-xs', name === active ? 'bg-accent-soft font-medium text-accent-strong' : 'hover:bg-sunken')}>{name}</button>
           ))}
         </div>
       )}
-      <label className="mb-1 mt-3 block text-xs font-medium" htmlFor="script-query">Script of {active}</label>
+      <label className="mb-1 mt-3 block text-xs font-medium" htmlFor="script-query">{t('script.scriptOf', { name: active })}</label>
       <textarea id="script-query" className={cx(area, 'h-48')} spellCheck={false} value={sc.queries[active] ?? ''}
         onChange={(e) => set({ queries: { ...sc.queries, [active]: e.target.value } })} />
       <details className="mt-2 text-xs">
-        <summary className="cursor-pointer text-ink-soft">Start and end scripts</summary>
-        <label className="mb-1 mt-2 block font-medium" htmlFor="script-init">Runs before the first query</label>
+        <summary className="cursor-pointer text-ink-soft">{t('script.startEnd')}</summary>
+        <label className="mb-1 mt-2 block font-medium" htmlFor="script-init">{t('script.init')}</label>
         <textarea id="script-init" className={cx(area, 'h-24')} spellCheck={false} value={sc.init ?? ''} onChange={(e) => set({ init: e.target.value || null })} />
-        <label className="mb-1 mt-2 block font-medium" htmlFor="script-shutdown">Runs at the end</label>
+        <label className="mb-1 mt-2 block font-medium" htmlFor="script-shutdown">{t('script.shutdown')}</label>
         <textarea id="script-shutdown" className={cx(area, 'h-24')} spellCheck={false} value={sc.shutdown ?? ''} onChange={(e) => set({ shutdown: e.target.value || null })} />
       </details>
     </Modal>

@@ -8,6 +8,7 @@ import { CORE } from './paletteModel';
 import {
   MAX_FILES, embeddedImages, fileName, freePath, isBundle, isImage, sizeText, upload, usersOf, withFile, type BundleFile,
 } from './resources';
+import { propertiesTexts as t } from '../i18n/properties';
 
 /**
  * The report's files (RD-10.2, CWBA-268), as Report Designer's resource list: images and resource bundles saved
@@ -32,9 +33,9 @@ export function ResourcesDialog({ open, doc, edit, onClose }: {
     try {
       const r = await upload(blob, name, path);
       if ('error' in r) return toast(r.error, 'error');
-      if (!path && files.length >= MAX_FILES) return toast(`A report can have at most ${MAX_FILES} files`, 'error');
+      if (!path && files.length >= MAX_FILES) return toast(t('files.maxFiles', { max: MAX_FILES }), 'error');
       const f = path ? r : { ...r, path: freePath(files, r.path) };
-      if (setFiles(withFile(files, f)) !== false) toast(path ? `Replaced ${fileName(f.path)}` : `Added ${fileName(f.path)}`);
+      if (setFiles(withFile(files, f)) !== false) toast(t(path ? 'files.replaced' : 'files.added', { name: fileName(f.path) }));
     } finally {
       setBusy(false);
     }
@@ -44,7 +45,7 @@ export function ResourcesDialog({ open, doc, edit, onClose }: {
     setBusy(true);
     try {
       const r = await upload(file, file.name);
-      if ('error' in r || !isImage(r)) return toast('error' in r ? r.error : 'Choose a PNG, JPEG or GIF image', 'error');
+      if ('error' in r || !isImage(r)) return toast('error' in r ? r.error : t('files.chooseImage'), 'error');
       edit({ kind: 'attribute', id, ns: CORE, name: 'value', value: { $embed: r.$embed! } });
     } finally {
       setBusy(false);
@@ -72,31 +73,31 @@ export function ResourcesDialog({ open, doc, edit, onClose }: {
     setFromRepo(false);
     try {
       const res = await fetch(downloadUrl(path), { credentials: 'same-origin' });
-      if (!res.ok) return toast(res.status === 403 || res.status === 404 ? `You can't read ${path}` : `${path} couldn't be read`, 'error');
+      if (!res.ok) return toast(t(res.status === 403 || res.status === 404 ? 'files.cantRead' : 'files.couldntRead', { path }), 'error');
       await add(await res.blob(), fileName(path));
     } catch {
-      toast(`${path} couldn't be read`, 'error');
+      toast(t('files.couldntRead', { path }), 'error');
     }
   };
 
   const remove = (f: BundleFile) => {
-    if (setFiles(files.filter((x) => x !== f)) !== false) toast(`Deleted ${fileName(f.path)}`);
+    if (setFiles(files.filter((x) => x !== f)) !== false) toast(t('files.deleted', { name: fileName(f.path) }));
   };
 
   return (
-    <Modal open={open} onOpenChange={(o) => { if (!o) onClose(); }} title="Report files" width={640}
-      description="Images and resource bundles saved inside the report. Changes are saved with the report."
-      footer={<Button onClick={onClose}>Done</Button>}>
-      <input ref={pick} type="file" hidden aria-label="Choose a file" onChange={(e) => chosen(e.target.files?.[0])} />
+    <Modal open={open} onOpenChange={(o) => { if (!o) onClose(); }} title={t('files.title')} width={640}
+      description={t('files.description')}
+      footer={<Button onClick={onClose}>{t('common.done')}</Button>}>
+      <input ref={pick} type="file" hidden aria-label={t('files.choose')} onChange={(e) => chosen(e.target.files?.[0])} />
       <div className="mb-3 flex gap-2">
-        <Button size="sm" disabled={busy} onClick={() => choose({}, 'image/png,image/jpeg,image/gif,.properties')}><Upload size={14} /> Upload a file…</Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setFromRepo(true)}><FolderOpen size={14} /> Image from the repository…</Button>
+        <Button size="sm" disabled={busy} onClick={() => choose({}, 'image/png,image/jpeg,image/gif,.properties')}><Upload size={14} /> {t('files.upload')}</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setFromRepo(true)}><FolderOpen size={14} /> {t('files.fromRepository')}</Button>
       </div>
       {files.length === 0 ? (
-        <p className="mb-3 text-sm text-ink-soft">This report has no files of its own yet.</p>
+        <p className="mb-3 text-sm text-ink-soft">{t('files.none')}</p>
       ) : (
-        <table className="mb-3 w-full text-sm" aria-label="Report files">
-          <thead><tr className="text-left text-xs text-ink-soft"><th className="py-1">Name</th><th>Size</th><th>Used by</th><th /></tr></thead>
+        <table className="mb-3 w-full text-sm" aria-label={t('files.title')}>
+          <thead><tr className="text-left text-xs text-ink-soft"><th className="py-1">{t('files.name')}</th><th>{t('files.size')}</th><th>{t('files.usedBy')}</th><th /></tr></thead>
           <tbody>
             {files.map((f) => {
               const users = usersOf(doc, f, files);
@@ -107,17 +108,17 @@ export function ResourcesDialog({ open, doc, edit, onClose }: {
                     <span className="flex items-center gap-1.5">
                       {isImage(f) ? <FileImage size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
                       <span title={f.path}>{f.path}</span>
-                      {f.$embed && <span className="rounded bg-sunken px-1 text-[11px] text-ink-soft">not saved yet</span>}
+                      {f.$embed && <span className="rounded bg-sunken px-1 text-[11px] text-ink-soft">{t('files.notSaved')}</span>}
                     </span>
                   </td>
                   <td className="text-ink-soft">{sizeText(f.size)}</td>
                   <td className="text-ink-soft">{users.length ? users.join(', ') : '—'}</td>
                   <td className="whitespace-nowrap text-right">
-                    <Button size="sm" variant="ghost" disabled={busy || !editable} aria-label={`Replace ${f.path}`}
-                      title={editable ? undefined : 'Only images and resource bundles can be replaced on the web'}
+                    <Button size="sm" variant="ghost" disabled={busy || !editable} aria-label={t('files.replace', { path: f.path })}
+                      title={editable ? undefined : t('files.replaceOnly')}
                       onClick={() => choose({ path: f.path }, isBundle(f) ? '.properties' : 'image/png,image/jpeg,image/gif')}><Replace size={14} /></Button>
-                    <Button size="sm" variant="ghost" disabled={busy || users.length > 0} aria-label={`Delete ${f.path}`}
-                      title={users.length ? `Used by ${users.join(', ')}` : undefined} onClick={() => remove(f)}><Trash2 size={14} /></Button>
+                    <Button size="sm" variant="ghost" disabled={busy || users.length > 0} aria-label={t('files.delete', { path: f.path })}
+                      title={users.length ? t('files.usedByTitle', { names: users.join(', ') }) : undefined} onClick={() => remove(f)}><Trash2 size={14} /></Button>
                   </td>
                 </tr>
               );
@@ -127,21 +128,21 @@ export function ResourcesDialog({ open, doc, edit, onClose }: {
       )}
       {embedded.length > 0 && (
         <>
-          <h3 className="mb-1 text-xs font-semibold text-ink-soft">Images embedded in an element</h3>
-          <ul aria-label="Embedded images" className="text-sm">
+          <h3 className="mb-1 text-xs font-semibold text-ink-soft">{t('files.embedded')}</h3>
+          <ul aria-label={t('files.embeddedLabel')} className="text-sm">
             {embedded.map((m) => (
               <li key={m.id} className="flex items-center gap-2 border-t border-line py-1.5">
                 <FileImage size={14} aria-hidden="true" />
-                <span className="flex-1">{m.label}: {m.name}{m.pending && <span className="ml-1.5 rounded bg-sunken px-1 text-[11px] text-ink-soft">not saved yet</span>}</span>
-                <Button size="sm" variant="ghost" disabled={busy} aria-label={`Replace the image of ${m.label}`}
-                  onClick={() => choose({ element: m.id }, 'image/png,image/jpeg,image/gif')}><Replace size={14} /> Replace</Button>
+                <span className="flex-1">{m.label}: {m.name}{m.pending && <span className="ml-1.5 rounded bg-sunken px-1 text-[11px] text-ink-soft">{t('files.notSaved')}</span>}</span>
+                <Button size="sm" variant="ghost" disabled={busy} aria-label={t('files.replaceImage', { label: m.label })}
+                  onClick={() => choose({ element: m.id }, 'image/png,image/jpeg,image/gif')}><Replace size={14} /> {t('files.replaceButton')}</Button>
               </li>
             ))}
           </ul>
         </>
       )}
       <FileDialog open={fromRepo} onOpenChange={setFromRepo} mode="open" extensions={['png', 'jpg', 'jpeg', 'gif']}
-        title="Add an image from the repository" openLabel="Add" onChoose={(p) => void fromRepository(p)} />
+        title={t('files.repositoryTitle')} openLabel={t('common.add')} onChoose={(p) => void fromRepository(p)} />
     </Modal>
   );
 }

@@ -1,5 +1,6 @@
 import { CONTROL_LABEL } from '@studio/common/report/ParameterFields';
 import type { ReportParameter } from './designerApi';
+import { elementsTexts as t } from '../i18n/elements';
 
 /**
  * The parameter editor's model (RD-4.1, CWBA-251): plain and list parameters, their types, display types and core
@@ -10,11 +11,12 @@ export const CORE = 'http://reporting.pentaho.org/namespaces/engine/parameter-at
 export const PLAIN = 'org.pentaho.reporting.engine.classic.core.parameters.PlainParameter';
 export const LIST = 'org.pentaho.reporting.engine.classic.core.parameters.DefaultListParameter';
 
-export const VALUE_TYPES: [string, string][] = [
-  ['java.lang.String', 'Text'], ['java.lang.Integer', 'Whole number'], ['java.lang.Long', 'Long whole number'], ['java.lang.Short', 'Short whole number'],
-  ['java.lang.Double', 'Decimal'], ['java.lang.Float', 'Float'], ['java.math.BigDecimal', 'Exact decimal'], ['java.lang.Number', 'Number'],
-  ['java.lang.Boolean', 'True/false'], ['java.util.Date', 'Date'], ['java.sql.Date', 'Date (SQL)'], ['java.sql.Timestamp', 'Timestamp'], ['java.lang.Object', 'Any'],
-];
+/** The value types the editor offers: the class sent to the server, and the key of its name (t(`parameters.types.${key}`)). */
+export const VALUE_TYPES = [
+  ['java.lang.String', 'text'], ['java.lang.Integer', 'integer'], ['java.lang.Long', 'long'], ['java.lang.Short', 'short'],
+  ['java.lang.Double', 'double'], ['java.lang.Float', 'float'], ['java.math.BigDecimal', 'bigDecimal'], ['java.lang.Number', 'number'],
+  ['java.lang.Boolean', 'boolean'], ['java.util.Date', 'date'], ['java.sql.Date', 'sqlDate'], ['java.sql.Timestamp', 'timestamp'], ['java.lang.Object', 'any'],
+] as const;
 /** The engine's names for the controls, in the words both report editors use. */
 export const RENDER_TYPES: [string, string][] = ([
   ['dropdown', 'dropdown'], ['list', 'list'], ['radio', 'radio'], ['checkbox', 'checkbox'], ['togglebutton', 'buttons'], ['textbox', 'text'], ['datepicker', 'date'], ['multi-line', 'textarea'],
@@ -79,23 +81,23 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 export function parametersReason(ps: ReportParameter[], queries: string[]): string | null {
   const names = ps.map((p) => p.name);
   for (const [i, p] of ps.entries()) {
-    if (!p.name.trim() || p.name.length > 200 || CONTROL.test(p.name)) return `Parameter ${i + 1} needs a name`;
-    if (names.indexOf(p.name) !== i) return `Two parameters are named ${p.name}`;
+    if (!p.name.trim() || p.name.length > 200 || CONTROL.test(p.name)) return t('parameters.reasons.name', { n: i + 1 });
+    if (names.indexOf(p.name) !== i) return t('parameters.reasons.twice', { name: p.name });
     if (![PLAIN, LIST].includes(p.class)) continue; // kept as it is
     const { type, multi } = elementType(p.valueType);
-    if (!VALUE_TYPES.some(([v]) => v === type)) return `${p.name}: choose a value type`;
+    if (!VALUE_TYPES.some(([v]) => v === type)) return t('parameters.reasons.type', { name: p.name });
     if (p.class === LIST) {
-      if (!p.query || !queries.includes(p.query)) return `${p.name}: choose the query its values come from`;
-      if (!p.keyColumn?.trim()) return `${p.name}: choose the value column`;
-      if (!!p.multiSelect !== multi) return `${p.name}: a multi-value parameter takes several values`;
+      if (!p.query || !queries.includes(p.query)) return t('parameters.reasons.query', { name: p.name });
+      if (!p.keyColumn?.trim()) return t('parameters.reasons.column', { name: p.name });
+      if (!!p.multiSelect !== multi) return t('parameters.reasons.multi', { name: p.name });
     }
     const label = attr(p, 'label');
-    if (label && (label.length > 500 || CONTROL.test(label))) return `${p.name}: the label is at most 500 characters on one line`;
+    if (label && (label.length > 500 || CONTROL.test(label))) return t('parameters.reasons.label', { name: p.name });
     for (const f of ['default-value-formula', 'post-processor-formula']) {
-      if (/\b(SINGLEVALUEQUERY|MULTIVALUEQUERY)\s*\(/i.test(attr(p, f) ?? '')) return `${p.name}: formulas can't run data source queries (SINGLEVALUEQUERY, MULTIVALUEQUERY)`;
+      if (/\b(SINGLEVALUEQUERY|MULTIVALUEQUERY)\s*\(/i.test(attr(p, f) ?? '')) return t('parameters.reasons.formula', { name: p.name });
     }
     const items = attr(p, 'parameter-visible-items');
-    if (items && !(/^\d+$/.test(items) && +items >= 1 && +items <= 1000)) return `${p.name}: visible items is a number from 1 to 1000`;
+    if (items && !(/^\d+$/.test(items) && +items >= 1 && +items <= 1000)) return t('parameters.reasons.items', { name: p.name });
   }
   return null;
 }

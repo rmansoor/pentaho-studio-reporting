@@ -3,12 +3,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Modal } from '@studio/common/components/ui';
 import { FormulaPanel, useFormulaCheck, type FormulaField } from '@studio/common/report/FormulaPanel';
 import { fieldsApi, formulaApi, type ReportField } from './designerApi';
+import { propertiesTexts as t } from '../i18n/properties';
 
-const SOURCE: Record<string, { group: string; look?: FormulaField['look'] }> = {
-  table: { group: 'query column' }, parameter: { group: 'parameter', look: 'parameter' }, environment: { group: 'system value', look: 'system' },
+const SOURCE: Record<string, { group: 'formula.queryColumn' | 'formula.parameter' | 'formula.systemValue'; look?: FormulaField['look'] }> = {
+  table: { group: 'formula.queryColumn' }, parameter: { group: 'formula.parameter', look: 'parameter' }, environment: { group: 'formula.systemValue', look: 'system' },
 };
 const toField = (f: ReportField): FormulaField => {
-  const { group, look } = SOURCE[f.source] ?? { group: f.source, look: 'calculated' as const };
+  const known = SOURCE[f.source];
+  const group = known ? t(known.group) : f.source;
+  const look = known ? known.look : 'calculated' as const;
   return { name: f.name, look, title: `${f.name} · ${f.label && f.source === 'environment' ? f.label : f.type.split('.').pop()} (${group})` };
 };
 
@@ -37,11 +40,11 @@ export function FormulaEditor({ open, title, formula, path, fileVersion, onCance
 
   return (
     <Modal open={open} onOpenChange={(o) => { if (!o) onCancel(); }} title={title} width={920}
-      description={'Formulas use Pentaho\'s formula language, such as =[FIELD] > 0 or =IF([A] > [B]; "#ff0000"; "#000000")'}
+      description={t('formula.description')}
       footer={<>
-        {onRemove && <Button variant="ghost" className="mr-auto text-danger" onClick={onRemove}>Remove formula</Button>}
-        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
-        <Button disabled={!state.check?.ok} onClick={() => onSave(text)}>Save formula</Button>
+        {onRemove && <Button variant="ghost" className="mr-auto text-danger" onClick={onRemove}>{t('formula.remove')}</Button>}
+        <Button variant="ghost" onClick={onCancel}>{t('common.cancel')}</Button>
+        <Button disabled={!state.check?.ok} onClick={() => onSave(text)}>{t('formula.save')}</Button>
       </>}>
       <FormulaPanel text={text} onChange={setText} state={state} catalog={catalog.data} fields={list} fieldsError={fields.data?.error ?? fields.error?.message}
         evaluate={(f) => formulaApi.evaluate(f, path)} leadingEquals />

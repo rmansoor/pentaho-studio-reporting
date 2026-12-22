@@ -1,6 +1,7 @@
 import type { DesignerElement } from './designerApi';
 import { FORMULA_EXPRESSION } from './formulas';
 import type { Op } from './ops';
+import { propertiesTexts as t } from '../i18n/properties';
 
 /**
  * RD-7.3 (CWBA-261): an element's link, as Report Designer keeps it: the href-target style (a fixed address) or a
@@ -132,14 +133,14 @@ export function linkOf(el: DesignerElement): LinkSpec {
 
 /** Why the link can't be saved as it is, or null (the server checks again). */
 export function linkReason(spec: LinkSpec): string | null {
-  if (spec.kind === 'url' && !/^(https?:\/\/|mailto:|\/|#|\?)/i.test(spec.url.trim())) return 'A link is a web address (https://…), a mailto: address, a path on the server or a #anchor.';
+  if (spec.kind === 'url' && !/^(https?:\/\/|mailto:|\/|#|\?)/i.test(spec.url.trim())) return t('link.badUrl');
   if (spec.kind === 'report') {
-    if (!spec.path.startsWith('/')) return 'Choose the report or Studio content to open.';
+    if (!spec.path.startsWith('/')) return t('link.chooseTarget');
     const ext = spec.path.split('.').pop()?.toLowerCase() ?? '';
-    if (!DRILL_TYPES.includes(ext)) return `A drill-down opens a report (.prpt) or Studio content (.xtable, .xboard, .xview).`;
-    if (spec.params.some((p) => p.name.trim() && !p.value.trim())) return 'Give each parameter a value: a field such as [REGION], or text in quotes.';
+    if (!DRILL_TYPES.includes(ext)) return t('link.drillTypes');
+    if (spec.params.some((p) => p.name.trim() && !p.value.trim())) return t('link.paramNeedsValue');
   }
-  if (spec.kind === 'formula' && !spec.formula.trim()) return 'Write the formula, or choose another kind of link.';
+  if (spec.kind === 'formula' && !spec.formula.trim()) return t('link.writeFormula');
   return null;
 }
 

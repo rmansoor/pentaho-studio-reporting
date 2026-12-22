@@ -4,6 +4,7 @@ import { sendable } from './crosstab';
 import { openQuick, quickPart } from './quickState';
 import { ApiError, CONTEXT, getJson, postJson, send } from '@studio/common/lib/api';
 import { pathId } from '@studio/common/lib/repo';
+import { designerTexts as t } from '../i18n/designer';
 
 /** The web Report Designer's API (RD-0, CWBA-209): /pentaho/plugin/studio-reporting/api/designer. */
 export const DESIGNER_API = `${CONTEXT}/plugin/studio-reporting/api/designer`;
@@ -629,26 +630,29 @@ export function openFromUrl(search: string): { paths: string[]; active: string |
 export const isDesignerUrl = (search: string) => new URLSearchParams(search).get('type') === 'designer';
 
 /** Band types in the order Report Designer shows them, with their labels. */
-export const BAND_LABEL: Record<string, string> = {
-  'page-header': 'Page Header',
-  'report-header': 'Report Header',
-  'group-header': 'Group Header',
-  'details-header': 'Details Header',
-  itemband: 'Details',
-  'details-footer': 'Details Footer',
-  'no-data-band': 'No Data',
-  'group-footer': 'Group Footer',
-  'report-footer': 'Report Footer',
-  'page-footer': 'Page Footer',
-  watermark: 'Watermark',
-};
+const BAND_KEY = {
+  'page-header': 'pageHeader',
+  'report-header': 'reportHeader',
+  'group-header': 'groupHeader',
+  'details-header': 'detailsHeader',
+  itemband: 'details',
+  'details-footer': 'detailsFooter',
+  'no-data-band': 'noData',
+  'group-footer': 'groupFooter',
+  'report-footer': 'reportFooter',
+  'page-footer': 'pageFooter',
+  watermark: 'watermark',
+} as const;
+/** Band types in the order Report Designer shows them, with their labels (in the user's language when read, CWBA-54). */
+export const BAND_LABEL: Record<string, string> = Object.defineProperties({} as Record<string, string>,
+  Object.fromEntries(Object.entries(BAND_KEY).map(([type, key]) => [type, { enumerable: true, get: () => t(`bands.${key}`) }])));
 
 /** The root-level bands of a report in layout order (groups opened up), each with its group's fields. */
 export function bands(report: DesignerElement): { el: DesignerElement; label: string; group?: string }[] {
   const out: { el: DesignerElement; label: string; group?: string }[] = [];
   const walk = (e: DesignerElement, group?: string) => {
     for (const c of e.children ?? []) {
-      if (c.type === 'relational-group' || c.type === 'crosstab-group') walk(c, (c.fields ?? []).join(', ') || c.name || 'group');
+      if (c.type === 'relational-group' || c.type === 'crosstab-group') walk(c, (c.fields ?? []).join(', ') || c.name || t('bands.group'));
       else if (c.type === 'group-data-body' || c.type === 'sub-group-body') walk(c, group);
       else if (BAND_LABEL[c.type]) out.push({ el: c, label: BAND_LABEL[c.type], group: c.type.startsWith('group-') ? group : undefined });
     }

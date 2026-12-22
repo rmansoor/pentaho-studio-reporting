@@ -2,6 +2,7 @@ import type { DesignerDocument, DesignerElement, DocValue, ReportFunction } from
 import { CORE } from './canvasStyle';
 import { groupChain } from './groups';
 import { newElement, type Op } from './ops';
+import { propertiesTexts as t } from '../i18n/properties';
 
 /**
  * RD-5.3 (CWBA-256): quick functions. Right-click a numeric field to add a sum, count, average, min, max, percentage
@@ -12,6 +13,7 @@ import { newElement, type Op } from './ops';
 export type QuickKind = 'sum' | 'count' | 'average' | 'min' | 'max' | 'percent' | 'running';
 
 const F = 'org.pentaho.reporting.engine.classic.core.function.';
+// the labels name new functions, so they stay English; the dialog shows total.kinds in the user's language (CWBA-54)
 export const QUICK: Record<QuickKind, { label: string; cls: string; where: 'footer' | 'details'; field: boolean }> = {
   sum: { label: 'Sum', cls: `${F}ItemSumFunction`, where: 'footer', field: true },
   count: { label: 'Count', cls: `${F}ItemCountFunction`, where: 'footer', field: false },
@@ -35,10 +37,10 @@ export function scopes(doc: DesignerDocument): { key: string; label: string; gro
   const out: { key: string; label: string; group?: string; footer: string }[] = [];
   for (const g of groupChain(doc.report)?.groups ?? []) {
     const fields = (g.fields ?? []).join(', ');
-    out.push({ key: g.id, label: `${g.name || '(unnamed group)'}${fields ? ` (${fields})` : ''}`, group: g.name, footer: g.children![2].id });
+    out.push({ key: g.id, label: `${g.name || t('total.unnamedGroup')}${fields ? ` (${fields})` : ''}`, group: g.name, footer: g.children![2].id });
   }
   const footer = (doc.report.children ?? []).find((c) => c.type === 'report-footer');
-  if (footer) out.push({ key: 'report', label: 'The whole report', footer: footer.id });
+  if (footer) out.push({ key: 'report', label: t('total.wholeReport'), footer: footer.id });
   return out;
 }
 
@@ -57,10 +59,10 @@ const num = (v: DocValue | undefined) => (typeof v === 'number' ? v : typeof v =
 export function quickOps(doc: DesignerDocument, elementId: string, kind: QuickKind, scopeKey: string): { ops: Op[]; name: string } | { error: string } {
   const at = find(doc.report, elementId);
   const field = numericField(at?.el);
-  if (!at || !field || !at.parent) return { error: 'Choose a number field' };
+  if (!at || !field || !at.parent) return { error: t('total.chooseField') };
   const scope = scopes(doc).find((s) => s.key === scopeKey);
-  if (!scope) return { error: 'Choose a group or the whole report' };
-  if (scope.key !== 'report' && !scope.group) return { error: 'Name the group first (Data › Groups) so the function can reset with it' };
+  if (!scope) return { error: t('total.chooseScope') };
+  if (scope.key !== 'report' && !scope.group) return { error: t('total.nameGroup') };
   const q = QUICK[kind];
   const taken = new Set((doc.report.expressions ?? []).map((x) => x.name ?? ''));
   const base = `${field}_${q.label.replace(/[^A-Za-z]+/g, '')}${scope.group ? `_${scope.group.replace(/[^A-Za-z0-9]+/g, '')}` : ''}`;

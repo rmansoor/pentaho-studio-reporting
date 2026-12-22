@@ -1,4 +1,5 @@
 import type { DesignerDocument, DesignerElement, DocValue } from './designerApi';
+import { designerTexts as t } from '../i18n/designer';
 
 /**
  * Every edit in the web Report Designer is an operation on the document (RD-0.5, CWBA-227), so it can be undone and
@@ -101,11 +102,11 @@ export function lockedBy(root: DesignerElement, id: string): DesignerElement | n
 function guard(root: DesignerElement, op: Op) {
   const editOf = (id: string) => {
     const l = lockedBy(root, id);
-    if (l) throw new OpError(`${l.type} can't be edited on the web yet: ${l.readOnly}. Edit it in Report Designer.`);
+    if (l) throw new OpError(t('ops.readOnlyReason', { type: l.type, reason: l.readOnly }));
   };
   // RD-9.1: the server makes a crosstab's headers and cells, so there they only change how they look
   const part = (id: string) => {
-    if (inCrosstab(root, id)) throw new OpError("A crosstab's headers and cells are made from its fields: change them with Edit crosstab…");
+    if (inCrosstab(root, id)) throw new OpError(t('ops.crosstabParts'));
   };
   if (op.kind === 'retype' || op.kind === 'delete' || op.kind === 'move') part(op.id);
   if (op.kind === 'insert' || op.kind === 'move') part(op.parent);
@@ -121,12 +122,12 @@ function guard(root: DesignerElement, op: Op) {
     case 'mappings':
       return editOf(op.id);
     case 'insert':
-      if (op.element.readOnly) throw new OpError(`A ${op.element.type} can't be added on the web yet`);
+      if (op.element.readOnly) throw new OpError(t('ops.cantAdd', { type: op.element.type }));
       return editOf(op.parent);
     case 'delete':
     case 'move': {
       const l = lockedBy(root, op.id);
-      if (l && l.id !== op.id) throw new OpError(`${l.type} can't be edited on the web yet. Edit it in Report Designer.`);
+      if (l && l.id !== op.id) throw new OpError(t('ops.readOnly', { type: l.type }));
       if (op.kind === 'move') editOf(op.parent);
       return;
     }
@@ -255,14 +256,14 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
     case 'addFunction': {
       const rep = op.report ? need(root, op.report).el : root;
       const list = (rep.expressions ??= []);
-      if (list.some((x) => x.name === op.expression.name)) throw new OpError(`The report already has a function named ${op.expression.name}`);
+      if (list.some((x) => x.name === op.expression.name)) throw new OpError(t('ops.functionExists', { name: op.expression.name }));
       list.push(structuredClone(op.expression));
       return { doc: next, inverse: { kind: 'removeFunction', name: op.expression.name, report: op.report } };
     }
     case 'removeFunction': {
       const list = (op.report ? need(root, op.report).el : root).expressions ?? [];
       const i = list.findIndex((x) => x.name === op.name);
-      if (i < 0) throw new OpError(`No report function ${op.name}`);
+      if (i < 0) throw new OpError(t('ops.noFunction', { name: op.name }));
       const [gone] = list.splice(i, 1);
       return { doc: next, inverse: { kind: 'addFunction', expression: gone as { class: string; name: string }, report: op.report } };
     }
@@ -274,7 +275,7 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
     }
     case 'retype': {
       const { el } = need(root, op.id);
-      if (!MORPHABLE.has(el.type) || !MORPHABLE.has(op.type)) throw new OpError(`A ${el.type} can't become a ${op.type}`);
+      if (!MORPHABLE.has(el.type) || !MORPHABLE.has(op.type)) throw new OpError(t('ops.cantMorph', { from: el.type, to: op.type }));
       const old = el.type;
       el.type = op.type;
       return { doc: next, inverse: { kind: 'retype', id: op.id, type: old } };
@@ -288,7 +289,7 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
     }
     case 'insert': {
       const parent = container(root, op.parent);
-      if (locate(root, op.element.id)) throw new OpError(`${op.element.id} is already in the report`);
+      if (locate(root, op.element.id)) throw new OpError(t('ops.alreadyIn', { id: op.element.id }));
       if (op.element.crosstab) {
         const list = (parent.subreports ??= []);
         list.splice(clamp(op.index, list.length), 0, structuredClone(op.element));
@@ -308,7 +309,7 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
         if (!band.subreports!.length) delete band.subreports;
         return { doc: next, inverse: { kind: 'insert', parent: band.id, index, element: loc.el } };
       }
-      if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(`${op.id} is part of the report's fixed structure`);
+      if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(t('ops.fixed', { id: op.id }));
       loc.parent.children!.splice(loc.index, 1);
       return { doc: next, inverse: { kind: 'insert', parent: loc.parent.id, index: loc.index, element: loc.el } };
     }
@@ -321,7 +322,7 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
     }
     case 'mappings': {
       const { el } = need(root, op.id);
-      if (el.type !== 'sub-report') throw new OpError(`${op.id} isn't a sub-report`);
+      if (el.type !== 'sub-report') throw new OpError(t('ops.notSubReport', { id: op.id }));
       const old: Op = { kind: 'mappings', id: op.id, inputMappings: structuredClone(el.inputMappings ?? []), exportMappings: structuredClone(el.exportMappings ?? []) };
       el.inputMappings = structuredClone(op.inputMappings);
       el.exportMappings = structuredClone(op.exportMappings);
@@ -331,15 +332,15 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       const { el } = need(root, op.report);
       const kids = el.children ?? [];
       // a report's children: page header, report header, the root group, report footer, page footer, watermark
-      if (kids.length !== 6 || kids[2].type !== 'relational-group' || op.rootGroup.type !== 'relational-group') throw new OpError("This report's groups can't be changed on the web");
+      if (kids.length !== 6 || kids[2].type !== 'relational-group' || op.rootGroup.type !== 'relational-group') throw new OpError(t('ops.groups'));
       const old = kids[2];
       kids[2] = structuredClone(op.rootGroup);
       return { doc: next, inverse: { kind: 'groups', report: op.report, rootGroup: old } };
     }
     case 'move': {
       const loc = need(root, op.id);
-      if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(`${op.id} is part of the report's fixed structure`);
-      if (op.parent === op.id || isInside(root, op.id, op.parent)) throw new OpError('An element can\'t move into itself');
+      if (!loc.parent || !CONTAINERS.has(loc.parent.type)) throw new OpError(t('ops.fixed', { id: op.id }));
+      if (op.parent === op.id || isInside(root, op.id, op.parent)) throw new OpError(t('ops.intoItself'));
       const target = container(root, op.parent);
       const from = { parent: loc.parent.id, index: loc.index };
       loc.parent.children!.splice(loc.index, 1);
@@ -352,7 +353,7 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
 
 function need(root: DesignerElement, id: string): Located {
   const l = locate(root, id);
-  if (!l) throw new OpError(`No element ${id}`);
+  if (!l) throw new OpError(t('ops.noElement', { id }));
   return l;
 }
 
@@ -368,7 +369,7 @@ export function bandOf(root: DesignerElement, id: string): DesignerElement | nul
 
 function container(root: DesignerElement, id: string): DesignerElement {
   const { el } = need(root, id);
-  if (!CONTAINERS.has(el.type)) throw new OpError(`${el.type} can't hold elements`);
+  if (!CONTAINERS.has(el.type)) throw new OpError(t('ops.cantHold', { type: el.type }));
   return el;
 }
 

@@ -2,6 +2,7 @@ import type { CompiledRules, ConditionalRule, DesignerElement, RuleStyle } from 
 import type { Op } from './ops';
 import { pathTo } from './structure';
 import { isSubReport } from './subreports';
+import { propertiesTexts as t } from '../i18n/properties';
 
 /** Conditional formatting in the designer (RD-2.5): the groups a rule can be evaluated per, and applying compiled rules. */
 export interface ScopeOption { group: string | null; label: string; fields: string[] }
@@ -11,12 +12,12 @@ export interface ScopeOption { group: string | null; label: string; fields: stri
  * per-group totals take a group name.
  */
 export function scopes(report: DesignerElement, id: string): ScopeOption[] {
-  const out: ScopeOption[] = [{ group: null, label: 'The whole report', fields: [] }];
+  const out: ScopeOption[] = [{ group: null, label: t('conditional.wholeReport'), fields: [] }];
   const fields: string[] = [];
   for (const e of pathTo(report, id)) {
     if (e.type === 'relational-group') {
       fields.push(...(e.fields ?? []));
-      if (e.name) out.push({ group: e.name, label: `Each ${(e.fields ?? []).join(', ') || e.name} group`, fields: [...fields] });
+      if (e.name) out.push({ group: e.name, label: t('conditional.eachGroup', { fields: (e.fields ?? []).join(', ') || e.name }), fields: [...fields] });
     }
   }
   return out;

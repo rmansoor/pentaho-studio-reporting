@@ -6,6 +6,7 @@ import type { CalcDef, CalcKind, MetaColumn, ReportColumn, ReportSpec } from '@s
 import { FormulaPanel, useFormulaCheck, type FormulaField } from '@studio/common/report/FormulaPanel';
 import { quickFormulas } from './formulaService';
 import { CALC_KINDS, calcFieldName, defaultCaption, hiddenRefs, knownFields } from './calc';
+import { reportEditorsTexts as t } from '../i18n/reportEditors';
 
 /**
  * CWBA-96: add or edit a calculated column — a formula (in the formula panel both report editors share)
@@ -56,18 +57,18 @@ export function CalcDialog({
   const state = useFormulaCheck(formula, isFormula, (f, signal) => quickFormulas.check(f, known, signal), known);
 
   const fields = useMemo((): FormulaField[] => {
-    const report: FormulaField[] = [...spec.groups.map((g) => ({ name: g.column, label: g.caption, group: 'Report' })), ...spec.columns.filter((c) => c.column !== existing?.column).map((c) => ({ name: c.column, label: c.caption, group: c.calc ? 'Calculated' : 'Report', ...(c.calc ? { look: 'calculated' as const } : {}) }))];
+    const report: FormulaField[] = [...spec.groups.map((g) => ({ name: g.column, label: g.caption, group: t('calc.fieldGroups.report') })), ...spec.columns.filter((c) => c.column !== existing?.column).map((c) => ({ name: c.column, label: c.caption, group: c.calc ? t('calc.fieldGroups.calculated') : t('calc.fieldGroups.report'), ...(c.calc ? { look: 'calculated' as const } : {}) }))];
     const inReport = new Set(report.map((r) => r.name));
-    return [...report, ...[...model.values()].filter((m) => !inReport.has(m.id)).map((m) => ({ name: m.id, label: m.name, group: 'Model, not in the report', look: 'system' as const }))];
+    return [...report, ...[...model.values()].filter((m) => !inReport.has(m.id)).map((m) => ({ name: m.id, label: m.name, group: t('calc.fieldGroups.model'), look: 'system' as const }))];
   }, [spec, model, existing]);
 
   const groupOpts = spec.groups.map((g, i) => ({ value: String(i), label: g.caption }));
   const problem =
-    !caption.trim() ? 'Give the column a name.'
+    !caption.trim() ? t('calc.problems.name')
       : kind === 'formula' ? state.problem
-        : !sourceCol ? 'Add a numeric column to calculate from.'
-          : kind === 'pctGroup' && !spec.groups.length ? 'Group the report first: % of group needs a group.'
-            : kind === 'rank' && spec.columns.some((c) => c.calc?.kind === 'rank' && c.id !== existing?.id) ? 'The report already has a rank column.'
+        : !sourceCol ? t('calc.problems.numeric')
+          : kind === 'pctGroup' && !spec.groups.length ? t('calc.problems.group')
+            : kind === 'rank' && spec.columns.some((c) => c.calc?.kind === 'rank' && c.id !== existing?.id) ? t('calc.problems.rank')
               : null;
 
   const save = () => {
@@ -96,41 +97,41 @@ export function CalcDialog({
     <Modal
       open={open}
       onOpenChange={(o) => !o && onClose()}
-      title={existing ? 'Edit calculated column' : 'Add calculated column'}
-      description="Calculated in every output — the editor, PDF, Excel and the Report Designer file."
+      title={existing ? t('calc.editTitle') : t('calc.addTitle')}
+      description={t('calc.description')}
       width={kind === 'formula' ? 920 : 520}
       footer={<>
         <span className={cx('mr-auto text-xs', problem && problem !== 'Checking…' ? 'text-danger' : 'text-ink-soft')} role="status">{problem ?? ''}</span>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={!!problem} onClick={save}>{existing ? 'Save' : 'Add column'}</Button>
+        <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
+        <Button variant="primary" disabled={!!problem} onClick={save}>{existing ? t('common.save') : t('calc.addColumn')}</Button>
       </>}
     >
       <div className="grid grid-cols-2 gap-2">
-        <Field label="Calculation">
+        <Field label={t('calc.calculation')}>
           <Select value={kind} onChange={(k) => setKind(k)} options={CALC_KINDS.map(({ value, label }) => ({ value, label }))} />
         </Field>
-        <Field label="Column name"><input className={inputCls} value={caption} onChange={(e) => { setCaption(e.target.value); setCaptionTouched(true); }} /></Field>
+        <Field label={t('calc.columnName')}><input className={inputCls} value={caption} onChange={(e) => { setCaption(e.target.value); setCaptionTouched(true); }} /></Field>
       </div>
       <p className="mb-3 text-xs text-ink-soft">{CALC_KINDS.find((k) => k.value === kind)?.hint}</p>
 
       {kind !== 'formula' && (
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Of column">
-            <Select value={source} onChange={setSource} options={numericCols.length ? numericCols.map((c) => ({ value: c.column, label: c.caption })) : [{ value: '', label: 'No numeric columns' }]} />
+          <Field label={t('calc.ofColumn')}>
+            <Select value={source} onChange={setSource} options={numericCols.length ? numericCols.map((c) => ({ value: c.column, label: c.caption })) : [{ value: '', label: t('calc.noNumeric') }]} />
           </Field>
           {kind === 'pctGroup' && groupOpts.length > 0 && (
-            <Field label="Share of">
+            <Field label={t('calc.shareOf')}>
               <Select value={String(level === -2 ? groupOpts.length - 1 : level)} onChange={(v) => setLevel(Number(v))} options={groupOpts} />
             </Field>
           )}
           {kind === 'running' && (
-            <Field label="Restart at">
-              <Select value={String(level === -2 ? groupOpts.length - 1 : level)} onChange={(v) => setLevel(Number(v))} options={[{ value: '-1', label: 'Never (whole report)' }, ...groupOpts.map((o) => ({ ...o, label: `Each ${o.label}` }))]} />
+            <Field label={t('calc.restartAt')}>
+              <Select value={String(level === -2 ? groupOpts.length - 1 : level)} onChange={(v) => setLevel(Number(v))} options={[{ value: '-1', label: t('calc.never') }, ...groupOpts.map((o) => ({ ...o, label: t('calc.each', { group: o.label }) }))]} />
             </Field>
           )}
           {kind === 'rank' && (
-            <Field label="Order">
-              <Select value={dir} onChange={setDir} options={[{ value: 'desc', label: 'Largest is 1' }, { value: 'asc', label: 'Smallest is 1' }]} />
+            <Field label={t('calc.order')}>
+              <Select value={dir} onChange={setDir} options={[{ value: 'desc', label: t('calc.largest') }, { value: 'asc', label: t('calc.smallest') }]} />
             </Field>
           )}
         </div>
@@ -138,11 +139,11 @@ export function CalcDialog({
 
       {kind === 'formula' && (
         <>
-          <p className="mb-1 text-xs text-ink-faint">Fields go in square brackets; separate arguments with ; — e.g. ([Sales] - [Cost]) / [Sales]</p>
+          <p className="mb-1 text-xs text-ink-faint">{t('calc.formulaHint')}</p>
           <FormulaPanel text={formula} onChange={setFormula} state={state} catalog={catalog.data} fields={fields} />
           <div className="mt-2 w-48">
-            <Field label="Result type">
-              <Select value={dataType} onChange={setDataType} options={[{ value: 'NUMERIC', label: 'Number' }, { value: 'STRING', label: 'Text' }, { value: 'DATE', label: 'Date' }]} />
+            <Field label={t('calc.resultType')}>
+              <Select value={dataType} onChange={setDataType} options={[{ value: 'NUMERIC', label: t('common.number') }, { value: 'STRING', label: t('common.text') }, { value: 'DATE', label: t('common.date') }]} />
             </Field>
           </div>
         </>

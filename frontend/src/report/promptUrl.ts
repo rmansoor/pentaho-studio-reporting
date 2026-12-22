@@ -1,6 +1,7 @@
 import { promptControl, validatePrompt } from '@studio/common/report/prompts';
 import { studioUrl } from '@studio/common/lib/route';
 import type { ReportFilter } from '@studio/common/lib/types';
+import { reportTexts as t } from '../i18n/report';
 
 /**
  * Prompt values in the address (CWBA-201), in the dashboards' format (studio-dashboards urlState.ts), so a report can
@@ -77,7 +78,7 @@ export function readPromptHash(hash: string, prompts: ReportFilter[]): FromAddre
   for (const [f, list] of raw) {
     const label = f.prompt?.label || f.caption;
     if (list.length > MAX_VALUES) {
-      ignored.push({ prompt: label, value: `${list.length} values`, reason: 'too many values' });
+      ignored.push({ prompt: label, value: t('address.values', { count: list.length }), reason: t('address.tooMany') });
       continue;
     }
     const kept: string[] = [];
@@ -85,17 +86,17 @@ export function readPromptHash(hash: string, prompts: ReportFilter[]): FromAddre
     const one = f.prompt ? { ...f, prompt: { ...f.prompt, validation: { ...f.prompt.validation, required: false } } } : f;
     for (const r of list) {
       const v = plainValue(r);
-      const problem = v.length > MAX_LENGTH || /[\u0000-\u001f\u007f]/.test(v) ? 'not a value this prompt takes' : validatePrompt(one, [v])?.replace(/^[^:]*: /, '');
+      const problem = v.length > MAX_LENGTH || /[\u0000-\u001f\u007f]/.test(v) ? t('address.notAValue') : validatePrompt(one, [v])?.replace(/^[^:]*: /, '');
       if (problem) ignored.push({ prompt: label, value: v.slice(0, 40), reason: problem });
       else if (!kept.includes(v)) kept.push(v);
     }
     const multi = !!f.prompt?.multi || ['list', 'checkbox', 'textarea'].includes(promptControl(f));
     if (!multi && kept.length > 1) {
-      for (const v of kept.slice(1)) ignored.push({ prompt: label, value: v, reason: 'this prompt takes one value' });
+      for (const v of kept.slice(1)) ignored.push({ prompt: label, value: v, reason: t('address.oneValue') });
       kept.length = 1;
     }
     if (!list.length && f.prompt?.validation?.required) {
-      ignored.push({ prompt: label, value: 'All', reason: 'a value is required' });
+      ignored.push({ prompt: label, value: t('address.all'), reason: t('address.required') });
       continue;
     }
     // every value was bad: keep the prompt's default rather than turning it into All
@@ -126,7 +127,7 @@ export async function checkChoices(
       const label = f.prompt?.label || f.caption;
       const ok = await Promise.all(vs.map((v) => lookup(f, v).then((found) => found.map(String).includes(v), () => false)));
       const kept = vs.filter((_, i) => ok[i]);
-      vs.filter((_, i) => !ok[i]).forEach((v) => ignored.push({ prompt: label, value: v, reason: `not one of ${label}'s choices` }));
+      vs.filter((_, i) => !ok[i]).forEach((v) => ignored.push({ prompt: label, value: v, reason: t('address.notAChoice', { label }) }));
       if (kept.length) values[id] = kept;
       else delete values[id];
     }),
@@ -175,12 +176,12 @@ export function backLink(hash: string, origin: string = window.location.origin):
   } catch {
     return null;
   }
-  return { href, title: (hs.get('backTitle') || 'the previous dashboard').slice(0, 120) };
+  return { href, title: (hs.get('backTitle') || t('canvas.previousDashboard')).slice(0, 120) };
 }
 
 /** One line for the viewer about values from the address that weren't used. */
 export function ignoredNote(ignored: Ignored[]): string | null {
   if (!ignored.length) return null;
-  const parts = ignored.slice(0, 3).map((i) => `${i.prompt} “${i.value}” (${i.reason})`);
-  return `Ignored from the address: ${parts.join('; ')}${ignored.length > 3 ? `; and ${ignored.length - 3} more` : ''}.`;
+  const parts = ignored.slice(0, 3).map((i) => t('address.part', { prompt: i.prompt, value: i.value, reason: i.reason })).join('; ');
+  return ignored.length > 3 ? t('address.ignoredMore', { parts, count: ignored.length - 3 }) : t('address.ignored', { parts });
 }
