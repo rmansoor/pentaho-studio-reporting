@@ -54,7 +54,10 @@ final class ReportTemplates {
     if ( f != null && f.isFolder() ) {
       for ( RepositoryFile c : repo.getChildren( f.getId() ) ) {
         if ( !c.isFolder() && c.getName().toLowerCase( Locale.ROOT ).endsWith( ".prpt" ) ) {
-          String name = c.getTitle() != null && !c.getTitle().isBlank() ? c.getTitle() : c.getName().substring( 0, c.getName().length() - 5 );
+          String name = c.getTitle() != null && !c.getTitle().isBlank() ? c.getTitle() : c.getName();
+          if ( name.toLowerCase( Locale.ROOT ).endsWith( ".prpt" ) ) {
+            name = name.substring( 0, name.length() - 5 ); // a title is often the file name
+          }
           a.addObject().put( "id", c.getPath() ).put( "name", name ).put( "shipped", false );
         }
       }
