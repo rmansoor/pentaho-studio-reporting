@@ -154,9 +154,21 @@ export interface DesignerDocument {
   made?: string;
 }
 
+/** RD-12.1: the shipped templates, then those in the repository's templates folder (when it exists). */
+export interface TemplateList {
+  templates: { id: string; name: string; shipped: boolean }[];
+  folder: string;
+  folderExists: boolean;
+}
+
 export const designerApi = {
   document: (path: string) => whenFree(() => getJson<DesignerDocument>(`${DESIGNER_API}/document?path=${encodeURIComponent(path)}`)),
-  create: (path: string) => postJson<{ path: string }>(`${DESIGNER_API}/document/new`, { path }),
+  /** RD-12.1: a template's id (shipped:cobalt, or a .prpt in the templates folder) starts the report from it. */
+  create: (path: string, template?: string) => postJson<{ path: string }>(`${DESIGNER_API}/document/new`, template ? { path, template } : { path }),
+  /** RD-12.1: the templates a new report can start from. */
+  templates: () => getJson<TemplateList>(`${DESIGNER_API}/templates`),
+  /** RD-12.1: the saved report as a template; 409 (ApiError) when one of that name is there and replace isn't set. */
+  saveTemplate: (path: string, name: string, replace = false) => postJson<{ path: string }>(`${DESIGNER_API}/templates`, { path, name, replace }),
   /** RD-0.2: save the document to its file; 409 (ApiError) when the file changed since it was opened. */
   save: async (doc: DesignerDocument) => {
     const res = await send('PUT', `${DESIGNER_API}/document`, {

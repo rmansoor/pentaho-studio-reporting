@@ -183,7 +183,75 @@ public class DesignerResource {
     } catch ( RuntimeException e ) {
       return Json.error( 400, "The request isn't valid JSON" );
     }
-    return response( createReport( () -> PentahoSystem.get( IUnifiedRepository.class ), Json.text( req, "path", null ), "Created in the web Report Designer", BlankReport::create ) );
+    String template = Json.text( req, "template", null );
+    if ( template == null || template.isBlank() ) {
+      return response( createReport( () -> PentahoSystem.get( IUnifiedRepository.class ), Json.text( req, "path", null ), "Created in the web Report Designer", BlankReport::create ) );
+    }
+    // RD-12.1: from a template, read before anything is created (a template the user can't read makes no report)
+    IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+    byte[] bytes;
+    try {
+      bytes = ReportTemplates.bytes( repo, template );
+    } catch ( Json.BadRequest e ) {
+      return Json.error( 400, e.getMessage() );
+    } catch ( org.pentaho.platform.api.repository2.unified.UnifiedRepositoryAccessDeniedException e ) {
+      return Json.error( 403, "You can't read that template" );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Reading the template " + template + " failed [" + id + "]", e );
+      return Json.error( 500, "The template couldn't be read (error " + id + ")" );
+    }
+    return response( createReport( () -> repo, Json.text( req, "path", null ), "Created from a template in the web Report Designer",
+      title -> ReportTemplates.create( bytes, title ) ) );
+  }
+
+  /** RD-12.1: the templates a new report can start from (the shipped ones and the templates folder's). */
+  @GET
+  @Path( "/templates" )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response templates() {
+    try {
+      return Json.ok( ReportTemplates.list( PentahoSystem.get( IUnifiedRepository.class ) ) );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Listing the report templates failed [" + id + "]", e );
+      return Json.error( 500, "The templates couldn't be listed (error " + id + ")" );
+    }
+  }
+
+  /** RD-12.1: saves a stored report as a template ({path, name, replace}), as the user. */
+  @POST
+  @Path( "/templates" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response saveTemplate( String body ) {
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Json.error( 400, "The request isn't valid JSON" );
+    }
+    try {
+      String path = ReportTemplates.save( PentahoSystem.get( IUnifiedRepository.class ), Json.text( req, "path", null ),
+        Json.text( req, "name", null ), req.path( "replace" ).asBoolean( false ) );
+      ObjectNode out = Json.MAPPER.createObjectNode();
+      out.put( "path", path );
+      return Json.ok( out );
+    } catch ( Json.BadRequest e ) {
+      return Json.error( 400, e.getMessage() );
+    } catch ( ReportTemplates.NoFolder e ) {
+      return Json.error( 404, e.getMessage() );
+    } catch ( ReportTemplates.Exists e ) {
+      return Json.error( 409, e.getMessage() );
+    } catch ( PrptLimits.TooLarge e ) {
+      return Json.error( 413, e.getMessage() );
+    } catch ( org.pentaho.platform.api.repository2.unified.UnifiedRepositoryAccessDeniedException e ) {
+      return Json.error( 403, "You don't have permission to add templates" );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Saving a report template failed [" + id + "]", e );
+      return Json.error( 500, "The template couldn't be saved (error " + id + ")" );
+    }
   }
 
   /** A new report's bytes, given its title (the file's name). */

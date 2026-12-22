@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, Lock, Paperclip, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
+import { BookmarkPlus, Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, Lock, Paperclip, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
 import { Activity, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
@@ -26,6 +26,7 @@ import { ResourcesDialog } from './ResourcesDialog';
 import { TextsDialog } from './TextsDialog';
 import { bundlesOf } from './texts';
 import { imageFiles } from './resources';
+import { SaveTemplateDialog } from './SaveTemplateDialog';
 import { ImageDialog, Palette, typeLabel } from './Palette';
 import { insertOp, insertTarget, needsImage, paletteElement, paletteOf } from './paletteModel';
 import { fieldDropOps } from './fieldsModel';
@@ -177,6 +178,8 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   const [filesOpen, setFilesOpen] = useState(false);
   /** RD-10.3: the report's texts per language. */
   const [textsOpen, setTextsOpen] = useState(false);
+  /** RD-12.1: Save as template. */
+  const [asTemplate, setAsTemplate] = useState(false);
   /** RD-7.1: the preview of the unsaved document, under the canvas or instead of it. */
   const [preview, setPreview] = useState<'off' | 'split' | 'full'>('off');
   /** RD-8.1: the chart open in the chart dialog. */
@@ -509,6 +512,8 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
         <ResourcesDialog open={filesOpen} doc={d} edit={edit} onClose={() => setFilesOpen(false)} />
         <Button size="sm" variant="ghost" onClick={() => setTextsOpen(true)}><Languages size={15} /> Texts…</Button>
         <TextsDialog open={textsOpen} doc={d} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setTextsOpen(false)} />
+        <Button size="sm" variant="ghost" onClick={() => setAsTemplate(true)}><BookmarkPlus size={15} /> Save as template…</Button>
+        <SaveTemplateDialog open={asTemplate} path={d.path} dirty={dirty} onClose={() => setAsTemplate(false)} />
         <Button size="sm" variant="ghost" aria-pressed={preview !== 'off'} onClick={() => setPreview((p) => (p === 'off' ? 'split' : 'off'))}><Eye size={15} /> Preview</Button>
         <ExportMenu doc={d} />
         <ArrangeMenu api={canvas} report={v.report} md={md.data} edit={edit}

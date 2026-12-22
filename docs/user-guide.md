@@ -353,6 +353,21 @@ its key from the data.
 The texts are saved with the report. A file that was written on the web keeps its texts, but loses the comments it
 had. Files you don't change are kept exactly as they were.
 
+### Templates in the web Report Designer
+
+**New › Report › From a template** starts a report from a finished look: Report Designer's four templates (Cobalt,
+Jade, Maple and Nickel), and the reports in the repository's templates folder (`/public/Templates`). The new report is
+the template as it is, named after the new file: its bands, styles, page setup and sample query. Change the data in
+Designer's Data tab.
+
+**Save as template…** in the designer's toolbar copies the saved report into the templates folder under a name you
+choose, so that others can start from it. Unsaved changes have to be saved first. A template with the same name is
+replaced only after you confirm.
+
+Who can see and add templates depends on the folder's permissions. The folder isn't made automatically: an
+administrator creates it, and can choose another folder with the system property
+`studio.reporting.designer.templateFolder`, for example `-Dstudio.reporting.designer.templateFolder=/public/Shared/Templates`.
+
 ## What to expect
 
 - You only see models, and rows within them, that your permissions and the model's row-level security allow.

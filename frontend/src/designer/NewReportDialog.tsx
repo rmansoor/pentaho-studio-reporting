@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Database, FileText, LayoutTemplate, Table2 } from 'lucide-react';
+import { Database, FileText, LayoutTemplate, Palette, Table2 } from 'lucide-react';
 import { useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, Spinner, cx, toast } from '@studio/common/components/ui';
@@ -12,19 +12,22 @@ import { designerApi, type DataSource } from './designerApi';
 import { startMqlSource } from './dataSources';
 import { quickApi } from './quickApi';
 
-type Kind = 'quick' | 'blank';
+type Kind = 'quick' | 'blank' | 'template';
 type Data = { model: ModelRef } | { source: ReportSource } | null;
 
 /**
  * New › Report (CWBA-383, screen 1b): how to start, and on which data. "Quick report" makes the .prpt from Quick's
  * settings on the server, so it opens in Quick; "Blank canvas" is today's new report, with a Metadata source when a
- * model is chosen. Either can switch modes later.
+ * model is chosen. Either can switch modes later. "From a template" (RD-12.1) starts from one of Report Designer's
+ * templates or a template in the repository's templates folder.
  */
 export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (path: string, data?: { source: DataSource; model: string }) => void }) {
   const on = useQuery({ queryKey: ['quickEnabled'], queryFn: () => quickApi.enabled().then((r) => r.enabled, () => false), enabled: open, staleTime: Infinity });
   const models = useQuery({ queryKey: ['metaModels'], queryFn: metaApi.models, enabled: open });
   const sources = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, enabled: open });
   const [kind, setKind] = useState<Kind | null>(null);
+  const [template, setTemplate] = useState<string | null>(null);
+  const templates = useQuery({ queryKey: ['designerTemplates'], queryFn: designerApi.templates, enabled: open && kind === 'template' });
   const [data, setData] = useState<Data>(null);
   const [queryOpen, setQueryOpen] = useState(false);
   const [naming, setNaming] = useState(false);
@@ -38,13 +41,16 @@ export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; o
   const fields: MetaColumn[] = !data ? [] : 'source' in data ? sourceModel(data.source).categories[0].columns : model.data?.categories.flatMap((c) => c.columns) ?? [];
   const [picked, setPicked] = useState<string[]>([]);
   const pick = (d: Data) => { setData(d); setPicked([]); };
-  const ready = chosen === 'blank' || (!!data && picked.length > 0);
-  const title = data && 'model' in data ? data.model.name : data ? 'Query' : '';
-  const done = () => { setNaming(false); setData(null); setPicked([]); setKind(null); onClose(); };
+  const ready = chosen === 'blank' || (chosen === 'template' ? !!template : !!data && picked.length > 0);
+  const title = chosen === 'template' ? templates.data?.templates.find((t) => t.id === template)?.name ?? '' : data && 'model' in data ? data.model.name : data ? 'Query' : '';
+  const done = () => { setNaming(false); setData(null); setPicked([]); setKind(null); setTemplate(null); onClose(); };
   const create = async (path: string) => {
     setNaming(false);
     try {
-      if (chosen === 'quick' && data) {
+      if (chosen === 'template' && template) {
+        const r = await designerApi.create(path, template);
+        onCreated(r.path);
+      } else if (chosen === 'quick' && data) {
         const name = path.split('/').pop()!.replace(/\.prpt$/i, '');
         const settings = 'model' in data ? newReport(data.model.domain, data.model.model, data.model.name) : { ...newReport('', '', 'Query'), source: data.source };
         const columns = picked.map((id) => columnOf(fields.find((f) => f.id === id)!));
@@ -73,7 +79,24 @@ export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; o
         <div role="radiogroup" aria-label="How to start" className="flex gap-3">
           {option('quick', <Table2 size={20} />, 'Quick report', 'Choose fields and get a finished table with groups and totals.', on.data === false ? 'Quick reports as .prpt files aren’t turned on on this server.' : undefined)}
           {option('blank', <LayoutTemplate size={20} />, 'Blank canvas', 'Place texts, fields, charts and images yourself. Good for forms, letters and special layouts.')}
+          {option('template', <Palette size={20} />, 'From a template', 'Start from a finished look: Report Designer’s templates, or your organisation’s.')}
         </div>
+        {chosen === 'template' ? (
+          <>
+            <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Template</div>
+            {templates.isLoading && <Spinner label="Loading templates…" />}
+            {templates.error && <ErrorBox error={templates.error} />}
+            <div role="listbox" aria-label="Template" className="mt-1 grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
+              {templates.data?.templates.map((t) => (
+                <button key={t.id} type="button" role="option" aria-selected={template === t.id} onClick={() => setTemplate(t.id)}
+                  className={cx('flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm', template === t.id ? 'border-accent bg-accent-soft/40' : 'border-line')}>
+                  <Palette size={16} className="shrink-0 text-accent" /><span className="min-w-0"><span className="block truncate">{t.name}</span><span className="block truncate text-xs text-ink-soft">{t.shipped ? 'Report Designer template' : templates.data?.folder}</span></span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-ink-soft">The report starts as the template is, with its sample query; change the data in Designer’s Data tab.</p>
+          </>
+        ) : <>
         <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Data</div>
         <div role="listbox" aria-label="Data" className="mt-1 grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
           {chosen === 'blank' && (
@@ -116,6 +139,7 @@ export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; o
           </>
         )}
         {chosen === 'blank' && <p className="mt-2 text-xs text-ink-soft">SQL queries, cubes and typed-in tables are added in Designer’s Data tab.</p>}
+        </>}
       </Modal>
       <SourceDialog open={queryOpen} onClose={() => setQueryOpen(false)} source={null} onSave={(source) => { setQueryOpen(false); pick({ source }); }} />
       <FileDialog open={naming} onOpenChange={(o) => { if (!o) setNaming(false); }} mode="save" extensions={['prpt']} title="Save the new report" defaultName={`${title || 'New report'}.prpt`} onChoose={(p) => void create(p)} />
