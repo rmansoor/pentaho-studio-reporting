@@ -254,6 +254,77 @@ public class DesignerResource {
     }
   }
 
+  /** RD-12.2: what the report wizard offers (the totals a field can have). */
+  @GET
+  @Path( "/wizard" )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response wizardOptions() {
+    return Json.ok( ReportWizard.options() );
+  }
+
+  /**
+   * RD-12.2 (CWBA-272): runs the report wizard on a saved report ({path, fileVersion, lastModified, template?, query,
+   * groups, fields}) and saves the report it makes, as the user. 409 when the report changed since it was opened.
+   */
+  @POST
+  @Path( "/document/wizard" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response wizard( String body ) {
+    if ( body == null || body.length() > MAX_SAVE_CHARS ) {
+      return Json.error( 413, "The request is too large" );
+    }
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Json.error( 400, "The request isn't valid JSON" );
+    }
+    String path = Json.text( req, "path", null );
+    if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
+      return Json.error( 400, "path (a .prpt) is required" );
+    }
+    String template = Json.text( req, "template", null );
+    Semaphore slots = OpenLimit.acquire( currentUser() );
+    if ( slots == null ) {
+      return Json.error( 429, OpenLimit.busyMessage() );
+    }
+    try {
+      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      RepositoryFile f = repo.getFile( path );
+      if ( f == null || f.isFolder() ) {
+        return Json.error( 404, "No such report: " + path );
+      }
+      if ( changed( f, req ) ) {
+        return Json.error( 409, "The report was changed since you opened it; reopen it to see the changes" );
+      }
+      byte[] stored;
+      try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
+        stored = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
+      }
+      byte[] look = template == null || template.isBlank() ? null : ReportTemplates.bytes( repo, template );
+      byte[] made = ReportWizard.run( stored, look, template, req, ReportWizard.FIELD_LIST );
+      RepositoryFile updated = repo.updateFile( f, new SimpleRepositoryFileData( new ByteArrayInputStream( made ), "UTF-8",
+        "application/zip" ), "Made with the report wizard in the web Report Designer" );
+      ObjectNode out = Json.MAPPER.createObjectNode();
+      out.put( "fileVersion", updated.getVersionId() == null ? null : String.valueOf( updated.getVersionId() ) );
+      out.put( "lastModified", updated.getLastModifiedDate() == null ? 0L : updated.getLastModifiedDate().getTime() );
+      return Json.ok( out );
+    } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
+      return Json.error( 400, r.getMessage() );
+    } catch ( org.pentaho.platform.api.repository2.unified.UnifiedRepositoryAccessDeniedException | SecurityException e ) {
+      return Json.error( 403, "You can't change this report, or read that template" );
+    } catch ( PrptLimits.TooLarge e ) {
+      return Json.error( 413, e.getMessage() );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "The report wizard failed on " + path + " [" + id + "]", e );
+      return Json.error( 500, "The wizard couldn't make the report (error " + id + ")" );
+    } finally {
+      OpenLimit.release( slots );
+    }
+  }
+
   /** A new report's bytes, given its title (the file's name). */
   interface NewReport {
     byte[] bytes( String title ) throws Exception;
