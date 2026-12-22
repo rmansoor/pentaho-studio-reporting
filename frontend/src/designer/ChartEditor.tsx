@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Modal, cx } from '@studio/common/components/ui';
-import { changeChart, changeCollector, chartFields, chartOf, chartOp, chartTypes, collectorTypes, leftBehind, partRows, type ChartDraft, type Side } from './charts';
+import { changeChart, changeCollector, chartFields, chartFormulas, chartOf, chartOp, chartTypes, collectorTypes, formulaAllowed, leftBehind, partRows, withChartFormula, type ChartDraft, type Side } from './charts';
 import { DialogPreview } from './DialogPreview';
 import { fieldsApi, type DesignerDocument, type DesignerElement, type DesignerMetadata } from './designerApi';
 import { ExpressionProperty } from './ExpressionProperty';
+import { FormulaEditor } from './FormulaEditor';
 import { infoOf, withProperty } from './functions';
 import { specsOf } from './groups';
 import { apply, type Op, type Edited } from './ops';
@@ -27,6 +28,8 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
   const [tab, setTab] = useState<'data' | 'chart'>('data');
   const [expert, setExpert] = useState(false);
   const [search, setSearch] = useState('');
+  // RD-8.4: the chart property whose formula is being written
+  const [writing, setWriting] = useState<{ name: string; label: string } | null>(null);
   const active = doc.report.query ?? null;
   const fields = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active, doc.focus), staleTime: Infinity, retry: false });
   const fieldNames = useMemo(() => [...new Set([
@@ -50,6 +53,7 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
   const collectors = collectorTypes(md, draft.chart.class);
   const notes = leftBehind(start, draft);
   const script = !!draft.chart.properties?.postProcessingScript;
+  const formulas = chartFormulas(draft.chart);
   const done = () => {
     if (!op || edit(op) !== false) onClose();
   };
@@ -112,8 +116,17 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
               {partRows(info, expert, search).map(([g, rows]) => (
                 <Group key={g} name={g}>
                   {rows.map((p) => (
-                    <ExpressionProperty key={`${draft.chart.class}-${p.name}`} id={`chart-look-${p.name}`} p={p} value={draft.chart.properties?.[p.name]}
-                      put={(v) => setDraft({ ...draft, chart: withProperty(draft.chart, p.name, v) })} fields={fieldNames} groups={groupNames} />
+                    <div key={`${draft.chart.class}-${p.name}`} className="flex min-w-0 flex-col gap-1">
+                      <ExpressionProperty id={`chart-look-${p.name}`} p={p} value={draft.chart.properties?.[p.name]}
+                        put={(v) => setDraft({ ...draft, chart: withProperty(draft.chart, p.name, v) })} fields={fieldNames} groups={groupNames} />
+                      {p.name in formulas ? (
+                        <button type="button" aria-label={`Formula for ${p.label}`} title={formulas[p.name]} onClick={() => setWriting({ name: p.name, label: p.label })}
+                          className="truncate text-left font-mono text-[11px] text-accent hover:underline">ƒ {formulas[p.name] || '(empty)'}</button>
+                      ) : formulaAllowed(p) && (
+                        <button type="button" aria-label={`Add a formula for ${p.label}`} onClick={() => setWriting({ name: p.name, label: p.label })}
+                          className="self-start text-[11px] text-ink-soft hover:text-ink">ƒ Add formula</button>
+                      )}
+                    </div>
                   ))}
                 </Group>
               ))}
@@ -122,6 +135,11 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
         </div>
         <DialogPreview title="Chart preview" kind="chart" doc={changed} />
       </div>
+      {writing && <FormulaEditor open title={`Formula for ${writing.label}`} formula={formulas[writing.name] ?? ''}
+        path={doc.path} fileVersion={doc.fileVersion ?? null}
+        onCancel={() => setWriting(null)}
+        onRemove={writing.name in formulas ? () => { setDraft({ ...draft, chart: withChartFormula(draft.chart, writing.name, undefined) }); setWriting(null); } : undefined}
+        onSave={(text) => { setDraft({ ...draft, chart: withChartFormula(draft.chart, writing.name, text) }); setWriting(null); }} />}
     </Modal>
   );
 }

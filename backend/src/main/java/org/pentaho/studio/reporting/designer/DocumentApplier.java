@@ -870,6 +870,11 @@ public final class DocumentApplier {
         if ( DocumentReader.OPAQUE.equals( p ) || "name".equals( p ) || "class".equals( p ) ) {
           throw new Refused( where + ": its values can't be edited on the web; edit it in Report Designer" );
         }
+        // RD-8.4: a chart's properties worked out by formulas
+        if ( ChartSources.FORMULAS.equals( p ) && x instanceof org.pentaho.plugin.jfreereport.reportcharts.ChartExpression ) {
+          ChartSources.formulas( x, b.get( p ), a.get( p ), where );
+          continue;
+        }
         JsonNode v = a.get( p );
         java.beans.PropertyDescriptor pd = null;
         for ( java.beans.PropertyDescriptor d : bean.getPropertyInfos() ) {

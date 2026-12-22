@@ -40,7 +40,157 @@ final class ChartSources {
     "barsTickLabelFont", "categoryTickLabelFont", "drawBarOutline", "linesDataSource",
     "labelRotation", "categoricalItemLabelRotation", "plotBackgroundPaint" );
 
+  /** RD-8.4: the formula expression a chart property may be worked out by (the engine's AbstractChartExpression runs only these). */
+  static final String FORMULA = "org.pentaho.reporting.engine.classic.core.function.FormulaExpression";
+  /** RD-8.4: the chart's own property that holds the formulas. */
+  static final String FORMULAS = "expressionMap";
+  /** Properties a formula never works out: the chart's data plumbing and its formulas. */
+  static final java.util.Set<String> NOT_COMPUTED = java.util.Set.of( FORMULAS, "dataSource", "secondaryDataSet", "name", "dependencyLevel" );
+
   private ChartSources() {
+  }
+
+  /**
+   * RD-8.4: why a formula may not work out this property of a chart, or null. Only plain values the engine sets from
+   * text: never a script, an image or other resource the server fetches, a property that is itself a formula, or one
+   * of the chart's data names.
+   */
+  static String formulaTargetReason( Expression chart, String property ) {
+    if ( !( chart instanceof ChartExpression ) ) {
+      return "only a chart's properties are worked out by formulas here";
+    }
+    if ( property == null || property.isBlank() || NOT_COMPUTED.contains( property ) ) {
+      return "a formula can't work out " + property;
+    }
+    String risk = formulaRisk( chart, property );
+    if ( risk != null ) {
+      return risk;
+    }
+    Class<?> type;
+    try {
+      type = new org.pentaho.reporting.engine.classic.core.util.beans.BeanUtility( chart ).getPropertyType( property );
+    } catch ( Exception e ) {
+      return "the chart has no property " + property;
+    }
+    if ( type == null ) {
+      return "the chart has no property " + property;
+    }
+    boolean plain = type.isPrimitive() || type == String.class || Number.class.isAssignableFrom( type ) || type == Boolean.class
+      || type == java.awt.Color.class || type == java.awt.Font.class || type.isEnum();
+    if ( !plain ) {
+      return property + " (" + type.getSimpleName() + ") can't be worked out by a formula";
+    }
+    return null;
+  }
+
+  /**
+   * RD-8.4: properties no formula may work out in any report, whoever made it, as the preview runs it: a script, an
+   * image or other resource the server fetches (an address worked out then can't be checked), and a formula's own text.
+   */
+  static String formulaRisk( Expression chart, String property ) {
+    if ( ExpressionRules.SCRIPT.contains( property ) ) {
+      return "a formula can't work out the chart's script";
+    }
+    String lower = property.toLowerCase( java.util.Locale.ROOT );
+    if ( lower.endsWith( "formula" ) || lower.endsWith( "script" ) ) {
+      return property + " is a formula or script already; it can't be worked out by another";
+    }
+    org.pentaho.reporting.engine.classic.core.metadata.ExpressionPropertyMetaData meta = null;
+    try {
+      meta = ExpressionRegistry.getInstance().getExpressionMetaData( chart.getClass().getName() ).getPropertyDescription( property );
+    } catch ( Exception ignored ) {
+      // no metadata: decided by the name and, on the web, the type
+    }
+    if ( meta != null && ( "Formula".equalsIgnoreCase( meta.getPropertyRole() ) || ImageValues.ROLE.equals( meta.getPropertyRole() ) ) ) {
+      return property + " can't be worked out by a formula (" + meta.getPropertyRole().toLowerCase( java.util.Locale.ROOT ) + ")";
+    }
+    if ( lower.contains( "image" ) ) {
+      return property + " can't be worked out by a formula: the server fetches images";
+    }
+    return null;
+  }
+
+  /** RD-8.4: why a formula expression may not work out a chart property, or null: a FormulaExpression whose formula passes the web's rules. */
+  static String formulaReason( Expression chart, String property, Object expression ) {
+    String why = formulaTargetReason( chart, property );
+    if ( why != null ) {
+      return why;
+    }
+    if ( expression == null || !FORMULA.equals( expression.getClass().getName() ) ) {
+      return property + " is worked out by a formula expression only";
+    }
+    Object text;
+    try {
+      text = new org.pentaho.reporting.engine.classic.core.util.beans.BeanUtility( expression ).getProperty( "formula" );
+    } catch ( Exception e ) {
+      return property + ": its formula can't be read";
+    }
+    String problem = DesignerFormulas.problem( text == null ? null : String.valueOf( text ) );
+    if ( problem != null ) {
+      return property + ": " + problem;
+    }
+    if ( text == null || String.valueOf( text ).isBlank() ) {
+      return property + ": the formula is empty";
+    }
+    return null;
+  }
+
+  /**
+   * RD-8.4: applies the edited formulas of a chart's properties ({"class": ..., "$map": {property: {"$expression":
+   * {"class": FormulaExpression, "properties": {"formula": "=..."}}}}}). A formula that didn't change is kept as it
+   * is, checked or not (a report from Report Designer keeps its own); an added or changed one is checked.
+   */
+  static void formulas( Expression chart, JsonNode was, JsonNode now, String where ) {
+    if ( !( chart instanceof org.pentaho.plugin.jfreereport.reportcharts.AbstractChartExpression ) ) {
+      throw new Refused( where + ": " + FORMULAS + " can't be edited here" );
+    }
+    org.pentaho.plugin.jfreereport.reportcharts.AbstractChartExpression c = (org.pentaho.plugin.jfreereport.reportcharts.AbstractChartExpression) chart;
+    JsonNode before = was == null ? null : was.path( "$map" );
+    JsonNode after = now == null || now.isNull() ? null : now.get( "$map" );
+    if ( now != null && !now.isNull() && ( after == null || !after.isObject() ) ) {
+      throw new Refused( where + ": " + FORMULAS + " is a map of property formulas" );
+    }
+    java.util.Set<String> names = new java.util.LinkedHashSet<>();
+    if ( before != null ) {
+      before.fieldNames().forEachRemaining( names::add );
+    }
+    if ( after != null ) {
+      after.fieldNames().forEachRemaining( names::add );
+    }
+    if ( after != null && after.size() > 100 ) {
+      throw new Refused( where + ": at most 100 property formulas" );
+    }
+    for ( String p : names ) {
+      JsonNode b = before == null ? null : before.get( p );
+      JsonNode a = after == null ? null : after.get( p );
+      if ( java.util.Objects.equals( b, a ) ) {
+        continue;
+      }
+      if ( a == null || a.isNull() ) {
+        c.removeExpression( p );
+        continue;
+      }
+      JsonNode x = a.path( EXPRESSION );
+      if ( !FORMULA.equals( x.path( "class" ).asText() ) ) {
+        throw new Refused( where + ": " + FORMULAS + ": " + p + " is worked out by a formula expression only" );
+      }
+      JsonNode text = x.path( "properties" ).path( "formula" );
+      // the document gives a formula expression's other values too: they may only be what the engine starts with
+      JsonNode defaults = DocumentReader.read( new org.pentaho.reporting.engine.classic.core.function.FormulaExpression() ).path( "properties" );
+      for ( java.util.Iterator<String> it = x.path( "properties" ).fieldNames(); it.hasNext(); ) {
+        String k = it.next();
+        if ( !k.equals( "formula" ) && !x.path( "properties" ).get( k ).equals( defaults.get( k ) ) ) {
+          throw new Refused( where + ": " + FORMULAS + ": " + p + ": only its formula is set on the web" );
+        }
+      }
+      org.pentaho.reporting.engine.classic.core.function.FormulaExpression f = new org.pentaho.reporting.engine.classic.core.function.FormulaExpression();
+      f.setFormula( text.isTextual() ? text.asText() : null );
+      String why = formulaReason( chart, p, f );
+      if ( why != null ) {
+        throw new Refused( where + ": " + FORMULAS + ": " + why );
+      }
+      c.addExpression( p, f );
+    }
   }
 
   static boolean secondName( Class<?> expression, String property ) {

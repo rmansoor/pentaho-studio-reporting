@@ -325,12 +325,17 @@ changes in the report as one step you can undo; they are saved when you save the
 Changing the **chart type** keeps the settings both types have. If the new type needs another kind of data, the dialog
 switches the collector too, so check the fields it reads.
 
-A chart's script is kept but can't be edited on the web, and a report with one can't be previewed. Properties worked
-out by a formula are kept too, and are edited in Report Designer.
+A chart's script is kept but can't be edited on the web, and a report with one can't be previewed.
+
+A property under **Look** can be worked out by a formula for each chart, such as a title that names the region:
+click **ƒ Add formula** under the property and write it. The formula is shown under the property; click it to change
+or remove it. Text, numbers, yes/no, colours and fonts can have a formula. A script, an image, or a property that is
+itself a formula can't, because the server would have to run or fetch a value it can't check first. Formulas follow
+the same rules as other formulas on the web, so one that runs a query is refused, on save and in the preview.
 
 Charts can be copied, pasted and duplicated like other elements, also into another report; check the fields it reads
-there. A copy doesn't take along the chart's script, properties worked out by a formula, or a background image that is a
-file inside the other report. A message says what was left out.
+there. A copy keeps the formulas on its properties, but doesn't take along the chart's script, a formula on a property
+that can't have one, or a background image that is a file inside the other report. A message says what was left out.
 
 ![The chart dialog: the chart's look, with the report's preview beside it](images/designer-chart.png)
 

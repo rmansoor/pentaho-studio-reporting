@@ -274,7 +274,7 @@ export function chartUses(el: DesignerElement): string[] {
 
 /**
  * RD-8.2: a chart as it can be pasted. A copy is a new chart, so what only its own report may keep is left out, and
- * said: its script, properties worked out by formulas, and a background image that is a file of another report. (The
+ * said: its script, formulas the web can't set (RD-8.4 keeps the others), and a background image that is a file of another report. (The
  * server refuses these in a new chart, whoever sends them.)
  */
 export function pasteableChart(el: DesignerElement, sameReport: boolean): { el: DesignerElement; notes: string[] } {
@@ -283,8 +283,12 @@ export function pasteableChart(el: DesignerElement, sameReport: boolean): { el: 
   const { postProcessingScript: script, postProcessingLanguage: _language, expressionMap: map, ...properties } = chart.properties;
   const notes: string[] = [];
   if (script) notes.push(`${label(el)} was pasted without its script`);
-  const formulas = Object.keys((map as { $map?: Record<string, unknown> } | undefined)?.$map ?? {});
-  if (formulas.length) notes.push(`${label(el)} was pasted without the formulas on ${formulas.join(', ')}`);
+  // RD-8.4: formulas that may be set on the web come along; others are left out, and said
+  const entries = Object.entries((map as FormulaMap | undefined)?.$map ?? {});
+  const kept = entries.filter(([k, v]) => keptFormula(k, v));
+  const dropped = entries.filter(([k, v]) => !keptFormula(k, v)).map(([k]) => k);
+  if (kept.length) properties.expressionMap = { class: 'java.util.LinkedHashMap', $map: Object.fromEntries(kept) };
+  if (dropped.length) notes.push(`${label(el)} was pasted without the formulas on ${dropped.join(', ')}`);
   const image = properties.backgroundImage;
   if (image !== undefined && !sameReport && !(typeof image === 'string' && /^https?:\/\//i.test(image))) {
     delete properties.backgroundImage;
@@ -292,6 +296,58 @@ export function pasteableChart(el: DesignerElement, sameReport: boolean): { el: 
   }
   return { el: { ...el, attributeExpressions: { ...el.attributeExpressions, [CORE]: { ...el.attributeExpressions[CORE], value: { ...chart, properties } } } }, notes };
 }
+
+/** RD-8.4: the one expression type a chart property is worked out by. */
+export const FORMULA_CLASS = 'org.pentaho.reporting.engine.classic.core.function.FormulaExpression';
+const FORMULA_DEFAULTS = { active: 'true', dependencyLevel: '0', preserve: 'false' };
+type FormulaMap = { class?: string; $map?: Record<string, { $expression?: ChartPart } | null> };
+const PLAIN = new Set(['java.lang.String', 'java.lang.Boolean', 'boolean', 'java.lang.Integer', 'int', 'java.lang.Double', 'double', 'java.lang.Float', 'float',
+  'java.lang.Long', 'long', 'java.lang.Short', 'short', 'java.lang.Number', 'java.math.BigDecimal', 'java.awt.Color', 'java.awt.Font']);
+
+/** A name no formula may work out: the chart's own plumbing, a script, a formula's text, an image. */
+const neverComputed = (name: string) => {
+  const n = name.toLowerCase();
+  return NOT_SHOWN.has(name) || name === 'name' || n.endsWith('formula') || n.endsWith('script') || n.includes('image');
+};
+
+/**
+ * RD-8.4: whether a formula may work out this chart property: a plain value (text, a number, yes/no, a colour or font),
+ * never a script, an image or other file the server fetches, or a formula's own text. The server checks the same.
+ */
+export function formulaAllowed(p: ExpressionPropertyInfo): boolean {
+  if (neverComputed(p.name)) return false;
+  if (p.role && ['formula', 'resource'].includes(p.role.toLowerCase())) return false;
+  return !!p.type && PLAIN.has(p.type);
+}
+
+/** RD-8.4: the chart's properties worked out by formulas, with their formulas' text. */
+export function chartFormulas(chart: ChartPart): Record<string, string> {
+  const map = (chart.properties?.expressionMap as FormulaMap | undefined)?.$map ?? {};
+  return Object.fromEntries(Object.entries(map).flatMap(([k, v]) => {
+    const f = v?.$expression?.properties?.formula;
+    return v?.$expression ? [[k, typeof f === 'string' ? f : '']] : [];
+  }));
+}
+
+/** RD-8.4: the chart with a property's formula set (text) or removed (undefined); other formulas stay as they are. */
+export function withChartFormula(chart: ChartPart, property: string, formula: string | undefined): ChartPart {
+  const was = chart.properties?.expressionMap as FormulaMap | undefined;
+  const map = { ...(was?.$map ?? {}) };
+  if (formula === undefined || formula.trim() === '') delete map[property];
+  else {
+    // the engine's own values, as the document gives them, so a save changes only the formula
+    const was = map[property]?.$expression;
+    const kept = was?.class === FORMULA_CLASS ? was.properties : FORMULA_DEFAULTS;
+    map[property] = { $expression: { class: FORMULA_CLASS, properties: { ...kept, formula } } };
+  }
+  const properties = { ...(chart.properties ?? {}) };
+  if (Object.keys(map).length || was) properties.expressionMap = { class: was?.class ?? 'java.util.LinkedHashMap', $map: map };
+  return { ...chart, properties };
+}
+
+/** A formula a paste keeps: a formula expression on a property that may have one (the server checks the rest). */
+const keptFormula = (name: string, v: { $expression?: ChartPart } | null | undefined) =>
+  v?.$expression?.class === FORMULA_CLASS && typeof v.$expression.properties?.formula === 'string' && !neverComputed(name);
 
 /** The draft as one undo step on the element; null when nothing differs. */
 export function chartOp(el: DesignerElement, d: ChartDraft): Op | null {
