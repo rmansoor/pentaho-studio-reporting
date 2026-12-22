@@ -39,7 +39,7 @@ import { quickApi } from './quickApi';
 import { setOpenQuick } from './quickState';
 import { useQuickChanges } from './useQuickChanges';
 import { NewReportDialog } from './NewReportDialog';
-import { START_MODEL, START_NS } from './dataSources';
+import { START_MODEL, START_NS, isStarterTable } from './dataSources';
 import { numericField } from './quickFunctions';
 import { SavedIds } from './savedIds';
 import { pathTo, subReportLabel, viewOf } from './subreports';
@@ -272,9 +272,12 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
     const start = startData.get(initial.path);
     if (!start) return;
     startData.delete(initial.path);
-    // the source has no query yet (a Metadata query needs columns): the model is kept on the report for its first query
+    // the source has no query yet (a Metadata query needs columns): the model is kept on the report for its first query.
+    // CWBA-596: the empty Table "default" of a new report goes, so that first query becomes the report's query.
+    const kept = (initial.report.dataSources ?? []).filter((x) => !isStarterTable(x));
+    const query = initial.report.query && kept.some((x) => x.queries.includes(initial.report.query!)) ? initial.report.query : null;
     edit({ kind: 'batch', ops: [
-      { kind: 'data', id: initial.report.id, dataSources: [...(initial.report.dataSources ?? []), start.source], query: initial.report.query ?? null },
+      { kind: 'data', id: initial.report.id, dataSources: [...kept, start.source], query },
       { kind: 'attribute', id: initial.report.id, ns: START_NS, name: START_MODEL, value: start.model },
     ] });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

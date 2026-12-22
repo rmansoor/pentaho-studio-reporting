@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import { apply } from './ops';
-import { MDX_CLASS, PMD_CLASS, TABLE_CLASS, newTableSource, tableReason, valueReason, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
+import { MDX_CLASS, PMD_CLASS, TABLE_CLASS, newTableSource, tableReason, isStarterTable, valueReason, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
 
 const sql: DataSource = { id: 'd0', class: 'SQLReportDataFactory', label: 'JDBC', queries: ['Query 1', 'TerritoryList'], editable: true, readOnly: null };
 const script: DataSource = { id: 'd1', class: 'ScriptableDataFactory', label: 'Scripting', queries: ['s'], editable: false, readOnly: 'Runs a script' };
@@ -222,5 +222,26 @@ describe('table editor model', () => {
     expect(Object.keys(d2.report.dataSources![0].table!.tables)).toEqual(['Query 2', 'Regions']);
     const d3 = apply(d2, deleteQuery(d2.report, s.id, 'Regions')).doc;
     expect(Object.keys(d3.report.dataSources![0].table!.tables)).toEqual(['Query 2']);
+  });
+});
+
+describe('a blank canvas on a model (CWBA-596)', () => {
+  const starter = (): DataSource => ({ id: 'd0', class: TABLE_CLASS, label: 'Table', queries: ['default'], editable: true, readOnly: null, table: { tables: { default: { columns: [], rows: [] } } } });
+  it('knows the empty Table "default" a new report starts with, and nothing else', () => {
+    expect(isStarterTable(starter())).toBe(true);
+    expect(isStarterTable({ ...starter(), table: undefined })).toBe(true);
+    const filled = starter(); filled.table!.tables.default = { columns: [{ name: 'A', type: 'java.lang.String' }], rows: [['x']] };
+    expect(isStarterTable(filled)).toBe(false);
+    expect(isStarterTable({ ...starter(), queries: ['Query 1'] })).toBe(false);
+    expect(isStarterTable({ ...starter(), class: PMD_CLASS })).toBe(false);
+  });
+  it('makes the first Metadata query the report\'s query when the report has none', () => {
+    const r: DesignerElement = { id: 'r', type: 'master-report', attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, children: [],
+      dataSources: [{ id: 'd1', class: PMD_CLASS, label: 'Metadata', queries: [], editable: true, readOnly: null, mql: { domain: 'claims.xmi', texts: {}, builder: {}, scripts: {}, globalScript: null } }] };
+    const s = structuredClone(r.dataSources![0]);
+    s.queries = ['Query 1'];
+    s.mql = { ...s.mql!, texts: { 'Query 1': '' }, builder: { 'Query 1': { ...emptyMqlQuery('claims.xmi', 'BV_CLAIMS'), columns: [{ column: 'PAID', category: 'cat', aggregation: 'SUM' }] } } };
+    const d = run(r, sqlEditOp(r, s, {})).doc;
+    expect(d.report.query).toBe('Query 1');
   });
 });
