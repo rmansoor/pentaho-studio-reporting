@@ -75,7 +75,7 @@ class ReadOnlyFallbackTest {
     ObjectNode s = DocumentSaveTest.doc( script );
     JsonNode ds = s.at( "/report/dataSources/0" );
     assertTrue( ds.get( "restricted" ).asBoolean(), "a scripting data source is restricted" );
-    assertTrue( ds.get( "readOnly" ).asText().contains( "scripts" ) );
+    assertEquals( ScriptSources.OFF, ds.get( "readOnly" ).asText(), "read-only while scripting is off (RD-13.4)" );
   }
 
   @Test

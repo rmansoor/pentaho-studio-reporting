@@ -70,7 +70,7 @@ public final class ScriptSources {
 
   /** Whether the signed-in user may change scriptable sources now: scripting allowed and an administrator. */
   static boolean mayEdit() {
-    return Boolean.TRUE.equals( ConnectionRules.admin.get() ) && enabled.getAsBoolean();
+    return enabled.getAsBoolean() && Boolean.TRUE.equals( ConnectionRules.admin.get() ); // the setting first: off means no other question
   }
 
   /** Why the signed-in user may not change a scriptable source, or null. */
