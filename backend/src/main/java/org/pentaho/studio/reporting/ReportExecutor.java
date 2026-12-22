@@ -39,6 +39,7 @@ public class ReportExecutor {
     query = CalcColumns.withRankSort( query, f, plan );
     boolean fromSource = org.pentaho.studio.reporting.sources.SourceQuery.has( f );
     Map<String, Object> res;
+    JsonNode applied = null;
     if ( fromSource ) {
       // CWBA-104: the approved SQL / MDX source, its parameters from this run (schedules) or their defaults
       try {
@@ -51,7 +52,8 @@ public class ReportExecutor {
         throw new IllegalStateException( e );
       }
     } else {
-      res = new MetadataResource().runQuery( params.applyReport( query ) );
+      applied = params.applyReport( query );
+      res = new MetadataResource().runQuery( applied );
     }
     @SuppressWarnings( "unchecked" )
     List<List<Object>> rows = (List<List<Object>>) res.get( "rows" );
@@ -144,10 +146,15 @@ public class ReportExecutor {
     boolean anySummary = false;
     List<String> total = new ArrayList<>();
     List<Object> totalRaw = new ArrayList<>();
+    boolean showTotal = !rows.isEmpty() && f.path( "options" ).path( "showGrandTotal" ).asBoolean( true );
+    Map<String, Object> exact = showTotal && !t.truncated ? exactTotals( cols, applied ) : Map.of();
     for ( int i = 0; i < cols.size(); i++ ) {
       String s = org.pentaho.studio.reporting.prd.ReportCompiler.shownSummary( cols.get( i ) );
       Object v = null;
-      if ( "SUM".equals( s ) ) {
+      if ( org.pentaho.studio.reporting.prd.ReportCompiler.exactTotal( cols.get( i ) ) ) {
+        v = exact.get( exactKey( cols.get( i ) ) );
+        anySummary = true; // its total row shows, empty when the database's figure can't be had
+      } else if ( "SUM".equals( s ) ) {
         v = sums[ i ];
       } else if ( "AVERAGE".equals( s ) && counts[ i ] > 0 ) {
         v = sums[ i ] / counts[ i ];
@@ -158,11 +165,59 @@ public class ReportExecutor {
       total.add( v == null ? ( i == 0 ? "Grand total" : "" ) : Formats.format( v, CalcColumns.displayFormat( cols.get( i ) ) ) );
       totalRaw.add( v );
     }
-    if ( anySummary && !rows.isEmpty() && f.path( "options" ).path( "showGrandTotal" ).asBoolean( true ) ) {
+    if ( anySummary && showTotal ) {
       t.addRow( TableData.RowKind.TOTAL, total, totalRaw );
     }
     return t;
   }
+
+  private static String exactKey( JsonNode c ) {
+    return Json.text( c, "column", "" ) + "|" + Json.text( c, "aggregation", "NONE" );
+  }
+
+  /**
+   * The grand total of each average and distinct count, as the database works it out over all the report's rows
+   * (CWBA-522; totalsQueries in pentaho-studio-common does the same for the browser): the report's query with its
+   * filters and values, selecting only those columns. None for a source query, or with a filter on an aggregated
+   * value, whose rows a query without groups would choose differently.
+   */
+  static Map<String, Object> exactTotals( List<JsonNode> cols, JsonNode applied ) {
+    if ( applied == null ) {
+      return Map.of();
+    }
+    for ( JsonNode fl : applied.path( "filters" ) ) {
+      if ( !"NONE".equals( Json.text( fl, "aggregation", "NONE" ) ) ) {
+        return Map.of();
+      }
+    }
+    List<String> keys = new ArrayList<>();
+    com.fasterxml.jackson.databind.node.ObjectNode q = applied.deepCopy();
+    com.fasterxml.jackson.databind.node.ArrayNode sel = q.putArray( "columns" );
+    for ( JsonNode c : cols ) {
+      if ( org.pentaho.studio.reporting.prd.ReportCompiler.exactTotal( c ) && !keys.contains( exactKey( c ) ) ) {
+        keys.add( exactKey( c ) );
+        sel.addObject().put( "column", Json.text( c, "column", "" ) ).put( "aggregation", Json.text( c, "aggregation", "NONE" ) );
+      }
+    }
+    if ( keys.isEmpty() ) {
+      return Map.of();
+    }
+    q.putArray( "sorts" );
+    q.put( "distinct", false ).put( "limit", 1 );
+    Map<String, Object> res = runTotals.apply( q );
+    @SuppressWarnings( "unchecked" )
+    List<List<Object>> rows = (List<List<Object>>) res.get( "rows" );
+    Map<String, Object> out = new java.util.HashMap<>();
+    if ( rows != null && !rows.isEmpty() ) {
+      for ( int i = 0; i < keys.size() && i < rows.get( 0 ).size(); i++ ) {
+        out.put( keys.get( i ), rows.get( 0 ).get( i ) );
+      }
+    }
+    return out;
+  }
+
+  /** Runs a totals query; a test can stand in for the database. */
+  static java.util.function.Function<JsonNode, Map<String, Object>> runTotals = q -> new MetadataResource().runQuery( q );
 
   // ------------------------------------------------------------------ crosstab (CWBA-100)
 
