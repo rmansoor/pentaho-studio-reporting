@@ -123,7 +123,7 @@ public class ReportCompiler {
     }
     applyPrompts( report, prompts, labels( file ), paramValues );
     // exact totals of averages and distinct counts (CWBA-522): their queries go into this report's data source
-    EngineTotals.register( file, base, q -> totalMql( q ),
+    EngineTotals.register( file, base, q -> mql( q, new LinkedHashMap<>() ),
       ( name, q ) -> ( (PmdDataFactory) report.getDataFactory() ).setQuery( name, q, null, null ) );
     ReportBands.Context ctx = new ReportBands.Context( java.time.ZonedDateTime.now(), sessionUser(),
       ReportBands.filterSummary( file, paramValues ), alert, logo( file.path( "options" ).path( "bands" ) ),
@@ -628,24 +628,8 @@ public class ReportCompiler {
     return new QueryXmlHelper().toXML( q );
   }
 
-  /**
-   * A totals query (CWBA-522) as MQL, or null when its aggregation wouldn't survive the trip: reading MQL back,
-   * the data source keeps an aggregation only if the model lists it for that field, and otherwise selects the bare
-   * field, so the footer would show a field value instead of a total.
-   */
-  String totalMql( JsonNode query ) {
-    Query q = metadata.buildQuery( query, new LinkedHashMap<>() );
-    for ( org.pentaho.metadata.query.model.Selection s : q.getSelections() ) {
-      if ( !EngineTotals.kept( s.getAggregationType(), s.getLogicalColumn().getAggregationType(),
-        s.getLogicalColumn().getAggregationList() ) ) {
-        return null;
-      }
-    }
-    return new QueryXmlHelper().toXML( q );
-  }
-
   static PmdDataFactory dataFactory( String domainId, String mql ) {
-    PmdDataFactory df = new PmdDataFactory();
+    PmdDataFactory df = new StudioPmdDataFactory();
     df.setConnectionProvider( new PentahoPmdConnectionProvider() );
     df.setDomainId( domainId );
     df.setXmiFile( domainId );

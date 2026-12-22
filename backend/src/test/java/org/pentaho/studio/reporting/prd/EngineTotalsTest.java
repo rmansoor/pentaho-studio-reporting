@@ -119,21 +119,6 @@ class EngineTotalsTest {
   }
 
   @Test
-  void onlyAggregationsTheModelOffersSurviveMql() {
-    assertTrue( EngineTotals.kept( null, "SUM", List.of() ) );
-    assertTrue( EngineTotals.kept( "AVERAGE", "AVERAGE", null ) );
-    assertTrue( EngineTotals.kept( "COUNT_DISTINCT", "NONE", List.of( "SUM", "COUNT_DISTINCT" ) ) );
-    // read back as the bare field: its total would be a field value, so there is no totals query
-    assertFalse( EngineTotals.kept( "COUNT_DISTINCT", "NONE", List.of() ) );
-    assertFalse( EngineTotals.kept( "COUNT_DISTINCT", null, null ) );
-    Map<String, JsonNode> q = new LinkedHashMap<>();
-    EngineTotals.register( Json.parse( REPORT ), Json.parse( BASE ), m -> m.toString().contains( "COUNT_DISTINCT" ) ? null : m.toString(),
-      ( name, m ) -> q.put( name, Json.parse( m ) ) );
-    assertEquals( 3, q.size() );
-    assertTrue( q.keySet().stream().allMatch( n -> n.endsWith( "|AVERAGE" ) ) );
-  }
-
-  @Test
   void withoutItsQueryAFooterStaysEmpty() {
     MasterReport r = new MasterReport();
     ReportCompiler.layout( r, Json.parse( REPORT ) );

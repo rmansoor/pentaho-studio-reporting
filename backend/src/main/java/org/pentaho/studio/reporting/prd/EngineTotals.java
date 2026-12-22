@@ -41,14 +41,6 @@ final class EngineTotals {
   private EngineTotals() {
   }
 
-  /**
-   * Whether MQL keeps a selection's aggregation when the data source reads it back: only the field's own default
-   * or one the model lists for it (pentaho-metadata QueryXmlHelper; others are dropped without an error).
-   */
-  static <A> boolean kept( A aggregation, A fieldDefault, List<A> listed ) {
-    return aggregation == null || aggregation.equals( fieldDefault ) || listed != null && listed.contains( aggregation );
-  }
-
   /** The query name for a column's exact total at a footer level ({@code group} null: the grand total). */
   static String queryName( String group, JsonNode c ) {
     return "studio-total|" + ( group == null ? "report" : group ) + "|" + Json.text( c, "column", "" ) + "|"
@@ -106,10 +98,7 @@ final class EngineTotals {
           filters.addObject().put( "column", field ).put( "op", "EQUAL" ).put( "combine", "AND" ).put( "param", field )
             .putArray( "values" ).add( "NUMERIC".equals( Json.text( g, "dataType", "" ) ) ? "0" : "" );
         }
-        String text = mql.apply( q );
-        if ( text != null ) {
-          add.accept( queryName( grand ? null : ReportCompiler.groupName( d ), c ), text );
-        }
+        add.accept( queryName( grand ? null : ReportCompiler.groupName( d ), c ), mql.apply( q ) );
       }
     }
   }

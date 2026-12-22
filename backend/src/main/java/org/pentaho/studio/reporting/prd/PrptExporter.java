@@ -77,12 +77,26 @@ public class PrptExporter {
     Domain domain = metadata.readableDomain( domainId, Json.required( query, "model" ) );
     String reason = jndiOnly( domain );
     String xmi = null;
+    PmdDataFactory df = (PmdDataFactory) report.getDataFactory();
+    // CWBA-714: the copy's stock data source keeps an aggregation only if the model lists it for the field. Report
+    // Designer reads the embedded metadata, which gets them listed; Pentaho's viewer and scheduler read the server's.
+    java.util.List<String[]> used = StudioPmdDataFactory.aggregations( df );
+    String unlisted = unlisted( domain, Json.required( query, "model" ), used );
     if ( reason == null ) {
       xmi = new XmiParser().generateXmi( domain );
-      ( (PmdDataFactory) report.getDataFactory() ).setXmiFile( xmiPath( domainId ) );
+      String listed = StudioPmdDataFactory.withAggregations( xmi, Json.required( query, "model" ), used );
+      xmi = listed == null ? xmi : listed;
+      df.setXmiFile( xmiPath( domainId ) );
+    }
+    String first = reason == null ? null : "Report Designer will ask for the metadata: " + reason + ".";
+    if ( unlisted != null ) {
+      String why = "The data model doesn't offer " + unlisted + ": Pentaho's viewer and scheduler show those fields as the "
+        + "model defines them" + ( reason == null ? " (Report Designer uses the copy's own metadata, which offers them)" : "" )
+        + ". An administrator can add them to the model.";
+      first = first == null ? why : first + " " + why;
     }
     return new Bundle( write( report, xmi == null ? null : xmiPath( domainId ), xmi, kept( file ) ), xmi != null,
-      note( reason == null ? null : "Report Designer will ask for the metadata: " + reason, file ) );
+      note( first, file ) );
   }
 
   /**
@@ -115,6 +129,19 @@ public class PrptExporter {
   }
 
   /** Null when every physical connection is a JNDI name; otherwise why the XMI is not embedded. */
+  /** The aggregations the report uses that the model doesn't list for their field ("Count distinct of COUNTRY"), or null. */
+  static String unlisted( Domain domain, String modelId, java.util.List<String[]> used ) {
+    org.pentaho.metadata.model.LogicalModel model = domain.findLogicalModel( modelId );
+    java.util.List<String> out = new java.util.ArrayList<>();
+    for ( String[] u : used ) {
+      org.pentaho.metadata.model.LogicalColumn c = model == null ? null : model.findLogicalColumnInCategories( u[ 1 ] );
+      if ( c != null && !StudioPmdDataFactory.listed( c, org.pentaho.metadata.model.concept.types.AggregationType.valueOf( u[ 2 ] ) ) ) {
+        out.add( "NONE".equals( u[ 2 ] ) ? u[ 1 ] + " not added up" : u[ 2 ].toLowerCase().replace( '_', ' ' ) + " of " + u[ 1 ] );
+      }
+    }
+    return out.isEmpty() ? null : String.join( ", ", out );
+  }
+
   static String jndiOnly( Domain domain ) {
     for ( IPhysicalModel pm : domain.getPhysicalModels() ) {
       if ( !( pm instanceof SqlPhysicalModel ) ) {
@@ -168,6 +195,7 @@ public class PrptExporter {
     if ( quick != null ) {
       QuickIds.mark( report, quick );
     }
+    StudioPmdDataFactory.forBundle( report );
     MemoryDocumentBundle bundle = new MemoryDocumentBundle();
     new BundleWriter().writeReport( bundle, report );
     stampSpecVersion( bundle );

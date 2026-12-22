@@ -59,8 +59,7 @@ database once per group level and once for the grand total. The totals stay empt
 short, when a filter compares an aggregated value, or for SQL and MDX sources, whose columns aren't aggregated.
 PDF, Excel, CSV and the other exports show them too. There the database is asked once per group, so only the first
 100 groups at each level get these totals and later ones stay empty; the grand total is always filled in. Exports
-also leave them empty for groups by a date, and for a distinct count or average the data model doesn't offer for
-that field.
+also leave them empty for groups by a date.
 
 The status bar shows the row count and how long the query took. **View query** shows the query that runs, for
 people who know MQL.
