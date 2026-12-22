@@ -145,8 +145,10 @@ Two things are different to edit:
 
 ### Quick settings kept in a Report Designer file
 
-This is off until an administrator starts the server with `-Dstudio.reporting.quickInPrpt=true`. A Quick report that is
-then saved as a `.prpt` keeps its Quick settings inside the file, also after a save in the desktop Report Designer.
+This is on by default. A Quick report saved as a `.prpt` keeps its Quick settings inside the file, also after a save in
+the desktop Report Designer. For this release an administrator can still turn it off by starting the server with
+`-Dstudio.reporting.quickInPrpt=false`. New › Report then no longer offers "Quick report", and reports are saved
+without their Quick settings. Reports that already have them open in Designer.
 
 - The server can then tell what was changed by hand. Fonts, colours, formats, widths and conditional formatting don't
   count as a changed layout. Moving, adding, copying or deleting an element does, and so does changing a chart's fields or

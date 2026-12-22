@@ -195,10 +195,27 @@ class QuickSettingsTest {
   }
 
   @Test
-  void isOffUnlessTurnedOnAndThenWritesNothing() throws Exception {
-    assertFalse( QuickSettings.enabled() );
-    assertFalse( entries( QuickReports.prpt( "grouped" ) ).keySet().stream().anyMatch( e -> e.startsWith( "studio/" ) ) );
-    assertEquals( List.of( "no-settings" ), codes( QuickReports.prpt( "grouped" ) ) );
+  void isOnUnlessTurnedOffAndThenWritesNothing() throws Exception {
+    // CWBA-707: on by default; an administrator can still turn it off for one release
+    String before = System.getProperty( QuickSettings.ENABLED );
+    try {
+      System.clearProperty( QuickSettings.ENABLED );
+      assertTrue( QuickSettings.enabled() );
+      System.setProperty( QuickSettings.ENABLED, "TRUE" );
+      assertTrue( QuickSettings.enabled() );
+      System.setProperty( QuickSettings.ENABLED, "something" );
+      assertTrue( QuickSettings.enabled(), "only false turns it off" );
+      System.setProperty( QuickSettings.ENABLED, " False " );
+      assertFalse( QuickSettings.enabled() );
+      assertFalse( entries( QuickReports.prpt( "grouped" ) ).keySet().stream().anyMatch( e -> e.startsWith( "studio/" ) ) );
+      assertEquals( List.of( "no-settings" ), codes( QuickReports.prpt( "grouped" ) ) );
+    } finally {
+      if ( before == null ) {
+        System.clearProperty( QuickSettings.ENABLED );
+      } else {
+        System.setProperty( QuickSettings.ENABLED, before );
+      }
+    }
   }
 
   @Test
