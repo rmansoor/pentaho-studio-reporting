@@ -17,6 +17,23 @@ import { expressionOf, formulasOf, formulaOp, setFormulaOps, type FormulaRef } f
  * lengths in points or percent, true/false, numbers, text. Inherited values are shown where an element sets none;
  * an edit applies to every selected element, as one undo step.
  */
+/**
+ * What the format dialog's answer changes: only the values that differ. The dialog shows "not set" and an empty text the
+ * same way, so an empty answer keeps an element's own empty text (an empty null-value prints nothing; not set prints the
+ * engine's default).
+ */
+export function formatOps(selected: DesignerElement[], patternName: string, pattern: string, nullText: string): Op[] {
+  const CORE_NS = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
+  return selected.flatMap((e) => {
+    const own = e.attributes[CORE_NS] ?? {};
+    return ([[patternName, pattern], ['null-value', nullText]] as const).flatMap(([name, text]): Op[] => {
+      const now = own[name];
+      const value = text || (now === '' ? '' : undefined);
+      return value === now ? [] : [{ kind: 'attribute', id: e.id, ns: CORE_NS, name, value }];
+    });
+  });
+}
+
 export function PropertySheet({ md, report, selected, edit, locked, path, fileVersion, fixed }: {
   md: DesignerMetadata | undefined;
   report: DesignerElement;
@@ -115,11 +132,8 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
           nullText={typeof firstCore['null-value'] === 'string' ? (firstCore['null-value'] as string) : ''}
           onCancel={() => setFormatting(false)}
           onSave={(pattern, nullText) => {
-            const ops = selected.flatMap((e) => [
-              { kind: 'attribute' as const, id: e.id, ns: CORE_NS, name: patternAttribute(formatKind), value: pattern || undefined },
-              { kind: 'attribute' as const, id: e.id, ns: CORE_NS, name: 'null-value', value: nullText || undefined },
-            ]);
-            edit({ kind: 'batch', ops });
+            const ops = formatOps(selected, patternAttribute(formatKind), pattern, nullText);
+            if (ops.length) edit({ kind: 'batch', ops });
             setFormatting(false);
           }} />
       )}
