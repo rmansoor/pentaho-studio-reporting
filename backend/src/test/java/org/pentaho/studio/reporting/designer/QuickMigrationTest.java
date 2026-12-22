@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** RD-14.5 (CWBA-385): Quick reports converted for good, with their permissions, once, and never over someone's file. */
 class QuickMigrationTest {
   static final String SALES = "/home/suzy/Sales.xtable";
-  static final String QUICK = "{\"kind\":\"report\",\"columns\":[]}";
+  static final String QUICK = "{\"kind\":\"report\",\"columns\":[],\"exec\":{\"query\":{}}}";
 
   /** path → content (null for a folder) */
   final Map<String, String> files = new LinkedHashMap<>();
@@ -101,6 +101,9 @@ class QuickMigrationTest {
     } );
     resource = new QuickReportResource( file -> {
       conversions++;
+      if ( !file.has( "exec" ) ) {
+        throw new Json.BadRequest( "This report has no saved query yet. Open it in Analytics Studio and save it once." );
+      }
       return ( "prpt of " + file.toString() ).getBytes( StandardCharsets.UTF_8 );
     }, () -> repo, () -> admin, () -> quickInPrpt );
   }
@@ -256,6 +259,17 @@ class QuickMigrationTest {
   }
 
   @Test
+  void aDryRunSaysWhatTheRealRunWouldForAReportWithNoSavedQuery() {
+    files.put( SALES, "{\"kind\":\"report\",\"columns\":[]}" );
+    Answer dry = bulk( "/home", true );
+    assertEquals( 1, dry.body().at( "/counts/not_a_report" ).asInt(), dry.body().toString() );
+    assertEquals( 0, dry.body().at( "/counts/converted" ).asInt(), dry.body().toString() );
+    Answer run = bulk( "/home", false );
+    assertEquals( dry.body().get( "counts" ), run.body().get( "counts" ) );
+    assertEquals( List.of(), written );
+  }
+
+  @Test
   void theBulkRunIsForAdministratorsAndADryRunWritesNothing() {
     files.put( "/home/suzy/old", null );
     files.put( "/home/suzy/old/Costs.xtable", QUICK );
@@ -272,7 +286,7 @@ class QuickMigrationTest {
     assertEquals( 2, dry.body().at( "/counts/converted" ).asInt(), dry.body().toString() );
     assertEquals( 1, dry.body().at( "/counts/not_a_report" ).asInt() );
     assertEquals( List.of(), written );
-    assertEquals( 0, conversions );
+    assertEquals( 2, conversions, "converted in memory only" );
 
     Answer run = bulk( "/home", false );
     assertEquals( 2, run.body().at( "/counts/converted" ).asInt(), run.body().toString() );
