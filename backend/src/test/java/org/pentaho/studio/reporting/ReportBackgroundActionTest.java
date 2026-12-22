@@ -38,6 +38,25 @@ class ReportBackgroundActionTest {
     assertTrue( ReportBackgroundAction.values( FILE, StudioParams.none() ).isEmpty() );
   }
 
+  /** RD-14.5 (CWBA-385): a converted Quick report's schedule prints its .prpt, as its owner; the platform's schedule is unchanged. */
+  @Test
+  void aConvertedQuickReportsSchedulePrintsTheConvertedReport() throws Exception {
+    org.pentaho.reporting.engine.classic.core.ClassicEngineBoot.getInstance().start();
+    Map<String, byte[]> files = new java.util.HashMap<>();
+    Map<String, Map<String, java.io.Serializable>> meta = new java.util.HashMap<>();
+    files.put( org.pentaho.studio.reporting.designer.QuickRedirectTest.XTABLE, "{}".getBytes() );
+    files.put( org.pentaho.studio.reporting.designer.QuickRedirectTest.PRPT, org.pentaho.studio.reporting.designer.QuickRedirectTest.converted( "Printed from the prpt" ) );
+    org.pentaho.studio.reporting.designer.QuickRedirectTest.link( meta );
+    ReportBackgroundAction a = new ReportBackgroundAction();
+    a.repository = () -> org.pentaho.studio.reporting.designer.QuickRedirectTest.repository( files, meta );
+    a.setVarArgs( new java.util.HashMap<>( Map.of( "ActionAdapterQuartzJob-StreamProvider-InputFile", org.pentaho.studio.reporting.designer.QuickRedirectTest.XTABLE ) ) );
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    a.render( FILE, null, StudioParams.parse( "{\"f_year\":[\"2025\"]}" ), "html", out );
+    assertTrue( out.toString( java.nio.charset.StandardCharsets.UTF_8 ).contains( "Printed from the prpt" ) );
+    assertEquals( org.pentaho.studio.reporting.designer.QuickRedirectTest.XTABLE, ReportBackgroundAction.inputPath( a.varArgs() ) );
+    assertEquals( null, ReportBackgroundAction.inputPath( Map.of() ) );
+  }
+
   @Test
   void offersEveryEngineFormat() {
     ReportBackgroundAction a = new ReportBackgroundAction();
