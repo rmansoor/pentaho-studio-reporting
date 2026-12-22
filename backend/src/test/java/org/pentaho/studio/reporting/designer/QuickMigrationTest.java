@@ -35,6 +35,7 @@ class QuickMigrationTest {
   final Map<String, Map<String, Serializable>> meta = new HashMap<>();
   final Map<String, RepositoryFileAcl> acls = new HashMap<>();
   final List<String> written = new ArrayList<>();
+  final List<String> trashed = new ArrayList<>();
   /** what hasAccess answers, per path; missing = everything */
   final Map<String, EnumSet<RepositoryFilePermission>> access = new HashMap<>();
   boolean admin = true;
@@ -89,6 +90,11 @@ class QuickMigrationTest {
           acls.put( path, (RepositoryFileAcl) a[ 3 ] );
           written.add( path );
           return file( path );
+        case "deleteFile":
+          assertEquals( false, a[ 1 ], "to the trash, never for good" );
+          files.remove( a[ 0 ].toString() );
+          trashed.add( a[ 0 ].toString() );
+          return null;
         default:
           throw new AssertionError( "the migration called " + m.getName() );
       }
@@ -189,6 +195,64 @@ class QuickMigrationTest {
     assertEquals( "not_allowed", r.get( "outcome" ).asText() );
     assertTrue( r.get( "message" ).asText().contains( QuickSettings.ENABLED ) );
     assertEquals( List.of(), written );
+  }
+
+  Answer originals( String confirm ) {
+    com.fasterxml.jackson.databind.node.ObjectNode req = Json.MAPPER.createObjectNode().put( "folder", "/home" );
+    if ( confirm != null ) {
+      req.put( "confirm", confirm );
+    }
+    return resource.originals( req.toString() );
+  }
+
+  /** "Remove originals": what goes and what still names it first; then, with that list's confirmation, to the trash. */
+  @Test
+  void removingOriginalsListsThemFirstAndMovesThemToTheTrash() {
+    files.put( "/home/suzy/Costs.xtable", QUICK );
+    acls.put( "/home/suzy/Costs.xtable", acl( "suzy" ) );
+    files.put( "/home/suzy/Draft.xtable", QUICK ); // never converted
+    convert( SALES );
+    convert( "/home/suzy/Costs.xtable" );
+    files.put( "/home/suzy/Costs.xtable", "{\"kind\":\"report\",\"title\":\"changed\"}" );
+    resource.schedules = () -> Map.of( SALES, List.of( "Weekly sales (suzy)" ) );
+
+    admin = false;
+    assertEquals( 403, originals( null ).status() );
+    admin = true;
+
+    Answer list = originals( null );
+    assertEquals( 200, list.status(), list.body().toString() );
+    assertEquals( 1, list.body().get( "remove" ).size(), list.body().toString() );
+    assertEquals( SALES, list.body().at( "/remove/0/path" ).asText() );
+    assertEquals( "/home/suzy/Sales.prpt", list.body().at( "/remove/0/target" ).asText() );
+    assertEquals( "Weekly sales (suzy)", list.body().at( "/remove/0/schedules/0" ).asText() );
+    assertEquals( 2, list.body().get( "kept" ).size() );
+    assertEquals( List.of(), trashed );
+
+    // a confirmation for another list does nothing
+    Answer stale = originals( "not the list" );
+    assertEquals( 0, stale.body().get( "removed" ).asInt() );
+    assertTrue( stale.body().get( "message" ).asText().contains( "changed" ) );
+    assertEquals( List.of(), trashed );
+
+    Answer done = originals( list.body().get( "confirm" ).asText() );
+    assertEquals( 1, done.body().get( "removed" ).asInt(), done.body().toString() );
+    assertEquals( List.of( SALES ), trashed );
+    assertTrue( files.containsKey( "/home/suzy/Sales.prpt" ) );
+    // links to the Quick report still lead to its report
+    assertEquals( "/home/suzy/Sales.prpt", new QuickMigration( repo, f -> null, () -> true ).target( SALES ) );
+    assertNull( new QuickMigration( repo, f -> null, () -> true ).target( "/home/suzy/Gone.xtable" ) );
+  }
+
+  /** Without the schedules nobody could be told what stops: nothing is removed. */
+  @Test
+  void nothingIsRemovedWhenTheSchedulesCantBeRead() {
+    convert( SALES );
+    resource.schedules = () -> {
+      throw new IllegalStateException( "no scheduler" );
+    };
+    assertEquals( 500, originals( "anything" ).status() );
+    assertEquals( List.of(), trashed );
   }
 
   @Test
