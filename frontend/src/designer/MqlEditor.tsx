@@ -9,7 +9,7 @@ import type { MetaColumn, ReportFilter } from '@studio/common/lib/types';
 import { ReportFilterDialog } from '../report/ReportFilterDialog';
 import { fieldsApi, type DataSource, type DesignerDocument, type MqlQuery, type QueryPreview } from './designerApi';
 import type { Op, Edited } from './ops';
-import { emptyMqlQuery, filterText, mqlReason, newMqlSource, sqlEditOp } from './dataSources';
+import { emptyMqlQuery, filterText, mqlReason, newMqlSource, sqlEditOp, startModel } from './dataSources';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink disabled:bg-sunken disabled:text-ink-soft';
 const small = 'h-7 rounded border border-line bg-surface px-1 text-xs';
@@ -39,6 +39,15 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
   useEffect(() => {
     if (!sourceId) return;
     const s = sourceId === 'new' ? null : structuredClone((r.dataSources ?? []).find((x) => x.id === sourceId) ?? null);
+    // a source with no query yet (a blank canvas on a model): its first query, on the model the report was started on
+    if (s?.mql && s.queries.length === 0) {
+      const taken = (r.dataSources ?? []).flatMap((x) => x.queries);
+      let n = 1;
+      while (taken.includes(`Query ${n}`)) n++;
+      const name = `Query ${n}`;
+      s.queries = [name];
+      s.mql = { ...s.mql, texts: { [name]: '' }, builder: { [name]: emptyMqlQuery(s.mql.domain, startModel(r, s.mql.domain) ?? '') } };
+    }
     setSrc(s);
     setActive(s?.queries.find((q) => q === r.query) ?? s?.queries[0] ?? '');
     setResult(null);
@@ -84,7 +93,7 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
     const taken = (r.dataSources ?? []).flatMap((s) => s.queries).concat(src.queries);
     while (taken.includes(`Query ${n}`)) n++;
     const name = `Query ${n}`;
-    setSrc({ ...src, queries: [...src.queries, name], mql: { ...m, texts: { ...m.texts, [name]: '' }, builder: { ...m.builder, [name]: emptyMqlQuery(m.domain, domainModels[0]?.model ?? '') } } });
+    setSrc({ ...src, queries: [...src.queries, name], mql: { ...m, texts: { ...m.texts, [name]: '' }, builder: { ...m.builder, [name]: emptyMqlQuery(m.domain, startModel(r, m.domain) ?? domainModels[0]?.model ?? '') } } });
     setActive(name);
   };
   const test = async () => {

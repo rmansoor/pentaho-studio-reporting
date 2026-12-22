@@ -214,6 +214,25 @@ export function newMqlSource(domain: string, model: string, taken: string[]): Da
   };
 }
 
+/**
+ * A blank canvas made on a model (New report, CWBA-383): a Metadata data source on the model's domain with no query
+ * yet, since the server saves no Metadata query without columns. The model is kept on the report in a studio attribute,
+ * and the source's first query starts on it.
+ */
+export const START_NS = 'http://studio.pentaho.org/namespaces/designer/1.0';
+export const START_MODEL = 'metadata-model';
+
+export function startMqlSource(domain: string): DataSource {
+  return { id: newId(), class: PMD_CLASS, label: 'Metadata', queries: [], editable: true, readOnly: null, mql: { domain, texts: {}, builder: {}, scripts: {}, globalScript: null } };
+}
+
+/** The model the report was started on, if it is in this domain (kept as "domain/model"). */
+export function startModel(report: DesignerElement, domain: string): string | null {
+  const v = report.attributes[START_NS]?.[START_MODEL];
+  if (typeof v !== 'string' || !v.startsWith(`${domain}/`)) return null;
+  return v.slice(domain.length + 1) || null;
+}
+
 /** The conditions that can read a report parameter (MqlFormula.buildParam on the server). */
 const PARAMETER_OPS = ['EQUAL', 'NOT_EQUAL', 'IN', 'NOT_IN', 'GT', 'GTE', 'LT', 'LTE'];
 

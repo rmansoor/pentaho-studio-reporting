@@ -257,6 +257,60 @@ class MqlEditorTest {
     assertTrue( refusal( report(), doc ).contains( "Write Report Queries" ) );
   }
 
+  /**
+   * New report, Blank canvas on a model (CWBA-383): a Metadata data source with no query yet (the builder saves none
+   * without columns) and the model kept on the report. The save succeeds, and the report reopens with both.
+   */
+  @Test
+  void aBlankCanvasOnAModelSavesItsSourceWithoutAQuery() throws Exception {
+    String ns = "http://studio.pentaho.org/namespaces/designer/1.0";
+    byte[] blank = BlankReport.create( "Accounts" );
+    ObjectNode doc = DocumentSaveTest.doc( blank );
+    ObjectNode n = ( (ObjectNode) doc.get( "report" ) ).withArray( "dataSources" ).addObject();
+    n.put( "id", "new:1" ).put( "class", MqlSources.PMD ).putArray( "queries" );
+    ObjectNode m = n.putObject( "mql" ).put( "domain", "accounts.xmi" );
+    m.putObject( "texts" );
+    m.putObject( "builder" );
+    m.putObject( "scripts" );
+    m.putNull( "globalScript" );
+    ( (ObjectNode) doc.get( "report" ) ).with( "attributes" ).putObject( ns ).put( "metadata-model", "accounts.xmi/BV_ACCOUNTS" );
+    byte[] saved = DocumentSave.save( blank, doc );
+    // saved: the source's domain and no query (a saved Metadata source can't be parsed back without the platform)
+    java.util.Map<String, String> files = new java.util.HashMap<>();
+    try ( java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream( new java.io.ByteArrayInputStream( saved ) ) ) {
+      for ( java.util.zip.ZipEntry e; ( e = z.getNextEntry() ) != null; ) {
+        files.put( e.getName(), new String( z.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8 ) );
+      }
+    }
+    String pmd = files.entrySet().stream().filter( e -> e.getKey().startsWith( "datasources/pmd" ) ).map( java.util.Map.Entry::getValue ).findFirst().orElse( "" );
+    assertTrue( pmd.contains( "accounts.xmi" ), files.keySet().toString() );
+    assertFalse( java.util.regex.Pattern.compile( "<data:query[ >]" ).matcher( pmd ).find(), pmd );
+    assertTrue( files.values().stream().anyMatch( x -> x.contains( "metadata-model" ) && x.contains( "accounts.xmi/BV_ACCOUNTS" ) ), "the model is kept" );
+    // the kept model reopens (on a report without the source, which a unit test can parse)
+    ObjectNode plain = DocumentSaveTest.doc( blank );
+    ( (ObjectNode) plain.get( "report" ) ).with( "attributes" ).putObject( ns ).put( "metadata-model", "accounts.xmi/BV_ACCOUNTS" );
+    ObjectNode reopened = DocumentSaveTest.doc( DocumentSave.save( blank, plain ) );
+    assertEquals( "accounts.xmi/BV_ACCOUNTS", reopened.at( "/report/attributes" ).path( ns ).path( "metadata-model" ).asText() );
+    // such a source reads as the domain with no query, and its first query, built on the model, saves as any other
+    MasterReport r = new MasterReport();
+    PmdDataFactory df = new PmdDataFactory();
+    df.setDomainId( "accounts.xmi" );
+    df.setXmiFile( "accounts.xmi" );
+    CompoundDataFactory c = new CompoundDataFactory();
+    c.add( df );
+    r.setDataFactory( c );
+    ObjectNode again = doc( r );
+    JsonNode src = again.at( "/report/dataSources/0" );
+    assertEquals( "accounts.xmi", src.at( "/mql/domain" ).asText() );
+    assertEquals( 0, src.path( "queries" ).size() );
+    ( (ArrayNode) again.at( "/report/dataSources/0/queries" ) ).add( "Query 1" );
+    ObjectNode mm = (ObjectNode) again.at( "/report/dataSources/0/mql" );
+    mm.with( "texts" ).put( "Query 1", "" );
+    mm.with( "builder" ).putObject( "Query 1" ).put( "domain", "accounts.xmi" ).put( "model", "BV_ACCOUNTS" ).putArray( "columns" ).addObject().put( "column", "BC_ACCOUNT" );
+    ( (ObjectNode) again.get( "report" ) ).put( "query", "Query 1" );
+    assertTrue( pmdOf( saved( r, again ) ).getQuery( "Query 1" ).contains( "BV_ACCOUNTS" ) );
+  }
+
   @Test
   void theTestRunBuildsOrChecksTheQuery() throws Exception {
     MasterReport r = report();
