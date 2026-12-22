@@ -219,7 +219,9 @@ public final class DocumentApplier {
     attributeExpressions( e, id, before.path( "attributeExpressions" ), after.path( "attributeExpressions" ) );
     styleExpressions( e, id, before.path( "styleExpressions" ), after.path( "styleExpressions" ) );
     // RD-3.1: data sources and the active query
-    if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition ) {
+    if ( TocIndex.TYPES.contains( after.path( "type" ).asText() ) ) {
+      TocIndex.keepData( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before, after ); // RD-11.1
+    } else if ( e instanceof org.pentaho.reporting.engine.classic.core.AbstractReportDefinition ) {
       changes += ReportData.apply( (org.pentaho.reporting.engine.classic.core.AbstractReportDefinition) e, id, before, after );
     }
     // RD-6.2: what a sub-report imports from its parent and exports to it
@@ -555,6 +557,9 @@ public final class DocumentApplier {
     if ( "sub-report".equals( type ) ) {
       return new SubReport(); // RD-6.1: its own data comes later; without a data source it uses its parent's
     }
+    if ( TocIndex.TYPES.contains( type ) ) {
+      return TocIndex.create( type, "Element " + id ); // RD-11.1: with the data the engine fills it from
+    }
     if ( !WebEditable.PALETTE.contains( type ) ) {
       // a report, a band of a report... has its place in the report's structure
       throw new Refused( "Element " + id + ": a " + type + " can't be added to a band" );
@@ -622,13 +627,24 @@ public final class DocumentApplier {
         if ( ( bv != null && !bv.isTextual() ) || ( av != null && !av.isTextual() ) ) {
           throw new Refused( id + ": " + name + " can't be edited in the web designer yet" );
         }
+        // RD-11.1: a formula the engine runs (a table of contents' titles, an index's entries) is checked as any formula
+        if ( av != null && am != null && "Formula".equalsIgnoreCase( am.getValueRole() ) ) {
+          String why = DesignerFormulas.problem( av.asText() );
+          if ( why != null ) {
+            throw new Refused( id + ": " + name + ": " + why );
+          }
+        }
         Class<?> type = String.class;
         if ( am != null && am.getTargetType() != null ) {
           type = am.getTargetType();
         } else if ( DESIGNER_NS.equals( ns ) && HIDE_IN_DESIGNER.equals( name ) ) {
           type = Boolean.class; // Report Designer reads it as a Boolean (ModelUtility.isHideInLayoutGui)
         }
-        e.setAttribute( ns, name, av == null ? null : convert( av.asText(), type, id + ": " + name ) );
+        Object value = av == null ? null : convert( av.asText(), type, id + ": " + name );
+        if ( value instanceof String[] ) {
+          TocIndex.fields( (String[]) value, id + ": " + name ); // RD-11.1: a list of field names (levels)
+        }
+        e.setAttribute( ns, name, value );
         changes++;
       }
     }
