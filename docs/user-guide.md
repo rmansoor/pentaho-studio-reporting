@@ -332,6 +332,7 @@ bundles (`.properties` files, which resource labels read their texts from).
 
 Changes are saved with the report, and each one can be undone. Other kinds of files in a report made with Report
 Designer are kept as they are and can be deleted, but not replaced, on the web.
+
 ### Templates in the web Report Designer
 
 **New › Report › From a template** starts a report from a finished look: Report Designer's four templates (Cobalt,
