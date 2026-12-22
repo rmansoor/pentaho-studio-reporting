@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignerElement } from './designerApi';
-import { CORE, chartLabel, cssFor, designText, fontFamily, inherit, pageWidth } from './canvasStyle';
+import { CORE, chartLabel, cssFor, designText, fieldLabels, fieldOf, fontFamily, inherit, pageWidth } from './canvasStyle';
 
 const el = (type: string, styles: Record<string, string> = {}, core: Record<string, string> = {}): DesignerElement => ({
   id: 'x', type, attributes: { [CORE]: core }, styles, attributeExpressions: {}, styleExpressions: {},
@@ -32,6 +32,24 @@ describe('band canvas styles (RD-1.2)', () => {
     expect(designText(el('text-field'))).toBe('(no field)');
     expect(designText(el('message', {}, { value: '$(page) of $(totalPages)' }))).toBe('$(page) of $(totalPages)');
     expect(designText(el('content'))).toBe('image');
+  });
+
+  it('CWBA-454: a field shows its name from the field list, else its id', () => {
+    const id = 'LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM';
+    const names = fieldLabels([
+      { name: id, type: 'java.math.BigDecimal', source: 'table', label: 'Total Charges' },
+      { name: 'REGION', type: 'java.lang.String', source: 'table', label: 'REGION' },
+      { name: 'CITY', type: 'java.lang.String', source: 'table' },
+    ]);
+    expect(designText(el('number-field', {}, { field: id }), names)).toBe('Total Charges');
+    expect(designText(el('text-field', {}, { field: 'REGION' }), names)).toBe('REGION');
+    expect(designText(el('text-field', {}, { field: 'CITY' }), names)).toBe('CITY');
+    expect(designText(el('number-field', {}, { field: id }))).toBe(id);
+    // labels and messages show their own text, not a field's name
+    expect(designText(el('label', {}, { value: id }), names)).toBe(id);
+    expect(designText(el('message', {}, { value: `$(${id})` }), names)).toBe(`$(${id})`);
+    expect(fieldOf(el('number-field', {}, { field: id }))).toBe(id);
+    expect(fieldOf(el('label', {}, { value: id }))).toBeUndefined();
   });
 
   it('reads the printable width from the page definition', () => {

@@ -4,8 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { ErrorBox, cx } from '@studio/common/components/ui';
-import { bands, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
-import { SHAPES, cssFor, designText, inherit, pageWidth, withRules, type StyleMap } from './canvasStyle';
+import { bands, fieldsApi, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
+import { SHAPES, cssFor, designText, fieldLabels, fieldOf, inherit, pageWidth, withRules, type StyleMap } from './canvasStyle';
 import { CHART } from './charts';
 import { lockedBy, type Op, type Edited } from './ops';
 import { HANDLES, batch, movable, placeOps, placements, rect, resized, rubberBand, type Box as Geom, type Handle, type Placed, type Target } from './arrange';
@@ -83,6 +83,11 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   const ruled = layout.data?.ruled;
   useEffect(() => onRuled?.(ruled), [ruled, onRuled]);
   const inheritedOf = useMemo(() => inheritance(doc.report, ruled), [doc.report, ruled]);
+  // CWBA-454: fields show their names from the field list the Data tab reads; the canvas never runs the query itself
+  const active = doc.report.query ?? null;
+  const fieldList = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active, doc.focus),
+    enabled: false, staleTime: Infinity, retry: false });
+  const fieldNames = useMemo(() => fieldLabels(fieldList.data?.fields), [fieldList.data]);
   // a failed re-layout (an edit the server refuses, a lost connection) keeps the last good one on screen
   const lastGood = useRef<(DesignLayout & { v: number }) | undefined>(undefined);
   if (layout.data) lastGood.current = layout.data;
@@ -270,7 +275,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   const setGuides = (el: DesignerElement, name: string, gs: Guide[]) =>
     edit({ kind: 'attribute', id: el.id, ns: DESIGNER_NS, name, value: formatGuides([...gs].sort((a, b) => a.position - b.position)) });
   const ctx: Ctx = {
-    placed, preview, scale, selection, inheritedOf, ruled, onDrop, settings, overlapping, xGuides,
+    placed, preview, scale, selection, inheritedOf, ruled, onDrop, settings, overlapping, xGuides, fieldNames,
     hints: settings.alignmentHints && snap ? snap.hints : {},
     setYGuides: (band, gs) => setGuides(band, Y_GUIDES, gs),
     handlesFor: new Set(movable(doc.report, placed, selection)),
@@ -382,6 +387,8 @@ interface Ctx {
   inheritedOf: Map<string, StyleMap>;
   /** RD-10.1: the styles the stylesheet's rules give elements (the layout's). */
   ruled?: DesignLayout['ruled'];
+  /** CWBA-454: field ids to the names the field list gives them. */
+  fieldNames: ReadonlyMap<string, string>;
   onDrop?: DropHandler;
   /** Selected elements that get resize handles (those a move or resize changes). */
   handlesFor: Set<string>;
@@ -622,12 +629,13 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
   const moving = ctx.preview.has(el.id);
   const css = cssFor(withRules(el, ctx.ruled), ctx.inheritedOf.get(el.id) ?? {}, scale);
   const shape = SHAPES.has(el.type);
-  const text = shape ? '' : designText(el);
+  const text = shape ? '' : designText(el, ctx.fieldNames);
+  const field = fieldOf(el);
   const readOnly = !!el.readOnly;
   const selected = ctx.selection.includes(el.id);
   const overlap = ctx.overlapping.has(el.id);
   return (
-    <button type="button" title={`${el.type}${el.name && !el.name.startsWith('anonymous') ? ` · ${el.name}` : ''}${readOnly ? ` · read-only: ${el.readOnly}` : ''}`}
+    <button type="button" title={`${el.type}${field ? ` · field ${field}` : ''}${el.name && !el.name.startsWith('anonymous') ? ` · ${el.name}` : ''}${readOnly ? ` · read-only: ${el.readOnly}` : ''}`}
       aria-pressed={selected} data-element={el.id} data-overlap={overlap || undefined} data-drop-band={el.type === 'band' ? el.id : undefined}
       onPointerDown={(e) => { e.stopPropagation(); if (e.button === 0) ctx.startMove(el.id, e); }}
       onContextMenu={(e) => { if (!ctx.menu) return; e.preventDefault(); e.stopPropagation(); if (!ctx.selection.includes(el.id)) ctx.select([el.id]); ctx.menu(el, { x: e.clientX, y: e.clientY }); }}
