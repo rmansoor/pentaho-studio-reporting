@@ -59,6 +59,7 @@ import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, setSourcePath, type Ren
 import { SourceDialog, SourcesAdminDialog } from './SourceDialog';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, summaryAllowed, describeReportFilter, isNumeric, newReport, paginate, reportExec, sourcePrompts, type ReportLine } from '@studio/common/report/reportModel';
+import { quickApi } from '../designer/quickApi';
 import { columnOf, sourceModel } from './columns';
 
 export { sourceModel };
@@ -151,6 +152,9 @@ function ModelPicker({ onPick, onSource, openOnLoad }: { onPick: (m: ModelRef) =
   );
 }
 
+/** CWBA-386: on an .xtable once Quick reports are .prpt files. */
+export const XTABLE_NOTE = 'This is an older Quick report (.xtable). New reports are .prpt files: “Save as” makes one, which opens in Quick and in Designer. An administrator can convert all Quick reports at once.';
+
 /** CWBA-383: what a layout edited by hand leaves to Designer. */
 const LIMITED = 'The layout was edited by hand: new columns, groups, charts and the layout are changed in Designer. Here you can replace or remove a field.';
 
@@ -209,6 +213,9 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
   const [importOpen, setImportOpen] = useState(false);
   // RD-14.5 (CWBA-385): administrators convert Quick reports for good
   const [migrationOpen, setMigrationOpen] = useState(false);
+  // CWBA-386: when Quick reports are .prpt files, no new .xtable is made: "Save as" saves a .prpt instead
+  const quickOn = useQuery({ queryKey: ['quickEnabled'], queryFn: () => quickApi.enabled().then((r) => r.enabled, () => false), enabled: !embedded, staleTime: Infinity });
+  const noNewXtable = !embedded && quickOn.data === true;
   const sources = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, staleTime: 60_000 });
   const [openDlg, setOpenDlg] = useState(false);
   const [queryDlg, setQueryDlg] = useState(false);
@@ -380,7 +387,7 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
             : <IconButton label="View query" onClick={() => setQueryDlg(true)}><Code2 size={17} /></IconButton>}
         </div>
       ) : <AppHeader kind="report" newItems={[{ label: 'Import Interactive Reports…', icon: <FileInput size={16} />, onSelect: () => setImportOpen(true) },
-        ...(sources.data?.admin ? [{ label: 'Convert Quick reports…', icon: <FileInput size={16} />, onSelect: () => setMigrationOpen(true) }] : [])]} title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
+        ...(sources.data?.admin ? [{ label: 'Convert Quick reports…', icon: <FileInput size={16} />, onSelect: () => setMigrationOpen(true) }] : [])]} title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => (noNewXtable ? setPrptOpen(true) : file.setSaveAsOpen(true))}
         onSchedule={() => setScheduleOpen(true)}
         right={<>
           <Button size="sm" variant="ghost" disabled={!file.path} onClick={copyLink} title={file.path ? 'Copy a link to this report with the current prompt values' : 'Save the report first'}><Link2 size={15} /> Copy link</Button>
@@ -445,6 +452,9 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
               <nav aria-label="Back" className="no-print border-b border-line bg-surface px-4 py-1 text-xs">
                 <a className="text-accent hover:underline" href={back.href}>← Back to {back.title}</a>
               </nav>
+            )}
+            {noNewXtable && (
+              <div role="status" className="no-print border-b border-line bg-[#fdf3d8] px-4 py-1.5 text-xs text-[#7a5300]">{XTABLE_NOTE}</div>
             )}
             {addressNote && (
               <div role="status" className="no-print flex items-start gap-2 border-b border-line bg-sunken px-4 py-1.5 text-xs text-ink-soft">
@@ -627,7 +637,7 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title="Open" initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
       <MigrationDialog open={migrationOpen} onClose={() => setMigrationOpen(false)} />
-      <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xtable']} title="Save report as" initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
+      <FileDialog open={file.saveAsOpen && !noNewXtable} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xtable']} title="Save report as" initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
       </>}
     </div>
   );

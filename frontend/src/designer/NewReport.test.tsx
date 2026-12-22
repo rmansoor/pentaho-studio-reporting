@@ -142,3 +142,42 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     expect(quickCreate).not.toHaveBeenCalled();
   });
 });
+
+describe('a link to a new report on a model (CWBA-386)', () => {
+  let root: ReturnType<typeof createRoot>;
+  let host: HTMLElement;
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  const until = async (ready: () => boolean) => { for (let i = 0; i < 150 && !ready(); i++) await settle(); expect(ready()).toBe(true); };
+  const option = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role=listbox][aria-label=Data] [role=option]')].find((e) => e.textContent?.startsWith(name));
+  const open = async (search: string) => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    vi.spyOn(quickApi, 'enabled').mockResolvedValue({ enabled: true });
+    vi.spyOn(metaApi, 'models').mockResolvedValue([{ domain: 'claims.xmi', model: 'BV_CLAIMS', name: 'Claims', description: '' }] as never);
+    vi.spyOn(metaApi, 'model').mockResolvedValue({ domain: 'claims.xmi', model: 'BV_CLAIMS', name: 'Claims', categories: [{ id: 'cat', name: 'Claims', columns: [
+      { id: 'PAID', name: 'Paid', category: 'cat', dataType: 'NUMERIC', aggregations: ['SUM'], defaultAggregation: 'SUM' },
+    ] }] } as never);
+    vi.spyOn(sourcesApi, 'list').mockResolvedValue({ approved: { sql: [], olap: [] }, author: false, admin: false });
+    window.history.replaceState(null, '', `/${search}`);
+    host = document.body.appendChild(document.createElement('div'));
+    root = createRoot(host);
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DesignerApp /></QueryClientProvider>));
+    await until(() => !!document.querySelector('[role=dialog][aria-label="New report"]') && !!option('Claims'));
+  };
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
+  it('starts a Quick report on the model the address asks for', async () => {
+    await open('?type=designer&new=&domain=claims.xmi&model=BV_CLAIMS');
+    await until(() => option('Claims')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('[role=group][aria-label=Fields] input'));
+    expect(document.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('says so when the user may not read that model, and chooses nothing', async () => {
+    await open('?type=designer&new=&domain=hr.xmi&model=BV_SALARIES');
+    await until(() => !!document.querySelector('[role=alert]'));
+    expect(document.querySelector('[role=alert]')?.textContent).toContain('BV_SALARIES');
+    expect(option('Claims')?.getAttribute('aria-selected')).toBe('false');
+  });
+});

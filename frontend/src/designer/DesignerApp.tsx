@@ -45,6 +45,7 @@ import { quickApi } from './quickApi';
 import { setOpenQuick } from './quickState';
 import { useQuickChanges } from './useQuickChanges';
 import { NewReportDialog } from './NewReportDialog';
+import { modelFromAddress } from '../report/newOnModel';
 import { START_MODEL, START_NS, isStarterTable } from './dataSources';
 import { numericField } from './quickFunctions';
 import { SavedIds } from './savedIds';
@@ -69,6 +70,7 @@ export function DesignerApp() {
   // New › Report in the Helix menu opens the designer with ?new (CWBA-383): the chooser when Quick reports can be
   // .prpt files, else the welcome page as before
   const [askNew] = useState(() => new URLSearchParams(window.location.search).has('new'));
+  const [wantedModel] = useState(() => (askNew ? modelFromAddress(window.location.search, '') : null));
   const quickOn = useQuery({ queryKey: ['quickEnabled'], queryFn: () => quickApi.enabled().then((r) => r.enabled, () => false), enabled: askNew, staleTime: Infinity });
   const [askedNew, setAskedNew] = useState(false);
   if (askNew && !askedNew && quickOn.data !== undefined) {
@@ -132,7 +134,7 @@ export function DesignerApp() {
         <p className="text-sm text-ink-soft">To keep the changes, go back to the report and save it first.</p>
       </Modal>
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['prpt']} title="Open a report" onChoose={(p) => { setOpenDlg(false); open(p); }} />
-      <NewReportDialog open={newDlg} onClose={() => setNewDlg(false)} onCreated={(p, data) => { if (data) startData.set(p, data); open(p); }} />
+      <NewReportDialog open={newDlg} wanted={wantedModel} onClose={() => setNewDlg(false)} onCreated={(p, data) => { if (data) startData.set(p, data); open(p); }} />
     </div>
   );
 }

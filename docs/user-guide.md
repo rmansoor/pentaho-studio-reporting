@@ -158,6 +158,14 @@ In the web Report Designer, such a report has a **Quick | Designer** switch in t
 Without the setting, New › Report opens the web Report Designer as before, and its **New report** offers only the
 blank canvas.
 
+With the setting on, no new Quick report (`.xtable`) is made:
+
+- **New › Studio Report**, the Home page's **Studio Report** and links to a new report on a data model open the same
+  **New report** dialog. A link's model is already chosen if you may read it; otherwise a note says so.
+- An older Quick report still opens and saves as before, with a note. Its **Save as** makes a `.prpt` with its Quick
+  settings, which opens in Quick and in Designer. An administrator can convert all Quick reports at once with
+  **New › Convert Quick reports…**.
+
 ### Previewing a report in the web Report Designer
 
 **Preview** in the toolbar shows the report as it is now, with your unsaved changes, page by page.

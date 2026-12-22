@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { changedSinceNote, convertedAddress, opening, wantsOriginal } from './conversion';
+import { changedSinceNote, convertedAddress, newReportAddress, opening, wantsOriginal } from './conversion';
 
 /** RD-14.5 (CWBA-385): opening a converted Quick report leads to its .prpt. */
 describe('opening a converted Quick report', () => {
@@ -38,5 +38,35 @@ describe('opening a converted Quick report', () => {
     expect(changedSinceNote('/home/suzy/Sales.prpt')).toBe('This Quick report changed since it was converted to Sales.prpt; convert it again to update the report.');
     vi.stubGlobal('fetch', answer({ target: '/home/suzy/Sales.prpt' }));
     expect((await opening('/home/suzy/Sales.xtable', '', '')).changedSince).toBeNull();
+  });
+});
+
+/** CWBA-386: once Quick reports are .prpt files, a new report starts in the one editor; no new .xtable is made. */
+describe('a new report', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  const answer = (body: unknown, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+
+  it('goes to the one editor\'s New report dialog, keeping the model the address asks for', async () => {
+    const fetch = answer({ enabled: true });
+    vi.stubGlobal('fetch', fetch);
+    const to = await newReportAddress('?type=report&domain=claims.xmi&model=BV_CLAIMS', '');
+    const url = new URL(to!, 'http://x');
+    expect(url.pathname).toMatch(/\/api\/repos\/studio-reporting\/reporting\.new$/);
+    expect(url.searchParams.get('type')).toBe('designer');
+    expect(url.searchParams.has('new')).toBe(true);
+    expect(url.searchParams.get('domain')).toBe('claims.xmi');
+    expect(url.searchParams.get('model')).toBe('BV_CLAIMS');
+    expect(String((fetch.mock.calls[0] as unknown[])[0])).toContain('/quick/enabled');
+    expect(new URL((await newReportAddress('', '#/new?domain=a.xmi&model=M'))!, 'http://x').searchParams.get('model')).toBe('M');
+    expect(new URL((await newReportAddress('?type=report', ''))!, 'http://x').searchParams.has('model')).toBe(false);
+  });
+
+  it('starts a Quick report as before when the setting is off or the server can\'t say', async () => {
+    vi.stubGlobal('fetch', answer({ enabled: false }));
+    expect(await newReportAddress('?type=report', '')).toBeNull();
+    vi.stubGlobal('fetch', answer({ error: 'down' }, 500));
+    expect(await newReportAddress('?type=report', '')).toBeNull();
   });
 });
