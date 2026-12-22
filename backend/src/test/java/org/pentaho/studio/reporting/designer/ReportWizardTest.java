@@ -90,7 +90,10 @@ class ReportWizardTest {
     spec.setDetailFieldDefinitions( new DetailFieldDefinition[] { product, amount } );
     WizardProcessorUtil.applyWizardSpec( report, spec );
     WizardProcessorUtil.ensureWizardProcessorIsAdded( report, null );
-    return DocumentWriter.write( WizardProcessorUtil.materialize( report, new WizardProcessor() ) );
+    MasterReport made = WizardProcessorUtil.materialize( report, new WizardProcessor() );
+    // the one difference: the web wizard keeps the report's name, which a template's report comes out without
+    made.setName( original.getName() );
+    return DocumentWriter.write( made );
   }
 
   private static byte[] wizard( byte[] template, String id, Consumer<ObjectNode> change ) throws Exception {

@@ -129,6 +129,8 @@ final class ReportWizard {
     MasterReport made = WizardProcessorUtil.materialize( target, new WizardProcessor() );
     made.setDataFactory( own );
     made.setQuery( query );
+    // the generated report loses the name a template was given; the report keeps its own
+    made.setName( report.getName() );
     return DocumentWriter.write( made );
   }
 
