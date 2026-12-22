@@ -66,11 +66,10 @@ class DocumentReaderTest {
         failures.put( f.getName(), String.valueOf( t ) );
       }
     }
-    // Order Status uses a Metadata (PMD) data source, whose parser module needs the platform (the Kettle module);
-    // inside the server it reads (RD-1.1 prototype, CWBA-230). Every other file must read.
-    failures.remove( "Order Status.prpt" );
+    // Every file reads. Order Status (a Metadata data source, whose parser module needs the Kettle module) reads since
+    // the tests have the PDI engine (RD-13.1); before, only inside the server (CWBA-230).
     assertEquals( Map.of(), failures );
-    assertEquals( 1356, elements, "elements in the 39 files" );
+    assertEquals( 1398, elements, "elements in the 40 files" );
   }
 
   /** Values no converter knows are kept opaque (and written back untouched, RD-0.2); list them so growth shows. */

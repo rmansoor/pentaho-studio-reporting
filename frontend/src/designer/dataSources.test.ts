@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import { apply } from './ops';
-import { MDX_CLASS, PMD_CLASS, TABLE_CLASS, XML_CLASS, newXmlSource, xmlPathReason, newTableSource, tableReason, isStarterTable, valueReason, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
+import { MDX_CLASS, PMD_CLASS, PDI_CLASS, newPdiSource, pdiPathReason, TABLE_CLASS, XML_CLASS, newXmlSource, xmlPathReason, newTableSource, tableReason, isStarterTable, valueReason, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
 
 const sql: DataSource = { id: 'd0', class: 'SQLReportDataFactory', label: 'JDBC', queries: ['Query 1', 'TerritoryList'], editable: true, readOnly: null };
 const script: DataSource = { id: 'd1', class: 'ScriptableDataFactory', label: 'Scripting', queries: ['s'], editable: false, readOnly: 'Runs a script' };
@@ -260,5 +260,21 @@ describe('XML data sources (RD-13.2)', () => {
     expect(s.queries).toEqual(['Query 2']);
     const d = run(r, sqlEditOp(r, s, {})).doc;
     expect(d.report.dataSources?.at(-1)?.xml).toEqual({ file: '/public/c.xml', queries: { 'Query 2': { xpath: '/*/*', legacy: false } } });
+  });
+});
+
+describe('PDI data sources (RD-13.1)', () => {
+  it('keeps repository .ktr files only', () => {
+    expect(pdiPathReason('/public/datasets/transformations/sales.ktr')).toBeNull();
+    for (const bad of ['', 'sales.ktr', 'file:/tmp/a.ktr', 'http://x/a.ktr', '/public/../a.ktr', '//h/a.ktr', '/public/a.xml', '/public//a.ktr'])
+      expect(pdiPathReason(bad), bad).not.toBeNull();
+  });
+
+  it('adds a new PDI source with one query', () => {
+    const r = report();
+    const s = newPdiSource('/public/datasets/transformations/sales.ktr', ['Query 1']);
+    expect(s.class).toBe(PDI_CLASS);
+    const d = run(r, sqlEditOp(r, s, {})).doc;
+    expect(d.report.dataSources?.at(-1)?.pdi?.queries['Query 2']).toEqual({ kind: 'file', file: '/public/datasets/transformations/sales.ktr', step: '', arguments: [], parameters: [] });
   });
 });

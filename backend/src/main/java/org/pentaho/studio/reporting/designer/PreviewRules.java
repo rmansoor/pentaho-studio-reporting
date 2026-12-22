@@ -190,7 +190,7 @@ final class PreviewRules {
     CompoundDataFactory usable = new CompoundDataFactory();
     String dropped = null;
     if ( def.getDataFactory() != null ) {
-      for ( DataFactory df : DesignerFields.flatten( def.getDataFactory() ) ) {
+      for ( DataFactory df : DesignerFields.flatten( def.getDataFactory(), def ) ) {
         boolean keep = false;
         for ( String q : df.getQueryNames() ) {
           String why = ParameterPreview.reason( List.of( df ), q, "The query " + q, parameters( master, def, df, q ) );

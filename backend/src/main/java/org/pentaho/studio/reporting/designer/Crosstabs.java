@@ -522,7 +522,7 @@ final class Crosstabs {
    */
   private static Set<String> needs( AbstractReportDefinition owner, String query, Set<String> parameters ) {
     Set<String> out = new LinkedHashSet<>();
-    for ( DataFactory d : DesignerFields.flatten( owner.getDataFactory() ) ) {
+    for ( DataFactory d : DesignerFields.flatten( owner.getDataFactory(), owner ) ) {
       if ( Arrays.asList( d.getQueryNames() ).contains( query ) ) {
         Object text = ConnectionRules.call( d, "getQuery", query );
         String s = text == null ? "" : String.valueOf( text );

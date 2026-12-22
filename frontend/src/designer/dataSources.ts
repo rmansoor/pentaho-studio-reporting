@@ -1,5 +1,5 @@
 import { mdxParameter as commonMdxParameter } from '@studio/common/report/QueryPanel';
-import type { XmlSource, DataSource, DesignerElement, MdxSource, MqlQuery, SqlConnection, SqlSource, StaticTable } from './designerApi';
+import type { PdiSource, XmlSource, DataSource, DesignerElement, MdxSource, MqlQuery, SqlConnection, SqlSource, StaticTable } from './designerApi';
 import { newId } from './ops';
 import type { Op } from './ops';
 
@@ -387,4 +387,26 @@ export function newXmlSource(file: string, taken: string[]): DataSource {
   const q = `Query ${n}`;
   const xml: XmlSource = { file, queries: { [q]: { xpath: '/*/*', legacy: false } } };
   return { id: newId(), class: XML_CLASS, label: 'XML', queries: [q], editable: true, readOnly: null, xml };
+}
+
+/** RD-13.1: the PDI (Kettle) data source. */
+export const PDI_CLASS = 'org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory';
+
+/** Why a transformation path isn't kept (as the server checks it), or null: a repository .ktr file. */
+export function pdiPathReason(path: string): string | null {
+  const p = path.trim();
+  if (!p) return 'Choose the transformation.';
+  if (!p.startsWith('/') || p.startsWith('//') || p.includes(':') || p.includes('\\') || p.length > 1000) return 'The transformation is a repository file, such as /public/datasets/transformations/sales.ktr.';
+  if (p.slice(1).split('/').some((x) => x === '' || x === '.' || x === '..')) return 'The path has an empty part, . or ..';
+  if (!p.toLowerCase().endsWith('.ktr')) return 'The transformation is a .ktr file.';
+  return null;
+}
+
+/** A new PDI data source with one query on a transformation. */
+export function newPdiSource(file: string, taken: string[]): DataSource {
+  let n = 1;
+  while (taken.includes(`Query ${n}`)) n++;
+  const q = `Query ${n}`;
+  const pdi: PdiSource = { queries: { [q]: { kind: 'file', file, step: '', arguments: [], parameters: [] } } };
+  return { id: newId(), class: PDI_CLASS, label: 'PDI', queries: [q], editable: true, readOnly: null, pdi };
 }

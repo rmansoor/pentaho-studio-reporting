@@ -41,6 +41,9 @@
     <dependency><groupId>pentaho.sys</groupId><artifactId>jackson-annotations</artifactId><version>${jackson.version}</version><scope>system</scope><systemPath>${pentaho.lib}/jackson-annotations-${jackson.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>classic-core</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/classic-core-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>classic-core-platform-plugin</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/classic-core-platform-plugin-${pentaho.version}.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>classic-extensions-kettle</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/classic-extensions-kettle-${pentaho.version}.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>kettle-core</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/kettle-core-${pentaho.version}.jar</systemPath></dependency>
+    <dependency><groupId>pentaho.sys</groupId><artifactId>kettle-engine</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/kettle-engine-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>classic-extensions-xpath</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/classic-extensions-xpath-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>classic-extensions-pmd</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/classic-extensions-pmd-${pentaho.version}.jar</systemPath></dependency>
     <dependency><groupId>pentaho.sys</groupId><artifactId>wizard-core</artifactId><version>${pentaho.version}</version><scope>system</scope><systemPath>${pentaho.lib}/wizard-core-${pentaho.version}.jar</systemPath></dependency>
@@ -79,6 +82,13 @@
     <!-- in-memory SQL data for engine tests (sub-reports, query sources); the server keeps it in tomcat/lib, which CI doesn't unpack -->
     <dependency><groupId>org.hsqldb</groupId><artifactId>hsqldb</artifactId><version>2.7.4</version><scope>test</scope></dependency>
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.10.2</version><scope>test</scope></dependency>
+    <!-- RD-13.1: libraries the PDI engine needs to run a transformation in the tests; the server has its own -->
+    <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId><version>2.0.12</version><scope>test</scope></dependency>
+    <dependency><groupId>commons-collections</groupId><artifactId>commons-collections</artifactId><version>3.2.2</version><scope>test</scope></dependency>
+    <dependency><groupId>org.apache.logging.log4j</groupId><artifactId>log4j-core</artifactId><version>2.25.5</version><scope>test</scope></dependency>
+    <dependency><groupId>org.apache.commons</groupId><artifactId>commons-vfs2</artifactId><version>2.10.0</version><scope>test</scope><exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
+    <dependency><groupId>com.google.guava</groupId><artifactId>guava</artifactId><version>32.1.2-jre</version><scope>test</scope><exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
+    <dependency><groupId>com.google.guava</groupId><artifactId>failureaccess</artifactId><version>1.0.1</version><scope>test</scope></dependency>
   </dependencies>
 
   <build>
@@ -91,6 +101,10 @@
         <configuration>
           <!-- The rest of the reporting engine, so tests can boot it (ReportCompilerTest). -->
           <additionalClasspathElements>
+            <!-- RD-13.1: the PDI engine's own jars for running a transformation in the tests (the others are test dependencies) -->
+            <additionalClasspathElement>${pentaho.lib}/pentaho-encryption-support-${pentaho.version}.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/metastore-${pentaho.version}.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/pentaho-metastore-locator-api-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/libserializer-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/libformula-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/classic-extensions-drill-down-${pentaho.version}.jar</additionalClasspathElement>
@@ -101,6 +115,7 @@
             <additionalClasspathElement>${pentaho.lib}/libswing-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/libformat-${pentaho.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/commons-vfs2-2.10.0.jar</additionalClasspathElement>
+            <additionalClasspathElement>${pentaho.lib}/guava-32.1.2-jre.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/commons-lang3-3.18.0.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/poi-ooxml-5.5.1.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/poi-5.5.1.jar</additionalClasspathElement>
