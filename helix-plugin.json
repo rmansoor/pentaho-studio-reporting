@@ -23,12 +23,6 @@
         "name": "pentaho-metadata",
         "version": ">=11.1.0.0"
       }
-    ],
-    "plugins": [
-      {
-        "id": "studio-common",
-        "version": "^0.2.0"
-      }
     ]
   },
   "provides": {
