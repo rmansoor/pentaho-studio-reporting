@@ -142,17 +142,73 @@ public class QuickResource {
     return readable( path, false );
   }
 
+  /** How long a reader waits for one of their parse slots before 429 (CWBA-708). */
+  static java.time.Duration readWait = java.time.Duration.ofSeconds( 15 );
+
+  /**
+   * A report's Quick settings for a reader (CWBA-708). The access check runs on every call; the parse only once per
+   * version of the file ({@link QuickReadCache}), so a dashboard's report widgets, and each widget's settings and rows,
+   * don't each parse the file. A miss waits a while for one of the user's parse slots instead of answering 429 at once.
+   */
   private static Answer readable( String path, boolean withQuery ) {
-    return with( path, null, RepositoryFilePermission.READ, ( stored, f ) -> {
-      MasterReport report = DocumentIO.parse( stored );
-      QuickSettings.Opened o = QuickSettings.open( report );
-      if ( o.settings == null || o.edits.dataChanged() ) {
+    if ( !Boolean.TRUE.equals( QuickBase.enabled.get() ) ) {
+      return Answer.error( 404, "Quick settings in Report Designer files aren't turned on" );
+    }
+    if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
+      return Answer.error( 400, "path must be a repository path to a .prpt file" );
+    }
+    try {
+      IUnifiedRepository repo = repository.get();
+      RepositoryFile f = repo.getFile( path );
+      if ( f == null || f.isFolder() ) {
+        return Answer.error( 404, "No such report: " + path );
+      }
+      if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
+        return Answer.error( 413, "The report is too large to open in the web designer" );
+      }
+      if ( !repo.hasAccess( path, EnumSet.of( RepositoryFilePermission.READ ) ) ) {
+        return Answer.error( 403, "You can't open this report" );
+      }
+      String key = QuickReadCache.key( f );
+      QuickReadCache.Parsed parsed = QuickReadCache.get( key );
+      if ( parsed == null ) {
+        Semaphore slot = OpenLimit.acquire( DesignerResource.currentUser(), readWait );
+        if ( slot == null ) {
+          return Answer.error( 429, OpenLimit.busyMessage() );
+        }
+        try {
+          // another request may have parsed it while this one waited
+          parsed = QuickReadCache.get( key );
+          if ( parsed == null ) {
+            byte[] stored;
+            try ( InputStream in = repo.getDataForRead( f.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
+              stored = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
+            }
+            parsed = QuickReadCache.parse( stored );
+            QuickReadCache.put( key, parsed );
+          }
+        } finally {
+          OpenLimit.release( slot );
+        }
+      }
+      if ( parsed.settings() == null ) {
         return Answer.error( 404, "This report has no Quick settings that can be used" );
       }
       ObjectNode out = Json.MAPPER.createObjectNode();
-      out.set( "settings", withQuery ? QuickExec.with( QuickSettings.full( report, o.settings ) ) : o.settings.deepCopy() );
+      out.set( "settings", withQuery ? QuickExec.with( parsed.full().deepCopy() ) : parsed.settings().deepCopy() );
       return new Answer( 200, out );
-    } );
+    } catch ( DocumentApplier.Refused | Json.BadRequest e ) {
+      return Answer.error( 400, e.getMessage() );
+    } catch ( SecurityException e ) {
+      return Answer.error( 403, e.getMessage() );
+    } catch ( IllegalArgumentException e ) {
+      return Answer.error( 413, e.getMessage() );
+    } catch ( Exception | StackOverflowError e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Reading a report's Quick settings failed [" + id + "]: " + PreviewRules.kinds( e ) );
+      LOG.debug( "Reading the Quick settings of " + path + " failed [" + id + "]", e );
+      return Answer.error( 500, "The report couldn't be read (error " + id + ")" );
+    }
   }
 
   /**

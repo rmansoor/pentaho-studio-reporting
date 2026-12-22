@@ -34,6 +34,8 @@ class QuickTableTest {
   private final Supplier<Boolean> enabled = QuickBase.enabled;
   private EnumSet<RepositoryFilePermission> granted = EnumSet.of( RepositoryFilePermission.READ );
   private byte[] prpt;
+  private String version = "7";
+  private final java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
 
   @BeforeEach
   void hooks() throws Exception {
@@ -44,8 +46,9 @@ class QuickTableTest {
     IUnifiedRepository repo = (IUnifiedRepository) Proxy.newProxyInstance( getClass().getClassLoader(), new Class<?>[] { IUnifiedRepository.class }, ( p, m, a ) -> {
       switch ( m.getName() ) {
         case "getFile":
-          return PATH.equals( a[ 0 ] ) ? new RepositoryFile.Builder( "1", "Sales.prpt" ).path( PATH ).versionId( "7" ).fileSize( (long) prpt.length ).build() : null;
+          return PATH.equals( a[ 0 ] ) ? new RepositoryFile.Builder( "1", "Sales.prpt" ).path( PATH ).versionId( version ).fileSize( (long) prpt.length ).build() : null;
         case "getDataForRead":
+          reads.incrementAndGet();
           return new SimpleRepositoryFileData( new ByteArrayInputStream( prpt ), "UTF-8", "application/zip" );
         case "hasAccess":
           @SuppressWarnings( "unchecked" ) EnumSet<RepositoryFilePermission> wanted = (EnumSet<RepositoryFilePermission>) a[ 1 ];
@@ -56,12 +59,76 @@ class QuickTableTest {
     } );
     QuickResource.repository = () -> repo;
     QuickBase.enabled = () -> true;
+    QuickReadCache.clear();
   }
 
   @AfterEach
   void restore() {
     QuickResource.repository = repository;
     QuickBase.enabled = enabled;
+    QuickReadCache.clear();
+  }
+
+  /** CWBA-708: one parse per version of the file, however many widgets and calls read it. */
+  @Test
+  void aVersionIsParsedOnce() {
+    for ( int i = 0; i < 5; i++ ) {
+      assertEquals( 200, QuickResource.tableOf( PATH ).status() );
+      assertEquals( "Grouped", QuickResource.readableSettings( PATH ).path( "title" ).asText() );
+    }
+    assertEquals( 1, reads.get() );
+    // the cached answer is the same as a parsed one, and nothing a caller changes leaks into the next answer
+    ( (ObjectNode) QuickResource.tableOf( PATH ).body().get( "settings" ) ).put( "title", "changed" );
+    assertEquals( "Grouped", QuickResource.tableOf( PATH ).body().at( "/settings/title" ).asText() );
+    assertFalse( QuickResource.tableOf( PATH ).body().toString().contains( "SALES" ) );
+    // a saved change is a new version: parsed again
+    version = "8";
+    assertEquals( 200, QuickResource.tableOf( PATH ).status() );
+    assertEquals( 2, reads.get() );
+  }
+
+  /** Security: the access check runs on every call, also when the settings are cached. */
+  @Test
+  void aCachedReportStillNeedsReadAccess() {
+    assertEquals( 200, QuickResource.tableOf( PATH ).status() );
+    granted = EnumSet.noneOf( RepositoryFilePermission.class );
+    Answer a = QuickResource.tableOf( PATH );
+    assertEquals( 403, a.status() );
+    assertFalse( a.body().has( "settings" ) );
+    assertThrows( SecurityException.class, () -> QuickResource.readableSettings( PATH ) );
+    QuickBase.enabled = () -> false;
+    granted = EnumSet.of( RepositoryFilePermission.READ );
+    assertEquals( 404, QuickResource.tableOf( PATH ).status() );
+  }
+
+  /** CWBA-708: a reader whose parse slots are busy waits for one, instead of a 429 at once. */
+  @Test
+  void aReaderWaitsForAParseSlot() throws Exception {
+    java.time.Duration wait = QuickResource.readWait;
+    java.util.concurrent.Semaphore one = OpenLimit.acquire( DesignerResource.currentUser() );
+    java.util.concurrent.Semaphore two = OpenLimit.acquire( DesignerResource.currentUser() );
+    try {
+      QuickResource.readWait = java.time.Duration.ofMillis( 50 );
+      assertEquals( 429, QuickResource.tableOf( PATH ).status(), "no slot comes free in time" );
+      QuickResource.readWait = java.time.Duration.ofSeconds( 10 );
+      Thread freer = new Thread( () -> {
+        try {
+          Thread.sleep( 200 );
+        } catch ( InterruptedException e ) {
+          Thread.currentThread().interrupt();
+        }
+        OpenLimit.release( one );
+      } );
+      freer.start();
+      assertEquals( 200, QuickResource.tableOf( PATH ).status() );
+      freer.join();
+      // cached now: no slot needed at all, though one is still taken
+      assertEquals( 200, QuickResource.tableOf( PATH ).status() );
+      assertEquals( 1, reads.get() );
+    } finally {
+      QuickResource.readWait = wait;
+      OpenLimit.release( two );
+    }
   }
 
   @Test

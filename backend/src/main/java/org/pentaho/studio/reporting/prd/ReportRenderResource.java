@@ -94,6 +94,10 @@ public class ReportRenderResource {
     } catch ( SecurityException e ) {
       return Json.error( 403, e.getMessage() );
     } catch ( Exception e ) {
+      String refused = org.pentaho.studio.reporting.meta.MetadataResource.refusal( e );
+      if ( refused != null ) {
+        return Json.error( 400, refused ); // CWBA-529: a condition SQL can't do as written
+      }
       LOG.warn( "Report render failed", e );
       return Json.error( 500, e.getClass().getSimpleName() + ": " + e.getMessage() );
     }
@@ -120,6 +124,10 @@ public class ReportRenderResource {
     } catch ( SecurityException e ) {
       return Json.error( 403, e.getMessage() );
     } catch ( Exception e ) {
+      String refused = org.pentaho.studio.reporting.meta.MetadataResource.refusal( e );
+      if ( refused != null ) {
+        return Json.error( 400, refused ); // CWBA-529: a condition SQL can't do as written
+      }
       LOG.warn( "Report table failed", e );
       return Json.error( 500, e.getClass().getSimpleName() + ": " + e.getMessage() );
     }

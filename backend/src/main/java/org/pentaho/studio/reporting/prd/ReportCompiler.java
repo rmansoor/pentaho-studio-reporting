@@ -122,6 +122,9 @@ public class ReportCompiler {
       report.setQueryLimit( limit );
     }
     applyPrompts( report, prompts, labels( file ), paramValues );
+    // exact totals of averages and distinct counts (CWBA-522): their queries go into this report's data source
+    EngineTotals.register( file, base, q -> mql( q, new LinkedHashMap<>() ),
+      ( name, q ) -> ( (PmdDataFactory) report.getDataFactory() ).setQuery( name, q, null, null ) );
     ReportBands.Context ctx = new ReportBands.Context( java.time.ZonedDateTime.now(), sessionUser(),
       ReportBands.filterSummary( file, paramValues ), alert, logo( file.path( "options" ).path( "bands" ) ),
       () -> withCalc( plan, rows( query, paramValues ) ) );
@@ -626,7 +629,7 @@ public class ReportCompiler {
   }
 
   static PmdDataFactory dataFactory( String domainId, String mql ) {
-    PmdDataFactory df = new PmdDataFactory();
+    PmdDataFactory df = new StudioPmdDataFactory();
     df.setConnectionProvider( new PentahoPmdConnectionProvider() );
     df.setDomainId( domainId );
     df.setXmiFile( domainId );
@@ -687,7 +690,7 @@ public class ReportCompiler {
   }
 
   static boolean hasSummaries( List<JsonNode> columns ) {
-    return columns.stream().anyMatch( c -> summaryFunction( shownSummary( c ) ) != null || Sparklines.has( c ) );
+    return columns.stream().anyMatch( c -> summaryFunction( shownSummary( c ) ) != null || Sparklines.has( c ) || exactTotal( c ) );
   }
 
   /**
@@ -962,6 +965,13 @@ public class ReportCompiler {
       if ( Sparklines.has( c ) ) {
         cell = cell( Sparklines.cell( report, c, colIdx, grand ? "total" : group, keyFields, color( t.chartColors[ 0 ] ) ),
           widths[ i ], t, ElementAlignment.LEFT );
+      } else if ( exactTotal( c ) ) {
+        // the database's figure (CWBA-522), or empty where it can't be had
+        Element e = EngineTotals.has( report, group, c ) ? EngineTotals.cell( report, group, c, prefix + colIdx + "_" + column )
+          : label( "" );
+        String fmt = summaryFormat( c, "COUNT_DISTINCT".equals( Json.text( c, "aggregation", "" ) ) ? CountDistinctFunction.class : null );
+        e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FORMAT_STRING, fmt );
+        cell = cell( e, widths[ i ], t, ElementAlignment.RIGHT );
       } else if ( fnClass != null ) {
         String name = prefix + colIdx + "_" + column;
         report.addExpression( summary( fnClass, name, column, group ) );
@@ -1097,7 +1107,7 @@ public class ReportCompiler {
   /**
    * Whether a column's totals are the database's own figure over each group's rows (CWBA-522): an average or a
    * distinct count whose summary is the same aggregation. Same rule as {@code exactTotal} in reportModel.ts. The
-   * engine doesn't make them yet, so it shows none ({@link #shownSummary}).
+   * engine's own summary functions show none ({@link #shownSummary}); {@link EngineTotals} asks the database.
    */
   public static boolean exactTotal( JsonNode c ) {
     String aggregation = Json.text( c, "aggregation", "NONE" );
