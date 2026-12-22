@@ -310,7 +310,8 @@ final class MqlSources {
       return text;
     } catch ( RuntimeException e ) {
       String m = e.getMessage();
-      throw new DocumentApplier.Refused( where + ": " + ( e instanceof org.pentaho.studio.util.Json.BadRequest && m != null ? m : "the query couldn't be built" ) );
+      boolean told = e instanceof org.pentaho.studio.util.Json.BadRequest || e instanceof org.pentaho.studio.reporting.meta.NoFieldAccess;
+      throw new DocumentApplier.Refused( where + ": " + ( told && m != null ? m : "the query couldn't be built" ) );
     }
   }
 

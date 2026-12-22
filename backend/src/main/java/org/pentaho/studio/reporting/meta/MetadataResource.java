@@ -668,7 +668,8 @@ public class MetadataResource {
           return new ColumnRef( c, col );
         }
       }
-      throw new Json.BadRequest( "Unknown column " + columnId );
+      // not there for this user: hidden by the model's security, or removed. One answer, without the name (CWBA-530)
+      throw new NoFieldAccess();
     }
   }
 }
