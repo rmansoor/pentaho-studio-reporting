@@ -74,7 +74,8 @@ class BundleTextsTest {
   void inventorysTextsAreListedAsTheEngineReadsThem() throws Exception {
     ObjectNode doc = DocumentSaveTest.doc( inventory );
     JsonNode en = file( doc, "InventoryList.properties" ).get( BundleTexts.FIELD );
-    assertEquals( List.of( "EntityTitle", "reportTitle", "dateTitle" ), List.copyOf( iterable( en ) ), en.toString() );
+    // in the file's order; "Test" is a line of its own there: a key with an empty text
+    assertEquals( List.of( "EntityTitle", "Test", "reportTitle", "dateTitle" ), List.copyOf( iterable( en ) ), en.toString() );
     assertEquals( "Detail Inventory Report", en.get( "reportTitle" ).asText() );
     // ISO-8859-1 in the file, as Report Designer wrote it
     assertEquals( "Rapport d'Inventaire de D\u00e9tail", file( doc, "InventoryList_fr.properties" ).get( BundleTexts.FIELD ).get( "reportTitle" ).asText() );
