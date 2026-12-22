@@ -87,7 +87,9 @@ class BundleTextsTest {
 
   private static String text( byte[] prpt, Locale locale ) throws Exception {
     try ( PreviewRun run = PreviewRun.start( "suzy", "texts", 0, ReportPreviewTest.PLENTY ) ) {
-      return ReportPreviewTest.text( ReportPreview.render( prpt, null, 0, run, locale ) );
+      // the page writes letters beyond ASCII as entities
+      return ReportPreviewTest.text( ReportPreview.render( prpt, null, 0, run, locale ) )
+        .replace( "&uuml;", "\u00fc" ).replace( "&Egrave;", "\u00c8" ).replace( "&#39;", "'" ).replace( "&apos;", "'" );
     }
   }
 
