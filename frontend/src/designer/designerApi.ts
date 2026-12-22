@@ -345,6 +345,14 @@ export interface DataSource {
   mdx?: MdxSource;
   /** RD-3.5: a table data source's tables. */
   table?: { tables: Record<string, StaticTable> };
+  /** RD-13.2: an XML data source's file and XPath queries. */
+  xml?: XmlSource;
+}
+
+/** RD-13.2: an XML file (one of the report's files, or an absolute repository path) and an XPath expression a query. */
+export interface XmlSource {
+  file: string;
+  queries: Record<string, { xpath: string; legacy: boolean }>;
 }
 
 /**

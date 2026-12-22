@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * This is the first place the designer runs a report's query, so (review of #48):
  * <ul>
  * <li>only the stored report's own data sources are used (the caller passes the parsed stored file);</li>
- * <li>only data source types on {@link #QUERYABLE} are set up and asked, never scripts, PDI, XPath (files and URLs)
+ * <li>only data source types on {@link #QUERYABLE} are set up and asked, never scripts, PDI, XPath outside {@link XmlSources} (files and URLs)
  * or any other type: those are left out with a note, so their columns are missing;</li>
  * <li>the query is asked for its structure with at most one row, and stops after {@link #TIMEOUT_SECONDS} (or the
  * report's own timeout when shorter): the data source's query timeout is set, and past the limit the query is
@@ -62,7 +62,9 @@ public final class DesignerFields {
     "org.pentaho.reporting.engine.classic.extensions.datasources.mondrian.LegacyBandedMDXDataFactory",
     "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.BandedMDXDataFactory",
     "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.DenormalizedMDXDataFactory",
-    "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.LegacyBandedMDXDataFactory" );
+    "org.pentaho.reporting.engine.classic.extensions.datasources.olap4j.LegacyBandedMDXDataFactory",
+    // RD-13.2: an XML data source runs only as the copy that checks its file ({@link #flatten} makes it)
+    XmlSources.Checked.class.getName() );
 
   /** Whether a data source type may be asked (tests add their own slow or failing types). */
   static java.util.function.Predicate<String> queryable = QUERYABLE::contains;
@@ -616,7 +618,7 @@ public final class DesignerFields {
         out.addAll( flatten( c.getReference( i ) ) );
       }
     } else if ( df != null ) {
-      out.add( df );
+      out.add( XmlSources.checked( df ) ); // RD-13.2: an XML data source reads its file only through the checks
     }
     return out;
   }

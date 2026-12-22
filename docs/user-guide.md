@@ -232,6 +232,24 @@ index in the report footer, as Report Designer does.
 Its data comes from the report, so its data source and query can't be changed, and it has no parameters. The preview
 shows the entries with their page numbers.
 
+### XML data sources in the web Report Designer
+
+An **XML** data source reads rows from an XML file with XPath, as in Report Designer. **+ XML** in the Data tab adds
+one; the edit button next to it changes its file and queries.
+
+- **The file** is one of the report's own files (a path such as `customer.xml` or `data/customer.xml`) or a file in
+  the repository (a path that starts with `/`, such as `/public/data/customer.xml`), read as you. Web addresses and
+  files on the server's disk aren't read; a report from Report Designer that names one keeps it, and its queries
+  don't run in the web designer until the file is changed.
+- **Each query** is an XPath expression. Every node it selects is a row and its child elements are the columns.
+  Report parameters are used as `$name`. **Older query style** runs the query as reports made with earlier versions
+  do.
+- A file with a document type declaration (`<!DOCTYPE ...>`) isn't read, because one can make the file pull in other
+  files or addresses. Files up to 10 MB are read.
+
+The sample *XML controls JDBC* reads `customer.xml` from the folder it was published to. Point it at the repository
+path of that file (for example `/public/Steel Wheels/customer.xml`) to run it here.
+
 ### Charts in the web Report Designer
 
 **To add a chart**, select a band and click **Chart** in the palette, or drag it onto a band. The report header or footer,

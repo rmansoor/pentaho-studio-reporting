@@ -1,5 +1,5 @@
 import { mdxParameter as commonMdxParameter } from '@studio/common/report/QueryPanel';
-import type { DataSource, DesignerElement, MdxSource, MqlQuery, SqlConnection, SqlSource, StaticTable } from './designerApi';
+import type { XmlSource, DataSource, DesignerElement, MdxSource, MqlQuery, SqlConnection, SqlSource, StaticTable } from './designerApi';
 import { newId } from './ops';
 import type { Op } from './ops';
 
@@ -361,4 +361,30 @@ export function newTableSource(taken: string[]): DataSource {
   const q = `Query ${n}`;
   return { id: newId(), class: TABLE_CLASS, label: 'Table', queries: [q], editable: true, readOnly: null,
     table: { tables: { [q]: { columns: [{ name: 'Column 1', type: 'java.lang.String' }], rows: [[null]] } } } };
+}
+
+/** RD-13.2: the XML (XPath) data source. */
+export const XML_CLASS = 'org.pentaho.reporting.engine.classic.extensions.datasources.xpath.XPathDataFactory';
+
+/**
+ * Why an XML file's path isn't kept (as the server checks it), or null: one of the report's files (data/c.xml) or a
+ * repository file (/public/c.xml); no web addresses or server files, no empty parts, . or .., and a .xml name.
+ */
+export function xmlPathReason(path: string): string | null {
+  const p = path.trim();
+  if (!p) return 'Choose the XML file.';
+  if (p.length > 1000 || /[\x00-\x1f\x7f]/.test(p)) return 'The path is at most 1,000 characters, without control characters.';
+  if (p.includes(':') || p.includes('\\') || p.startsWith('//')) return 'Use one of the report\'s files or a repository file, not a web address or a server file.';
+  if ((p.startsWith('/') ? p.slice(1) : p).split('/').some((x) => x === '' || x === '.' || x === '..')) return 'The path has an empty part, . or ..';
+  if (!p.toLowerCase().endsWith('.xml')) return 'The XML data source reads .xml files.';
+  return null;
+}
+
+/** A new XML data source with one query that lists the file's rows. */
+export function newXmlSource(file: string, taken: string[]): DataSource {
+  let n = 1;
+  while (taken.includes(`Query ${n}`)) n++;
+  const q = `Query ${n}`;
+  const xml: XmlSource = { file, queries: { [q]: { xpath: '/*/*', legacy: false } } };
+  return { id: newId(), class: XML_CLASS, label: 'XML', queries: [q], editable: true, readOnly: null, xml };
 }

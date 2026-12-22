@@ -34,7 +34,7 @@ final class ReportData {
 
   /** Whether the queries of a data source type can be changed on the web. */
   static boolean editable( String className ) {
-    return DesignerFields.QUERYABLE.contains( className );
+    return DesignerFields.QUERYABLE.contains( className ) || XmlSources.TYPE.equals( className );
   }
 
   /** The report's own data sources (not copies) in the order the document lists them (d0, d1, …). */
@@ -122,11 +122,12 @@ final class ReportData {
       String cls = a.path( "class" ).asText();
       boolean sqlNew = SQLReportDataFactory.class.getName().equals( cls );
       boolean tableNew = TableDataFactory.class.getName().equals( cls );
-      if ( sid.startsWith( DocumentApplier.NEW ) && ( sqlNew || tableNew || MqlSources.PMD.equals( cls ) || MdxSources.creates( cls ) ) ) {
+      boolean xmlNew = XmlSources.TYPE.equals( cls );
+      if ( sid.startsWith( DocumentApplier.NEW ) && ( sqlNew || tableNew || xmlNew || MqlSources.PMD.equals( cls ) || MdxSources.creates( cls ) ) ) {
         if ( added.size() >= 20 ) {
           throw new DocumentApplier.Refused( id + ": at most 20 data sources can be added at once" );
         }
-        added.add( sqlNew ? SqlSources.create( report, id, a ) : tableNew ? TableSources.create( id, a )
+        added.add( sqlNew ? SqlSources.create( report, id, a ) : tableNew ? TableSources.create( id, a ) : xmlNew ? XmlSources.create( id, a )
           : MqlSources.PMD.equals( cls ) ? MqlSources.create( id, a ) : MdxSources.create( report, id, a ) );
         changes++;
         continue;
@@ -158,6 +159,9 @@ final class ReportData {
       if ( d instanceof org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory ) {
         changes += MqlSources.apply( report, id, (org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory) d,
           before.get( i ).path( "mql" ), a.path( "mql" ) );
+      }
+      if ( XmlSources.handles( d ) ) {
+        changes += XmlSources.apply( id, (org.pentaho.reporting.engine.classic.extensions.datasources.xpath.XPathDataFactory) d, before.get( i ).path( "xml" ), a.path( "xml" ) );
       }
       if ( TableSources.handles( d ) ) {
         changes += TableSources.apply( id, (TableDataFactory) d, before.get( i ).path( "table" ), a.path( "table" ) );
@@ -273,6 +277,9 @@ final class ReportData {
     if ( d instanceof TableDataFactory ) {
       return new Object[] { ( (TableDataFactory) d ).getTable( q ) };
     }
+    if ( XmlSources.handles( d ) ) {
+      return new Object[] { ( (org.pentaho.reporting.engine.classic.extensions.datasources.xpath.XPathDataFactory) d ).getQuery( q ) };
+    }
     return new Object[] { call( d, "getQuery", q ), call( d, "getScriptingLanguage", q ), call( d, "getScript", q ) };
   }
 
@@ -280,6 +287,12 @@ final class ReportData {
   private static void write( DataFactory d, String q, Object[] v ) {
     if ( d instanceof TableDataFactory ) {
       ( (TableDataFactory) d ).addTable( q, v == null ? new DefaultTableModel() : (javax.swing.table.TableModel) v[ 0 ] );
+      return;
+    }
+    if ( XmlSources.handles( d ) ) {
+      org.pentaho.reporting.engine.classic.extensions.datasources.xpath.XPathDataFactory.QueryDefinition was =
+        v == null ? null : (org.pentaho.reporting.engine.classic.extensions.datasources.xpath.XPathDataFactory.QueryDefinition) v[ 0 ];
+      ( (org.pentaho.reporting.engine.classic.extensions.datasources.xpath.XPathDataFactory) d ).setQuery( q, was == null ? "" : was.getXpathExpression(), was != null && was.isLegacyQuery() );
       return;
     }
     try {
@@ -293,6 +306,10 @@ final class ReportData {
   static void remove( DataFactory d, String q ) {
     if ( d instanceof TableDataFactory ) {
       ( (TableDataFactory) d ).removeTable( q );
+      return;
+    }
+    if ( XmlSources.handles( d ) ) {
+      ( (org.pentaho.reporting.engine.classic.extensions.datasources.xpath.XPathDataFactory) d ).setQuery( q, null, false );
       return;
     }
     try {
