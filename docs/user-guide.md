@@ -368,6 +368,23 @@ Who can see and add templates depends on the folder's permissions. The folder is
 administrator creates it, and can choose another folder with the system property
 `studio.reporting.designer.templateFolder`, for example `-Dstudio.reporting.designer.templateFolder=/public/Shared/Templates`.
 
+### The report wizard in the web Report Designer
+
+**Wizard…** in the designer's toolbar makes a report's layout from four answers, as Report Designer's report wizard
+does:
+
+1. **Look**: one of the templates (as in *New › Report › From a template*), or the report's own look.
+2. **Data**: which of the report's queries the report shows. Add data sources and queries in the Data panel first.
+3. **Layout**: the fields to group by, in order, and the fields to show in the details, in order.
+4. **Format**: labels, a format for numbers and dates, a total for each detail field (sum, average, count and the
+   other totals that Report Designer offers), its alignment, a width in percent of the page, and whether to show a
+   value only when it changes. Each group can have its own label and a label for its totals.
+
+**Make the report** replaces the report's layout with the one the wizard makes, and saves the report. The report
+keeps its data sources and parameters. The wizard works on the saved report, so save your changes first. Undo
+doesn't take a wizard run back; where the repository keeps versions, the earlier one is there. The made report is ordinary
+elements, groups and functions, so you can go on editing it in the designer.
+
 ## What to expect
 
 - You only see models, and rows within them, that your permissions and the model's row-level security allow.

@@ -169,6 +169,12 @@ export const designerApi = {
   templates: () => getJson<TemplateList>(`${DESIGNER_API}/templates`),
   /** RD-12.1: the saved report as a template; 409 (ApiError) when one of that name is there and replace isn't set. */
   saveTemplate: (path: string, name: string, replace = false) => postJson<{ path: string }>(`${DESIGNER_API}/templates`, { path, name, replace }),
+  /** RD-12.2: what the report wizard offers (the totals a field can have). */
+  wizardOptions: () => getJson<import('./wizard').WizardOptions>(`${DESIGNER_API}/wizard`),
+  /** RD-12.2: runs the report wizard on the saved report and saves what it makes. */
+  wizard: (doc: Pick<DesignerDocument, 'path' | 'fileVersion' | 'lastModified'>, answers: import('./wizard').WizardAnswers) =>
+    postJson<{ fileVersion: string | null; lastModified: number }>(`${DESIGNER_API}/document/wizard`,
+      { path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, ...answers }),
   /** RD-0.2: save the document to its file; 409 (ApiError) when the file changed since it was opened. */
   save: async (doc: DesignerDocument) => {
     const res = await send('PUT', `${DESIGNER_API}/document`, {

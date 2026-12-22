@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookmarkPlus, Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, Lock, Paperclip, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
+import { BookmarkPlus, Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, Lock, Paperclip, Redo2, Save, Settings2, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
 import { Activity, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
@@ -27,6 +27,7 @@ import { TextsDialog } from './TextsDialog';
 import { bundlesOf } from './texts';
 import { imageFiles } from './resources';
 import { SaveTemplateDialog } from './SaveTemplateDialog';
+import { WizardDialog } from './WizardDialog';
 import { ImageDialog, Palette, typeLabel } from './Palette';
 import { insertOp, insertTarget, needsImage, paletteElement, paletteOf } from './paletteModel';
 import { fieldDropOps } from './fieldsModel';
@@ -154,13 +155,18 @@ function DocumentView({ path, onDirty }: { path: string; onDirty: (path: string,
   // read once: while the tab is behind another, the query may drop its data, and reading again must not replace the editor
   const [opened, setOpened] = useState<DesignerDocument | null>(null);
   if (!opened && doc.data) setOpened(doc.data);
-  if (opened) return <Editor initial={opened} onDirty={onDirty} />;
+  // RD-12.2: the wizard saved a new report: it opens again from the file
+  const reopen = async () => {
+    const r = await doc.refetch();
+    if (r.data) setOpened(r.data);
+  };
+  if (opened) return <Editor key={`${opened.fileVersion}:${opened.lastModified}`} initial={opened} onDirty={onDirty} onReplaced={() => void reopen()} />;
   if (doc.error) return <div className="p-6"><ErrorBox error={doc.error} /></div>;
   return <div className="flex flex-1 items-center justify-center"><Spinner label="Opening report…" /></div>;
 }
 
 /** One open report: its edit history (RD-0.5), save, and the views over the document. */
-function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (path: string, dirty: boolean) => void }) {
+function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; onDirty: (path: string, dirty: boolean) => void; onReplaced?: () => void }) {
   const history = useRef(new History(described(initial, initial.quick)));
   const [d, setD] = useState(history.current.doc);
   /** RD-6.1: the sub-report open in its own tab, if any; `v` is what the canvas and panels show. */
@@ -180,6 +186,8 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   const [textsOpen, setTextsOpen] = useState(false);
   /** RD-12.1: Save as template. */
   const [asTemplate, setAsTemplate] = useState(false);
+  /** RD-12.2: the report wizard. */
+  const [wizard, setWizard] = useState(false);
   /** RD-7.1: the preview of the unsaved document, under the canvas or instead of it. */
   const [preview, setPreview] = useState<'off' | 'split' | 'full'>('off');
   /** RD-8.1: the chart open in the chart dialog. */
@@ -514,6 +522,12 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
         <TextsDialog open={textsOpen} doc={d} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setTextsOpen(false)} />
         <Button size="sm" variant="ghost" onClick={() => setAsTemplate(true)}><BookmarkPlus size={15} /> Save as template…</Button>
         <SaveTemplateDialog open={asTemplate} path={d.path} dirty={dirty} onClose={() => setAsTemplate(false)} />
+        <Button size="sm" variant="ghost" onClick={() => setWizard(true)} disabled={!!v.report.readOnly}><WandSparkles size={15} /> Wizard…</Button>
+        <WizardDialog open={wizard} doc={d} dirty={dirty} onClose={() => setWizard(false)} onDone={() => {
+          setWizard(false);
+          for (const k of ['designerFields', 'designerPreview', 'parameterPreview', 'designerLayout']) void queries.invalidateQueries({ queryKey: [k, d.path] });
+          onReplaced?.();
+        }} />
         <Button size="sm" variant="ghost" aria-pressed={preview !== 'off'} onClick={() => setPreview((p) => (p === 'off' ? 'split' : 'off'))}><Eye size={15} /> Preview</Button>
         <ExportMenu doc={d} />
         <ArrangeMenu api={canvas} report={v.report} md={md.data} edit={edit}
