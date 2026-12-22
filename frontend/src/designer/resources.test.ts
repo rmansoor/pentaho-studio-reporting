@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignerDocument, DesignerElement } from './designerApi';
 import { History } from './ops';
+import { label } from './StructurePanel';
 import { CORE } from './paletteModel';
 import { bundleBase, cleanName, embeddedImages, freePath, imageFiles, upload, usersOf, withFile, type BundleFile } from './resources';
 
@@ -48,10 +49,11 @@ describe('report files (RD-10.2)', () => {
       el('r.0.0', 'content', { name: 'Logo', attributes: { [CORE]: { value: 'images/logo.png' } } }),
       el('r.0.1', 'resource-label', { name: 'Title', attributes: { [CORE]: { 'resource-identifier': 'Texts', value: 'title' } } }),
     ], files);
-    expect(usersOf(d, files[0], files)).toEqual(['Logo']);
+    const [logo, title] = d.report.children![0].children!;
+    expect(usersOf(d, files[0], files)).toEqual([label(logo)]);
     // a bundle's file can go while another file of the bundle stays
     expect(usersOf(d, files[1], files)).toEqual([]);
-    expect(usersOf(d, files[1], [files[1]])).toEqual(['Title']);
+    expect(usersOf(d, files[1], [files[1]])).toEqual([label(title)]);
     expect(usersOf(d, files[3], files)).toEqual([]);
     expect(bundleBase('Texts_de_AT.properties')).toBe('Texts');
     expect(imageFiles(d).map((f) => f.path)).toEqual(['images/logo.png']);
@@ -63,9 +65,10 @@ describe('report files (RD-10.2)', () => {
       el('r.0.1', 'content', { name: 'New', attributes: { [CORE]: { value: { $embed: { name: 'new.png', mimeType: 'image/png', data: 'x' } } } } }),
       el('r.0.2', 'content', { name: 'Linked', attributes: { [CORE]: { value: 'https://example.com/a.png' } } }),
     ]);
+    const [old, fresh] = d.report.children![0].children!;
     expect(embeddedImages(d)).toEqual([
-      { id: 'r.0.0', label: 'Old', name: 'old.png', pending: false },
-      { id: 'r.0.1', label: 'New', name: 'new.png', pending: true },
+      { id: 'r.0.0', label: label(old), name: 'old.png', pending: false },
+      { id: 'r.0.1', label: label(fresh), name: 'new.png', pending: true },
     ]);
   });
 
