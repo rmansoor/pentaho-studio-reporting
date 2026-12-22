@@ -5,7 +5,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { ErrorBox, cx } from '@studio/common/components/ui';
 import { bands, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
-import { SHAPES, cssFor, designText, inherit, pageWidth, type StyleMap } from './canvasStyle';
+import { SHAPES, cssFor, designText, inherit, pageWidth, withRules, type StyleMap } from './canvasStyle';
 import { CHART } from './charts';
 import { lockedBy, type Op, type Edited } from './ops';
 import { HANDLES, batch, movable, placeOps, placements, rect, resized, rubberBand, type Box as Geom, type Handle, type Placed, type Target } from './arrange';
@@ -49,7 +49,7 @@ const TITLE_W = 132;
 /** Empty bands still get room for their title and resize handle (Report Designer keeps them visible too). */
 const MIN_BAND_PX = 22;
 
-export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api, onMenu, onOpen }: {
+export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api, onMenu, onOpen, onRuled }: {
   doc: DesignerDocument;
   /** Whether the document differs from the stored file (the layout then comes from the document). */
   edited: boolean;
@@ -69,12 +69,16 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   onOpen?: (id: string) => void;
   /** RD-1.6: filled with what the Arrange menu calls. */
   api?: MutableRefObject<CanvasApi | null>;
+  /** RD-10.1: told the styles the stylesheet's rules give elements, as each layout comes. */
+  onRuled?: (ruled: DesignLayout['ruled']) => void;
 }) {
   const layout = useLayout(doc, edited);
   const scale = zoom * PX_PER_PT;
   const width = pageWidth(doc.report) * scale;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const inheritedOf = useMemo(() => inheritance(doc.report), [doc.report]);
+  const ruled = layout.data?.ruled;
+  useEffect(() => onRuled?.(ruled), [ruled, onRuled]);
+  const inheritedOf = useMemo(() => inheritance(doc.report, ruled), [doc.report, ruled]);
   // a failed re-layout (an edit the server refuses, a lost connection) keeps the last good one on screen
   const lastGood = useRef<(DesignLayout & { v: number }) | undefined>(undefined);
   if (layout.data) lastGood.current = layout.data;
@@ -260,7 +264,7 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   const setGuides = (el: DesignerElement, name: string, gs: Guide[]) =>
     edit({ kind: 'attribute', id: el.id, ns: DESIGNER_NS, name, value: formatGuides([...gs].sort((a, b) => a.position - b.position)) });
   const ctx: Ctx = {
-    placed, preview, scale, selection, inheritedOf, onDrop, settings, overlapping, xGuides,
+    placed, preview, scale, selection, inheritedOf, ruled, onDrop, settings, overlapping, xGuides,
     hints: settings.alignmentHints && snap ? snap.hints : {},
     setYGuides: (band, gs) => setGuides(band, Y_GUIDES, gs),
     handlesFor: new Set(movable(doc.report, placed, selection)),
@@ -370,6 +374,8 @@ interface Ctx {
   scale: number;
   selection: string[];
   inheritedOf: Map<string, StyleMap>;
+  /** RD-10.1: the styles the stylesheet's rules give elements (the layout's). */
+  ruled?: DesignLayout['ruled'];
   onDrop?: DropHandler;
   /** Selected elements that get resize handles (those a move or resize changes). */
   handlesFor: Set<string>;
@@ -381,7 +387,7 @@ interface Ctx {
 }
 
 /** The layout for the current document, re-asked shortly after edits stop. */
-function useLayout(doc: DesignerDocument, edited: boolean) {
+export function useLayout(doc: DesignerDocument, edited: boolean) {
   const [debounced, setDebounced] = useState(doc);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(doc), 250);
@@ -414,11 +420,11 @@ function versionOf(doc: DesignerDocument): number {
 }
 
 /** Each element's inherited text styles, from the report down through its bands. */
-function inheritance(report: DesignerElement): Map<string, StyleMap> {
+function inheritance(report: DesignerElement, ruled?: DesignLayout['ruled']): Map<string, StyleMap> {
   const out = new Map<string, StyleMap>();
   const walk = (e: DesignerElement, parent: StyleMap) => {
     out.set(e.id, parent);
-    const mine = inherit(parent, e);
+    const mine = inherit(parent, withRules(e, ruled));
     (e.children ?? []).forEach((c) => walk(c, mine));
   };
   walk(report, {});
@@ -608,7 +614,7 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
   const preview = el.type === 'content' ? previewSrc(el) : null;
   const b = ctx.preview.get(el.id) ?? ctx.placed.get(el.id)!.box;
   const moving = ctx.preview.has(el.id);
-  const css = cssFor(el, ctx.inheritedOf.get(el.id) ?? {}, scale);
+  const css = cssFor(withRules(el, ctx.ruled), ctx.inheritedOf.get(el.id) ?? {}, scale);
   const shape = SHAPES.has(el.type);
   const text = shape ? '' : designText(el);
   const readOnly = !!el.readOnly;

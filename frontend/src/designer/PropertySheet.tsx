@@ -5,6 +5,7 @@ import { formatApi, type DesignerElement, type DesignerMetadata, type DocValue }
 import type { Op, Edited } from './ops';
 import type { BundleFile } from './resources';
 import { keyChoices } from './texts';
+import { ruledValue, type Ruled } from './styles';
 import { hexOf, inherited, parse, rows, setOps, shared, showLength, type Row } from './properties';
 import { FormulaEditor } from './FormulaEditor';
 import { FormatEditor } from '@studio/common/report/FormatEditor';
@@ -36,7 +37,7 @@ export function formatOps(selected: DesignerElement[], patternName: string, patt
   });
 }
 
-export function PropertySheet({ md, report, selected, edit, locked, path, fileVersion, fixed, bundles }: {
+export function PropertySheet({ md, report, selected, edit, locked, path, fileVersion, fixed, bundles, ruled, classes }: {
   md: DesignerMetadata | undefined;
   report: DesignerElement;
   /** The report (the formula editor's fields and data, RD-2.2). */
@@ -50,6 +51,10 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   fixed?: (selected: DesignerElement[], namespace: string | undefined, name: string) => string | undefined;
   /** RD-10.3: the report's resource bundles, for the key picker. */
   bundles?: Map<string, BundleFile[]>;
+  /** RD-10.1: the styles elements get from the stylesheet's rules (the layout's), shown where an element sets none. */
+  ruled?: Ruled;
+  /** RD-10.1: the style classes the rules name, for the style-class picker (shown without Expert when there are some). */
+  classes?: string[];
 }) {
   const [tab, setTab] = useState<'style' | 'attributes' | 'expressions'>('style');
   const [editing, setEditing] = useState<FormulaRef | null>(null);
@@ -65,10 +70,24 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   const formulas = selected.length === 1 ? formulasOf(selected[0]) : [];
   const [expert, setExpert] = useState(false);
   const [filter, setFilter] = useState('');
-  const all = useMemo(() => (md ? rows(md, selected, expert) : { styles: [], attributes: [] }), [md, selected, expert]);
+  const all = useMemo(() => {
+    if (!md) return { styles: [], attributes: [] };
+    const r = rows(md, selected, expert);
+    // RD-10.1: the style class is an expert attribute; once the stylesheet names classes it is shown anyway
+    const styleClass = (x: Row) => x.namespace === CORE_NS && x.name === 'style-class';
+    if (!expert && classes?.length && !r.attributes.some(styleClass)) {
+      const extra = rows(md, selected, true).attributes.find(styleClass);
+      if (extra) return { ...r, attributes: [extra, ...r.attributes] };
+    }
+    return r;
+  }, [md, selected, expert, classes?.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = (tab === 'style' ? all.styles : all.attributes).map((r) => {
     const why = fixed && r.kind === 'attribute' ? fixed(selected, r.namespace, r.name) : undefined;
     if (why) return { ...r, readOnly: why };
+    // RD-10.1: the classes the stylesheet's rules name
+    if (r.kind === 'attribute' && r.namespace === CORE_NS && r.name === 'style-class' && classes?.length) {
+      return { ...r, editor: 'text' as const, info: { ...r.info, suggestions: classes } };
+    }
     // RD-10.3: the key picker
     const picked = r.kind === 'attribute' && bundles ? keyChoices(selected, r.namespace, r.name, bundles) : null;
     return picked ? { ...r, editor: 'text' as const, info: { ...r.info, suggestions: picked.suggestions }, suggestionLabels: picked.labels } : r;
@@ -160,7 +179,7 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
           </button>
           {/* a row belongs to the selection it shows: a new selection gets new rows, so text typed for the
               old one (and committed when its box loses focus) is never applied to the new one */}
-          {!closed.has(g) && rs.map((r) => <PropertyRow key={`${r.key}@${selKey}`} row={r} report={report} selected={selected} disabled={!!locked} onSet={(v) => set(r, v)}
+          {!closed.has(g) && rs.map((r) => <PropertyRow key={`${r.key}@${selKey}`} row={r} report={report} selected={selected} ruled={ruled} disabled={!!locked} onSet={(v) => set(r, v)}
             onFormula={(formula, existing) => setWriting({ row: r, formula, existing })} />)}
         </section>
       ))}
@@ -170,8 +189,8 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   );
 }
 
-function PropertyRow({ row, report, selected, disabled, onSet, onFormula }: {
-  row: Row; report: DesignerElement; selected: DesignerElement[]; disabled: boolean; onSet: (v: string | undefined) => void;
+function PropertyRow({ row, report, selected, ruled, disabled, onSet, onFormula }: {
+  row: Row; report: DesignerElement; selected: DesignerElement[]; ruled?: Ruled; disabled: boolean; onSet: (v: string | undefined) => void;
   /** RD-2.3: open the formula editor for this property. */
   onFormula: (formula: string, existing: boolean) => void;
 }) {
@@ -180,7 +199,11 @@ function PropertyRow({ row, report, selected, disabled, onSet, onFormula }: {
   const expr = exprs.every((x) => JSON.stringify(x) === JSON.stringify(exprs[0])) ? exprs[0] : null;
   const anyExpr = exprs.some(Boolean);
   const { value, mixed } = shared(selected, row);
-  const inh = row.kind === 'style' && row.info.inheritable && value === undefined && !mixed && selected.length === 1 ? inherited(report, selected[0].id, row.name) : null;
+  // RD-10.1: a rule's value wins over what the bands pass down, as the engine resolves them
+  const rule = row.kind === 'style' && value === undefined && !mixed && selected.length === 1 ? ruledValue(ruled, selected[0].id, row.name) : null;
+  const inh = rule ? { value: rule.value, why: `rule ${rule.rule}` }
+    : row.kind === 'style' && row.info.inheritable && value === undefined && !mixed && selected.length === 1
+      ? (() => { const i = inherited(report, selected[0].id, row.name); return i ? { value: i.value, why: 'inherited' } : null; })() : null;
   const text = (v: DocValue | undefined) => (typeof v === 'string' ? (row.editor === 'length' ? showLength(v) : v) : '');
   // elements that differ show "(mixed)", never one of their values
   const [draft, setDraft] = useState(mixed ? '' : text(value));
@@ -199,7 +222,7 @@ function PropertyRow({ row, report, selected, disabled, onSet, onFormula }: {
     if (mixed && r.value === undefined && t.trim() === '') return; // leaving a mixed box empty changes nothing
     if (r.value !== (typeof value === 'string' ? value : undefined) || mixed) onSet(r.value);
   };
-  const placeholder = mixed ? '(mixed)' : inh ? `${text(inh.value)} (inherited)` : '';
+  const placeholder = mixed ? '(mixed)' : inh ? `${text(inh.value)} (${inh.why})` : '';
   // unique on the page, which also has the other open reports
   const id = `prop-${useId()}`;
   const listId = row.info.suggestions?.length ? `${id}-list` : undefined;
@@ -212,7 +235,7 @@ function PropertyRow({ row, report, selected, disabled, onSet, onFormula }: {
     editor = (
       <select id={id} className={input} value={mixed ? '\u0000' : typeof value === 'string' ? value : ''} onChange={(e) => onSet(e.target.value || undefined)}>
         {mixed && <option value={'\u0000'} disabled>(mixed)</option>}
-        <option value="">{inh ? `${text(inh.value)} (inherited)` : '(not set)'}</option>
+        <option value="">{inh ? `${text(inh.value)} (${inh.why})` : '(not set)'}</option>
         {opts.map((o) => <option key={o} value={o}>{o}</option>)}
       </select>
     );

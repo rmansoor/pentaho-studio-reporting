@@ -100,6 +100,8 @@ export function rows(md: DesignerMetadata & { styles?: StyleInfo[] }, selected: 
       return [{ kind: 'attribute' as const, key: `a:${a.namespace}|${a.name}`, name: a.name, namespace: a.namespace, info: { ...a, label: a.label ?? a.name }, editor: 'readonly' as const, formulaOnly: 'From the field, or a formula (ƒ)' }];
     }
     if (!visible(a) || a.computed || INTERNAL_NS.test(a.namespace) || (a.namespace === CORE && (a.name === 'name' || a.name === 'element-type'))) return [];
+    // RD-10.1: the stylesheet and its file are changed with Styles…
+    if (a.namespace === CORE && (a.name === 'style-sheet' || a.name === 'style-sheet-reference')) return [];
     const info = { ...a, label: a.label ?? a.name };
     const editor = editorFor(info, a.name);
     return [{

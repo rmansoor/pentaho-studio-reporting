@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookmarkPlus, Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, Lock, Paperclip, Redo2, Save, Settings2, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
+import { BookmarkPlus, Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, Lock, Paintbrush, Paperclip, Redo2, Save, Settings2, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
 import { Activity, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
@@ -24,6 +24,8 @@ import { ViewSettings } from './ViewSettings';
 import { ReportPropertiesDialog } from './ReportPropertiesDialog';
 import { ResourcesDialog } from './ResourcesDialog';
 import { TextsDialog } from './TextsDialog';
+import { StylesDialog } from './StylesDialog';
+import { allRules, classNames, type Ruled } from './styles';
 import { bundlesOf } from './texts';
 import { imageFiles } from './resources';
 import { SaveTemplateDialog } from './SaveTemplateDialog';
@@ -184,6 +186,9 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
   const [filesOpen, setFilesOpen] = useState(false);
   /** RD-10.3: the report's texts per language. */
   const [textsOpen, setTextsOpen] = useState(false);
+  /** RD-10.1: the stylesheet editor, and the styles rules give elements (from the canvas's layout). */
+  const [stylesOpen, setStylesOpen] = useState(false);
+  const [ruled, setRuled] = useState<Ruled | undefined>(undefined);
   /** RD-12.1: Save as template. */
   const [asTemplate, setAsTemplate] = useState(false);
   /** RD-12.2: the report wizard. */
@@ -301,6 +306,7 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
   // RD-1.7: copy, cut, paste (where the elements were in their band, as Report Designer pastes), duplicate (10 pt down and right), paste format
   const clip = useClipboard({ doc: d, selection, setSelection, edit, md: md.data, duplicateOffset: 10 });
   const types = useMemo(() => (md.data ? paletteOf(md.data) : []), [md.data]);
+  const classes = useMemo(() => classNames(allRules(d)), [d]);
   /** An insert waiting for its image source. */
   const [pendingImage, setPendingImage] = useState<{ t: ElementTypeInfo; band: DesignerElement; at?: { x: number; y: number } } | null>(null);
   /** RD-5.3: the canvas's right-click menu and the quick function dialog. */
@@ -520,6 +526,8 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
         <ResourcesDialog open={filesOpen} doc={d} edit={edit} onClose={() => setFilesOpen(false)} />
         <Button size="sm" variant="ghost" onClick={() => setTextsOpen(true)}><Languages size={15} /> Texts…</Button>
         <TextsDialog open={textsOpen} doc={d} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setTextsOpen(false)} />
+        <Button size="sm" variant="ghost" onClick={() => setStylesOpen(true)}><Paintbrush size={15} /> Styles…</Button>
+        <StylesDialog open={stylesOpen} doc={d} md={md.data} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setStylesOpen(false)} />
         <Button size="sm" variant="ghost" onClick={() => setAsTemplate(true)}><BookmarkPlus size={15} /> Save as template…</Button>
         <SaveTemplateDialog open={asTemplate} path={d.path} dirty={dirty} onClose={() => setAsTemplate(false)} />
         <Button size="sm" variant="ghost" onClick={() => setWizard(true)} disabled={!!v.report.readOnly}><WandSparkles size={15} /> Wizard…</Button>
@@ -560,7 +568,7 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
         </aside>
         <div className="flex min-w-0 flex-1 flex-col">
         <main className={cx('min-h-0 flex-1 overflow-auto bg-canvas p-6', preview === 'full' && 'hidden')}>
-          {inner ? <CrosstabCanvas report={v.report} zoom={zoom} selection={selection} onSelect={setSelection} onEdit={() => setCrosstab({ id: v.report.id })} /> : <BandCanvas doc={v} edited={h.dirty || !!d.quickState} onOpen={open} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
+          {inner ? <CrosstabCanvas report={v.report} zoom={zoom} selection={selection} onSelect={setSelection} onEdit={() => setCrosstab({ id: v.report.id })} /> : <BandCanvas doc={v} edited={h.dirty || !!d.quickState} onRuled={setRuled} onOpen={open} zoom={zoom} settings={settings} api={canvas} selection={selection} onSelect={(ids) => setSelection(ids.length ? ids : [v.report.id])} edit={edit}
             onMenu={(el, at) => setCanvasMenu({ el, at })}
             onDrop={(what, band, at) => {
               if ('palette' in what) {
@@ -586,7 +594,7 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
             </div>
           )}
           <div className="mt-4 border-t border-line pt-3">
-            <PropertySheet md={md.data} report={v.report} edit={edit} bundles={bundlesOf(d)} path={v.path} fileVersion={d.fileVersion} fixed={selection.some((id) => inCrosstab(v.report, id)) ? fixedInCrosstab : undefined}
+            <PropertySheet md={md.data} report={v.report} edit={edit} bundles={bundlesOf(d)} ruled={ruled} classes={classes} path={v.path} fileVersion={d.fileVersion} fixed={selection.some((id) => inCrosstab(v.report, id)) ? fixedInCrosstab : undefined}
               selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e)}
               locked={selection.map((id) => lockedBy(v.report, id)).find(Boolean) ? 'Part of the selection is read-only on the web: its properties are shown for reference.'
                 : selection.some((id) => find(v.report, id)?.crosstab) ? 'A crosstab is changed with Edit crosstab… and Headers and cells…; its own properties are shown for reference.' : undefined} />

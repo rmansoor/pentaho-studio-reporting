@@ -17,16 +17,21 @@ export interface BundleFile {
   $embed?: { name: string; mimeType: string; data: string };
   /** RD-10.3: a resource bundle's keys and texts, in the file's order; changed ones are written by the next save. */
   texts?: Record<string, string>;
+  /** RD-10.1: a style file's rules (styles.ts); changed ones are written by the next save. */
+  rules?: import('./styles').StyleRule[];
 }
 
 export const IMAGES = 'images/';
 export const MAX_FILES = 100;
 export const MAX_PROPERTIES_BYTES = 1024 * 1024;
 const PROPERTIES = '.properties';
+/** RD-10.1: a style file, as Report Designer saves one. */
+export const STYLE_FILE = '.prptstyle';
 const IMAGE_EXT: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif' };
 
 export const isImage = (f: Pick<BundleFile, 'path'>) => /\.(png|jpe?g|gif)$/i.test(f.path);
 export const isBundle = (f: Pick<BundleFile, 'path'>) => f.path.endsWith(PROPERTIES);
+export const isStyleFile = (f: Pick<BundleFile, 'path'>) => f.path.endsWith(STYLE_FILE);
 export const fileName = (path: string) => path.substring(path.lastIndexOf('/') + 1);
 
 /** A resource bundle's name as resource labels give it: the file name without locale and extension. */
@@ -67,8 +72,14 @@ export function imageType(name: string, type: string): string {
  */
 export async function upload(file: Blob, name: string, path?: string): Promise<BundleFile | { error: string }> {
   const bundle = name.toLowerCase().endsWith(PROPERTIES);
+  const style = name.toLowerCase().endsWith(STYLE_FILE);
+  if (style || (path && isStyleFile({ path }))) {
+    if (!style || (path && !isStyleFile({ path }))) return { error: 'Replace a style file with a .prptstyle file' };
+    if (file.size > MAX_PROPERTIES_BYTES) return { error: `The file is larger than ${MAX_PROPERTIES_BYTES / 1024} KB` };
+    return { path: path ?? cleanName(name), mimeType: 'text/xml', size: file.size, $embed: { name, mimeType: 'text/xml', data: await base64(file) } };
+  }
   const type = bundle ? 'text/plain' : imageType(name, file.type);
-  if (!bundle && !IMAGE_TYPES.includes(type)) return { error: 'Choose a PNG, JPEG or GIF image, or a resource bundle (.properties)' };
+  if (!bundle && !IMAGE_TYPES.includes(type)) return { error: 'Choose a PNG, JPEG or GIF image, a resource bundle (.properties) or a style file (.prptstyle)' };
   if (path && isBundle({ path }) !== bundle) return { error: bundle ? 'Replace an image with an image' : 'Replace a resource bundle with a .properties file' };
   if (path && !bundle && !path.toLowerCase().endsWith(IMAGE_EXT[type]) && !(type === 'image/jpeg' && /\.jpe?g$/i.test(path))) {
     return { error: `Replace ${fileName(path)} with an image of the same type` };
@@ -110,7 +121,9 @@ export function usersOf(doc: DesignerDocument, file: BundleFile, files: BundleFi
   const base = isBundle(file) ? bundleBase(file.path) : null;
   const lastOfBundle = base !== null && !files.some((f) => f !== file && isBundle(f) && bundleBase(f.path) === base);
   const out: string[] = [];
-  walk(doc.whole?.report ?? doc.report, (e) => {
+  const whole = doc.whole ?? doc;
+  if (isStyleFile(file) && whole.stylesheet?.reference === file.path) out.push('The report\'s stylesheet');
+  walk(whole.report, (e) => {
     const hit = Object.entries(e.attributes ?? {}).some(([, attrs]) => Object.entries(attrs ?? {}).some(([name, v]) => {
       if (v === file.path) return true;
       if (typeof v === 'object' && v && '$resource' in v && (v as { $resource: unknown }).$resource === file.path) return true;
