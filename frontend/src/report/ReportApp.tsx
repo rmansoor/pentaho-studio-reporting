@@ -154,6 +154,9 @@ function ModelPicker({ onPick, onSource, openOnLoad }: { onPick: (m: ModelRef) =
   );
 }
 
+/** CWBA-383: what a layout edited by hand leaves to Designer. */
+const LIMITED = 'The layout was edited by hand: new columns, groups, charts and the layout are changed in Designer. Here you can replace or remove a field.';
+
 type FileDoc = ReturnType<typeof useFileDocument<ReportSpec>>;
 /** What the editor needs of a file: its own .xtable, or a .prpt open in the Report Designer (CWBA-383). */
 export type WorkspaceFile = Pick<FileDoc, 'path' | 'dirty' | 'saveAsOpen' | 'setSaveAsOpen' | 'setPrepare'> & {
@@ -198,7 +201,8 @@ function Drop({ id, children, className, label }: { id: string; children: ReactN
 }
 
 /** @param embedded in the Report Designer, which has the file bar, undo, save and exports, and owns the address */
-export function Workspace({ file, spec, model, initialMode, address, embedded = false }: { file: WorkspaceFile; spec: ReportSpec; model: MetaModel; initialMode: 'edit' | 'view'; address: FromAddress; embedded?: boolean }) {
+/** @param limited a layout edited by hand (CWBA-383): fields can be replaced or removed, nothing gets a new place */
+export function Workspace({ file, spec, model, initialMode, address, embedded = false, limited = false }: { file: WorkspaceFile; spec: ReportSpec; model: MetaModel; initialMode: 'edit' | 'view'; address: FromAddress; embedded?: boolean; limited?: boolean }) {
   const set = file.doc.set;
   const [mode, setMode] = useState(initialMode);
   const edit = mode === 'edit';
@@ -284,15 +288,20 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
   const toColumn = (c: MetaColumn): ReportColumn => ({ id: uid('c'), column: c.id, category: c.category, caption: c.name, dataType: c.dataType, aggregation: c.defaultAggregation || 'NONE', summary: defaultSummary(c), format: maskFormat(c.mask) });
-  const addColumn = (c: MetaColumn, at?: number) => set((s) => { const list = [...s.columns]; list.splice(at ?? list.length, 0, toColumn(c)); return { ...s, columns: list }; });
-  const addGroup = (c: MetaColumn) => set((s) => (s.groups.some((g) => g.column === c.id) ? s : { ...s, groups: [...s.groups, { id: uid('g'), column: c.id, category: c.category, caption: c.name, dataType: c.dataType, sort: 'ASC', showSummary: true }], columns: s.columns.filter((x) => x.column !== c.id) }));
+  /** In a layout edited by hand a new column or group has no place: Designer adds it. */
+  const noPlace = () => toast(LIMITED, 'error');
+  const replaceField = (id: string, c: MetaColumn) => set((s) => ({ ...s, columns: s.columns.map((x) => (x.id === id ? { ...toColumn(c), id: x.id, style: x.style, rules: x.rules, sort: x.sort } : x)) }));
+  const addColumn = (c: MetaColumn, at?: number) => (limited ? noPlace() : set((s) => { const list = [...s.columns]; list.splice(at ?? list.length, 0, toColumn(c)); return { ...s, columns: list }; }));
+  const addGroup = (c: MetaColumn) => (limited ? noPlace() : set((s) => (s.groups.some((g) => g.column === c.id) ? s : { ...s, groups: [...s.groups, { id: uid('g'), column: c.id, category: c.category, caption: c.name, dataType: c.dataType, sort: 'ASC', showSummary: true }], columns: s.columns.filter((x) => x.column !== c.id) })));
   const patchCol = (id: string, p: Partial<ReportColumn>) => set((s) => ({ ...s, columns: s.columns.map((c) => (c.id === id ? { ...c, ...p } : c)) }));
-  const moveCol = (id: string, d: -1 | 1) => set((s) => { const i = s.columns.findIndex((c) => c.id === id); const j = i + d; if (j < 0 || j >= s.columns.length) return s; const list = [...s.columns]; [list[i], list[j]] = [list[j], list[i]]; return { ...s, columns: list }; });
+  const moveCol = (id: string, d: -1 | 1) => (limited ? noPlace() : set((s) => { const i = s.columns.findIndex((c) => c.id === id); const j = i + d; if (j < 0 || j >= s.columns.length) return s; const list = [...s.columns]; [list[i], list[j]] = [list[j], list[i]]; return { ...s, columns: list }; }));
   const upsertFilter = (f: ReportFilter) => set((s) => ({ ...s, filters: s.filters.some((x) => x.id === f.id) ? s.filters.map((x) => (x.id === f.id ? f : x)) : [...s.filters, f] }));
 
   const fieldMenu = (c: MetaColumn): MenuItem[] => [
-    { label: 'Add as column', onSelect: () => addColumn(c) },
-    { label: 'Group by', onSelect: () => addGroup(c) },
+    ...(limited ? [] : [
+      { label: 'Add as column', onSelect: () => addColumn(c) },
+      { label: 'Group by', onSelect: () => addGroup(c) },
+    ]),
     // a query report filters through its query's parameters (CWBA-104)
     ...(spec.source ? [] : [
       { label: 'Filter…', onSelect: () => setFilterDlg({ col: c }) },
@@ -300,6 +309,8 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
     ]),
   ];
   const upsertColumn = (col: ReportColumn) => set((s) => ({ ...s, columns: s.columns.some((x) => x.id === col.id) ? s.columns.map((x) => (x.id === col.id ? col : x)) : [...s.columns, col] }));
+  /** Another field in the column's place: its heading, look and rules stay. */
+  const replaceWith = (c: ReportColumn): MenuItem => ({ label: 'Replace with', children: model.categories.map((cat) => ({ label: cat.name, children: cat.columns.filter((x) => x.id !== c.column).map((x) => ({ label: x.name, onSelect: () => replaceField(c.id, x) })) })) });
   const columnMenu = (c: ReportColumn): MenuItem[] => {
     if (c.calc) {
       // Calculated columns: computed by the engine during the run, so they cannot be sorted, filtered or grouped.
@@ -325,11 +336,13 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
       { separator: true },
       { label: 'Filter…', disabled: !meta || !!spec.source, onSelect: () => meta && setFilterDlg({ col: meta }) },
       { label: 'Prompt…', disabled: !meta || !!spec.source, onSelect: () => meta && setFilterDlg({ col: meta, prompt: true }) },
-      { label: 'Group by this', disabled: !meta, onSelect: () => meta && addGroup(meta) },
+      ...(limited ? [replaceWith(c)] : [{ label: 'Group by this', disabled: !meta, onSelect: () => meta && addGroup(meta) }]),
       { label: 'Format…', onSelect: () => { setSelected(c.id); setTab('format'); } },
       { separator: true },
-      { label: 'Move left', onSelect: () => moveCol(c.id, -1) },
-      { label: 'Move right', onSelect: () => moveCol(c.id, 1) },
+      ...(limited ? [] : [
+        { label: 'Move left', onSelect: () => moveCol(c.id, -1) },
+        { label: 'Move right', onSelect: () => moveCol(c.id, 1) },
+      ]),
       { label: 'Remove', danger: true, onSelect: () => set((s) => ({ ...s, columns: s.columns.filter((x) => x.id !== c.id) })) },
     ];
   };
@@ -344,7 +357,9 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
     else if (target === 'filters' && d.kind === 'field') setFilterDlg({ col: d.col });
     else if (target.startsWith('before:')) {
       const beforeId = target.slice(7);
-      if (d.kind === 'field') addColumn(d.col, spec.columns.findIndex((c) => c.id === beforeId));
+      if (d.kind === 'field' && limited) replaceField(beforeId, d.col);
+      else if (d.kind === 'field') addColumn(d.col, spec.columns.findIndex((c) => c.id === beforeId));
+      else if (d.kind === 'column' && limited) { if (d.id !== beforeId) noPlace(); }
       else if (d.kind === 'column' && d.id !== beforeId)
         set((s) => {
           const list = s.columns.filter((c) => c.id !== d.id);
@@ -430,7 +445,7 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
                 </div>
               )}
               {tab === 'format' && <FormatPanel col={sel} others={spec.columns} spec={spec} lines={result.lines} onPatch={(p) => sel && patchCol(sel.id, p)} />}
-              {tab === 'general' && <GeneralPanel spec={spec} onChange={(o) => set((s) => ({ ...s, ...o }))} />}
+              {tab === 'general' && <GeneralPanel spec={spec} limited={limited} onChange={(o) => set((s) => ({ ...s, ...o }))} />}
             </aside>
           )}
 
@@ -799,7 +814,7 @@ function FormatPanel({ col, onPatch, others, spec, lines }: { lines?: ReportLine
   );
 }
 
-function GeneralPanel({ spec, onChange }: { spec: ReportSpec; onChange: (p: Partial<ReportSpec>) => void }) {
+function GeneralPanel({ spec, onChange, limited = false }: { spec: ReportSpec; onChange: (p: Partial<ReportSpec>) => void; limited?: boolean }) {
   const o = spec.options;
   const opt = (p: Partial<ReportSpec['options']>) => onChange({ options: { ...o, ...p } });
   const [insertInto, setInsertInto] = useState<'title' | 'subtitle'>('title');
@@ -834,9 +849,11 @@ function GeneralPanel({ spec, onChange }: { spec: ReportSpec; onChange: (p: Part
       <PageSetup page={o.page} onChange={(page) => opt({ page })} />
       <BandsSetup bands={o.bands} onChange={(bands) => opt({ bands })} />
       <div className="mt-2"><Toggle label="Show only total rows" checked={!!o.hideDetails} onChange={(v) => opt({ hideDetails: v || undefined })} /></div>
-      <LayoutEditor spec={spec} onChange={onChange} />
-      <SubreportsEditor spec={spec} onChange={(subreports) => onChange({ subreports })} />
-      <ChartsEditor spec={spec} onChange={(charts) => onChange({ charts })} />
+      {limited ? <p className="mt-3 text-xs text-ink-soft">{LIMITED}</p> : <>
+        <LayoutEditor spec={spec} onChange={onChange} />
+        <SubreportsEditor spec={spec} onChange={(subreports) => onChange({ subreports })} />
+        <ChartsEditor spec={spec} onChange={(charts) => onChange({ charts })} />
+      </>}
     </div>
   );
 }

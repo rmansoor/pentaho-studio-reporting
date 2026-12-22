@@ -10,7 +10,8 @@ const NO_ADDRESS = { values: {}, ignored: [] };
 const nothing = () => {};
 
 /** Quick's own editor on a .prpt (CWBA-383). What is changed here goes to the server, which changes the report. */
-export default function QuickEditor({ changes }: { changes: QuickChanges }) {
+/** @param limited the layout was edited by hand: no new places (fields, groups, charts, order), as the server allows */
+export default function QuickEditor({ changes, limited = false }: { changes: QuickChanges; limited?: boolean }) {
   const spec = changes.wanted;
   const model = useQuery({ queryKey: ['metaModel', spec.domain, spec.model], queryFn: () => metaApi.model(spec.domain, spec.model), enabled: !spec.source, staleTime: 600_000 });
   const set = useCallback((next: ReportSpec | ((s: ReportSpec) => ReportSpec)) => {
@@ -25,5 +26,5 @@ export default function QuickEditor({ changes }: { changes: QuickChanges }) {
   const fields = useMemo(() => (spec.source ? sourceModel(spec.source) : model.data), [spec.source, model.data]);
   if (model.error) return <div className="p-6"><ErrorBox error={model.error} /></div>;
   if (!fields) return <div className="flex flex-1 items-center justify-center"><Spinner label="Loading data model…" /></div>;
-  return <div className="min-h-0 flex-1"><Workspace embedded file={file} spec={spec} model={fields} initialMode="edit" address={NO_ADDRESS} /></div>;
+  return <div className="min-h-0 flex-1"><Workspace embedded limited={limited} file={file} spec={spec} model={fields} initialMode="edit" address={NO_ADDRESS} /></div>;
 }

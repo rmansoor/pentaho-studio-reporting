@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { metaApi } from '@studio/common/lib/api';
 import { newReport } from '@studio/common/report/reportModel';
 import type { ReportSpec } from '@studio/common/lib/types';
@@ -27,6 +27,8 @@ vi.mock('@studio/common/components/FileDialog', () => ({ FileDialog: () => null 
 
 const el = (id: string, type: string, more: Partial<DesignerElement> = {}): DesignerElement => ({ id, type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, ...more });
 const MODE = { mode: 'quick' as const, hasSettings: true, reasons: [] };
+/** How the report opens: as Quick made it, or with its layout edited by hand. */
+let opens: DesignerDocument['quick'] = MODE;
 /** The report as the server makes it for a title; with places in the file as ids, or with those that stay. */
 const doc = (title: string, stay: boolean): DesignerDocument => ({ version: 1, path: '/a.prpt', fileVersion: '1', lastModified: 1, bundle: [], opaqueValues: 0, parameters: [], ...(stay ? { made: 'm' } : {}),
   report: el('r', 'master-report', { name: 'a', children: [el(stay ? 'q:header' : 'r.0', 'report-header', { children: [el(stay ? 'q:title' : 'r.0.0', 'label', { name: title })] })] }) });
@@ -56,7 +58,7 @@ describe('a .prpt changed in Quick (CWBA-383)', () => {
     Element.prototype.scrollIntoView ??= () => {};
     lost = [];
     refuse = null;
-    vi.spyOn(designerApi, 'document').mockImplementation(async () => ({ ...doc('old', false), fileVersion: save.mock.calls.length ? '2' : '1', quick: save.mock.calls.length && save.mock.calls[save.mock.calls.length - 1][0].report.query ? { mode: 'designer', hasSettings: false, reasons: [] } : MODE }));
+    vi.spyOn(designerApi, 'document').mockImplementation(async () => ({ ...doc('old', false), fileVersion: save.mock.calls.length ? '2' : '1', quick: save.mock.calls.length && save.mock.calls[save.mock.calls.length - 1][0].report.query ? { mode: 'designer', hasSettings: false, reasons: [] } : opens }));
     vi.spyOn(metadataApi, 'get').mockResolvedValue(md);
     vi.spyOn(layoutApi, 'stored').mockResolvedValue({ bands: {}, elements: {} } as never);
     vi.spyOn(layoutApi, 'edited').mockResolvedValue({ bands: {}, elements: {} } as never);
@@ -72,7 +74,8 @@ describe('a .prpt changed in Quick (CWBA-383)', () => {
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
     await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DesignerApp /></QueryClientProvider>));
-    await until(() => !!title());
+    // a layout edited by hand opens in Designer
+    await until(() => (opens?.mode === 'designer' ? !!button('Quick') : !!title()));
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
@@ -176,6 +179,72 @@ describe('a .prpt changed in Quick (CWBA-383)', () => {
       expect([apply.mock.calls.length, button('Undo').hasAttribute('disabled'), !!button('Quick')]).toEqual([0, true, true]);
       await change();
       expect(dialog()).toBeTruthy(); // so it asks again
+    });
+  });
+
+  describe('the layout edited by hand (3a, 3b, 3c)', () => {
+    const banner = () => document.body.textContent!.includes('The layout is now edited by hand.');
+    const limited = () => document.body.textContent!.includes('This layout was edited by hand. Here you can change');
+
+    it('the first hand edit says what it means, and undo makes it Quick’s layout again', async () => {
+      await click('Designer');
+      await act(async () => { current!({ kind: 'delete', id: 'r.0.0' }); });
+      await settle();
+      expect(banner()).toBe(true);
+      expect(document.body.textContent).toContain('You deleted “old”.');
+      await click('Undo deleting it');
+      expect(banner()).toBe(false);
+      await click('Quick');
+      expect(limited()).toBe(false);
+    });
+
+    it('Quick then offers only what fits, until the edit is undone; “Keep it” only hides the banner', async () => {
+      await click('Designer');
+      await act(async () => { current!({ kind: 'delete', id: 'r.0.0' }); });
+      await settle();
+      await click('Keep it');
+      expect(banner()).toBe(false);
+      await click('Quick');
+      expect(limited()).toBe(true);
+      await click('Open Designer');
+      await click('Undo');
+      await click('Quick');
+      expect(limited()).toBe(false);
+    });
+
+    describe('opened after hand edits', () => {
+      beforeAll(() => { opens = { mode: 'designer', hasSettings: true, reasons: [{ code: 'moved', kind: 'column', name: 'Paid %', text: 'x' }] }; });
+      afterAll(() => { opens = MODE; });
+      const rebuild = vi.spyOn(quickApi, 'rebuild');
+      beforeEach(() => {
+        rebuild.mockReset().mockImplementation(async (s: QuickState) => ({
+          document: doc('old', true), settings: s.settings, rebuilt: true, quick: MODE, kept: [], both: [],
+          lost: [{ code: 'moved', kind: 'column', name: 'Paid %', text: 'x' }], before: { document: doc('old', true), settings: s.settings },
+        }));
+      });
+
+      it('Rebuild lists what is lost first, and is one undo step', async () => {
+        await click('Quick');
+        await until(() => limited());
+        await click('Rebuild the layout…');
+        await until(() => document.body.textContent!.includes('Moved or resized: the column “Paid %”'));
+        expect(document.body.textContent).toContain('Undo brings your layout back until you close the report.');
+        await click('Rebuild');
+        await until(() => !limited());
+        expect(rebuild).toHaveBeenCalledTimes(1);
+        expect(apply).not.toHaveBeenCalled();
+        await click('Undo');
+        expect(limited()).toBe(true);
+      });
+
+      it('Cancel keeps the layout as it is', async () => {
+        await click('Quick');
+        await until(() => limited());
+        await click('Rebuild the layout…');
+        await until(() => document.body.textContent!.includes('Moved or resized'));
+        await click('Cancel');
+        expect([limited(), button('Undo').hasAttribute('disabled')]).toEqual([true, true]);
+      });
     });
   });
 
