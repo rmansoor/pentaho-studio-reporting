@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { fieldsApi, formulaApi, type DesignerDocument, type DesignerMetadata } from './designerApi';
 import { formulasIn, inspect, KIND_LABEL, type Inspection, type InspectionKind } from './inspections';
+import { designerTexts as t } from '../i18n/designer';
 
 /** At most this many formulas are sent to be checked (the server's limit). */
 const MAX_FORMULAS = 500;
@@ -20,9 +21,9 @@ export function useInspections(doc: DesignerDocument, md: DesignerMetadata | und
     const data = fieldList.data;
     // fields are compared only when every source's columns were listed; otherwise a missing one may be one not listed
     const complete = !!data && !data.error && !(data.notes ?? []).length;
-    if (!complete) notes.push(fieldList.isLoading ? 'Listing the fields…' : "The report's fields couldn't all be listed, so fields aren't checked.");
-    const checks = new Map(texts.map((t, i) => [t, checked.data?.results[i]] as const).filter((e): e is [string, NonNullable<typeof e[1]>] => !!e[1]));
-    if (checked.isError) notes.push("The formulas couldn't be checked.");
+    if (!complete) notes.push(fieldList.isLoading ? t('checks.listing') : t('checks.fieldsNotListed'));
+    const checks = new Map(texts.map((f, i) => [f, checked.data?.results[i]] as const).filter((e): e is [string, NonNullable<typeof e[1]>] => !!e[1]));
+    if (checked.isError) notes.push(t('checks.formulasNotChecked'));
     const files = doc.whole?.resources ?? doc.resources;
     const list = inspect({
       report: doc.report,
@@ -38,9 +39,9 @@ export function InspectionsPanel({ inspections, notes, onSelect }: { inspections
   const groups = new Map<InspectionKind, Inspection[]>();
   for (const i of inspections) groups.set(i.kind, [...(groups.get(i.kind) ?? []), i]);
   return (
-    <section aria-label="Inspections" className="flex flex-col gap-3 px-3 pb-3 text-[13px]">
+    <section aria-label={t('checks.inspections')} className="flex flex-col gap-3 px-3 pb-3 text-[13px]">
       {notes.map((n) => <p key={n} className="text-xs text-ink-faint">{n}</p>)}
-      {inspections.length === 0 && <p className="text-xs text-ink-soft">No problems found.</p>}
+      {inspections.length === 0 && <p className="text-xs text-ink-soft">{t('checks.none')}</p>}
       {[...groups].map(([kind, items]) => (
         <div key={kind}>
           <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{KIND_LABEL[kind]} ({items.length})</h3>

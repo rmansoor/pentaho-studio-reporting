@@ -4,6 +4,7 @@ import { ErrorBox, Spinner } from '@studio/common/components/ui';
 import { metaApi } from '@studio/common/lib/api';
 import type { ReportSpec } from '@studio/common/lib/types';
 import { Workspace, sourceModel, type WorkspaceFile } from '../report/ReportApp';
+import { quickTexts as t } from '../i18n/quick';
 import type { QuickChanges } from './quickChanges';
 
 const NO_ADDRESS = { values: {}, ignored: [] };
@@ -25,6 +26,6 @@ export default function QuickEditor({ changes, limited = false }: { changes: Qui
   }), [set]);
   const fields = useMemo(() => (spec.source ? sourceModel(spec.source) : model.data), [spec.source, model.data]);
   if (model.error) return <div className="p-6"><ErrorBox error={model.error} /></div>;
-  if (!fields) return <div className="flex flex-1 items-center justify-center"><Spinner label="Loading data model…" /></div>;
+  if (!fields) return <div className="flex flex-1 items-center justify-center"><Spinner label={t('loadingModel')} /></div>;
   return <div className="min-h-0 flex-1"><Workspace embedded limited={limited} file={file} spec={spec} model={fields} initialMode="edit" address={NO_ADDRESS} /></div>;
 }

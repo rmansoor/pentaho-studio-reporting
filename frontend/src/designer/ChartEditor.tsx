@@ -9,6 +9,7 @@ import { FormulaEditor } from './FormulaEditor';
 import { infoOf, withProperty } from './functions';
 import { specsOf } from './groups';
 import { apply, type Op, type Edited } from './ops';
+import { elementsTexts as tx } from '../i18n/elements';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
 const label = 'flex flex-col gap-1 text-xs text-ink-soft';
@@ -44,8 +45,8 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
 
   if (!draft || !start) {
     return (
-      <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title="Chart" footer={<Button onClick={onClose}>Close</Button>}>
-        <p className="text-sm">This chart has no chart type. Edit it in Report Designer.</p>
+      <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={tx('charts.title')} footer={<Button onClick={onClose}>{tx('charts.close')}</Button>}>
+        <p className="text-sm">{tx('charts.noType')}</p>
       </Modal>
     );
   }
@@ -66,7 +67,7 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
       <div key={side} className="flex flex-col gap-3">
         <label className={label}>{title}
           <select aria-label={title} className={input} value={part?.class ?? ''} onChange={(e) => setDraft(changeCollector(draft, side, e.target.value || null, md, columns))}>
-            <option value="">(none)</option>
+            <option value="">{tx('charts.none')}</option>
             {part && !collectors.some((x) => x.class === part.class) && <option value={part.class}>{partInfo?.label ?? part.class.split('.').pop()}</option>}
             {collectors.map((x) => <option key={x.class} value={x.class}>{x.label}</option>)}
           </select>
@@ -83,36 +84,36 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
   };
 
   return (
-    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title="Chart" width={1200}
-      description="What the chart draws and how it looks. The preview shows the report with your changes; nothing is saved until you save the report."
+    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={tx('charts.title')} width={1200}
+      description={tx('charts.description')}
       footer={<>
-        <label className="mr-auto flex items-center gap-1 text-xs text-ink-soft"><input type="checkbox" checked={expert} onChange={(e) => setExpert(e.target.checked)} /> Show expert properties</label>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={done}>Apply</Button>
+        <label className="mr-auto flex items-center gap-1 text-xs text-ink-soft"><input type="checkbox" checked={expert} onChange={(e) => setExpert(e.target.checked)} /> {tx('charts.expert')}</label>
+        <Button variant="ghost" onClick={onClose}>{tx('charts.cancel')}</Button><Button onClick={done}>{tx('charts.apply')}</Button>
       </>}>
       <div className="grid h-[62vh] grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-4">
         <div className="flex min-h-0 flex-col gap-3">
-          <label className={label}>Chart type
-            <select aria-label="Chart type" className={input} value={draft.chart.class} onChange={(e) => setDraft(changeChart(draft, e.target.value, md, columns))}>
+          <label className={label}>{tx('charts.type')}
+            <select aria-label={tx('charts.type')} className={input} value={draft.chart.class} onChange={(e) => setDraft(changeChart(draft, e.target.value, md, columns))}>
               {!info && <option value={draft.chart.class}>{draft.chart.class.split('.').pop()}</option>}
               {chartTypes(md).map((x) => <option key={x.class} value={x.class}>{x.label}</option>)}
             </select>
           </label>
           {notes.map((n) => <p key={n} role="status" className="text-xs text-[#7a5300]">{n}</p>)}
-          {script && <p className="text-xs text-ink-soft">This chart has a script. It is kept; edit it in Report Designer.</p>}
-          <div role="tablist" aria-label="Chart parts" className="flex gap-2 border-b border-line">
+          {script && <p className="text-xs text-ink-soft">{tx('charts.script')}</p>}
+          <div role="tablist" aria-label={tx('charts.parts')} className="flex gap-2 border-b border-line">
             {(['data', 'chart'] as const).map((t) => (
               <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-                className={cx('border-b-2 px-2 py-1 text-sm', tab === t ? 'border-accent font-medium text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>{t === 'data' ? 'Data' : 'Look'}</button>
+                className={cx('border-b-2 px-2 py-1 text-sm', tab === t ? 'border-accent font-medium text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>{t === 'data' ? tx('charts.data') : tx('charts.look')}</button>
             ))}
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto pr-2">
             {tab === 'data' ? <>
-              {fields.error && <p role="alert" className="text-xs text-danger">The report's fields couldn't be read: {(fields.error as Error).message}. Type their names instead.</p>}
-              {data('primary', info?.secondData ? 'Data for the first plot' : 'Data')}
-              {info?.secondData && data('secondary', 'Data for the second plot')}
+              {fields.error && <p role="alert" className="text-xs text-danger">{tx('charts.fieldsError', { error: (fields.error as Error).message })}</p>}
+              {data('primary', info?.secondData ? tx('charts.firstPlot') : tx('charts.data'))}
+              {info?.secondData && data('secondary', tx('charts.secondPlot'))}
             </> : <>
-              <input aria-label="Find a property" placeholder="Find a property" className={cx(input, 'shrink-0')} value={search} onChange={(e) => setSearch(e.target.value)} />
-              {!info && <p className="text-sm text-ink-soft">This server doesn't offer this type of chart, so its look can't be edited here.</p>}
+              <input aria-label={tx('charts.find')} placeholder={tx('charts.find')} className={cx(input, 'shrink-0')} value={search} onChange={(e) => setSearch(e.target.value)} />
+              {!info && <p className="text-sm text-ink-soft">{tx('charts.noLook')}</p>}
               {partRows(info, expert, search).map(([g, rows]) => (
                 <Group key={g} name={g}>
                   {rows.map((p) => (
@@ -120,11 +121,11 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
                       <ExpressionProperty id={`chart-look-${p.name}`} p={p} value={draft.chart.properties?.[p.name]}
                         put={(v) => setDraft({ ...draft, chart: withProperty(draft.chart, p.name, v) })} fields={fieldNames} groups={groupNames} />
                       {p.name in formulas ? (
-                        <button type="button" aria-label={`Formula for ${p.label}`} title={formulas[p.name]} onClick={() => setWriting({ name: p.name, label: p.label })}
-                          className="truncate text-left font-mono text-[11px] text-accent hover:underline">ƒ {formulas[p.name] || '(empty)'}</button>
+                        <button type="button" aria-label={tx('charts.formulaFor', { label: p.label })} title={formulas[p.name]} onClick={() => setWriting({ name: p.name, label: p.label })}
+                          className="truncate text-left font-mono text-[11px] text-accent hover:underline">ƒ {formulas[p.name] || tx('charts.empty')}</button>
                       ) : formulaAllowed(p) && (
-                        <button type="button" aria-label={`Add a formula for ${p.label}`} onClick={() => setWriting({ name: p.name, label: p.label })}
-                          className="self-start text-[11px] text-ink-soft hover:text-ink">ƒ Add formula</button>
+                        <button type="button" aria-label={tx('charts.addFormulaFor', { label: p.label })} onClick={() => setWriting({ name: p.name, label: p.label })}
+                          className="self-start text-[11px] text-ink-soft hover:text-ink">ƒ {tx('charts.addFormula')}</button>
                       )}
                     </div>
                   ))}
@@ -133,9 +134,9 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
             </>}
           </div>
         </div>
-        <DialogPreview title="Chart preview" kind="chart" doc={changed} />
+        <DialogPreview title={tx('charts.preview')} kind="chart" doc={changed} />
       </div>
-      {writing && <FormulaEditor open title={`Formula for ${writing.label}`} formula={formulas[writing.name] ?? ''}
+      {writing && <FormulaEditor open title={tx('charts.formulaFor', { label: writing.label })} formula={formulas[writing.name] ?? ''}
         path={doc.path} fileVersion={doc.fileVersion ?? null}
         onCancel={() => setWriting(null)}
         onRemove={writing.name in formulas ? () => { setDraft({ ...draft, chart: withChartFormula(draft.chart, writing.name, undefined) }); setWriting(null); } : undefined}

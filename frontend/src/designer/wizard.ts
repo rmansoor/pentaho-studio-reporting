@@ -1,4 +1,5 @@
 import type { ReportField } from './designerApi';
+import { elementsTexts as t } from '../i18n/elements';
 
 /**
  * The report wizard (RD-12.2, CWBA-272): Report Designer's steps on a saved report. Look (a template, or the
@@ -7,9 +8,8 @@ import type { ReportField } from './designerApi';
  * (ReportWizard) and saves it.
  */
 export type WizardStep = 'look' | 'data' | 'layout' | 'format';
-export const STEPS: { id: WizardStep; label: string }[] = [
-  { id: 'look', label: 'Look' }, { id: 'data', label: 'Data' }, { id: 'layout', label: 'Layout' }, { id: 'format', label: 'Format' },
-];
+/** The steps in order; their names are t(`wizard.steps.${id}`). */
+export const STEPS: { id: WizardStep }[] = [{ id: 'look' }, { id: 'data' }, { id: 'layout' }, { id: 'format' }];
 
 export interface WizardGroup {
   field: string;
@@ -76,16 +76,16 @@ export function unplaced(fields: ReportField[], a: Pick<WizardAnswers, 'groups' 
 
 /** Why the wizard can't go past a step yet, or null. */
 export function blocked(step: WizardStep, a: WizardAnswers, fields: ReportField[] | undefined): string | null {
-  if (step === 'data' && !a.query) return 'Choose the query the report shows';
-  if (step === 'layout' && !a.fields.length) return 'Add at least one field to the details';
+  if (step === 'data' && !a.query) return t('wizard.blocked.query');
+  if (step === 'layout' && !a.fields.length) return t('wizard.blocked.details');
   if (step === 'layout' && fields) {
     const names = new Set(placeable(fields).map((f) => f.name));
     const gone = [...a.groups, ...a.fields].find((x) => !names.has(x.field));
-    if (gone) return `The query has no field ${gone.field} any more`;
+    if (gone) return t('wizard.blocked.gone', { field: gone.field });
   }
   if (step === 'format') {
     const bad = a.fields.find((f) => f.width !== undefined && !(f.width > 0 && f.width <= 100));
-    if (bad) return `The width of ${bad.field} is a percentage from 1 to 100`;
+    if (bad) return t('wizard.blocked.width', { field: bad.field });
   }
   return null;
 }

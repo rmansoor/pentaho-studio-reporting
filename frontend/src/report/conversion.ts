@@ -2,6 +2,7 @@ import { getJson, pluginApi, postJson } from '@studio/common/lib/api';
 import { designerUrl } from '../designer/designerApi';
 import { quickApi } from '../designer/quickApi';
 import { modelFromAddress } from './newOnModel';
+import { reportTexts as t } from '../i18n/report';
 
 /** CWBA-262: a saved Quick report converted to a new .prpt for the web Report Designer. */
 const url = () => `${pluginApi('report')}/quick-report/conversion`;
@@ -69,8 +70,7 @@ export async function convertedAddress(path: string | null, search: string, hash
 }
 
 /** The note on a Quick report edited after it was converted. */
-export const changedSinceNote = (prpt: string) =>
-  `This Quick report changed since it was converted to ${prpt.replace(/.*\//, '')}; convert it again to update the report.`;
+export const changedSinceNote = (prpt: string) => t('app.changedSince', { name: prpt.replace(/.*\//, '') });
 
 /**
  * CWBA-386: where a new report from the old Quick entry goes (New › Studio Report, the Home launcher, a link to a new

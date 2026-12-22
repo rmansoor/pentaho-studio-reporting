@@ -1,6 +1,7 @@
 import type { DesignerDocument, DesignerMetadata, DocValue } from './designerApi';
 import { editorFor, parse, type Row, type StyleInfo } from './properties';
 import { isStyleFile, STYLE_FILE, cleanName, type BundleFile } from './resources';
+import { propertiesTexts as tx } from '../i18n/properties';
 
 /**
  * The report's stylesheet (RD-10.1, CWBA-267), as Report Designer's style definition editor: rules that give every
@@ -41,8 +42,8 @@ export const styleFiles = (doc: DesignerDocument): BundleFile[] => ((doc.whole ?
 /** What a selector is missing, before the server reads it: empty, too long, or brackets and quotes left open. */
 export function selectorProblem(text: string): string | null {
   const t = text.trim();
-  if (!t) return 'A rule needs a selector, such as label or .header';
-  if (t.length > MAX_SELECTOR) return `A selector can be at most ${MAX_SELECTOR} characters`;
+  if (!t) return tx('styles.needsSelector');
+  if (t.length > MAX_SELECTOR) return tx('styles.selectorMax', { max: MAX_SELECTOR });
   let depth = 0;
   let quote: string | null = null;
   for (const c of t) {
@@ -53,8 +54,8 @@ export function selectorProblem(text: string): string | null {
     else if (c === ']' || c === ')') depth--;
     if (depth < 0) break;
   }
-  if (quote || depth !== 0) return 'The selector has a bracket or quote left open';
-  if (t.split(',').some((p) => !p.trim())) return 'The selector has an empty part between commas';
+  if (quote || depth !== 0) return tx('styles.leftOpen');
+  if (t.split(',').some((p) => !p.trim())) return tx('styles.emptyPart');
   return null;
 }
 
@@ -85,7 +86,7 @@ export function styleRows(md: DesignerMetadata & { styles?: StyleInfo[] }): Row[
 /** A rule's style set from an editor's text (empty removes it), or why the text isn't a value. */
 export function setStyle(rule: StyleRule, row: Row, text: string): StyleRule | { error: string } {
   const r = parse(row, text);
-  if ('error' in r) return { error: `${row.info.label}: ${r.error}` };
+  if ('error' in r) return { error: tx('common.labelError', { label: row.info.label, error: r.error }) };
   const styles = { ...rule.styles };
   if (r.value === undefined) delete styles[row.name];
   else styles[row.name] = r.value;
@@ -109,9 +110,9 @@ export function moved(rules: StyleRule[], index: number, by: -1 | 1): StyleRule[
 /** A new, empty style file the report holds, or why the name can't be one. */
 export function newStyleFile(files: BundleFile[], name: string): BundleFile | { error: string } {
   const n = name.trim();
-  if (!n) return { error: 'Give the style file a name' };
+  if (!n) return { error: tx('styles.nameFile') };
   const path = cleanName(n.toLowerCase().endsWith(STYLE_FILE) ? n : n + STYLE_FILE);
-  if (files.some((f) => f.path === path)) return { error: `The report already has a file ${path}` };
+  if (files.some((f) => f.path === path)) return { error: tx('styles.fileExists', { path }) };
   return { path, mimeType: 'text/xml', size: -1, rules: [] };
 }
 

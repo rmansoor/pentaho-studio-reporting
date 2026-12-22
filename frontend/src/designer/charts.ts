@@ -2,6 +2,7 @@ import type { DesignerElement, DesignerMetadata, DocValue, ExpressionInfo, Expre
 import { elementTypeFor } from './fieldsModel';
 import { infoOf, listOf, propertyRows, textArray } from './functions';
 import type { Op } from './ops';
+import { elementsTexts as tx } from '../i18n/elements';
 
 /**
  * RD-8.1 (CWBA-263): the chart dialog's model. A chart element has the chart, an expression on its value, and one or
@@ -152,7 +153,7 @@ function fieldsFor(cls: string, r: Roles, f: ChartFields): Record<string, string
     case 'PieDataSetCollector': return { seriesColumn: label, valueColumn: y };
     case 'ValueDataSetCollector': return { valueColumn: y };
     case 'XYSeriesCollector': return { XValueColumn: x, YValueColumn: y, ...one };
-    case 'TimeSeriesCollector': return { timeValueColumn: r.time ?? f.dates[0], valueColumn: y, timePeriod: PERIODS.find((p) => p.label === 'Day')!.value, ...one };
+    case 'TimeSeriesCollector': return { timeValueColumn: r.time ?? f.dates[0], valueColumn: y, timePeriod: `${PERIOD}Day`, ...one };
     case 'IntervalXYSeriesCollector': return { XMinValueColumn: x, XMaxValueColumn: r.xEnd ?? others.filter((n) => n !== x)[0] ?? y, YMinValueColumn: y, YMaxValueColumn: y, ...one };
     // the engine keeps one bubble for each series name, so each row is a series
     case 'XYZSeriesCollector': return { XValueColumn: x, YValueColumn: y, ZValueColumn: r.z ?? others.filter((n) => n !== x)[0] ?? x, ...(r.series ?? label ? { seriesColumn: r.series ?? label } : one) };
@@ -248,11 +249,11 @@ export function leftBehind(from: ChartDraft, to: ChartDraft): string[] {
   if (from.chart.class === to.chart.class) return [];
   const out: string[] = [];
   const p = from.chart.properties ?? {};
-  if (p.postProcessingScript) out.push("The chart's script isn't kept when its type changes.");
+  if (p.postProcessingScript) out.push(tx('charts.left.script'));
   const map = (p.expressionMap as { $map?: Record<string, unknown> } | undefined)?.$map ?? {};
-  if (Object.keys(map).length) out.push(`The formulas on ${Object.keys(map).join(', ')} aren't kept when the chart's type changes.`);
-  if (from.primary && to.primary && from.primary.class !== to.primary.class) out.push('This type of chart reads its data another way: check the fields under Data.');
-  if (from.secondary && !to.secondary) out.push('This type of chart has one set of data; the second is removed.');
+  if (Object.keys(map).length) out.push(tx('charts.left.formulas', { names: Object.keys(map).join(', ') }));
+  if (from.primary && to.primary && from.primary.class !== to.primary.class) out.push(tx('charts.left.data'));
+  if (from.secondary && !to.secondary) out.push(tx('charts.left.second'));
   return out;
 }
 
@@ -261,7 +262,7 @@ const sorted = (v: unknown): unknown => (Array.isArray(v) ? v.map(sorted) : v &&
   ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v);
 const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a ?? null)) === JSON.stringify(sorted(b ?? null));
 
-const label = (el: DesignerElement) => (el.name && !el.name.startsWith('anonymous') ? `The chart "${el.name}"` : 'The chart');
+const label = (el: DesignerElement) => (el.name && !el.name.startsWith('anonymous') ? tx('charts.theChartNamed', { name: el.name }) : tx('charts.theChart'));
 
 /** The fields a chart reads, for a paste into a report that may not have them. */
 export function chartUses(el: DesignerElement): string[] {
@@ -282,17 +283,17 @@ export function pasteableChart(el: DesignerElement, sameReport: boolean): { el: 
   if (el.type !== CHART || !chart?.properties) return { el, notes: [] };
   const { postProcessingScript: script, postProcessingLanguage: _language, expressionMap: map, ...properties } = chart.properties;
   const notes: string[] = [];
-  if (script) notes.push(`${label(el)} was pasted without its script`);
+  if (script) notes.push(tx('charts.pasted.script', { chart: label(el) }));
   // RD-8.4: formulas that may be set on the web come along; others are left out, and said
   const entries = Object.entries((map as FormulaMap | undefined)?.$map ?? {});
   const kept = entries.filter(([k, v]) => keptFormula(k, v));
   const dropped = entries.filter(([k, v]) => !keptFormula(k, v)).map(([k]) => k);
   if (kept.length) properties.expressionMap = { class: 'java.util.LinkedHashMap', $map: Object.fromEntries(kept) };
-  if (dropped.length) notes.push(`${label(el)} was pasted without the formulas on ${dropped.join(', ')}`);
+  if (dropped.length) notes.push(tx('charts.pasted.formulas', { chart: label(el), names: dropped.join(', ') }));
   const image = properties.backgroundImage;
   if (image !== undefined && !sameReport && !(typeof image === 'string' && /^https?:\/\//i.test(image))) {
     delete properties.backgroundImage;
-    notes.push(`${label(el)} was pasted without its background image, a file inside the other report`);
+    notes.push(tx('charts.pasted.image', { chart: label(el) }));
   }
   return { el: { ...el, attributeExpressions: { ...el.attributeExpressions, [CORE]: { ...el.attributeExpressions[CORE], value: { ...chart, properties } } } }, notes };
 }
@@ -376,4 +377,7 @@ export function fontText(f: FontValue): string {
 }
 
 /** The lengths of time an axis can count in. */
-export const PERIODS = ['Millisecond', 'Second', 'Minute', 'Hour', 'Day', 'Week', 'Month', 'Quarter', 'Year'].map((label) => ({ label, value: `org.jfree.data.time.${label}` }));
+const PERIOD = 'org.jfree.data.time.';
+/** The time periods a time series can count in; the value is the engine's class, the label is shown in the user's language. */
+export const PERIODS: { readonly label: string; value: string }[] = (['Millisecond', 'Second', 'Minute', 'Hour', 'Day', 'Week', 'Month', 'Quarter', 'Year'] as const)
+  .map((name) => ({ get label() { return tx(`charts.periods.${name}`); }, value: `${PERIOD}${name}` }));

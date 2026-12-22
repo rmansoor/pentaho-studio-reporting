@@ -7,6 +7,7 @@ import { sourcesApi } from '@studio/common/lib/api';
 import { ApprovedSourceSelect, CantWriteQueries, QueryPanel } from '@studio/common/report/QueryPanel';
 import { fieldsApi, type DataSource, type DesignerDocument, type MdxSource, type QueryPreview } from './designerApi';
 import type { Op, Edited } from './ops';
+import { sourcesTexts as t } from '../i18n/sources';
 import { approvedCatalog, mdxParameter, nameReason, newMdxSource, newOlap4jSource, sqlEditOp, withMode } from './dataSources';
 
 /**
@@ -41,11 +42,11 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
   if (!src) {
     const taken = (r.dataSources ?? []).flatMap((s) => s.queries);
     return (
-      <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title="New OLAP (Mondrian) data source" width={520} description="Choose an approved catalog; its connection comes with it.">
-        {access.isLoading && <p className="text-sm text-ink-soft">Loading the catalogs…</p>}
-        {!access.isLoading && !catalogs.length && <p className="text-sm text-ink-soft">No catalogs are approved for reports; an administrator approves them.</p>}
+      <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={t('mdx.newTitle')} width={520} description={t('mdx.chooseCatalog')}>
+        {access.isLoading && <p className="text-sm text-ink-soft">{t('mdx.loadingCatalogs')}</p>}
+        {!access.isLoading && !catalogs.length && <p className="text-sm text-ink-soft">{t('mdx.noCatalogs')}</p>}
         <label className="mb-2 flex items-center gap-2 text-xs">
-          <input type="checkbox" checked={olap4j} onChange={(e) => setOlap4j(e.target.checked)} /> Through olap4j (Mondrian's olap4j driver; the server makes the connection from the catalog)
+          <input type="checkbox" checked={olap4j} onChange={(e) => setOlap4j(e.target.checked)} /> {t('mdx.throughOlap4j')}
         </label>
         <div className="flex flex-col gap-1">
           {catalogs.map((c) => (
@@ -85,48 +86,48 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
   };
   const apply = () => {
     const why = src.queries.map((q) => nameReason(q, src.queries.filter((x) => x !== q))).find(Boolean)
-      ?? (!known && m.catalog !== (r.dataSources ?? []).find((x) => x.id === src.id)?.mdx?.catalog ? 'Choose an approved catalog' : null);
+      ?? (!known && m.catalog !== (r.dataSources ?? []).find((x) => x.id === src.id)?.mdx?.catalog ? t('mdx.chooseApproved') : null);
     if (why) return toast(why, 'error');
     afterEdit(edit(sqlEditOp(r, src, {})), onClose);
   };
   return (
-    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={sourceId === 'new' ? 'New OLAP (Mondrian) data source' : `OLAP data source: ${src.label}`} width={960}
-      description="MDX runs as the report's viewer on the catalog's connection; use Parameter(&quot;name&quot;, TYPE, default) for the report's parameters."
-      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={apply} disabled={readOnly}>Apply</Button></>}>
+    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={sourceId === 'new' ? t('mdx.newTitle') : t('mdx.title', { name: src.label })} width={960}
+      description={t('mdx.description')}
+      footer={<><Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button><Button onClick={apply} disabled={readOnly}>{t('common.apply')}</Button></>}>
       {!access.isLoading && !mayWrite && (
         <CantWriteQueries />
       )}
-      {m.family === 'olap4j' && madeHere && <p role="note" className="mb-2 text-xs text-ink-faint">olap4j, through Mondrian's driver: the server makes the connection from the catalog.</p>}
-      {m.family === 'olap4j' && !madeHere && <p role="note" className="mb-2 text-xs text-[#7a5300]">An olap4j source is edited in Report Designer; its queries are shown read-only.</p>}
+      {m.family === 'olap4j' && madeHere && <p role="note" className="mb-2 text-xs text-ink-faint">{t('mdx.olap4jHere')}</p>}
+      {m.family === 'olap4j' && !madeHere && <p role="note" className="mb-2 text-xs text-[#7a5300]">{t('mdx.olap4jElsewhere')}</p>}
       <div className="grid grid-cols-[220px_minmax(0,1fr)] gap-4">
-        <section aria-label="Connection" className="flex flex-col gap-2">
-          <ApprovedSourceSelect label="Catalog" what="catalogs" value={known ?? m.catalog ?? ''} approved={access.data?.approved.olap ?? []} loading={access.isLoading} disabled={readOnly || (m.family === 'olap4j' && !src.id.startsWith('new'))} onChange={(catalog) => setM({ catalog })} />
-          {m.cubeFile && <span className="text-[11px] text-ink-faint">Report Designer's schema file: {m.cubeFile}</span>}
-          {m.jndi && <span className="text-[11px] text-ink-faint">Connection: {m.jndi}</span>}
-          <fieldset className="flex flex-col gap-0.5 text-xs" aria-label="Mode" disabled={readOnly || (m.family === 'olap4j' && !src.id.startsWith('new'))}>
-            <legend className="text-ink-soft">Mode</legend>
+        <section aria-label={t('mdx.connection')} className="flex flex-col gap-2">
+          <ApprovedSourceSelect label={t('mdx.catalog')} what="catalogs" value={known ?? m.catalog ?? ''} approved={access.data?.approved.olap ?? []} loading={access.isLoading} disabled={readOnly || (m.family === 'olap4j' && !src.id.startsWith('new'))} onChange={(catalog) => setM({ catalog })} />
+          {m.cubeFile && <span className="text-[11px] text-ink-faint">{t('mdx.schemaFile', { file: m.cubeFile })}</span>}
+          {m.jndi && <span className="text-[11px] text-ink-faint">{t('mdx.connectionName', { name: m.jndi })}</span>}
+          <fieldset className="flex flex-col gap-0.5 text-xs" aria-label={t('mdx.mode')} disabled={readOnly || (m.family === 'olap4j' && !src.id.startsWith('new'))}>
+            <legend className="text-ink-soft">{t('mdx.mode')}</legend>
             {(['banded', 'denormalized', 'legacy'] as const).map((md) => (
               <label key={md} className="flex items-center gap-1"><input type="radio" name="mdx-mode" checked={m.mode === md} onChange={() => setSrc(withMode(src, md))} />
-                {md === 'banded' ? 'Banded (one row per member)' : md === 'denormalized' ? 'Denormalized (flat rows)' : 'Legacy banded'}</label>
+                {md === 'banded' ? t('mdx.banded') : md === 'denormalized' ? t('mdx.denormalized') : t('mdx.legacy')}</label>
             ))}
           </fieldset>
-          <h3 className="mt-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Queries
-            {!readOnly && <button aria-label="Add a query" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink" onClick={addQuery}><Plus size={13} /></button>}
+          <h3 className="mt-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('common.queries')}
+            {!readOnly && <button aria-label={t('common.addQuery')} className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink" onClick={addQuery}><Plus size={13} /></button>}
           </h3>
-          <ul role="listbox" aria-label="Queries">
+          <ul role="listbox" aria-label={t('common.queries')}>
             {src.queries.map((q) => (
               <li key={q} role="option" aria-selected={q === active} onClick={() => { setActive(q); setResult(null); }}
                 className={cx('cursor-pointer truncate rounded px-2 py-1 text-sm', q === active ? 'bg-accent-soft font-medium text-accent-strong' : 'hover:bg-sunken')}>
-                {q}{(m.scripts[q] || m.globalScript) && <span className="ml-1 text-[11px] text-[#7a5300]">script</span>}
+                {q}{(m.scripts[q] || m.globalScript) && <span className="ml-1 text-[11px] text-[#7a5300]">{t('common.script')}</span>}
               </li>
             ))}
           </ul>
         </section>
-        <section aria-label={`Query ${active}`} className="flex min-w-0 flex-col gap-2">
-          {scripted && <p role="note" className="flex gap-1 text-xs text-[#7a5300]"><Lock size={12} className="mt-0.5 shrink-0" /> This query has a {scripted} script, which runs on the server; the designer doesn't run it.</p>}
+        <section aria-label={t('common.queryLabel', { name: active })} className="flex min-w-0 flex-col gap-2">
+          {scripted && <p role="note" className="flex gap-1 text-xs text-[#7a5300]"><Lock size={12} className="mt-0.5 shrink-0" /> {t('mdx.script', { language: scripted })}</p>}
           <QueryPanel language="MDX" text={m.texts[active] ?? ''} onChange={setText} readOnly={readOnly} rows={16} parameters={doc.parameters.map((p) => ({ name: p.name, insert: mdxParameter(p.name, p.valueType) }))}
             onRun={() => void test()} running={testing} canRun={mayWrite && !scripted && src.id.startsWith('d') && !readOnly} result={result}
-            runHint={src.id.startsWith('d') ? 'Runs this MDX on the saved catalog with the parameters’ defaults (first 100 rows).' : 'Save the report to run the query on a new data source.'} />
+            runHint={src.id.startsWith('d') ? t('mdx.runHint') : t('common.saveToRunNew')} />
         </section>
       </div>
     </Modal>

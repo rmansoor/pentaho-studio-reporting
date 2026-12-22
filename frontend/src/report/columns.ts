@@ -1,6 +1,7 @@
 import { uid } from '@studio/common/lib/history';
 import type { MetaColumn, MetaModel, NumberFormat, ReportColumn, ReportSource } from '@studio/common/lib/types';
 import { defaultSummary } from '@studio/common/report/reportModel';
+import { reportTexts as t } from '../i18n/report';
 
 /** Fields and columns, without the report editor (the designer's New report uses them too). */
 
@@ -20,7 +21,7 @@ export const columnOf = (c: MetaColumn): ReportColumn => ({ id: uid('c'), column
 /** The fields of a query source as a one-category model, so the editor works the same (CWBA-104). */
 export function sourceModel(source: ReportSource): MetaModel {
   return {
-    domain: '', model: '', name: `${source.name} query`, description: '',
-    categories: [{ id: 'query', name: 'Query', columns: source.columns.map((c) => ({ id: c.name, name: c.name, category: 'query', dataType: c.dataType, aggregations: [], defaultAggregation: 'NONE' })) }],
+    domain: '', model: '', name: t('picker.sourceModel', { name: source.name }), description: '',
+    categories: [{ id: 'query', name: t('picker.queryCategory'), columns: source.columns.map((c) => ({ id: c.name, name: c.name, category: 'query', dataType: c.dataType, aggregations: [], defaultAggregation: 'NONE' })) }],
   } as unknown as MetaModel;
 }

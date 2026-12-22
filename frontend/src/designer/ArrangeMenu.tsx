@@ -5,6 +5,8 @@ import type { CanvasApi } from './BandCanvas';
 import type { DesignerElement, DesignerMetadata } from './designerApi';
 import { morphOps, morphTargets } from './morph';
 import type { Op, Edited } from './ops';
+import { designerTexts as t } from '../i18n/designer';
+import { typeName } from './Palette';
 
 /**
  * The Arrange menu (RD-1.6, CWBA-235): Report Designer's 6 align, 8 distribute and 4 layer actions, same size, and
@@ -29,31 +31,31 @@ export function ArrangeMenu({ api, selected, report, md, edit }: {
   const morphable = selected.filter((e) => morphTargets(e, md).length);
   const targets = morphTargets(morphable[0] ?? null, md);
   const items: MenuItem[] = [
-    { label: 'Align', children: [
-      a('Left', 'left', <AlignStartVertical size={14} />), a('Center', 'center', <AlignCenterVertical size={14} />), a('Right', 'right', <AlignEndVertical size={14} />),
+    { label: t('arrange.align'), children: [
+      a(t('arrange.left'), 'left', <AlignStartVertical size={14} />), a(t('arrange.center'), 'center', <AlignCenterVertical size={14} />), a(t('arrange.right'), 'right', <AlignEndVertical size={14} />),
       { separator: true },
-      a('Top', 'top', <AlignStartHorizontal size={14} />), a('Middle', 'middle', <AlignCenterHorizontal size={14} />), a('Bottom', 'bottom', <AlignEndHorizontal size={14} />),
+      a(t('arrange.top'), 'top', <AlignStartHorizontal size={14} />), a(t('arrange.middle'), 'middle', <AlignCenterHorizontal size={14} />), a(t('arrange.bottom'), 'bottom', <AlignEndHorizontal size={14} />),
     ] },
-    { label: 'Distribute', children: [
-      d('Left edges', 'left'), d('Centers', 'center'), d('Right edges', 'right'), d('Horizontal gaps', 'horizontal'),
+    { label: t('arrange.distribute'), children: [
+      d(t('arrange.leftEdges'), 'left'), d(t('arrange.centers'), 'center'), d(t('arrange.rightEdges'), 'right'), d(t('arrange.horizontalGaps'), 'horizontal'),
       { separator: true },
-      d('Top edges', 'top'), d('Middles', 'middle'), d('Bottom edges', 'bottom'), d('Vertical gaps', 'vertical'),
+      d(t('arrange.topEdges'), 'top'), d(t('arrange.middles'), 'middle'), d(t('arrange.bottomEdges'), 'bottom'), d(t('arrange.verticalGaps'), 'vertical'),
     ] },
-    { label: 'Same size as the last selected', children: [
-      { label: 'Width', disabled: n < 2, onSelect: () => run((p, ids, ref) => sameSize(p, ids, ref, 'width'), true) },
-      { label: 'Height', disabled: n < 2, onSelect: () => run((p, ids, ref) => sameSize(p, ids, ref, 'height'), true) },
-      { label: 'Width and height', disabled: n < 2, onSelect: () => run((p, ids, ref) => sameSize(p, ids, ref, 'both'), true) },
+    { label: t('arrange.sameSize'), children: [
+      { label: t('arrange.width'), disabled: n < 2, onSelect: () => run((p, ids, ref) => sameSize(p, ids, ref, 'width'), true) },
+      { label: t('arrange.height'), disabled: n < 2, onSelect: () => run((p, ids, ref) => sameSize(p, ids, ref, 'height'), true) },
+      { label: t('arrange.both'), disabled: n < 2, onSelect: () => run((p, ids, ref) => sameSize(p, ids, ref, 'both'), true) },
     ] },
     { separator: true },
-    l('Bring to front', 'top', <ArrowUpToLine size={14} />), l('Bring forward', 'up', <ArrowUp size={14} />),
-    l('Send backward', 'down', <ArrowDown size={14} />), l('Send to back', 'bottom', <ArrowDownToLine size={14} />),
+    l(t('arrange.bringToFront'), 'top', <ArrowUpToLine size={14} />), l(t('arrange.bringForward'), 'up', <ArrowUp size={14} />),
+    l(t('arrange.sendBackward'), 'down', <ArrowDown size={14} />), l(t('arrange.sendToBack'), 'bottom', <ArrowDownToLine size={14} />),
     { separator: true },
     targets.length
-      ? { label: 'Morph into', icon: <Repeat size={14} />, children: targets.map((t) => ({
-        label: t.label.charAt(0).toUpperCase() + t.label.slice(1).replace(/-/g, ' '),
-        onSelect: () => { const ops = morphable.flatMap((e) => morphOps(e, t.name, md!)); if (ops.length) edit({ kind: 'batch', ops }); },
+      ? { label: t('arrange.morph'), icon: <Repeat size={14} />, children: targets.map((target) => ({
+        label: typeName(target.name) ?? target.label.charAt(0).toUpperCase() + target.label.slice(1).replace(/-/g, ' '),
+        onSelect: () => { const ops = morphable.flatMap((e) => morphOps(e, target.name, md!)); if (ops.length) edit({ kind: 'batch', ops }); },
       })) }
-      : { label: 'Morph into', icon: <Repeat size={14} />, disabled: true },
+      : { label: t('arrange.morph'), icon: <Repeat size={14} />, disabled: true },
   ];
-  return <Menu trigger={<Button size="sm" variant="ghost" aria-label="Arrange"><LayoutGrid size={15} /> Arrange</Button>} items={items} />;
+  return <Menu trigger={<Button size="sm" variant="ghost" aria-label={t('arrange.menu')}><LayoutGrid size={15} /> {t('arrange.menu')}</Button>} items={items} />;
 }

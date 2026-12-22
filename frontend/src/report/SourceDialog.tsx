@@ -5,6 +5,7 @@ import { sourcesApi, type SourcesInfo } from '@studio/common/lib/api';
 import { Button, ErrorBox, Field, IconButton, Modal, Select, Spinner, Toggle, inputCls } from '@studio/common/components/ui';
 import { ApprovedSourceSelect, CantWriteQueries, QueryPanel, mdxParameter, sqlParameter } from '@studio/common/report/QueryPanel';
 import type { ReportSource } from '@studio/common/lib/types';
+import { reportEditorsTexts as t } from '../i18n/reportEditors';
 
 type Param = ReportSource['params'][number];
 
@@ -40,45 +41,45 @@ export function SourceDialog({ open, onClose, source, onSave }: { open: boolean;
     }
   };
   const readOnly = !!info.data && !info.data.author;
-  const problem = readOnly ? 'You can look at this query, but not change it.' : !s.name ? 'Choose an approved source.' : !s.query.trim() ? 'Write the query.' : !tested ? 'Run the query once to read its columns.' : null;
+  const problem = readOnly ? t('query.problems.readOnly') : !s.name ? t('query.problems.source') : !s.query.trim() ? t('query.problems.query') : !tested ? t('query.problems.run') : null;
   return (
-    <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Report query" width={820}
-      description="A query on a connection or cube your administrator approved. Parameters are bound safely and become the report's prompts."
+    <Modal open={open} onOpenChange={(o) => !o && onClose()} title={t('query.title')} width={820}
+      description={t('query.description')}
       footer={<>
         <span className="mr-auto text-xs text-danger">{problem ?? ''}</span>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={!!problem} onClick={() => { onSave({ ...s, columns: tested!.columns }); onClose(); }}>Use this query</Button>
+        <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
+        <Button variant="primary" disabled={!!problem} onClick={() => { onSave({ ...s, columns: tested!.columns }); onClose(); }}>{t('query.use')}</Button>
       </>}>
-      {info.isLoading && <Spinner label="Loading approved sources…" />}
+      {info.isLoading && <Spinner label={t('query.loadingSources')} />}
       {info.error && <ErrorBox error={info.error} />}
       {readOnly && <CantWriteQueries />}
       <div className="grid grid-cols-[140px_1fr] gap-2">
-        <Field label="Kind"><Select value={s.type} onChange={(type) => { setS({ ...s, type: type as ReportSource['type'], name: '' }); setTested(null); }} options={[{ value: 'sql', label: 'SQL' }, { value: 'olap', label: 'OLAP (MDX)' }]} /></Field>
-        <ApprovedSourceSelect heading label={s.type === 'sql' ? 'Connection' : 'Catalog'} what={s.type === 'sql' ? 'connections' : 'catalogs'} value={s.name} approved={approved} loading={info.isLoading} disabled={readOnly} onChange={(name) => { setS({ ...s, name }); setTested(null); }} />
+        <Field label={t('query.kind')}><Select value={s.type} onChange={(type) => { setS({ ...s, type: type as ReportSource['type'], name: '' }); setTested(null); }} options={[{ value: 'sql', label: 'SQL' }, { value: 'olap', label: t('query.olap') }]} /></Field>
+        <ApprovedSourceSelect heading label={s.type === 'sql' ? t('query.connection') : t('query.catalog')} what={s.type === 'sql' ? t('query.connections') : t('query.catalogs')} value={s.name} approved={approved} loading={info.isLoading} disabled={readOnly} onChange={(name) => { setS({ ...s, name }); setTested(null); }} />
       </div>
       <div className="mt-2 flex flex-col gap-2">
         <QueryPanel language={s.type === 'sql' ? 'SQL' : 'MDX'} text={s.query} onChange={(query) => { setS({ ...s, query }); setTested(null); }} rows={9} readOnly={readOnly}
           parameters={s.params.filter((p) => p.name).map((p) => ({ name: p.name, insert: s.type === 'sql' ? sqlParameter(p.name) : mdxParameter(p.name, p.type === 'NUMERIC') }))}
           placeholder={s.type === 'sql' ? 'SELECT CUSTOMERNAME, TERRITORY, CREDITLIMIT FROM CUSTOMER_W_TER WHERE TERRITORY = ${region} ORDER BY TERRITORY, CUSTOMERNAME' : 'SELECT [Measures].[Sales] ON COLUMNS, [Product].[Line].Members ON ROWS FROM [SteelWheelsSales]'}
-          onRun={() => void run()} running={busy} canRun={!readOnly && !!s.name && !!s.query.trim()} runHint="One SELECT, run as you with the parameters’ defaults (first 20 rows)."
+          onRun={() => void run()} running={busy} canRun={!readOnly && !!s.name && !!s.query.trim()} runHint={t('query.runHint')}
           result={error ? { error } : tested?.rows.length ? { columns: tested.columns.map((c) => ({ name: c.name, type: c.dataType })), rows: tested.rows as (string | number | boolean | null)[][], more: tested.truncated } : null}>
           <fieldset disabled={readOnly}>
-            <span className="mb-1 block text-xs font-medium text-ink-soft">Parameters (become prompts)</span>
+            <span className="mb-1 block text-xs font-medium text-ink-soft">{t('query.parameters')}</span>
             {s.params.map((p, i) => (
               <div key={i} className="mb-1 grid grid-cols-[120px_1fr_110px_1fr_auto_auto] items-center gap-1">
-                <input className={inputCls} aria-label="Name" placeholder="name" value={p.name} onChange={(e) => setParam(i, { name: e.target.value.replace(/[^A-Za-z0-9_]/g, '') })} />
-                <input className={inputCls} aria-label="Label" placeholder="Label" value={p.label} onChange={(e) => setParam(i, { label: e.target.value })} />
-                <Select value={p.type} onChange={(type) => setParam(i, { type: type as Param['type'] })} options={[{ value: 'STRING', label: 'Text' }, { value: 'NUMERIC', label: 'Number' }, { value: 'DATE', label: 'Date' }]} />
-                <input className={inputCls} aria-label="Default" placeholder={p.multi ? 'Defaults, comma-separated' : 'Default'} type={p.type === 'DATE' && !p.multi ? 'date' : 'text'} value={p.default.join(', ')}
+                <input className={inputCls} aria-label={t('query.name')} placeholder={t('query.namePlaceholder')} value={p.name} onChange={(e) => setParam(i, { name: e.target.value.replace(/[^A-Za-z0-9_]/g, '') })} />
+                <input className={inputCls} aria-label={t('query.label')} placeholder={t('query.label')} value={p.label} onChange={(e) => setParam(i, { label: e.target.value })} />
+                <Select value={p.type} onChange={(type) => setParam(i, { type: type as Param['type'] })} options={[{ value: 'STRING', label: t('common.text') }, { value: 'NUMERIC', label: t('common.number') }, { value: 'DATE', label: t('common.date') }]} />
+                <input className={inputCls} aria-label={t('query.default')} placeholder={p.multi ? t('query.defaults') : t('query.default')} type={p.type === 'DATE' && !p.multi ? 'date' : 'text'} value={p.default.join(', ')}
                   onChange={(e) => setParam(i, { default: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
-                <Toggle label="Several" checked={!!p.multi} onChange={(multi) => setParam(i, { multi })} />
-                <IconButton label="Remove parameter" onClick={() => setS({ ...s, params: s.params.filter((_, j) => j !== i) })}><Trash2 size={13} /></IconButton>
+                <Toggle label={t('query.several')} checked={!!p.multi} onChange={(multi) => setParam(i, { multi })} />
+                <IconButton label={t('common.removeParameter')} onClick={() => setS({ ...s, params: s.params.filter((_, j) => j !== i) })}><Trash2 size={13} /></IconButton>
               </div>
             ))}
-            <Button size="sm" variant="ghost" disabled={readOnly} onClick={() => setS({ ...s, params: [...s.params, { name: `p${s.params.length + 1}`, label: '', type: 'STRING', default: [] }] })}><Plus size={13} /> Add parameter</Button>
+            <Button size="sm" variant="ghost" disabled={readOnly} onClick={() => setS({ ...s, params: [...s.params, { name: `p${s.params.length + 1}`, label: '', type: 'STRING', default: [] }] })}><Plus size={13} /> {t('common.addParameter')}</Button>
           </fieldset>
         </QueryPanel>
-        {tested && <p className="text-xs text-ink-soft">{tested.columns.length} columns: {tested.columns.map((c) => c.name).join(', ')}</p>}
+        {tested && <p className="text-xs text-ink-soft">{t('query.columns', { count: tested.columns.length, names: tested.columns.map((c) => c.name).join(', ') })}</p>}
       </div>
     </Modal>
   );
@@ -101,41 +102,38 @@ export function SourcesAdminDialog({ open, onClose }: { open: boolean; onClose: 
   }, [info.data]);
   const toggle = (type: 'sql' | 'olap', name: string) => setList((l) => ({ ...l, [type]: l[type].some((x) => x.name === name) ? l[type].filter((x) => x.name !== name) : [...l[type], { name, label: name }] }));
   return (
-    <Modal open={open} onOpenChange={(o) => !o && onClose()} title="Report data sources" width={560}
-      description="Connections and cubes that people with the Write Report Queries permission may write queries on."
+    <Modal open={open} onOpenChange={(o) => !o && onClose()} title={t('sources.title')} width={560}
+      description={t('sources.description')}
       footer={<>
         <span className="mr-auto text-xs text-danger">{error ?? ''}</span>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
         <Button variant="primary" disabled={saving || !info.data?.admin} onClick={async () => {
           setSaving(true);
           setError(null);
           try { await sourcesApi.save(list); await info.refetch(); onClose(); } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
-        }}>Save</Button>
+        }}>{t('common.save')}</Button>
       </>}>
-      {info.isLoading && <Spinner label="Loading…" />}
-      {info.data && !info.data.admin && <p className="text-sm text-danger">Only administrators can change this list.</p>}
+      {info.isLoading && <Spinner label={t('common.loading')} />}
+      {info.data && !info.data.admin && <p className="text-sm text-danger">{t('sources.adminOnly')}</p>}
       {(info.data as { notice?: string } | undefined)?.notice && (
         <p role="alert" className="mb-3 rounded border border-[#e0b000] bg-[#fff8e1] p-2 text-xs text-[#5c4400]">{(info.data as { notice?: string }).notice}</p>
       )}
       <div className="mb-3 rounded border border-line bg-surface p-2 text-xs text-ink-soft" role="note">
-        <strong className="text-ink">The database account is the security boundary.</strong> Everyone with the Write Report Queries permission
-        can read everything a checked connection&apos;s account can see, so use a read-only account limited to that data. Studio&apos;s query checks
-        (one SELECT, bound parameters) are an extra safeguard: they can&apos;t stop a database function with side effects inside a SELECT.
-        Assign the permission to roles in Administration &gt; Users &amp; Roles.
+        <strong className="text-ink">{t('sources.boundaryTitle')}</strong> {t('sources.boundaryText')}
       </div>
       {info.data?.candidates && (['sql', 'olap'] as const).map((type) => (
         <div key={type} className="mb-3">
-          <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-soft">{type === 'sql' ? 'Database connections (SQL)' : 'Mondrian catalogs (MDX)'}</span>
+          <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-soft">{type === 'sql' ? t('sources.sql') : t('sources.olap')}</span>
           {info.data!.candidates![type].map((n) => (
             <label key={n} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={list[type].some((x) => x.name === n)} onChange={() => toggle(type, n)} />{n}</label>
           ))}
-          {!info.data!.candidates![type].length && <p className="text-xs text-ink-faint">None defined on the server.</p>}
+          {!info.data!.candidates![type].length && <p className="text-xs text-ink-faint">{t('sources.noneDefined')}</p>}
         </div>
       ))}
-      <fieldset className="mb-1" aria-label="Embedded JDBC connections">
-        <legend className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-soft">Embedded JDBC connections in reports</legend>
-        <p className="mb-1 text-xs text-ink-faint">Reports can carry their own JDBC connection. Some driver options run code or read files on the server, so they are always refused (for example H2 INIT, PostgreSQL socketFactory, MySQL allowLoadLocalInfile), as are unknown driver classes and SQL run on connect.</p>
-        <label className="flex items-center gap-2 text-sm"><input type="radio" name="jdbc-mode" checked={jdbc.mode === 'ALLOW_LIST'} onChange={() => setList({ ...list, jdbc: { ...jdbc, mode: 'ALLOW_LIST' } })} /> Allow these databases</label>
+      <fieldset className="mb-1" aria-label={t('sources.jdbcLabel')}>
+        <legend className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-soft">{t('sources.jdbcLegend')}</legend>
+        <p className="mb-1 text-xs text-ink-faint">{t('sources.jdbcNote')}</p>
+        <label className="flex items-center gap-2 text-sm"><input type="radio" name="jdbc-mode" checked={jdbc.mode === 'ALLOW_LIST'} onChange={() => setList({ ...list, jdbc: { ...jdbc, mode: 'ALLOW_LIST' } })} /> {t('sources.allowList')}</label>
         {jdbc.mode === 'ALLOW_LIST' && (
           <div className="ml-6 grid grid-cols-3 gap-x-3">
             {JDBC_SCHEMES.map((sc) => (
@@ -144,7 +142,7 @@ export function SourcesAdminDialog({ open, onClose }: { open: boolean; onClose: 
             ))}
           </div>
         )}
-        <label className="flex items-center gap-2 text-sm"><input type="radio" name="jdbc-mode" checked={jdbc.mode === 'JNDI_ONLY'} onChange={() => setList({ ...list, jdbc: { ...jdbc, mode: 'JNDI_ONLY' } })} /> Only the server&apos;s JNDI connections</label>
+        <label className="flex items-center gap-2 text-sm"><input type="radio" name="jdbc-mode" checked={jdbc.mode === 'JNDI_ONLY'} onChange={() => setList({ ...list, jdbc: { ...jdbc, mode: 'JNDI_ONLY' } })} /> {t('sources.jndiOnly')}</label>
       </fieldset>
     </Modal>
   );

@@ -1,5 +1,6 @@
 import type { DesignerElement } from './designerApi';
 import { newElement } from './ops';
+import { elementsTexts as t } from '../i18n/elements';
 
 /**
  * RD-5.1 (CWBA-254): a report's relational groups as the group editor shows them, outermost first, and the root group
@@ -63,12 +64,12 @@ export function newGroup(taken: string[]): GroupSpec {
 
 /** What's wrong with a list of groups, or null. */
 export function groupsReason(specs: GroupSpec[]): string | null {
-  if (specs.length === 0) return 'A report keeps at least one group; a group without fields covers the whole report.';
+  if (specs.length === 0) return t('groups.reasons.none');
   for (const s of specs) {
     const seen = new Set<string>();
     for (const f of s.fields) {
-      if (!f.trim()) return `${s.name || 'A group'} has an empty field name.`;
-      if (seen.has(f)) return `${s.name || 'A group'} lists ${f} twice.`;
+      if (!f.trim()) return t('groups.reasons.empty', { group: s.name || t('groups.reasons.aGroup') });
+      if (seen.has(f)) return t('groups.reasons.twice', { group: s.name || t('groups.reasons.aGroup'), field: f });
       seen.add(f);
     }
   }
@@ -83,7 +84,7 @@ function flag(e: DesignerElement, key: string, value: boolean) {
 /** The root group the specs make, from the report's current groups (kept by id) and new ones. */
 export function regroup(report: DesignerElement, specs: GroupSpec[]): DesignerElement {
   const chain = groupChain(report);
-  if (!chain) throw new Error("This report's groups can't be changed on the web");
+  if (!chain) throw new Error(t('groups.reasons.web'));
   const old = new Map(chain.groups.map((g) => [g.id, g]));
   let body: DesignerElement = structuredClone(chain.details);
   let g: DesignerElement | null = null;

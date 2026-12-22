@@ -12,6 +12,7 @@ import { FormatEditor } from '@studio/common/report/FormatEditor';
 import { ConditionalDialog } from './ConditionalDialog';
 import type { FormatKind } from '@studio/common/report/formatPatterns';
 import { formatKindOf, patternAttribute } from './formats';
+import { propertiesTexts as t } from '../i18n/properties';
 import { expressionOf, formulasOf, formulaOp, setFormulaOps, type FormulaRef } from './formulas';
 
 /**
@@ -94,12 +95,12 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   }).filter((r) => !filter || `${r.info.label} ${r.name} ${r.info.group ?? ''}`.toLowerCase().includes(filter.toLowerCase()));
   const groups = useMemo(() => {
     const g = new Map<string, Row[]>();
-    for (const r of list) g.set(r.info.group ?? 'Other', [...(g.get(r.info.group ?? 'Other') ?? []), r]);
+    for (const r of list) g.set(r.info.group ?? t('common.other'), [...(g.get(r.info.group ?? t('common.other')) ?? []), r]);
     return [...g.entries()];
   }, [list]);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const selKey = selected.map((e) => e.id).join(',');
-  if (!md) return <p className="text-xs text-ink-faint">Loading the properties…</p>;
+  if (!md) return <p className="text-xs text-ink-faint">{t('sheet.loading')}</p>;
   if (!selected.length) return null;
 
   const set = (row: Row, value: string | undefined) => {
@@ -108,24 +109,24 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
   };
   return (
     <div className="flex flex-col gap-2">
-      <div role="tablist" aria-label="Properties" className="flex gap-1">
-        {(['style', 'attributes', 'expressions'] as const).map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-            className={cx('border-b-2 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide', tab === t ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
-            {t === 'style' ? `Style (${all.styles.length})` : t === 'attributes' ? `Attributes (${all.attributes.length})` : `Formulas (${formulas.length})`}
+      <div role="tablist" aria-label={t('sheet.tabs')} className="flex gap-1">
+        {(['style', 'attributes', 'expressions'] as const).map((k) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+            className={cx('border-b-2 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
+            {k === 'style' ? t('sheet.style', { count: all.styles.length }) : k === 'attributes' ? t('sheet.attributes', { count: all.attributes.length }) : t('sheet.formulas', { count: formulas.length })}
           </button>
         ))}
       </div>
       {tab === 'expressions' && (
-        <section aria-label="Formulas">
-          {selected.length > 1 && <p className="text-xs text-ink-faint">Select one element to see its formulas.</p>}
-          {selected.length === 1 && !formulas.length && <p className="text-xs text-ink-faint">No formulas on this element. Adding one to any property comes next (RD-2.3).</p>}
+        <section aria-label={t('sheet.formulasLabel')}>
+          {selected.length > 1 && <p className="text-xs text-ink-faint">{t('sheet.selectOne')}</p>}
+          {selected.length === 1 && !formulas.length && <p className="text-xs text-ink-faint">{t('sheet.noFormulas')}</p>}
           <ul className="flex flex-col gap-1">
             {formulas.map((f) => (
               <li key={f.key} className="rounded-md border border-line p-1.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="font-medium">{f.label}</span>
-                  <button className="text-accent hover:underline disabled:text-ink-faint" disabled={!!locked} onClick={() => setEditing(f)}>Edit formula</button>
+                  <button className="text-accent hover:underline disabled:text-ink-faint" disabled={!!locked} onClick={() => setEditing(f)}>{t('sheet.editFormula')}</button>
                 </div>
                 <code className="block truncate text-[11px] text-ink-soft" title={f.formula}>{f.formula}</code>
               </li>
@@ -133,21 +134,21 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
           </ul>
         </section>
       )}
-      <FormulaEditor open={!!writing} title={writing ? `Formula for ${writing.row.info.label}${selected.length > 1 ? ` (${selected.length} elements)` : ''}` : ''}
+      <FormulaEditor open={!!writing} title={writing ? (selected.length > 1 ? t('sheet.formulaForMany', { label: writing.row.info.label, count: selected.length }) : t('sheet.formulaFor', { label: writing.row.info.label })) : ''}
         formula={writing?.formula ?? ''} path={path} fileVersion={fileVersion}
         onCancel={() => setWriting(null)}
         onRemove={writing?.existing ? () => { const ops = setFormulaOps(selected, writing.row.kind, writing.row.name, writing.row.namespace, undefined); edit(ops.length === 1 ? ops[0] : { kind: 'batch', ops }); setWriting(null); } : undefined}
         onSave={(text) => { if (writing) { const ops = setFormulaOps(selected, writing.row.kind, writing.row.name, writing.row.namespace, text); edit(ops.length === 1 ? ops[0] : { kind: 'batch', ops }); } setWriting(null); }} />
-      <FormulaEditor open={!!editing} title={editing ? `Formula: ${editing.label}` : ''} formula={editing?.formula ?? ''} path={path} fileVersion={fileVersion}
+      <FormulaEditor open={!!editing} title={editing ? t('sheet.formulaNamed', { label: editing.label }) : ''} formula={editing?.formula ?? ''} path={path} fileVersion={fileVersion}
         onCancel={() => setEditing(null)}
         onSave={(text) => { if (editing && text !== editing.formula) edit(formulaOp(selected[0], editing, text)); setEditing(null); }} />
       {formatKind && !locked && (
         <Button size="sm" variant="ghost" className="self-start" onClick={() => setFormatting(true)}>
-          {formatKind === 'message' ? 'Edit message…' : formatKind === 'number' ? 'Number format…' : 'Date format…'}
+          {formatKind === 'message' ? t('sheet.editMessage') : formatKind === 'number' ? t('sheet.numberFormat') : t('sheet.dateFormat')}
         </Button>
       )}
       {selected.length === 1 && selected[0].type === 'number-field' && !locked && (
-        <Button size="sm" variant="ghost" className="self-start" onClick={() => setConditional(true)}>Conditional formatting…</Button>
+        <Button size="sm" variant="ghost" className="self-start" onClick={() => setConditional(true)}>{t('sheet.conditional')}</Button>
       )}
       {selected.length === 1 && selected[0].type === 'number-field' && (
         <ConditionalDialog open={conditional} el={selected[0]} report={report} path={path} fileVersion={fileVersion} edit={edit} onClose={() => setConditional(false)} />
@@ -165,11 +166,11 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
       )}
       {tab !== 'expressions' && <>
       <div className="flex items-center gap-2">
-        <input aria-label="Find a property" placeholder="Find a property" value={filter} onChange={(e) => setFilter(e.target.value)}
+        <input aria-label={t('sheet.find')} placeholder={t('sheet.find')} value={filter} onChange={(e) => setFilter(e.target.value)}
           className="h-7 min-w-0 flex-1 rounded-md border border-line px-2 text-xs" />
-        <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-soft"><input type="checkbox" checked={expert} onChange={(e) => setExpert(e.target.checked)} /> Expert</label>
+        <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-soft"><input type="checkbox" checked={expert} onChange={(e) => setExpert(e.target.checked)} /> {t('sheet.expert')}</label>
       </div>
-      {selected.length > 1 && <p className="text-[11px] text-ink-faint">Showing what all {selected.length} selected elements have; a change applies to each.</p>}
+      {selected.length > 1 && <p className="text-[11px] text-ink-faint">{t('sheet.showingAll', { count: selected.length })}</p>}
       {locked && <p className="flex gap-1 text-[11px] text-[#7a5300]"><Lock size={12} className="mt-0.5 shrink-0" /> {locked}</p>}
       {groups.map(([g, rs]) => (
         <section key={g} aria-label={g}>
@@ -183,7 +184,7 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
             onFormula={(formula, existing) => setWriting({ row: r, formula, existing })} />)}
         </section>
       ))}
-      {!list.length && <p className="text-xs text-ink-faint">No properties{filter ? ' match' : ''}.</p>}
+      {!list.length && <p className="text-xs text-ink-faint">{filter ? t('sheet.noMatch') : t('sheet.noProperties')}</p>}
       </>}
     </div>
   );
@@ -201,48 +202,48 @@ function PropertyRow({ row, report, selected, ruled, disabled, onSet, onFormula 
   const { value, mixed } = shared(selected, row);
   // RD-10.1: a rule's value wins over what the bands pass down, as the engine resolves them
   const rule = row.kind === 'style' && value === undefined && !mixed && selected.length === 1 ? ruledValue(ruled, selected[0].id, row.name) : null;
-  const inh = rule ? { value: rule.value, why: `rule ${rule.rule}` }
+  const inh = rule ? { value: rule.value, why: t('row.rule', { rule: rule.rule }) }
     : row.kind === 'style' && row.info.inheritable && value === undefined && !mixed && selected.length === 1
-      ? (() => { const i = inherited(report, selected[0].id, row.name); return i ? { value: i.value, why: 'inherited' } : null; })() : null;
+      ? (() => { const i = inherited(report, selected[0].id, row.name); return i ? { value: i.value, why: t('row.inherited') } : null; })() : null;
   const text = (v: DocValue | undefined) => (typeof v === 'string' ? (row.editor === 'length' ? showLength(v) : v) : '');
   // elements that differ show "(mixed)", never one of their values
   const [draft, setDraft] = useState(mixed ? '' : text(value));
   useEffect(() => setDraft(mixed ? '' : text(value)), [value, mixed, row.key]); // eslint-disable-line react-hooks/exhaustive-deps
   const structured = value !== undefined && typeof value !== 'string';
   const ro = disabled || !!row.readOnly || !!row.formulaOnly || structured;
-  const commit = (t: string) => {
+  const commit = (typed: string) => {
     // leaving a box whose text wasn't changed edits nothing (34% shown for the stored -34.0 is the same value)
-    if (t === (mixed ? '' : text(value))) return;
-    const r = parse(row, t);
+    if (typed === (mixed ? '' : text(value))) return;
+    const r = parse(row, typed);
     if ('error' in r) {
-      toast(`${row.info.label}: ${r.error}`, 'error');
+      toast(t('common.labelError', { label: row.info.label, error: r.error }), 'error');
       setDraft(mixed ? '' : text(value));
       return;
     }
-    if (mixed && r.value === undefined && t.trim() === '') return; // leaving a mixed box empty changes nothing
+    if (mixed && r.value === undefined && typed.trim() === '') return; // leaving a mixed box empty changes nothing
     if (r.value !== (typeof value === 'string' ? value : undefined) || mixed) onSet(r.value);
   };
-  const placeholder = mixed ? '(mixed)' : inh ? `${text(inh.value)} (${inh.why})` : '';
+  const placeholder = mixed ? t('row.mixed') : inh ? `${text(inh.value)} (${inh.why})` : '';
   // unique on the page, which also has the other open reports
   const id = `prop-${useId()}`;
   const listId = row.info.suggestions?.length ? `${id}-list` : undefined;
   const input = 'h-7 w-full min-w-0 rounded border border-line bg-surface px-1.5 text-xs text-ink disabled:bg-sunken disabled:text-ink-soft';
   let editor: React.ReactNode;
   if (ro) {
-    editor = <span className="truncate text-xs text-ink-soft" title={row.readOnly ?? row.formulaOnly ?? (structured ? JSON.stringify(value) : undefined)}>{structured ? 'structured' : text(value) || placeholder || (anyExpr ? undefined : row.formulaOnly) || '—'}</span>;
+    editor = <span className="truncate text-xs text-ink-soft" title={row.readOnly ?? row.formulaOnly ?? (structured ? JSON.stringify(value) : undefined)}>{structured ? t('row.structured') : text(value) || placeholder || (anyExpr ? undefined : row.formulaOnly) || '—'}</span>;
   } else if (row.editor === 'boolean' || row.editor === 'choice') {
     const opts = row.editor === 'boolean' ? ['true', 'false'] : row.info.values!;
     editor = (
       <select id={id} className={input} value={mixed ? '\u0000' : typeof value === 'string' ? value : ''} onChange={(e) => onSet(e.target.value || undefined)}>
-        {mixed && <option value={'\u0000'} disabled>(mixed)</option>}
-        <option value="">{inh ? `${text(inh.value)} (${inh.why})` : '(not set)'}</option>
+        {mixed && <option value={'\u0000'} disabled>{t('row.mixed')}</option>}
+        <option value="">{inh ? `${text(inh.value)} (${inh.why})` : t('row.notSet')}</option>
         {opts.map((o) => <option key={o} value={o}>{o}</option>)}
       </select>
     );
   } else if (row.editor === 'color') {
     editor = (
       <span className="flex min-w-0 items-center gap-1">
-        <input type="color" aria-label={`${row.info.label} colour`} className="h-7 w-8 shrink-0 cursor-pointer rounded border border-line p-0.5" value={hexOf(value ?? inh?.value)} onChange={(e) => onSet(e.target.value)} />
+        <input type="color" aria-label={t('row.colour', { label: row.info.label })} className="h-7 w-8 shrink-0 cursor-pointer rounded border border-line p-0.5" value={hexOf(value ?? inh?.value)} onChange={(e) => onSet(e.target.value)} />
         <input id={id} className={input} value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onBlur={() => commit(draft)} onKeyDown={(e) => { if (e.key === 'Enter') commit(draft); }} />
       </span>
     );
@@ -266,16 +267,16 @@ function PropertyRow({ row, report, selected, ruled, disabled, onSet, onFormula 
       </label>
       {editor}
       {value !== undefined && !ro ? (
-        <button aria-label={`Clear ${row.info.label}`} title="Clear: inherit or use the default" className="text-ink-faint hover:text-ink" onClick={() => onSet(undefined)}><RotateCcw size={12} /></button>
+        <button aria-label={t('row.clear', { label: row.info.label })} title={t('row.clearTitle')} className="text-ink-faint hover:text-ink" onClick={() => onSet(undefined)}><RotateCcw size={12} /></button>
       ) : <span />}
-      <button aria-label={`Formula for ${row.info.label}`} aria-pressed={!!expr} disabled={!canFormula}
-        title={expr?.formula ? `Computed by a formula: ${expr.formula}` : expr ? `Computed by ${expr.className?.split('.').pop()} (edit it in Report Designer)` : anyExpr ? 'The selected elements have different formulas' : 'Compute this property with a formula when the report runs'}
+      <button aria-label={t('row.formulaFor', { label: row.info.label })} aria-pressed={!!expr} disabled={!canFormula}
+        title={expr?.formula ? t('row.computedFormula', { formula: expr.formula }) : expr ? t('row.computedBy', { name: expr.className?.split('.').pop() }) : anyExpr ? t('row.differentTitle') : t('row.compute')}
         className={cx('font-serif text-[13px] italic leading-none disabled:opacity-30', anyExpr ? 'font-bold text-accent' : 'text-ink-faint hover:text-ink')}
         onClick={() => onFormula(expr?.formula ?? '=', !!expr)}>ƒ</button>
     </div>
     {anyExpr && (
       <code className="ml-1 block truncate text-[10px] text-accent" title={expr?.formula ?? undefined}>
-        {expr?.formula ?? (expr ? `${expr.className?.split('.').pop()}` : 'different formulas')}
+        {expr?.formula ?? (expr ? `${expr.className?.split('.').pop()}` : t('row.different'))}
       </code>
     )}
     </div>

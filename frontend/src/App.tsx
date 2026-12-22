@@ -3,6 +3,7 @@ import { HelixBar } from '@studio/common/components/HelixBar';
 import { Spinner, Toaster } from '@studio/common/components/ui';
 import { parseRoute } from '@studio/common/lib/route';
 import { changedSinceNote, newReportAddress, opening, wantsOriginal } from './report/conversion';
+import { reportTexts as t } from './i18n/report';
 
 const ReportApp = lazy(() => import('./report/ReportApp').then((m) => ({ default: m.ReportApp })));
 const DesignerApp = lazy(() => import('./designer/DesignerApp').then((m) => ({ default: m.DesignerApp })));
@@ -16,7 +17,7 @@ export function App() {
   return (
     <div className="flex h-full flex-col bg-canvas text-ink">
       <HelixBar />
-      <Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner label="Loading…" /></div>}>
+      <Suspense fallback={<div className="flex h-full items-center justify-center"><Spinner label={t('app.loading')} /></div>}>
         {new URLSearchParams(window.location.search).get('type') === 'designer'
           ? <DesignerApp />
           : <Converted path={route.kind === 'report' ? route.path : null}>
@@ -62,7 +63,7 @@ function Converted({ path, children }: { path: string | null; children: ReactNod
     });
     return () => { live = false; };
   }, [check, path]);
-  if (!open) return <div className="flex h-full items-center justify-center"><Spinner label="Opening…" /></div>;
+  if (!open) return <div className="flex h-full items-center justify-center"><Spinner label={t('app.opening')} /></div>;
   return (
     <>
       {changed && <p role="status" className="bg-[#fdf3d8] px-3 py-1 text-xs text-[#7a5300]">{changedSinceNote(changed)}</p>}

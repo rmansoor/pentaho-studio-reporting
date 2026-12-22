@@ -7,6 +7,7 @@ import { ExpressionProperty } from './ExpressionProperty';
 import { functionsReason, infoOf, lockedReason, newFunction, offered, propertyRows, withProperty } from './functions';
 import { specsOf } from './groups';
 import type { Op, Edited } from './ops';
+import { propertiesTexts as tx } from '../i18n/properties';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink';
 const label = 'flex flex-col gap-1 text-xs text-ink-soft';
@@ -53,7 +54,7 @@ export function FunctionEditor({ doc, open, edit, onClose }: { doc: DesignerDocu
   const add = () => {
     const t = types.find((x) => x.class === adding);
     if (!t) return;
-    if (t.restricted) return toast(`${t.label}: ${t.restrictedReason ?? 'runs code on the server'}`, 'error');
+    if (t.restricted) return toast(tx('common.labelError', { label: t.label, error: t.restrictedReason ?? tx('functions.runsCode') }), 'error');
     setList([...list, newFunction(t, list.map((x) => x.name ?? ''))]);
     setSel(list.length);
     setAdding('');
@@ -65,50 +66,50 @@ export function FunctionEditor({ doc, open, edit, onClose }: { doc: DesignerDocu
     if (edit({ kind: 'functions', expressions: list, report: doc.focus ? doc.report.id : undefined }) !== false) onClose();
   };
   return (
-    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title="Functions" width={900}
-      description="The report's functions and expressions, computed in this order. Each one is a field the report can show, sort by or use in other formulas once saved."
+    <Modal open onOpenChange={(o) => { if (!o) onClose(); }} title={tx('functions.title')} width={900}
+      description={tx('functions.description')}
       footer={<>
-        <label className="mr-auto flex items-center gap-1 text-xs text-ink-soft"><input type="checkbox" checked={expert} onChange={(e) => setExpert(e.target.checked)} /> Show expert properties</label>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button><Button onClick={apply}>Apply</Button>
+        <label className="mr-auto flex items-center gap-1 text-xs text-ink-soft"><input type="checkbox" checked={expert} onChange={(e) => setExpert(e.target.checked)} /> {tx('functions.showExpert')}</label>
+        <Button variant="ghost" onClick={onClose}>{tx('common.cancel')}</Button><Button onClick={apply}>{tx('common.apply')}</Button>
       </>}>
       <div className="grid grid-cols-[260px_minmax(0,1fr)] gap-4">
-        <section aria-label="Function list" className="flex flex-col gap-1">
+        <section aria-label={tx('functions.list')} className="flex flex-col gap-1">
           <div className="flex gap-1">
-            <select aria-label="Function type" className={input} value={adding} onChange={(e) => setAdding(e.target.value)}>
-              <option value="">{md.isLoading ? 'Loading the types…' : 'Choose a type to add'}</option>
-              {[...new Set(types.map((t) => t.group ?? 'Other'))].map((g) => (
+            <select aria-label={tx('functions.type')} className={input} value={adding} onChange={(e) => setAdding(e.target.value)}>
+              <option value="">{md.isLoading ? tx('functions.loadingTypes') : tx('functions.chooseType')}</option>
+              {[...new Set(types.map((t) => t.group ?? tx('common.other')))].map((g) => (
                 <optgroup key={g} label={g}>
-                  {types.filter((t) => (t.group ?? 'Other') === g).map((t) => <option key={t.class} value={t.class}>{t.label}{t.restricted ? ' (restricted)' : ''}</option>)}
+                  {types.filter((t) => (t.group ?? tx('common.other')) === g).map((t) => <option key={t.class} value={t.class}>{t.restricted ? tx('functions.restricted', { label: t.label }) : t.label}</option>)}
                 </optgroup>
               ))}
             </select>
-            <Button size="sm" variant="ghost" disabled={!adding} onClick={add} aria-label="Add the function"><Plus size={13} /></Button>
+            <Button size="sm" variant="ghost" disabled={!adding} onClick={add} aria-label={tx('functions.add')}><Plus size={13} /></Button>
           </div>
-          <ul role="listbox" aria-label="Functions" className="flex flex-col">
+          <ul role="listbox" aria-label={tx('functions.functions')} className="flex flex-col">
             {list.map((x, i) => (
               <li key={x.id ?? i} role="option" aria-selected={i === sel} onClick={() => setSel(i)}
                 className={cx('flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-sm', i === sel ? 'bg-accent-soft font-medium text-accent-strong' : 'hover:bg-sunken')}>
-                <span className="min-w-0 flex-1 truncate">{x.name || '(no name)'}</span>
-                {lockedReason(x, infoOf(md.data, x.class)) && <Lock size={11} className="text-ink-faint" aria-label="read-only" />}
+                <span className="min-w-0 flex-1 truncate">{x.name || tx('functions.noName')}</span>
+                {lockedReason(x, infoOf(md.data, x.class)) && <Lock size={11} className="text-ink-faint" aria-label={tx('functions.readOnly')} />}
                 <span className="truncate text-[10px] text-ink-faint">{infoOf(md.data, x.class)?.label ?? x.class.split('.').pop()}</span>
               </li>
             ))}
           </ul>
-          {list.length === 0 && <p className="text-xs text-ink-faint">No functions. Choose a type above to add one.</p>}
+          {list.length === 0 && <p className="text-xs text-ink-faint">{tx('functions.none')}</p>}
           {f && (
             <div className="flex gap-1">
-              <button aria-label="Move up" disabled={sel === 0} className="rounded p-1 text-ink-faint hover:bg-sunken disabled:opacity-30" onClick={() => move(-1)}><ArrowUp size={13} /></button>
-              <button aria-label="Move down" disabled={sel === list.length - 1} className="rounded p-1 text-ink-faint hover:bg-sunken disabled:opacity-30" onClick={() => move(1)}><ArrowDown size={13} /></button>
-              <button aria-label={`Delete ${f.name ?? 'the function'}`} className="ml-auto rounded p-1 text-ink-faint hover:bg-sunken hover:text-danger"
+              <button aria-label={tx('functions.moveUp')} disabled={sel === 0} className="rounded p-1 text-ink-faint hover:bg-sunken disabled:opacity-30" onClick={() => move(-1)}><ArrowUp size={13} /></button>
+              <button aria-label={tx('functions.moveDown')} disabled={sel === list.length - 1} className="rounded p-1 text-ink-faint hover:bg-sunken disabled:opacity-30" onClick={() => move(1)}><ArrowDown size={13} /></button>
+              <button aria-label={f.name != null ? tx('functions.delete', { name: f.name }) : tx('functions.deleteThe')} className="ml-auto rounded p-1 text-ink-faint hover:bg-sunken hover:text-danger"
                 onClick={() => { setList(list.filter((_, i) => i !== sel)); setSel(Math.max(0, sel - 1)); }}><Trash2 size={13} /></button>
             </div>
           )}
         </section>
         {f && (
-          <section aria-label={`Function ${f.name ?? ''}`} className="flex flex-col gap-3">
+          <section aria-label={tx('functions.function', { name: f.name ?? '' })} className="flex flex-col gap-3">
             <div className="text-xs text-ink-soft">{info?.label ?? f.class}{info?.description ? ` · ${info.description}` : ''}</div>
-            <label className={label}>Name<input aria-label="Name" className={input} value={f.name ?? ''} disabled={!!locked} onChange={(e) => set({ ...f, name: e.target.value })} /></label>
-            {locked ? <p className="text-sm text-ink-soft">{locked}. It is kept as it is; it can still be moved or deleted.</p> : (
+            <label className={label}>{tx('functions.name')}<input aria-label={tx('functions.name')} className={input} value={f.name ?? ''} disabled={!!locked} onChange={(e) => set({ ...f, name: e.target.value })} /></label>
+            {locked ? <p className="text-sm text-ink-soft">{tx('functions.kept', { reason: locked })}</p> : (
               <div className="grid grid-cols-2 gap-3">{propertyRows(info, expert).map((p) => (
                 <ExpressionProperty key={`${sel}-${p.name}`} id={`fn-${p.name}`} p={p} value={f.properties?.[p.name]} put={(v) => set(withProperty(f, p.name, v))} fields={fieldNames} groups={groupNames} />
               ))}</div>

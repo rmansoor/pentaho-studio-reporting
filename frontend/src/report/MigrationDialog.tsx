@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Button, Field, Modal, inputCls } from '@studio/common/components/ui';
 import { migrationApi, type MigrationOutcome, type MigrationRun, type Originals } from './conversion';
+import { reportEditorsTexts as t } from '../i18n/reportEditors';
 
-const OUTCOME: Record<MigrationOutcome, string> = {
-  converted: 'Converted', already: 'Already converted', changed_since: 'Changed since it was converted (kept)', target_taken: 'Another file has its name',
-  not_allowed: 'Not allowed', not_a_report: 'Not a Quick report', failed: 'Failed',
-};
+const OUTCOMES: readonly MigrationOutcome[] = ['converted', 'already', 'changed_since', 'target_taken', 'not_allowed', 'not_a_report', 'failed'];
+/** An outcome in the user's language; one this version doesn't know as the server names it. */
+const outcome = (k: string) => (OUTCOMES.includes(k as MigrationOutcome) ? t(`migration.outcome.${k as MigrationOutcome}`) : k);
 
 /**
  * RD-14.5 (CWBA-385), for administrators: converts the Quick reports in a folder to .prpt for good, and then removes
@@ -42,44 +42,44 @@ export function MigrationDialog({ open, onClose }: { open: boolean; onClose: () 
   const scheduled = originals?.remove.filter((r) => r.schedules.length) ?? [];
 
   return (
-    <Modal open={open} onOpenChange={(o) => { if (!o) onClose(); }} title="Convert Quick reports" width={760}
-      description="Each Quick report in the folder and its sub-folders gets a report next to it with the same name, owner and permissions, which opens in Quick and in Designer. Links, favourites and schedules lead to it, unless the Quick report is edited later. The Quick reports stay until you remove them."
-      footer={<Button variant="ghost" onClick={onClose}>Close</Button>}>
+    <Modal open={open} onOpenChange={(o) => { if (!o) onClose(); }} title={t('migration.title')} width={760}
+      description={t('migration.description')}
+      footer={<Button variant="ghost" onClick={onClose}>{t('common.close')}</Button>}>
       <div className="flex flex-col gap-3">
-        <Field label="Folder"><input aria-label="Folder" className={inputCls} value={folder} onChange={(e) => setFolder(e.target.value)} /></Field>
+        <Field label={t('migration.folder')}><input aria-label={t('migration.folder')} className={inputCls} value={folder} onChange={(e) => setFolder(e.target.value)} /></Field>
         <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" disabled={busy || !folder.trim()} onClick={() => convert(true)}>Check</Button>
-          <Button disabled={busy || !folder.trim() || !run?.dryRun} onClick={() => convert(false)} title={run?.dryRun ? undefined : 'Check first'}>Convert</Button>
+          <Button variant="ghost" disabled={busy || !folder.trim()} onClick={() => convert(true)}>{t('migration.check')}</Button>
+          <Button disabled={busy || !folder.trim() || !run?.dryRun} onClick={() => convert(false)} title={run?.dryRun ? undefined : t('migration.checkFirst')}>{t('migration.convert')}</Button>
           <span className="mx-2 border-l border-line" />
-          <Button variant="ghost" disabled={busy || !folder.trim()} onClick={listOriginals}>Remove originals…</Button>
+          <Button variant="ghost" disabled={busy || !folder.trim()} onClick={listOriginals}>{t('migration.removeOriginals')}</Button>
         </div>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         {run && (
-          <section aria-label={run.dryRun ? 'What converting would do' : 'Converted'} className="flex flex-col gap-2">
-            <p className="text-sm">{run.dryRun ? 'Converting would do this:' : 'Done:'} {Object.entries(run.counts).map(([k, n]) => `${OUTCOME[k as MigrationOutcome] ?? k}: ${n}`).join(' · ') || 'no Quick reports here'}</p>
-            {run.more && <p className="text-xs text-ink-soft">There are more Quick reports than one run takes; run it again for the rest.</p>}
+          <section aria-label={run.dryRun ? t('migration.wouldDoLabel') : t('migration.convertedLabel')} className="flex flex-col gap-2">
+            <p className="text-sm">{t(run.dryRun ? 'migration.wouldDo' : 'migration.done', { list: Object.entries(run.counts).map(([k, n]) => t('migration.count', { outcome: outcome(k), count: n })).join(' · ') || t('migration.noneHere') })}</p>
+            {run.more && <p className="text-xs text-ink-soft">{t('migration.more')}</p>}
             <ul className="max-h-64 overflow-auto text-xs">
               {run.results.filter((r) => r.outcome !== 'already').map((r) => (
-                <li key={r.path}><code>{r.path}</code>: {OUTCOME[r.outcome]}{r.message ? `. ${r.message}` : ''}</li>
+                <li key={r.path}><code>{r.path}</code>: {outcome(r.outcome)}{r.message ? `. ${r.message}` : ''}</li>
               ))}
             </ul>
           </section>
         )}
         {originals && (
-          <section aria-label="Remove originals" className="flex flex-col gap-2">
+          <section aria-label={t('migration.removeLabel')} className="flex flex-col gap-2">
             {originals.message && <p role="status" className="text-sm text-[#7a5300]">{originals.message}</p>}
-            {originals.removed > 0 ? <p role="status" className="text-sm">{originals.removed} Quick report{originals.removed === 1 ? '' : 's'} moved to the trash. They can be restored from there.</p> : <>
-              <p className="text-sm">{originals.remove.length ? `${originals.remove.length} converted Quick report${originals.remove.length === 1 ? '' : 's'} would move to the trash:` : 'No converted Quick reports to remove here.'}</p>
+            {originals.removed > 0 ? <p role="status" className="text-sm">{t('migration.removed', { count: originals.removed })}</p> : <>
+              <p className="text-sm">{originals.remove.length ? t('migration.wouldMove', { count: originals.remove.length }) : t('migration.noneToRemove')}</p>
               <ul className="max-h-48 overflow-auto text-xs">
-                {originals.remove.map((r) => <li key={r.path}><code>{r.path}</code> → <code>{r.target}</code>{r.schedules.length ? ` · scheduled: ${r.schedules.join(', ')}` : ''}</li>)}
+                {originals.remove.map((r) => <li key={r.path}><code>{r.path}</code> → <code>{r.target}</code>{r.schedules.length ? ` · ${t('migration.scheduled', { list: r.schedules.join(', ') })}` : ''}</li>)}
               </ul>
               {scheduled.length > 0 && (
                 <p role="alert" className="text-sm text-danger">
-                  {scheduled.length === 1 ? 'One of them is' : `${scheduled.length} of them are`} still scheduled. Those schedules stop running when the Quick report is in the trash; schedule its converted report instead.
+                  {t('migration.stillScheduled', { count: scheduled.length })}
                 </p>
               )}
-              {originals.kept.length > 0 && <p className="text-xs text-ink-soft">Kept: {originals.kept.map((k) => `${k.path} (${k.reason})`).join('; ')}</p>}
-              {originals.remove.length > 0 && <Button variant="danger" disabled={busy} onClick={removeOriginals}>Move {originals.remove.length} to the trash</Button>}
+              {originals.kept.length > 0 && <p className="text-xs text-ink-soft">{t('migration.kept', { list: originals.kept.map((k) => `${k.path} (${k.reason})`).join('; ') })}</p>}
+              {originals.remove.length > 0 && <Button variant="danger" disabled={busy} onClick={removeOriginals}>{t('migration.move', { count: originals.remove.length })}</Button>}
             </>}
           </section>
         )}

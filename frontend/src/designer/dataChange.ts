@@ -2,6 +2,7 @@ import type { DesignerDocument, DesignerElement } from './designerApi';
 import { apply, type Edited, type Op } from './ops';
 import { dataChanged, hasQuick, type QuickMode } from './quickMode';
 import { isSubReport } from './subreports';
+import { designerTexts as t } from '../i18n/designer';
 
 /** What the server compares to say "data" (CWBA-384, QuickPrint): every report's query, limits, parameters and sources. */
 export function dataKey(report: DesignerElement): string {
@@ -34,11 +35,11 @@ export function changesData(doc: DesignerDocument, op: Op): boolean {
 export function quickNow(d: DesignerDocument, failed?: string): QuickMode | undefined {
   const said = d.quick;
   // an element added, deleted or moved here: Quick now offers what a layout edited by hand allows (3a, 3b)
-  const q = said && editedHere(d) ? { ...said, mode: 'designer' as const, reasons: [{ code: 'moved', text: 'The layout was edited by hand' }, ...said.reasons] } : said;
+  const q = said && editedHere(d) ? { ...said, mode: 'designer' as const, reasons: [{ code: 'moved', text: t('editor.editedByHand') }, ...said.reasons] } : said;
   const base = d.quickState?.data ?? failed;
   if (!q || base === undefined) return q;
   if (dataKey(d.report) === base) return d.quickState && !hasQuick(q) ? d.quickState.quick : q;
-  return dataChanged(q) || !q.hasSettings ? q : { mode: 'designer', hasSettings: true, reasons: [{ code: 'data', text: 'Another data source or query' }, ...q.reasons] };
+  return dataChanged(q) || !q.hasSettings ? q : { mode: 'designer', hasSettings: true, reasons: [{ code: 'data', text: t('editor.otherData') }, ...q.reasons] };
 }
 
 /** Goes on once an edit is made: at once, or after the author's answer about a change of the data. Not when it wasn't made. */
