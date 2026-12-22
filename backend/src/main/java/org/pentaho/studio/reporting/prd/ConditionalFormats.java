@@ -271,20 +271,16 @@ public final class ConditionalFormats {
     if ( byGroup.size() > MAX_GROUPS ) {
       throw new Json.BadRequest( "Top/bottom rules support up to " + MAX_GROUPS + " groups" );
     }
-    Scope scope = t.scope;
-    // CWBA-431: the rule itself and its group, as an always-true term, so the web designer can show the rule again (the
-    // thresholds are only today's cut-offs); Report Designer and the engine just evaluate it
-    String rule = "ISTEXT(\"studio-rank:" + ( top ? "top" : "bottom" ) + ":" + literal( n ) + ( percent ? "%" : "" )
-      + ( scope.group != null && scope.level > 0 ? "@" + scope.group.replace( "\"", "\"\"" ) : "" ) + "\")";
     if ( byGroup.isEmpty() ) {
-      return "AND(FALSE();" + rule + ")";
+      return "FALSE()";
     }
+    Scope scope = t.scope;
     List<String[]> thresholds = new ArrayList<>();
     for ( Map.Entry<List<Object>, List<Double>> e : byGroup.entrySet() ) {
       thresholds.add( new String[] { groupCondition( scope, e.getKey() ), literal( threshold( e.getValue(), top, n, percent ) ) } );
     }
     String thr = thresholds.size() == 1 && scope.level == 0 ? thresholds.get( 0 )[ 1 ] : chain( thresholds, "NA()" ).substring( 1 );
-    return "AND(ISNUMBER(" + field + ");" + field + ( top ? ">=" : "<=" ) + thr + ";" + rule + ")";
+    return "AND(ISNUMBER(" + field + ");" + field + ( top ? ">=" : "<=" ) + thr + ")";
   }
 
   /** The Nth largest (top) or smallest (bottom) value; N% is a share of the group's rows, at least one. */

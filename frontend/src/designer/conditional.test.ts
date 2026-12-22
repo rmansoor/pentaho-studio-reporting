@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CompiledRules, ConditionalRule, DesignerDocument, DesignerElement } from './designerApi';
 import compiledFixture from './conditional.compiled.json';
-import { appliedRules, applyOps, scopes } from './conditional';
+import { RULES_ATTR, RULES_NS, appliedRules, applyOps, scopes } from './conditional';
 import { History, OpError, apply } from './ops';
 
 const el = (id: string, type: string, children?: DesignerElement[], extra: Partial<DesignerElement> = {}): DesignerElement => ({ id, type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, ...(children ? { children } : {}), ...extra });
@@ -113,17 +113,18 @@ describe('rules read back from their formulas (CWBA-431)', () => {
 });
 
 /**
- * CWBA-431: every kind of rule, compiled by the server (ConditionalReadBackTest writes conditional.compiled.json),
- * reads back to the rules it was made from, with their group, and applying them again changes nothing.
+ * CWBA-431: every kind of rule, compiled by the server (ConditionalReadBackTest writes conditional.compiled.json) and
+ * applied with the rules it was made from, reads back to those rules and their group; applying again changes nothing.
  */
 describe('rules compiled by the server read back to the same rules', () => {
   type Case = { request: { rules: ConditionalRule[]; group?: string; groupFields?: string[] }; compiled: CompiledRules };
   const cases = compiledFixture as unknown as Case[];
+  const described = (c: Case) => ({ rules: c.request.rules, group: c.request.group ?? null });
   const placed = (c: Case) => {
     const d = doc();
     const x = d.report.children![0].children![0].children![0].children![0].children![0];
     const h = new History(d);
-    h.do({ kind: 'batch', ops: applyOps(d.report, x, c.compiled) });
+    h.do({ kind: 'batch', ops: applyOps(d.report, x, c.compiled, described(c)) });
     return { h, x: () => h.doc.report.children![0].children![0].children![0].children![0].children![0] };
   };
   const key = (r: ConditionalRule) => JSON.stringify(r, Object.keys(r).sort());
@@ -142,10 +143,36 @@ describe('rules compiled by the server read back to the same rules', () => {
     }
     // Apply again (the dialog compiles the same rules to the same formulas): nothing is dropped or added twice
     const before = JSON.stringify(h.doc);
-    h.do({ kind: 'batch', ops: applyOps(h.doc.report, x(), c.compiled) });
+    const again = applyOps(h.doc.report, x(), c.compiled, described(c));
+    expect(again.filter((o) => o.kind === 'addFunction' || o.kind === 'attribute')).toEqual([]);
+    h.do({ kind: 'batch', ops: again });
     expect(JSON.stringify(h.doc)).toBe(before);
-    expect(Object.values(x().styleExpressions).map((e) => (formulaText(e).match(/studio-rank:/g) ?? []).length))
-      .toEqual(Object.values(c.compiled.styleExpressions).map((e) => (e.properties.formula.match(/studio-rank:/g) ?? []).length));
+    // the formulas are exactly as compiled: one of each, the rank cut-offs included
+    for (const [name, e] of Object.entries(c.compiled.styleExpressions)) expect(formulaText(x().styleExpressions[name])).toBe(e.properties.formula);
+    expect(Object.keys(x().styleExpressions).sort()).toEqual(Object.keys(c.compiled.styleExpressions).sort());
+  });
+
+  it('an older file, without the rules beside the formulas, still opens: what the formulas say is read from them', () => {
+    const c = cases[0];
+    const { h, x } = placed(c);
+    const old = { ...x(), attributes: { [CORE]: x().attributes[CORE] } };
+    const back = appliedRules(h.doc.report, old);
+    // the value rules, the scale and the arrows come back; the top/bottom rule's formula reads as its cut-off
+    expect(back.rules.filter((r) => r.kind !== 'value').map((r) => r.kind)).toEqual(['scale', 'icons']);
+    expect(back.rules.some((r) => r.kind === 'value' && r.op === 'LT' && r.values[0] === 0)).toBe(true);
+    // per group, the cut-offs can't be read: they stay as formulas, as before
+    const grouped = cases.find((k) => k.request.group)!;
+    const g = placed(grouped);
+    expect(appliedRules(g.h.doc.report, { ...g.x(), attributes: { [CORE]: g.x().attributes[CORE] } }).unread).toContain('paint');
+  });
+
+  it('a formula changed elsewhere (in Report Designer) makes the kept rules stale: the formulas are read instead', () => {
+    const { h, x } = placed(cases[1]);
+    const changed = { ...x(), styleExpressions: { ...x().styleExpressions, paint: f('=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>5);"#000000";NA())') } };
+    const back = appliedRules(h.doc.report, changed);
+    expect(back.rules).toContainEqual({ kind: 'value', op: 'GT', values: [5], style: { color: '#000000' } });
+    expect(back.rules.some((r) => r.kind === 'rank')).toBe(false);
+    expect(typeof x().attributes[RULES_NS]?.[RULES_ATTR]).toBe('string');
   });
 
   it('covers every kind of rule, a group and the reported case (Top 3 after the first rule)', () => {

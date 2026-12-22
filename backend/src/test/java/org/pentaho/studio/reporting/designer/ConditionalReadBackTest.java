@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * CWBA-431: the formulas each kind of rule compiles to, kept in the web designer's sources, where conditional.test.ts
- * reads them back to the same rules. When the compiler changes on purpose, run with -Dupdate.fixtures=true and commit.
+ * reads them back to the same rules; and the rules the designer keeps beside them survive a save. When the compiler changes on purpose, run with -Dupdate.fixtures=true and commit.
  */
 class ConditionalReadBackTest {
   static final Path FIXTURE = Path.of( "../frontend/src/designer/conditional.compiled.json" );
@@ -30,6 +30,23 @@ class ConditionalReadBackTest {
       }
     }
     return req;
+  }
+
+  static final String RULES_NS = "http://studio.pentaho.org/namespaces/conditional-formatting/1.0";
+
+  @Test
+  void theRulesKeptBesideTheFormulasSurviveASaveAndAreReadAgain() throws Exception {
+    ConditionalDesignerTest.boot();
+    byte[] stored = ConditionalDesignerTest.report();
+    String rules = "{\"v\":1,\"rules\":[{\"kind\":\"rank\",\"rank\":{\"dir\":\"top\",\"n\":3,\"percent\":false},\"style\":{\"bold\":true}}],"
+      + "\"group\":null,\"formulas\":[\"font-bold\"],\"stamp\":\"0\"}";
+    ObjectNode doc = DocumentSaveTest.doc( stored );
+    ObjectNode el = (ObjectNode) PaletteInsertTest.details( doc ).get( "children" ).get( 0 );
+    ( (ObjectNode) el.get( "attributes" ) ).putObject( RULES_NS ).put( "rules", rules );
+    byte[] saved = DocumentSave.save( stored, doc );
+    assertEquals( rules, DocumentIO.parse( saved ).getItemBand().getElement( 0 ).getAttribute( RULES_NS, "rules" ) );
+    JsonNode again = PaletteInsertTest.details( DocumentSaveTest.doc( saved ) ).get( "children" ).get( 0 );
+    assertEquals( rules, again.at( "/attributes" ).path( RULES_NS ).path( "rules" ).asText() );
   }
 
   @Test

@@ -62,7 +62,7 @@ export function ConditionalDialog({ open, el, report, path, fileVersion, edit, o
     try {
       const fmt = el.attributes[CORE]?.['format-string'];
       const compiled = await conditionalApi.compile({ path, field, rules: rules.map(({ id: _, ...r }) => r as ConditionalRule), group: opt.group, groupFields: opt.fields, format: typeof fmt === 'string' ? fmt : '' });
-      if (edit({ kind: 'batch', ops: applyOps(report, el, compiled) }) !== false) {
+      if (edit({ kind: 'batch', ops: applyOps(report, el, compiled, { rules: rules.map(({ id: _, ...r }) => r as ConditionalRule), group: opt.group }) }) !== false) {
         if (compiled.note) toast(compiled.note);
         onClose();
       }
@@ -75,7 +75,7 @@ export function ConditionalDialog({ open, el, report, path, fileVersion, edit, o
   return (
     <RulesDialog open={open && ready} title={`Conditional formatting: ${field}`} rules={before.rules} busy={busy} sample={sample}
       scopes={options.map((o) => ({ value: o.group ?? '', label: o.label }))} scope={scope} onScope={setScope}
-      notice={before.unread.length > 0 && <>Formulas on {before.unread.join(', ')} can't be shown as rules (written by hand, or by an earlier version). A rule that sets the same style replaces them; the others stay, and can be removed with their ƒ button.</>}
+      notice={before.unread.length > 0 && <>Formulas on {before.unread.join(', ')} can't be shown as rules (a top/bottom rule per group, or a formula written by hand). A rule that sets the same style replaces them; the others stay, and can be removed with their ƒ button.</>}
       onApply={(r) => void apply(r)} onCancel={onClose} />
   );
 }

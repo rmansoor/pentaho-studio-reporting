@@ -21,8 +21,43 @@ export function scopes(report: DesignerElement, id: string): ScopeOption[] {
   return out;
 }
 
-/** The operations that put compiled rules on an element: its style and attribute formulas, and the report's new functions. */
-export function applyOps(report: DesignerElement, el: DesignerElement, c: CompiledRules): Op[] {
+/**
+ * The rules an element's formulas were compiled from (CWBA-431), kept beside them in a studio attribute: a compiled
+ * top/bottom rule holds only today's cut-offs, so its formula can't say what the rule was. The formula stays as compiled.
+ */
+export const RULES_NS = 'http://studio.pentaho.org/namespaces/conditional-formatting/1.0';
+export const RULES_ATTR = 'rules';
+interface Described { v: 1; rules: ConditionalRule[]; group: string | null; formulas: string[]; stamp: string }
+
+/** A short check over the formulas the rules wrote: edited elsewhere (Report Designer, by hand), the description is stale. */
+function stamp(formulas: [string, string][]): string {
+  let h = 0x811c9dc5;
+  for (const ch of formulas.map(([k, v]) => `${k}=${v}`).join('\n')) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+
+/** The formulas on the element, by the names the rules use: styles, and format-string for the arrows. */
+function formulasOn(el: DesignerElement, names: string[]): [string, string][] {
+  return names.map((n) => [n, formulaOf(n === 'format-string' ? el.attributeExpressions[CORE]?.['format-string'] : el.styleExpressions[n])]);
+}
+
+function described(el: DesignerElement): Described | null {
+  const text = el.attributes[RULES_NS]?.[RULES_ATTR];
+  if (typeof text !== 'string') return null;
+  try {
+    const d = JSON.parse(text) as Described;
+    if (d?.v !== 1 || !Array.isArray(d.rules) || !Array.isArray(d.formulas)) return null;
+    return stamp(formulasOn(el, d.formulas)) === d.stamp ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The operations that put compiled rules on an element: its style and attribute formulas, the report's new functions,
+ * and the rules they were compiled from (`rules`, with the group they were compiled for).
+ */
+export function applyOps(report: DesignerElement, el: DesignerElement, c: CompiledRules, rules?: { rules: ConditionalRule[]; group: string | null }): Op[] {
   const ops: Op[] = [];
   // CWBA-431: what earlier rules set and these don't; a formula the dialog couldn't show as rules stays
   const { unread } = appliedRules(report, el);
@@ -35,6 +70,15 @@ export function applyOps(report: DesignerElement, el: DesignerElement, c: Compil
   for (const [name, value] of Object.entries(c.styleExpressions)) ops.push({ kind: 'styleExpression', id: el.id, name, value });
   for (const [ns, list] of Object.entries(c.attributeExpressions)) {
     for (const [name, value] of Object.entries(list)) ops.push({ kind: 'attributeExpression', id: el.id, ns, name, value });
+  }
+  if (rules) {
+    const formulas: [string, string][] = [
+      ...Object.entries(c.styleExpressions).map(([k, v]) => [k, v.properties.formula] as [string, string]),
+      ...(c.attributeExpressions[CORE]?.['format-string'] ? [['format-string', c.attributeExpressions[CORE]['format-string'].properties.formula] as [string, string]] : []),
+    ];
+    const d: Described = { v: 1, rules: rules.rules, group: rules.group, formulas: formulas.map(([k]) => k), stamp: stamp(formulas) };
+    const value = rules.rules.length ? JSON.stringify(d) : undefined;
+    if (value !== el.attributes[RULES_NS]?.[RULES_ATTR]) ops.push({ kind: 'attribute', id: el.id, ns: RULES_NS, name: RULES_ATTR, value });
   }
   const have = new Set(((report as unknown as { expressions?: { name?: string }[] }).expressions ?? []).map((x) => x.name));
   // RD-6.1: in a sub-report's tab, its own functions
@@ -90,33 +134,24 @@ function comparison(cond: string, field: string): { op: Extract<ConditionalRule,
   return two ? { op: 'BETWEEN', values: [Number(two[1]), Number(two[2])] } : null;
 }
 
-/** A top/bottom rule's own term (ConditionalFormats.rankCondition): direction, count or percentage, and its group. */
-const RANK = new RegExp(`;ISTEXT\\("studio-rank:(top|bottom):${NUMBER}(%?)(?:@((?:[^"]|"")*))?"\\)\\)$`);
-
-/** A top/bottom rule and its group (null: the whole report), or null. */
-function rankRule(cond: string, field: string): { rank: Extract<ConditionalRule, { kind: 'rank' }>['rank']; group: string | null } | null {
-  const m = cond.match(RANK);
-  if (!m) return null;
-  const top = m[1] === 'top';
-  const f = `[${field}]`;
-  const head = cond.slice(0, m.index);
-  if (head !== 'AND(FALSE()' && !head.startsWith(`AND(ISNUMBER(${f});${f}${top ? '>=' : '<='}`)) return null;
-  return { rank: { dir: top ? 'top' : 'bottom', n: Number(m[2]), percent: m[3] === '%' }, group: m[4] === undefined ? null : m[4].replace(/""/g, '"') };
-}
-
 /** What a field's rules were, read from the formulas that they were compiled to (CWBA-431). */
 export interface AppliedRules {
   rules: ConditionalRule[];
   /** The group the scale and the arrows compare within (null: the whole report); undefined when no rule says. */
   group?: string | null;
-  /** Formulas that applying replaces and that aren't shown as rules: written by hand, or by a version before CWBA-431. */
+  /** Formulas that applying replaces and that aren't shown as rules: top/bottom per group, or written by hand. */
   unread: string[];
 }
 
 export function appliedRules(report: DesignerElement, el: DesignerElement): AppliedRules {
+  // the rules as they were applied, while their formulas are unchanged; else read from the formulas (older files)
+  const d = described(el);
+  if (d) {
+    const others = [...STYLES.keys()].filter((n) => !d.formulas.includes(n) && formulaOf(el.styleExpressions[n]));
+    return { rules: d.rules, unread: others, group: d.group };
+  }
   const field = fieldOf(el);
-  const rules: { cond: string; rule: Extract<ConditionalRule, { kind: 'value' | 'rank' }> }[] = [];
-  let rankGroup: string | null | undefined;
+  const rules: { cond: string; rule: Extract<ConditionalRule, { kind: 'value' }> }[] = [];
   const extra: ConditionalRule[] = [];
   const unread: string[] = [];
   for (const [name, key] of STYLES) {
@@ -137,12 +172,10 @@ export function appliedRules(report: DesignerElement, el: DesignerElement): Appl
         break;
       }
       const c = comparison(cond, field);
-      const r = c ? null : rankRule(cond, field);
       const style = key === 'bold' || key === 'italic' ? value === 'TRUE()' || null : value.match(/^"(#[0-9a-f]{6})"$/)?.[1];
-      if ((!c && !r) || !style) { ok = false; break; }
-      if (r) rankGroup = r.group;
+      if (!c || !style) { ok = false; break; }
       let i = rules.findIndex((x, k) => k >= at && x.cond === cond && x.rule.style[key] === undefined);
-      if (i < 0) rules.splice(i = at, 0, { cond, rule: c ? { kind: 'value', ...c, style: {} } : { kind: 'rank', rank: r!.rank, style: {} } });
+      if (i < 0) rules.splice(i = at, 0, { cond, rule: { kind: 'value', ...c, style: {} } });
       rules[i].rule.style = { ...rules[i].rule.style, [key]: style };
       at = i + 1;
       rest = next;
@@ -152,6 +185,5 @@ export function appliedRules(report: DesignerElement, el: DesignerElement): Appl
   if (arrows(formulaOf(el.attributeExpressions[CORE]?.['format-string']), field)) extra.push({ kind: 'icons', icons: 'arrows' });
   else if (formulaOf(el.attributeExpressions[CORE]?.['format-string'])) unread.push('format-string');
   const min = (report.expressions ?? []).find((x) => x.name === `studio_cf_min_${field.replace(/[^A-Za-z0-9_]/g, '_')}`);
-  const group = extra.length && min ? (typeof min.properties?.group === 'string' && min.properties.group ? min.properties.group : null) : rankGroup;
-  return { rules: [...rules.map((r) => r.rule), ...extra], unread, ...(group !== undefined ? { group } : {}) };
+  return { rules: [...rules.map((r) => r.rule), ...extra], unread, ...(extra.length && min ? { group: typeof min.properties?.group === 'string' && min.properties.group ? min.properties.group : null } : {}) };
 }

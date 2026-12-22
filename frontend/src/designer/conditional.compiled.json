@@ -55,13 +55,13 @@
       "background-color" : {
         "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
         "properties" : {
-          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=40;ISTEXT(\"studio-rank:top:1\"));\"#fff3cd\";IF(ISNUMBER([AMOUNT]);IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<1/5;\"#fde0dc\";IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<2/5;\"#f0e2d7\";IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<3/5;\"#e3e3d3\";IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<4/5;\"#d5e5ce\";\"#c8e6c9\"))));\"\"))"
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=40);\"#fff3cd\";IF(ISNUMBER([AMOUNT]);IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<1/5;\"#fde0dc\";IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<2/5;\"#f0e2d7\";IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<3/5;\"#e3e3d3\";IF(IF([studio_cf_max_AMOUNT]=[studio_cf_min_AMOUNT];0.5;([AMOUNT]-[studio_cf_min_AMOUNT])/([studio_cf_max_AMOUNT]-[studio_cf_min_AMOUNT]))<4/5;\"#d5e5ce\";\"#c8e6c9\"))));\"\"))"
         }
       },
       "font-bold" : {
         "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
         "properties" : {
-          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=40;ISTEXT(\"studio-rank:top:1\"));TRUE();NA())"
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=40);TRUE();NA())"
         }
       }
     },
@@ -124,13 +124,13 @@
       "background-color" : {
         "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
         "properties" : {
-          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=3;ISTEXT(\"studio-rank:top:3\"));\"#c8e6c9\";NA())"
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=3);\"#c8e6c9\";NA())"
         }
       },
       "font-bold" : {
         "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
         "properties" : {
-          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=3;ISTEXT(\"studio-rank:top:3\"));TRUE();NA())"
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=3);TRUE();NA())"
         }
       }
     },
@@ -168,13 +168,13 @@
       "paint" : {
         "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
         "properties" : {
-          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]<=IF([NAME]=\"a\";-5;IF([NAME]=\"b\";3;IF([NAME]=\"c\";10;IF([NAME]=\"d\";40;NA()))));ISTEXT(\"studio-rank:bottom:25%@by \"\"name\"\"\"));\"#1565c0\";IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=10);\"#c62828\";NA()))"
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]<=IF([NAME]=\"a\";-5;IF([NAME]=\"b\";3;IF([NAME]=\"c\";10;IF([NAME]=\"d\";40;NA())))));\"#1565c0\";IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]>=10);\"#c62828\";NA()))"
         }
       },
       "font-italic" : {
         "class" : "org.pentaho.reporting.engine.classic.core.function.FormulaExpression",
         "properties" : {
-          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]<=IF([NAME]=\"a\";-5;IF([NAME]=\"b\";3;IF([NAME]=\"c\";10;IF([NAME]=\"d\";40;NA()))));ISTEXT(\"studio-rank:bottom:25%@by \"\"name\"\"\"));TRUE();NA())"
+          "formula" : "=IF(AND(ISNUMBER([AMOUNT]);[AMOUNT]<=IF([NAME]=\"a\";-5;IF([NAME]=\"b\";3;IF([NAME]=\"c\";10;IF([NAME]=\"d\";40;NA())))));TRUE();NA())"
         }
       }
     },
