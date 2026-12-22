@@ -104,6 +104,24 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     expect(startModel(sent, 'other.xmi')).toBeNull();
   });
 
+  it('from a template (RD-12.1): the report is made from the chosen template and opens', async () => {
+    vi.spyOn(designerApi, 'templates').mockResolvedValue({ folder: '/public/Templates', folderExists: true, templates: [
+      { id: 'shipped:cobalt', name: 'Cobalt', shipped: true }, { id: 'shipped:jade', name: 'Jade', shipped: true },
+      { id: '/public/Templates/Invoice.prpt', name: 'Invoice', shipped: false },
+    ] });
+    await click('From a template');
+    await until(() => !!button('Jade'));
+    expect(button('Create report').disabled).toBe(true); // a template first
+    expect(button('Invoice').textContent).toContain('/public/Templates');
+    await click('Jade');
+    await click('Create report');
+    await click('Save here');
+    await until(() => blankCreate.mock.calls.length === 1);
+    expect(blankCreate).toHaveBeenCalledWith('/home/suzy/Claims.prpt', 'shipped:jade');
+    await until(() => (designerApi.document as unknown as { mock: { calls: unknown[][] } }).mock.calls.some((c) => c[0] === '/home/suzy/Claims.prpt'));
+    expect(quickCreate).not.toHaveBeenCalled();
+  });
+
   it('a blank canvas can start without data; with the setting off there is no Quick report', async () => {
     await act(async () => root.unmount());
     on = false;
