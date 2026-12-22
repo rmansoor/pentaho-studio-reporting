@@ -7,6 +7,7 @@ import { md } from './charts.fixture';
 import { DesignerApp } from './DesignerApp';
 import { designerApi, fieldsApi, layoutApi, metadataApi, type DesignerDocument, type DesignerElement } from './designerApi';
 import { quickApi } from './quickApi';
+import { PMD_CLASS, START_MODEL, START_NS, startModel } from './dataSources';
 
 // the shared dialog brings its own copy of React under vitest; only its frame is replaced
 vi.mock('@studio/common/components/ui', async (original) => ({
@@ -84,7 +85,7 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     expect(blankCreate).not.toHaveBeenCalled();
   });
 
-  it('a blank canvas on a model starts with the model as its data source, still to be saved', async () => {
+  it('a blank canvas on a model starts with the model\'s data source and no empty query, still to be saved', async () => {
     await click('Blank canvas');
     await click('Claims');
     await click('Create report');
@@ -93,8 +94,14 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     expect(blankCreate).toHaveBeenCalledWith('/home/suzy/Claims.prpt');
     await click('Save');
     await until(() => save.mock.calls.length === 1);
-    const ds = save.mock.calls[0][0].report.dataSources!;
-    expect([ds.length, ds[0].mql?.domain, save.mock.calls[0][0].report.query]).toEqual([1, 'claims.xmi', 'Query 1']);
+    const sent = save.mock.calls[0][0].report;
+    const ds = sent.dataSources!;
+    // the server saves no Metadata query without columns: the source has none yet, and the model waits on the report
+    expect([ds.length, ds[0].class, ds[0].mql?.domain, ds[0].queries, sent.query ?? null]).toEqual([1, PMD_CLASS, 'claims.xmi', [], null]);
+    expect(Object.keys(ds[0].mql!.builder)).toEqual([]);
+    expect(sent.attributes[START_NS]?.[START_MODEL]).toBe('claims.xmi/BV_CLAIMS');
+    expect(startModel(sent, 'claims.xmi')).toBe('BV_CLAIMS');
+    expect(startModel(sent, 'other.xmi')).toBeNull();
   });
 
   it('a blank canvas can start without data; with the setting off there is no Quick report', async () => {

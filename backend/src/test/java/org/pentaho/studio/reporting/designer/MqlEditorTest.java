@@ -257,6 +257,41 @@ class MqlEditorTest {
     assertTrue( refusal( report(), doc ).contains( "Write Report Queries" ) );
   }
 
+  /**
+   * New report, Blank canvas on a model (CWBA-383): a Metadata data source with no query yet (the builder saves none
+   * without columns) and the model kept on the report. The save succeeds, and the report reopens with both.
+   */
+  @Test
+  void aBlankCanvasOnAModelSavesItsSourceWithoutAQuery() throws Exception {
+    String ns = "http://studio.pentaho.org/namespaces/designer/1.0";
+    byte[] blank = BlankReport.create( "Accounts" );
+    ObjectNode doc = DocumentSaveTest.doc( blank );
+    ObjectNode n = ( (ObjectNode) doc.get( "report" ) ).withArray( "dataSources" ).addObject();
+    n.put( "id", "new:1" ).put( "class", MqlSources.PMD ).putArray( "queries" );
+    ObjectNode m = n.putObject( "mql" ).put( "domain", "accounts.xmi" );
+    m.putObject( "texts" );
+    m.putObject( "builder" );
+    m.putObject( "scripts" );
+    m.putNull( "globalScript" );
+    ( (ObjectNode) doc.get( "report" ) ).with( "attributes" ).putObject( ns ).put( "metadata-model", "accounts.xmi/BV_ACCOUNTS" );
+    byte[] saved = DocumentSave.save( blank, doc );
+    ObjectNode again = DocumentSaveTest.doc( saved );
+    JsonNode src = again.at( "/report/dataSources/0" );
+    assertEquals( MqlSources.PMD, src.path( "class" ).asText(), again.at( "/report/dataSources" ).toString() );
+    assertEquals( "accounts.xmi", src.at( "/mql/domain" ).asText() );
+    assertEquals( 0, src.path( "queries" ).size() );
+    assertEquals( "accounts.xmi/BV_ACCOUNTS", again.at( "/report/attributes" ).path( ns ).path( "metadata-model" ).asText() );
+    // the first query, built on that model, saves as any other
+    ( (ArrayNode) again.at( "/report/dataSources/0/queries" ) ).add( "Query 1" );
+    ObjectNode mm = (ObjectNode) again.at( "/report/dataSources/0/mql" );
+    mm.with( "texts" ).put( "Query 1", "" );
+    mm.with( "builder" ).putObject( "Query 1" ).put( "domain", "accounts.xmi" ).put( "model", "BV_ACCOUNTS" ).putArray( "columns" ).addObject().put( "column", "BC_ACCOUNT" );
+    ( (ObjectNode) again.get( "report" ) ).put( "query", "Query 1" );
+    byte[] third = DocumentSave.save( saved, again );
+    PmdDataFactory df = (PmdDataFactory) ReportData.sources( DocumentIO.parse( third ).getDataFactory() ).get( 0 );
+    assertTrue( df.getQuery( "Query 1" ).contains( "BV_ACCOUNTS" ), df.getQuery( "Query 1" ) );
+  }
+
   @Test
   void theTestRunBuildsOrChecksTheQuery() throws Exception {
     MasterReport r = report();

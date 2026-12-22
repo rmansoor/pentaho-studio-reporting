@@ -37,6 +37,7 @@ import { quickApi } from './quickApi';
 import { setOpenQuick } from './quickState';
 import { useQuickChanges } from './useQuickChanges';
 import { NewReportDialog } from './NewReportDialog';
+import { START_MODEL, START_NS } from './dataSources';
 import { numericField } from './quickFunctions';
 import { SavedIds } from './savedIds';
 import { pathTo, subReportLabel, viewOf } from './subreports';
@@ -44,7 +45,7 @@ import { pathTo, subReportLabel, viewOf } from './subreports';
 const QuickEditor = lazy(() => import('./QuickEditor'));
 
 /** A blank canvas made on a model (New › Report): its data source, added as the new report's first edit. */
-const startData = new Map<string, DataSource>();
+const startData = new Map<string, { source: DataSource; model: string }>();
 
 /**
  * The web Report Designer's shell (RD-0.4, CWBA-226): open .prpt reports in tabs, create a new one, and see each
@@ -264,10 +265,14 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   };
   // a blank canvas on a model: the model's data source is its first edit, so the report needs a save like any other
   useEffect(() => {
-    const src = startData.get(initial.path);
-    if (!src) return;
+    const start = startData.get(initial.path);
+    if (!start) return;
     startData.delete(initial.path);
-    edit({ kind: 'data', id: initial.report.id, dataSources: [...(initial.report.dataSources ?? []), src], query: src.queries[0] });
+    // the source has no query yet (a Metadata query needs columns): the model is kept on the report for its first query
+    edit({ kind: 'batch', ops: [
+      { kind: 'data', id: initial.report.id, dataSources: [...(initial.report.dataSources ?? []), start.source], query: initial.report.query ?? null },
+      { kind: 'attribute', id: initial.report.id, ns: START_NS, name: START_MODEL, value: start.model },
+    ] });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // RD-1.3: the palette, from the engine's metadata (the same for every report, so cached for the session)
   const md = useQuery({ queryKey: ['designerMetadata'], queryFn: ({ signal }) => metadataApi.get(signal), staleTime: Infinity });

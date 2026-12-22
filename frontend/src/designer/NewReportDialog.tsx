@@ -9,7 +9,7 @@ import { newReport } from '@studio/common/report/reportModel';
 import { columnOf, sourceModel } from '../report/columns';
 import { SourceDialog } from '../report/SourceDialog';
 import { designerApi, type DataSource } from './designerApi';
-import { newMqlSource } from './dataSources';
+import { startMqlSource } from './dataSources';
 import { quickApi } from './quickApi';
 
 type Kind = 'quick' | 'blank';
@@ -20,7 +20,7 @@ type Data = { model: ModelRef } | { source: ReportSource } | null;
  * settings on the server, so it opens in Quick; "Blank canvas" is today's new report, with a Metadata source when a
  * model is chosen. Either can switch modes later.
  */
-export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (path: string, data?: DataSource) => void }) {
+export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (path: string, data?: { source: DataSource; model: string }) => void }) {
   const on = useQuery({ queryKey: ['quickEnabled'], queryFn: () => quickApi.enabled().then((r) => r.enabled, () => false), enabled: open, staleTime: Infinity });
   const models = useQuery({ queryKey: ['metaModels'], queryFn: metaApi.models, enabled: open });
   const sources = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, enabled: open });
@@ -52,7 +52,7 @@ export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; o
         onCreated(r.path);
       } else {
         const r = await designerApi.create(path);
-        onCreated(r.path, data && 'model' in data ? newMqlSource(data.model.domain, data.model.model, []) : undefined);
+        onCreated(r.path, data && 'model' in data ? { source: startMqlSource(data.model.domain), model: `${data.model.domain}/${data.model.model}` } : undefined);
       }
       done();
     } catch (e) {
