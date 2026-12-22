@@ -117,7 +117,7 @@ class ReportWizardTest {
       byte[] made = wizard( template, templateId, a -> { } );
       assertEquals( List.of(), DocumentSaveTest.diff( DocumentSaveTest.doc( likeReportDesigner( template, templateId ) ), DocumentSaveTest.doc( made ) ), id );
       MasterReport r = DocumentIO.parse( made );
-      assertEquals( "Sales", r.getName(), id );
+      assertEquals( DocumentIO.parse( sales ).getName(), r.getName(), "the report keeps its name: " + id );
       assertEquals( List.of( "other", "sales" ), List.copyOf( new java.util.TreeSet<>( ReportData.queryNames( r ) ) ), "the report keeps its data: " + id );
     }
   }
