@@ -150,14 +150,14 @@ public class QuickResource {
         return Answer.error( 404, "This report has no Quick settings that can be used" );
       }
       ObjectNode out = Json.MAPPER.createObjectNode();
-      out.set( "settings", withQuery ? QuickSettings.full( report, o.settings ) : o.settings.deepCopy() );
+      out.set( "settings", withQuery ? QuickExec.with( QuickSettings.full( report, o.settings ) ) : o.settings.deepCopy() );
       return new Answer( 200, out );
     } );
   }
 
   /**
-   * The Quick settings of a .prpt a reader may open, with the query saved in it, for the server to run (a saved
- * query's rows, CWBA-706; never sent to the browser); refused as the endpoint
+   * The Quick settings of a .prpt a reader may open, with the query saved in it and the exec worked out from them
+   * ({@link QuickExec}), for the server to run (a saved query's rows, CWBA-706; never sent to the browser); refused as the endpoint
    * refuses: a {@link SecurityException} without access, a {@link Json.BadRequest} otherwise.
    */
   public static JsonNode readableSettings( String path ) {
