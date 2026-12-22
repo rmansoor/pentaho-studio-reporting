@@ -63,6 +63,11 @@ final class ImageValues {
     }
   }
 
+  /** Whether a value is the reader's mark for an image embedded in the report ({"$embedded": name}). */
+  static boolean embedded( JsonNode v ) {
+    return v != null && v.isObject() && v.size() == 1 && v.has( DocumentReader.EMBEDDED );
+  }
+
   /** Whether the designer may set or replace this value as an image (a missing value counts). */
   static boolean editable( JsonNode v ) {
     return v == null || v.isTextual() || ( v.isObject() && v.size() == 1 && ( v.has( EMBED ) || v.path( RESOURCE ).isTextual() ) );
@@ -217,6 +222,32 @@ final class ImageValues {
   private static Object embed( MasterReport report, JsonNode n, String where ) {
     String mime = n.path( "mimeType" ).asText().toLowerCase( Locale.ROOT );
     String ext = EXTENSIONS.get( mime );
+    byte[] bytes = image( n, where );
+    String name = n.path( "name" ).asText();
+    Map<LoaderParameterKey, Object> params = new HashMap<>();
+    params.put( ClassicEngineFactoryParameters.EMBED, "true" );
+    params.put( ClassicEngineFactoryParameters.MIME_TYPE, mime );
+    params.put( ClassicEngineFactoryParameters.PATTERN, "resources/image{0}" + ext );
+    params.put( ClassicEngineFactoryParameters.ORIGINAL_VALUE, name.isBlank() ? "image" + ext : name.replaceAll( "[\\\\/]", "_" ) );
+    try {
+      return report.getResourceManager().createKey( bytes, params );
+    } catch ( Exception ex ) {
+      throw new Refused( where + ": the image couldn't be embedded" );
+    }
+  }
+
+  /** The extension of an image type that can be embedded ({@code .png}, {@code .jpg}, {@code .gif}), or null. */
+  static String extension( String mimeType ) {
+    return mimeType == null ? null : EXTENSIONS.get( mimeType.toLowerCase( Locale.ROOT ) );
+  }
+
+  /**
+   * The bytes of an uploaded image ({"name", "mimeType", "data"}), once they are a PNG, JPEG or GIF of the type they
+   * claim, within {@value #MAX_BYTES} bytes and {@value #MAX_PIXELS} pixels; refused otherwise.
+   */
+  static byte[] image( JsonNode n, String where ) {
+    String mime = n.path( "mimeType" ).asText().toLowerCase( Locale.ROOT );
+    String ext = EXTENSIONS.get( mime );
     if ( ext == null ) {
       throw new Refused( where + ": only PNG, JPEG and GIF images can be embedded" );
     }
@@ -240,17 +271,7 @@ final class ImageValues {
     if ( pixels < 0 || pixels > MAX_PIXELS ) {
       throw new Refused( where + ": " + ( pixels < 0 ? "the image can't be read" : "the image is larger than " + MAX_PIXELS / 1_000_000 + " megapixels" ) );
     }
-    String name = n.path( "name" ).asText();
-    Map<LoaderParameterKey, Object> params = new HashMap<>();
-    params.put( ClassicEngineFactoryParameters.EMBED, "true" );
-    params.put( ClassicEngineFactoryParameters.MIME_TYPE, mime );
-    params.put( ClassicEngineFactoryParameters.PATTERN, "resources/image{0}" + ext );
-    params.put( ClassicEngineFactoryParameters.ORIGINAL_VALUE, name.isBlank() ? "image" + ext : name.replaceAll( "[\\\\/]", "_" ) );
-    try {
-      return report.getResourceManager().createKey( bytes, params );
-    } catch ( Exception ex ) {
-      throw new Refused( where + ": the image couldn't be embedded" );
-    }
+    return bytes;
   }
 
   /** The most pixels an embedded image may have: a small file can decode to gigabytes (review of #41). */

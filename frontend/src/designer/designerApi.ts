@@ -136,6 +136,8 @@ export interface DesignerDocument {
   report: DesignerElement;
   parameters: ReportParameter[];
   bundle: { path: string; mimeType: string }[];
+  /** RD-10.2: the report's own files (images, resource bundles); see resources.ts. */
+  resources?: import('./resources').BundleFile[];
   opaqueValues: number;
   /** RD-2.6: the report's properties and encodings (ReportSettings on the server). */
   properties?: import('./reportSettings').ReportProperties;

@@ -1,0 +1,147 @@
+import { useRef, useState } from 'react';
+import { FileImage, FileText, FolderOpen, Replace, Trash2, Upload } from 'lucide-react';
+import { FileDialog } from '@studio/common/components/FileDialog';
+import { Button, Modal, toast } from '@studio/common/components/ui';
+import { downloadUrl, type DesignerDocument } from './designerApi';
+import type { Edited, Op } from './ops';
+import { CORE } from './paletteModel';
+import {
+  MAX_FILES, embeddedImages, fileName, freePath, isBundle, isImage, sizeText, upload, usersOf, withFile, type BundleFile,
+} from './resources';
+
+/**
+ * The report's files (RD-10.2, CWBA-268), as Report Designer's resource list: images and resource bundles saved
+ * inside the report. Files can be uploaded, taken from the repository (images), replaced and deleted; images embedded
+ * in one element each are listed too and replaced there. Each change is an undo step; the next save sends it.
+ */
+export function ResourcesDialog({ open, doc, edit, onClose }: {
+  open: boolean; doc: DesignerDocument; edit: (op: Op) => Edited; onClose: () => void;
+}) {
+  const files = doc.resources ?? [];
+  const embedded = embeddedImages(doc);
+  const [fromRepo, setFromRepo] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const pick = useRef<HTMLInputElement>(null);
+  /** What the open file picker is for: a new file, a file's path, or an element's embedded image. */
+  const target = useRef<{ path?: string; element?: string }>({});
+
+  const setFiles = (next: BundleFile[]) => edit({ kind: 'resources', resources: next });
+
+  const add = async (blob: Blob, name: string, path?: string) => {
+    setBusy(true);
+    try {
+      const r = await upload(blob, name, path);
+      if ('error' in r) return toast(r.error, 'error');
+      if (!path && files.length >= MAX_FILES) return toast(`A report can have at most ${MAX_FILES} files`, 'error');
+      const f = path ? r : { ...r, path: freePath(files, r.path) };
+      if (setFiles(withFile(files, f)) !== false) toast(path ? `Replaced ${fileName(f.path)}` : `Added ${fileName(f.path)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const replaceEmbedded = async (id: string, file: File) => {
+    setBusy(true);
+    try {
+      const r = await upload(file, file.name);
+      if ('error' in r || !isImage(r)) return toast('error' in r ? r.error : 'Choose a PNG, JPEG or GIF image', 'error');
+      edit({ kind: 'attribute', id, ns: CORE, name: 'value', value: { $embed: r.$embed! } });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const chosen = (file: File | undefined) => {
+    const t = target.current;
+    target.current = {};
+    if (!file) return;
+    if (t.element) void replaceEmbedded(t.element, file);
+    else void add(file, file.name, t.path);
+  };
+
+  const choose = (t: { path?: string; element?: string }, accept: string) => {
+    target.current = t;
+    if (pick.current) {
+      pick.current.accept = accept;
+      pick.current.value = '';
+      pick.current.click();
+    }
+  };
+
+  const fromRepository = async (path: string) => {
+    setFromRepo(false);
+    try {
+      const res = await fetch(downloadUrl(path), { credentials: 'same-origin' });
+      if (!res.ok) return toast(res.status === 403 || res.status === 404 ? `You can't read ${path}` : `${path} couldn't be read`, 'error');
+      await add(await res.blob(), fileName(path));
+    } catch {
+      toast(`${path} couldn't be read`, 'error');
+    }
+  };
+
+  const remove = (f: BundleFile) => {
+    if (setFiles(files.filter((x) => x !== f)) !== false) toast(`Deleted ${fileName(f.path)}`);
+  };
+
+  return (
+    <Modal open={open} onOpenChange={(o) => { if (!o) onClose(); }} title="Report files" width={640}
+      description="Images and resource bundles saved inside the report. Changes are saved with the report."
+      footer={<Button onClick={onClose}>Done</Button>}>
+      <input ref={pick} type="file" hidden aria-label="Choose a file" onChange={(e) => chosen(e.target.files?.[0])} />
+      <div className="mb-3 flex gap-2">
+        <Button size="sm" disabled={busy} onClick={() => choose({}, 'image/png,image/jpeg,image/gif,.properties')}><Upload size={14} /> Upload a file…</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setFromRepo(true)}><FolderOpen size={14} /> Image from the repository…</Button>
+      </div>
+      {files.length === 0 ? (
+        <p className="mb-3 text-sm text-ink-soft">This report has no files of its own yet.</p>
+      ) : (
+        <table className="mb-3 w-full text-sm" aria-label="Report files">
+          <thead><tr className="text-left text-xs text-ink-soft"><th className="py-1">Name</th><th>Size</th><th>Used by</th><th /></tr></thead>
+          <tbody>
+            {files.map((f) => {
+              const users = usersOf(doc, f, files);
+              const editable = isImage(f) || isBundle(f);
+              return (
+                <tr key={f.path} className="border-t border-line">
+                  <td className="py-1.5">
+                    <span className="flex items-center gap-1.5">
+                      {isImage(f) ? <FileImage size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
+                      <span title={f.path}>{f.path}</span>
+                      {f.$embed && <span className="rounded bg-sunken px-1 text-[11px] text-ink-soft">not saved yet</span>}
+                    </span>
+                  </td>
+                  <td className="text-ink-soft">{sizeText(f.size)}</td>
+                  <td className="text-ink-soft">{users.length ? users.join(', ') : '—'}</td>
+                  <td className="whitespace-nowrap text-right">
+                    <Button size="sm" variant="ghost" disabled={busy || !editable} aria-label={`Replace ${f.path}`}
+                      title={editable ? undefined : 'Only images and resource bundles can be replaced on the web'}
+                      onClick={() => choose({ path: f.path }, isBundle(f) ? '.properties' : 'image/png,image/jpeg,image/gif')}><Replace size={14} /></Button>
+                    <Button size="sm" variant="ghost" disabled={busy || users.length > 0} aria-label={`Delete ${f.path}`}
+                      title={users.length ? `Used by ${users.join(', ')}` : undefined} onClick={() => remove(f)}><Trash2 size={14} /></Button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {embedded.length > 0 && (
+        <>
+          <h3 className="mb-1 text-xs font-semibold text-ink-soft">Images embedded in an element</h3>
+          <ul aria-label="Embedded images" className="text-sm">
+            {embedded.map((m) => (
+              <li key={m.id} className="flex items-center gap-2 border-t border-line py-1.5">
+                <FileImage size={14} aria-hidden="true" />
+                <span className="flex-1">{m.label}: {m.name}{m.pending && <span className="ml-1.5 rounded bg-sunken px-1 text-[11px] text-ink-soft">not saved yet</span>}</span>
+                <Button size="sm" variant="ghost" disabled={busy} aria-label={`Replace the image of ${m.label}`}
+                  onClick={() => choose({ element: m.id }, 'image/png,image/jpeg,image/gif')}><Replace size={14} /> Replace</Button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <FileDialog open={fromRepo} onOpenChange={setFromRepo} mode="open" extensions={['png', 'jpg', 'jpeg', 'gif']}
+        title="Add an image from the repository" openLabel="Add" onChoose={(p) => void fromRepository(p)} />
+    </Modal>
+  );
+}

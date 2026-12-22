@@ -179,6 +179,7 @@ export class SavedIds {
         return op.report ? { ...op, report: this.id(op.report) } : op;
       case 'parameters':
       case 'property':
+      case 'resources':
         return op;
       default:
         return { ...op, id: this.id(op.id) };

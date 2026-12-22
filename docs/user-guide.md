@@ -313,6 +313,25 @@ server, embed them. Alternatively, an administrator can list the hosts images ma
 property `studio.reporting.designer.imageHosts`, for example `-Dstudio.reporting.designer.imageHosts=*.corp.example,cdn.example.com`.
 Only the listed hosts are then accepted, and they're trusted even on a private network.
 
+An image can also be one of the **report's files** (below), which several elements can share. To replace an image
+embedded in an element, open **Files…** and choose **Replace** next to the element.
+
+### Report files in the web Report Designer
+
+**Files…** in the toolbar lists the files saved inside the report, as Report Designer keeps them: images and resource
+bundles (`.properties` files, which resource labels read their texts from).
+
+- **Upload a file…** adds a PNG, JPEG or GIF image (up to 5 MB) or a resource bundle (up to 1 MB). Images go into the
+  report's `images/` folder; a resource bundle keeps its name, such as `Texts.properties` or `Texts_de.properties`.
+- **Image from the repository…** copies an image you can read in the repository into the report. Later changes to the
+  repository file don't change the copy.
+- **Replace** gives a file new contents under the same name; every element that uses it shows the new one.
+- **Delete** removes a file. A file that an element still uses can't be deleted; the list says which elements use it.
+  A resource bundle's last file can't be deleted while a resource label reads that bundle.
+- Images embedded in a single element are listed too, and can be replaced there.
+
+Changes are saved with the report, and each one can be undone. Other kinds of files in a report made with Report
+Designer are kept as they are and can be deleted, but not replaced, on the web.
 ### Templates in the web Report Designer
 
 **New › Report › From a template** starts a report from a finished look: Report Designer's four templates (Cobalt,
