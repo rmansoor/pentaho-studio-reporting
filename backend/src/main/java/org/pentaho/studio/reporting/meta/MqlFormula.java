@@ -39,8 +39,13 @@ public final class MqlFormula {
    * the metadata layer puts it in SQL HAVING, with the query grouped by the other selected columns.
    */
   public static String ref( String categoryId, String columnId, String aggregation ) {
+    return ref( categoryId, columnId, aggregation, false );
+  }
+
+  /** @param nameNone whether NONE is written out ({@code [cat.col.NONE]}, each row's value: CWBA-529) or left off */
+  public static String ref( String categoryId, String columnId, String aggregation, boolean nameNone ) {
     String plain = ref( categoryId, columnId );
-    if ( aggregation == null || "NONE".equals( aggregation ) ) {
+    if ( aggregation == null || "NONE".equals( aggregation ) && !nameNone ) {
       return plain;
     }
     return plain.substring( 0, plain.length() - 1 ) + "." + aggregation + "]";
