@@ -1084,10 +1084,25 @@ public class ReportCompiler {
    * Same rule as {@code shownSummary} in pentaho-studio-common's reportModel.ts.
    */
   public static String shownSummary( JsonNode c ) {
+    if ( exactTotal( c ) ) {
+      // the database's figure (CWBA-522): the engine's own functions would count or average the rows' values
+      return "NONE";
+    }
     String summary = Json.text( c, "summary", "NONE" );
     String aggregation = Json.text( c, "aggregation", "NONE" );
     boolean adds = "SUM".equals( summary ) || "AVERAGE".equals( summary );
     return !adds || List.of( "NONE", "SUM", "COUNT", "" ).contains( aggregation ) ? summary : "NONE";
+  }
+
+  /**
+   * Whether a column's totals are the database's own figure over each group's rows (CWBA-522): an average or a
+   * distinct count whose summary is the same aggregation. Same rule as {@code exactTotal} in reportModel.ts. The
+   * engine doesn't make them yet, so it shows none ({@link #shownSummary}).
+   */
+  public static boolean exactTotal( JsonNode c ) {
+    String aggregation = Json.text( c, "aggregation", "NONE" );
+    return !c.hasNonNull( "calc" ) && ( "AVERAGE".equals( aggregation ) || "COUNT_DISTINCT".equals( aggregation ) )
+      && aggregation.equals( Json.text( c, "summary", "NONE" ) );
   }
 
   static Class<?> summaryFunction( String summary ) {

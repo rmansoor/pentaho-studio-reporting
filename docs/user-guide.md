@@ -52,6 +52,13 @@ Each column's menu sets its **Aggregation** (sum, average, count, count distinct
 group and report level. It can also add a calculation: running total, % of group or report total, rank, or the
 difference from the previous row.
 
+An averaged or distinct-counted column has no total made from the report's rows, because adding up or averaging
+averages gives a wrong figure. Set its summary to the same aggregation (**Average** for an average, **Count distinct**
+for a distinct count) to show the database's own figure over all the rows each group covers. The report asks the
+database once per group level and once for the grand total. The totals stay empty when the report's rows were cut
+short, when a filter compares an aggregated value, or for SQL and MDX sources, whose columns aren't aggregated.
+PDF, Excel and CSV exports don't show these totals yet.
+
 The status bar shows the row count and how long the query took. **View query** shows the query that runs, for
 people who know MQL.
 
