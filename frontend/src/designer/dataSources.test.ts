@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import { apply } from './ops';
-import { CDA_CLASS, EXTERNAL_CLASS, OLAP4J_CLASS, SEQUENCE_CLASS, cdaIdReason, cdaPathReason, newCdaSource, newExternalSource, newOlap4jSource, newSequenceSource, sequenceReason, MDX_CLASS, PMD_CLASS, PDI_CLASS, newPdiSource, pdiPathReason, TABLE_CLASS, XML_CLASS, newXmlSource, xmlPathReason, newTableSource, tableReason, isStarterTable, valueReason, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
+import { SCRIPT_CLASS, newScriptSource, scriptReason, CDA_CLASS, EXTERNAL_CLASS, OLAP4J_CLASS, SEQUENCE_CLASS, cdaIdReason, cdaPathReason, newCdaSource, newExternalSource, newOlap4jSource, newSequenceSource, sequenceReason, MDX_CLASS, PMD_CLASS, PDI_CLASS, newPdiSource, pdiPathReason, TABLE_CLASS, XML_CLASS, newXmlSource, xmlPathReason, newTableSource, tableReason, isStarterTable, valueReason, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
 
 const sql: DataSource = { id: 'd0', class: 'SQLReportDataFactory', label: 'JDBC', queries: ['Query 1', 'TerritoryList'], editable: true, readOnly: null };
 const script: DataSource = { id: 'd1', class: 'ScriptableDataFactory', label: 'Scripting', queries: ['s'], editable: false, readOnly: 'Runs a script' };
@@ -311,5 +311,16 @@ describe('sequence, CDA, external and olap4j data sources (RD-13.3)', () => {
     expect(o.class).toBe(OLAP4J_CLASS.banded);
     expect(o.mdx).toMatchObject({ family: 'olap4j', catalog: 'SteelWheels', serverMade: true });
     expect(withMode(o, 'denormalized').class).toBe(OLAP4J_CLASS.denormalized);
+  });
+});
+
+describe('scriptable data sources (RD-13.4)', () => {
+  it('adds one in JavaScript and checks the language', () => {
+    const s = newScriptSource(['Query 1']);
+    expect(s.class).toBe(SCRIPT_CLASS);
+    expect(s.script?.queries['Query 2']).toBe('');
+    expect(scriptReason(s.script!)).toBeNull();
+    expect(scriptReason({ ...s.script!, language: 'beanshell' })).not.toBeNull();
+    expect(scriptReason({ ...s.script!, language: 'groovy', init: 'x'.repeat(100001) })).not.toBeNull();
   });
 });

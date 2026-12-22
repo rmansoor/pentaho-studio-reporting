@@ -290,6 +290,19 @@ path of that file (for example `/public/Steel Wheels/customer.xml`) to run it he
   settings aren't typed in. Its MDX is edited and run like a Mondrian source's. Other olap4j sources from Report
   Designer are shown read-only.
 
+### Scriptable data sources in the web Report Designer
+
+A **scriptable** data source makes its rows with a script. Scripts run inside the server, so they are off by default:
+
+- **Allowing scripting** is done on the server only. An administrator with access to the server's files puts
+  `scripting.json` holding `{"enabled": true}` in `pentaho-solutions/system/studio-reporting-settings`, next to the
+  approved data sources. Nothing on the web changes it; any other content, or no file, means off.
+- **While scripting is off**, a report's scriptable source is shown read-only and kept exactly as it is when the report
+  is saved. The report still runs as before when viewed.
+- **While scripting is allowed**, administrators (only) see **+ Script** and the edit button: the language
+  (JavaScript or Groovy), each query's script, and the start and end scripts.
+- The web designer never runs a script, not even while scripting is allowed: preview such a report in Report Designer.
+
 ### Charts in the web Report Designer
 
 **To add a chart**, select a band and click **Chart** in the palette, or drag it onto a band. The report header or footer,

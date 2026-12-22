@@ -328,6 +328,11 @@ public final class DocumentReader {
       editable = false;
       readOnly = SequenceSources.READ_ONLY;
     }
+    // RD-13.4: a scriptable source, changed by administrators only while scripting is allowed
+    if ( ScriptSources.handles( df ) ) {
+      editable = ScriptSources.mayEdit();
+      readOnly = editable ? null : ScriptSources.reason();
+    }
     if ( CdaSources.handles( df ) && !ReportData.editable( df ) ) {
       editable = false;
       readOnly = CdaSources.REMOTE;
@@ -350,6 +355,9 @@ public final class DocumentReader {
     }
     if ( CdaSources.handles( df ) ) {
       n.set( "cda", CdaSources.read( (org.pentaho.reporting.engine.classic.extensions.datasources.cda.CdaDataFactory) df ) );
+    }
+    if ( ScriptSources.handles( df ) ) {
+      n.set( "script", ScriptSources.read( (org.pentaho.reporting.engine.classic.extensions.datasources.scriptable.ScriptableDataFactory) df ) );
     }
     if ( df instanceof org.pentaho.reporting.engine.classic.core.ExternalDataFactory ) {
       n.put( "external", true );

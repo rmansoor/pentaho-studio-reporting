@@ -489,3 +489,22 @@ export function newOlap4jSource(catalog: string, taken: string[]): DataSource {
     mdx: { family: 'olap4j', mode: 'banded', catalog, connection: 'jdbc', texts: { [q]: '' }, scripts: {}, globalScript: null, serverMade: true },
   };
 }
+
+/** RD-13.4: the scriptable data source; JavaScript or Groovy when edited on the web. */
+export const SCRIPT_CLASS = 'org.pentaho.reporting.engine.classic.extensions.datasources.scriptable.ScriptableDataFactory';
+export const SCRIPT_LANGUAGES = ['javascript', 'groovy'] as const;
+export const MAX_SCRIPT = 100000;
+
+/** A new scriptable data source with one empty query script. */
+export function newScriptSource(taken: string[]): DataSource {
+  const q = firstFree(taken);
+  return { id: newId(), class: SCRIPT_CLASS, label: 'Scriptable', queries: [q], editable: true, readOnly: null,
+    script: { language: 'javascript', init: null, shutdown: null, queries: { [q]: '' } } };
+}
+
+/** Why a scriptable source's edits aren't kept (as the server checks them), or null. */
+export function scriptReason(s: { language: string | null; init: string | null; shutdown: string | null; queries: Record<string, string> }): string | null {
+  if (!SCRIPT_LANGUAGES.includes((s.language ?? '').toLowerCase() as typeof SCRIPT_LANGUAGES[number])) return 'Choose JavaScript or Groovy.';
+  for (const t of [s.init, s.shutdown, ...Object.values(s.queries)]) if ((t ?? '').length > MAX_SCRIPT) return `A script is at most ${MAX_SCRIPT.toLocaleString('en')} characters.`;
+  return null;
+}

@@ -49,6 +49,8 @@ public class SourcesResource {
       out.put( "admin", admin );
       // "author": may write report queries (the Write Report Queries permission, not content creation)
       out.put( "author", Access.canWriteQueries() );
+      // RD-13.4: administrators add scriptable sources only while scripting is allowed on the server
+      out.put( "scripting", admin && org.pentaho.studio.reporting.designer.ScriptSources.allowed() );
       if ( admin && SourceRegistry.ignoredLegacy() != null ) {
         out.put( "notice", SourceRegistry.ignoredLegacy() );
       }
