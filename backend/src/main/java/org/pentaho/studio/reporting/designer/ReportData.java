@@ -37,14 +37,16 @@ final class ReportData {
   /** Whether the queries of a data source type can be changed on the web. */
   static boolean editable( String className ) {
     return DesignerFields.QUERYABLE.contains( className ) || XmlSources.TYPE.equals( className ) || KettleSources.TYPE.equals( className )
-      || SequenceSources.TYPE.equals( className ) || CdaSources.TYPE.equals( className ) || EXTERNAL.equals( className );
+      || SequenceSources.TYPE.equals( className ) || CdaSources.TYPE.equals( className ) || EXTERNAL.equals( className )
+      || ScriptSources.TYPE.equals( className );
   }
 
   /** Whether this data source's queries can be changed on the web (RD-13.1: a PDI source of transformation files only). */
   static boolean editable( DataFactory d ) {
     return editable( d.getClass().getName() ) && ( !KettleSources.handles( d ) || KettleSources.filesOnly( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) d ) )
       && ( !SequenceSources.handles( d ) || SequenceSources.allKnown( (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sequence.SequenceDataFactory) d ) )
-      && ( !CdaSources.handles( d ) || !CdaSources.remote( (org.pentaho.reporting.engine.classic.extensions.datasources.cda.CdaDataFactory) d ) );
+      && ( !CdaSources.handles( d ) || !CdaSources.remote( (org.pentaho.reporting.engine.classic.extensions.datasources.cda.CdaDataFactory) d ) )
+      && ( !ScriptSources.handles( d ) || ScriptSources.mayEdit() );
   }
 
   /** The report's own data sources (not copies) in the order the document lists them (d0, d1, …). */
@@ -137,11 +139,12 @@ final class ReportData {
       boolean seqNew = SequenceSources.TYPE.equals( cls );
       boolean cdaNew = CdaSources.TYPE.equals( cls );
       boolean extNew = EXTERNAL.equals( cls );
-      if ( sid.startsWith( DocumentApplier.NEW ) && ( seqNew || cdaNew || extNew ) ) {
+      boolean scriptNew = ScriptSources.TYPE.equals( cls );
+      if ( sid.startsWith( DocumentApplier.NEW ) && ( seqNew || cdaNew || extNew || scriptNew ) ) {
         if ( added.size() >= 20 ) {
           throw new DocumentApplier.Refused( id + ": at most 20 data sources can be added at once" );
         }
-        added.add( seqNew ? SequenceSources.create( id, a ) : cdaNew ? CdaSources.create( id, a ) : external( id, a ) );
+        added.add( seqNew ? SequenceSources.create( id, a ) : cdaNew ? CdaSources.create( id, a ) : scriptNew ? ScriptSources.create( id, a ) : external( id, a ) );
         changes++;
         continue;
       }
@@ -178,6 +181,10 @@ final class ReportData {
       if ( KettleSources.handles( d ) && !Objects.equals( before.get( i ), a ) ) {
         KettleSources.requireAdmin( id );
       }
+      // RD-13.4: only administrators change a scriptable source, and only while scripting is allowed
+      if ( ScriptSources.handles( d ) && !Objects.equals( before.get( i ), a ) ) {
+        ScriptSources.require( id );
+      }
       int renamed = queries( id, d, before.get( i ), a );
       changes += renamed;
       if ( KettleSources.handles( d ) ) {
@@ -193,6 +200,10 @@ final class ReportData {
       if ( SequenceSources.handles( d ) ) {
         changes += SequenceSources.apply( id, (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sequence.SequenceDataFactory) d,
           before.get( i ).path( "sequence" ), a.path( "sequence" ) );
+      }
+      if ( ScriptSources.handles( d ) ) {
+        changes += ScriptSources.apply( id, (org.pentaho.reporting.engine.classic.extensions.datasources.scriptable.ScriptableDataFactory) d,
+          before.get( i ).path( "script" ), a.path( "script" ) );
       }
       if ( CdaSources.handles( d ) ) {
         changes += CdaSources.apply( id, (org.pentaho.reporting.engine.classic.extensions.datasources.cda.CdaDataFactory) d, before.get( i ).path( "cda" ), a.path( "cda" ) );
@@ -329,6 +340,9 @@ final class ReportData {
     if ( KettleSources.handles( d ) ) {
       return new Object[] { ( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) d ).getQuery( q ) };
     }
+    if ( ScriptSources.handles( d ) ) {
+      return new Object[] { ( (org.pentaho.reporting.engine.classic.extensions.datasources.scriptable.ScriptableDataFactory) d ).getQuery( q ) };
+    }
     if ( SequenceSources.handles( d ) ) {
       return new Object[] { ( (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sequence.SequenceDataFactory) d ).getSequence( q ) };
     }
@@ -347,6 +361,10 @@ final class ReportData {
     if ( KettleSources.handles( d ) ) {
       ( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) d ).setQuery( q, v == null ? KettleSources.placeholder()
         : (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleTransformationProducer) v[ 0 ] );
+      return;
+    }
+    if ( ScriptSources.handles( d ) ) {
+      ( (org.pentaho.reporting.engine.classic.extensions.datasources.scriptable.ScriptableDataFactory) d ).setQuery( q, v == null || v[ 0 ] == null ? "" : (String) v[ 0 ] );
       return;
     }
     if ( SequenceSources.handles( d ) ) {
@@ -390,6 +408,10 @@ final class ReportData {
     }
     if ( XmlSources.handles( d ) ) {
       ( (org.pentaho.reporting.engine.classic.extensions.datasources.xpath.XPathDataFactory) d ).setQuery( q, null, false );
+      return;
+    }
+    if ( ScriptSources.handles( d ) ) {
+      ( (org.pentaho.reporting.engine.classic.extensions.datasources.scriptable.ScriptableDataFactory) d ).setQuery( q, null );
       return;
     }
     if ( SequenceSources.handles( d ) ) {

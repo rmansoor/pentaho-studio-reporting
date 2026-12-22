@@ -14,6 +14,7 @@ import { XmlEditor } from './XmlEditor';
 import { PdiEditor } from './PdiEditor';
 import { SequenceEditor } from './SequenceEditor';
 import { CdaEditor } from './CdaEditor';
+import { ScriptEditor } from './ScriptEditor';
 import { sourcesApi } from '@studio/common/lib/api';
 
 /**
@@ -48,8 +49,11 @@ export function DataSourcesPanel({ doc, stored, edit }: {
   /** RD-13.3: the sequence and CDA editors' sources ('new' for a new one). */
   const [editingSequence, setEditingSequence] = useState<string | null>(null);
   const [editingCda, setEditingCda] = useState<string | null>(null);
+  /** RD-13.4: the scriptable editor's source; administrators, while scripting is allowed. */
+  const [editingScript, setEditingScript] = useState<string | null>(null);
   const access = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, staleTime: 60_000 });
   const admin = !!access.data?.admin;
+  const scripting = admin && !!(access.data as { scripting?: boolean } | undefined)?.scripting;
   const run = (make: () => Op) => {
     try {
       edit(make());
@@ -75,6 +79,7 @@ export function DataSourcesPanel({ doc, stored, edit }: {
         <button aria-label="Add a sequence data source" title="Add generated rows: numbers, true and false, or a parameter's values" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingSequence('new')}>+ Sequence</button>
         <button aria-label="Add a CDA data source" title="Add a CDA file's queries, run by this server's CDA plugin" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingCda('new')}>+ CDA</button>
         <button aria-label="Add an external data source" title="Add a data source whose table the caller hands over (no queries of its own)" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => run(() => sqlEditOp(r, newExternalSource(), {}))}>+ External</button>
+        {scripting && <button aria-label="Add a scriptable data source" title="Add a scriptable data source (administrators, while scripting is allowed)" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingScript('new')}>+ Script</button>}
         {admin && <button aria-label="Add a PDI data source" title="Add a PDI transformation data source (administrators)" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingPdi('new')}>+ PDI</button>}
       </h3>
       {sources.length === 0 && <p className="text-xs text-ink-faint">None. Add an SQL, Metadata, OLAP, XML or table data source.</p>}
@@ -90,6 +95,10 @@ export function DataSourcesPanel({ doc, stored, edit }: {
             {s.sequence && s.editable && (
               <button aria-label={`Edit the sequences of ${s.label}`} title="Edit the generated rows" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
                 onClick={() => setEditingSequence(s.id)}><FileCode2 size={13} /></button>
+            )}
+            {s.script && s.editable && (
+              <button aria-label={`Edit the scripts of ${s.label}`} title="Edit the scripts" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
+                onClick={() => setEditingScript(s.id)}><FileCode2 size={13} /></button>
             )}
             {s.cda && (
               <button aria-label={`Edit the CDA queries of ${s.label}`} title="Edit the CDA file and queries" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
@@ -163,6 +172,7 @@ export function DataSourcesPanel({ doc, stored, edit }: {
         </div>
       ))}
       <SequenceEditor doc={doc} sourceId={editingSequence} edit={edit} onClose={() => setEditingSequence(null)} />
+      <ScriptEditor doc={doc} sourceId={editingScript} edit={edit} onClose={() => setEditingScript(null)} />
       <CdaEditor doc={doc} sourceId={editingCda} edit={edit} onClose={() => setEditingCda(null)} />
       <PdiEditor doc={doc} sourceId={editingPdi} edit={edit} onClose={() => setEditingPdi(null)} />
       <XmlEditor doc={doc} sourceId={editingXml} edit={edit} onClose={() => setEditingXml(null)} />

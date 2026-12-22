@@ -355,6 +355,16 @@ export interface DataSource {
   cda?: CdaSource;
   /** RD-13.3: an external data source (its table is handed over by the caller; no queries of its own). */
   external?: boolean;
+  /** RD-13.4: a scriptable data source's language and scripts (administrators edit them while scripting is allowed). */
+  script?: ScriptSource;
+}
+
+/** RD-13.4: the scripts of a scriptable data source: its language, start and end scripts, and one script per query. */
+export interface ScriptSource {
+  language: string | null;
+  init: string | null;
+  shutdown: string | null;
+  queries: Record<string, string>;
 }
 
 /** RD-13.3: a generated sequence: numbers, true and false, or an array parameter's values; other kinds are read-only. */
