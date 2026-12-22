@@ -1,0 +1,97 @@
+import { useQuery } from '@tanstack/react-query';
+import { Database, FileText, LayoutTemplate, Table2 } from 'lucide-react';
+import { useState } from 'react';
+import { FileDialog } from '@studio/common/components/FileDialog';
+import { Button, ErrorBox, Modal, Spinner, cx, toast } from '@studio/common/components/ui';
+import { metaApi, sourcesApi } from '@studio/common/lib/api';
+import type { ModelRef, ReportSource } from '@studio/common/lib/types';
+import { newReport } from '@studio/common/report/reportModel';
+import { SourceDialog } from '../report/SourceDialog';
+import { designerApi, type DataSource } from './designerApi';
+import { newMqlSource } from './dataSources';
+import { quickApi } from './quickApi';
+
+type Kind = 'quick' | 'blank';
+type Data = { model: ModelRef } | { source: ReportSource } | null;
+
+/**
+ * New › Report (CWBA-383, screen 1b): how to start, and on which data. "Quick report" makes the .prpt from Quick's
+ * settings on the server, so it opens in Quick; "Blank canvas" is today's new report, with a Metadata source when a
+ * model is chosen. Either can switch modes later.
+ */
+export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (path: string, data?: DataSource) => void }) {
+  const on = useQuery({ queryKey: ['quickEnabled'], queryFn: () => quickApi.enabled().then((r) => r.enabled, () => false), enabled: open, staleTime: Infinity });
+  const models = useQuery({ queryKey: ['metaModels'], queryFn: metaApi.models, enabled: open });
+  const sources = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, enabled: open });
+  const [kind, setKind] = useState<Kind | null>(null);
+  const [data, setData] = useState<Data>(null);
+  const [queryOpen, setQueryOpen] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const chosen = kind ?? (on.data ? 'quick' : 'blank');
+  const ready = chosen === 'blank' || !!data;
+  const title = data && 'model' in data ? data.model.name : data ? 'Query' : '';
+  const done = () => { setNaming(false); setData(null); setKind(null); onClose(); };
+  const create = async (path: string) => {
+    setNaming(false);
+    try {
+      if (chosen === 'quick' && data) {
+        const name = path.split('/').pop()!.replace(/\.prpt$/i, '');
+        const settings = 'model' in data ? newReport(data.model.domain, data.model.model, data.model.name) : { ...newReport('', '', 'Query'), source: data.source };
+        const r = await quickApi.create(path, { ...settings, title: name });
+        onCreated(r.path);
+      } else {
+        const r = await designerApi.create(path);
+        onCreated(r.path, data && 'model' in data ? newMqlSource(data.model.domain, data.model.model, []) : undefined);
+      }
+      done();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+  const option = (k: Kind, icon: React.ReactNode, name: string, text: string, off?: string) => (
+    <button type="button" role="radio" aria-checked={chosen === k} disabled={!!off} title={off} onClick={() => { setKind(k); if (k === 'blank' && data && 'source' in data) setData(null); }}
+      className={cx('flex flex-1 items-start gap-3 rounded-xl border p-4 text-left', chosen === k ? 'border-accent bg-accent-soft/40' : 'border-line bg-surface hover:border-accent', off && 'cursor-not-allowed opacity-50')}>
+      <span className="mt-0.5 shrink-0 text-accent">{icon}</span>
+      <span><b className="block text-sm">{name}</b><span className="block text-xs text-ink-soft">{off ?? text}</span></span>
+    </button>
+  );
+  return (
+    <>
+      <Modal open={open && !naming && !queryOpen} onOpenChange={(o) => { if (!o) done(); }} title="New report" description="You can switch between Quick and Designer later." width={640}
+        footer={<><Button variant="ghost" onClick={done}>Cancel</Button><Button variant="primary" disabled={!ready} onClick={() => setNaming(true)}>Create report</Button></>}>
+        <div role="radiogroup" aria-label="How to start" className="flex gap-3">
+          {option('quick', <Table2 size={20} />, 'Quick report', 'Choose fields and get a finished table with groups and totals.', on.data === false ? 'Quick reports as .prpt files aren’t turned on on this server.' : undefined)}
+          {option('blank', <LayoutTemplate size={20} />, 'Blank canvas', 'Place texts, fields, charts and images yourself. Good for forms, letters and special layouts.')}
+        </div>
+        <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Data</div>
+        <div role="listbox" aria-label="Data" className="mt-1 grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
+          {chosen === 'blank' && (
+            <button type="button" role="option" aria-selected={data === null} onClick={() => setData(null)} className={cx('flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm', data === null ? 'border-accent bg-accent-soft/40' : 'border-line')}>
+              <FileText size={16} className="text-ink-soft" /> No data yet
+            </button>
+          )}
+          {models.isLoading && <Spinner label="Loading models…" />}
+          {models.error && <ErrorBox error={models.error} />}
+          {models.data?.map((m) => {
+            const sel = !!data && 'model' in data && data.model.domain === m.domain && data.model.model === m.model;
+            return (
+              <button key={`${m.domain}/${m.model}`} type="button" role="option" aria-selected={sel} onClick={() => setData({ model: m })}
+                className={cx('flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm', sel ? 'border-accent bg-accent-soft/40' : 'border-line')}>
+                <Database size={16} className="shrink-0 text-ok" /><span className="min-w-0"><span className="block truncate">{m.name}</span><span className="block truncate text-xs text-ink-soft">{m.description || m.domain}</span></span>
+              </button>
+            );
+          })}
+        </div>
+        {chosen === 'quick' && sources.data?.author && (
+          <div className="mt-2 flex items-center gap-2 text-sm">
+            <Button size="sm" variant="ghost" onClick={() => setQueryOpen(true)}>Report on a query (approved SQL or OLAP source)…</Button>
+            {data && 'source' in data && <span className="text-ink-soft">Query chosen</span>}
+          </div>
+        )}
+        {chosen === 'blank' && <p className="mt-2 text-xs text-ink-soft">SQL queries, cubes and typed-in tables are added in Designer’s Data tab.</p>}
+      </Modal>
+      <SourceDialog open={queryOpen} onClose={() => setQueryOpen(false)} source={null} onSave={(source) => { setQueryOpen(false); setData({ source }); }} />
+      <FileDialog open={naming} onOpenChange={(o) => { if (!o) setNaming(false); }} mode="save" extensions={['prpt']} title="Save the new report" defaultName={`${title || 'New report'}.prpt`} onChoose={(p) => void create(p)} />
+    </>
+  );
+}

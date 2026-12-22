@@ -282,6 +282,20 @@ public final class QuickBase {
 
   /** What Quick makes of the settings. Kept for a while: every call of the Designer needs it, and it may run the query. */
   private static byte[] make( JsonNode settings, MasterReport file, QuickSettings.Opened o ) throws Exception {
+    return make( settings, o.settings == null || o.edits.dataChanged() ? Json.MAPPER.createObjectNode() : QuickSettings.full( file, o.settings ) );
+  }
+
+  /**
+   * A new report from Quick settings alone (CWBA-383, New › Report): made the way a Quick change makes it, with no file
+   * whose query or hand edits count. Nothing is saved here.
+   */
+  static byte[] fresh( JsonNode settings ) throws Exception {
+    on();
+    return make( settings, Json.MAPPER.createObjectNode() );
+  }
+
+  /** @param own the query the report has now ({} for none): without the right to write queries, only it may run */
+  private static byte[] make( JsonNode settings, JsonNode own ) throws Exception {
     if ( !settings.path( "exec" ).isObject() ) {
       // without it, calculated columns and filters would silently be left out
       throw new DocumentApplier.Refused( "The Quick settings need their exec, as a Quick report has it" );
@@ -289,7 +303,6 @@ public final class QuickBase {
     if ( QuickSettings.parse( settings.toString().getBytes( StandardCharsets.UTF_8 ) ) == null ) {
       throw new DocumentApplier.Refused( "The Quick settings are too large, or aren't settings" );
     }
-    JsonNode own = o.settings == null || o.edits.dataChanged() ? Json.MAPPER.createObjectNode() : QuickSettings.full( file, o.settings );
     JsonNode allowed = source( settings, own.path( "source" ), Boolean.TRUE.equals( mayWriteQueries.get() ) );
     String key = DesignerResource.currentUser() + '\n'
       + HexFormat.of().formatHex( MessageDigest.getInstance( "SHA-256" ).digest( allowed.toString().getBytes( StandardCharsets.UTF_8 ) ) );

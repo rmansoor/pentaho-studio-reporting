@@ -4,7 +4,7 @@ import { Activity, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useS
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
 import { ApiError } from '@studio/common/lib/api';
-import { BAND_LABEL, designerApi, designerUrl, downloadUrl, fieldsApi, metadataApi, openFromUrl, readOnlyParts, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
+import { BAND_LABEL, designerApi, designerUrl, downloadUrl, fieldsApi, metadataApi, openFromUrl, readOnlyParts, type DataSource, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
 import { CONTAINERS, History, OpError, inCrosstab, lockedBy, type Op } from './ops';
 import { BandCanvas, type CanvasApi } from './BandCanvas';
 import { StructurePanel, label } from './StructurePanel';
@@ -36,11 +36,15 @@ import { changesData, dataKey, described, editedHere, handEdit, layoutKey, quick
 import { quickApi } from './quickApi';
 import { setOpenQuick } from './quickState';
 import { useQuickChanges } from './useQuickChanges';
+import { NewReportDialog } from './NewReportDialog';
 import { numericField } from './quickFunctions';
 import { SavedIds } from './savedIds';
 import { pathTo, subReportLabel, viewOf } from './subreports';
 
 const QuickEditor = lazy(() => import('./QuickEditor'));
+
+/** A blank canvas made on a model (New › Report): its data source, added as the new report's first edit. */
+const startData = new Map<string, DataSource>();
 
 /**
  * The web Report Designer's shell (RD-0.4, CWBA-226): open .prpt reports in tabs, create a new one, and see each
@@ -53,6 +57,15 @@ export function DesignerApp() {
   const [active, setActive] = useState<string | null>(initial.active);
   const [openDlg, setOpenDlg] = useState(false);
   const [newDlg, setNewDlg] = useState(false);
+  // New › Report in the Helix menu opens the designer with ?new (CWBA-383): the chooser when Quick reports can be
+  // .prpt files, else the welcome page as before
+  const [askNew] = useState(() => new URLSearchParams(window.location.search).has('new'));
+  const quickOn = useQuery({ queryKey: ['quickEnabled'], queryFn: () => quickApi.enabled().then((r) => r.enabled, () => false), enabled: askNew, staleTime: Infinity });
+  const [askedNew, setAskedNew] = useState(false);
+  if (askNew && !askedNew && quickOn.data !== undefined) {
+    setAskedNew(true);
+    if (quickOn.data) setNewDlg(true);
+  }
 
   // the address follows the open tabs (no history entries), so reload and bookmarks reopen them
   useEffect(() => {
@@ -83,10 +96,6 @@ export function DesignerApp() {
     setPaths(rest);
     if (active === p) setActive(rest[Math.max(0, paths.indexOf(p) - 1)] ?? null);
   };
-  const create = (p: string) => {
-    setNewDlg(false);
-    designerApi.create(p).then((r) => open(r.path), (e) => toast((e as Error).message, 'error'));
-  };
 
   return (
     <div className="flex h-full flex-col">
@@ -114,7 +123,7 @@ export function DesignerApp() {
         <p className="text-sm text-ink-soft">To keep the changes, go back to the report and save it first.</p>
       </Modal>
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['prpt']} title="Open a report" onChoose={(p) => { setOpenDlg(false); open(p); }} />
-      <FileDialog open={newDlg} onOpenChange={setNewDlg} mode="save" extensions={['prpt']} title="New report" defaultName="New report.prpt" onChoose={create} />
+      <NewReportDialog open={newDlg} onClose={() => setNewDlg(false)} onCreated={(p, data) => { if (data) startData.set(p, data); open(p); }} />
     </div>
   );
 }
@@ -253,6 +262,13 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
     keeping.current = { ids, done };
     return done;
   };
+  // a blank canvas on a model: the model's data source is its first edit, so the report needs a save like any other
+  useEffect(() => {
+    const src = startData.get(initial.path);
+    if (!src) return;
+    startData.delete(initial.path);
+    edit({ kind: 'data', id: initial.report.id, dataSources: [...(initial.report.dataSources ?? []), src], query: src.queries[0] });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // RD-1.3: the palette, from the engine's metadata (the same for every report, so cached for the session)
   const md = useQuery({ queryKey: ['designerMetadata'], queryFn: ({ signal }) => metadataApi.get(signal), staleTime: Infinity });
   // RD-1.7: copy, cut, paste (where the elements were in their band, as Report Designer pastes), duplicate (10 pt down and right), paste format
