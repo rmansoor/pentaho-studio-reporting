@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Database, FileText, LayoutTemplate, Palette, Table2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, Spinner, cx, toast } from '@studio/common/components/ui';
 import { metaApi, sourcesApi } from '@studio/common/lib/api';
@@ -8,6 +8,7 @@ import type { MetaColumn, ModelRef, ReportSource } from '@studio/common/lib/type
 import { newReport } from '@studio/common/report/reportModel';
 import { columnOf, sourceModel } from '../report/columns';
 import { SourceDialog } from '../report/SourceDialog';
+import { readableModel } from '../report/newOnModel';
 import { designerApi, type DataSource } from './designerApi';
 import { startMqlSource } from './dataSources';
 import { quickApi } from './quickApi';
@@ -21,7 +22,11 @@ type Data = { model: ModelRef } | { source: ReportSource } | null;
  * model is chosen. Either can switch modes later. "From a template" (RD-12.1) starts from one of Report Designer's
  * templates or a template in the repository's templates folder.
  */
-export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (path: string, data?: { source: DataSource; model: string }) => void }) {
+export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
+  open: boolean; onClose: () => void; onCreated: (path: string, data?: { source: DataSource; model: string }) => void;
+  /** The model the address asks for (a link to a new report on a model, CWBA-386); chosen when the user may read it. */
+  wanted?: { domain: string; model: string } | null;
+}) {
   const on = useQuery({ queryKey: ['quickEnabled'], queryFn: () => quickApi.enabled().then((r) => r.enabled, () => false), enabled: open, staleTime: Infinity });
   const models = useQuery({ queryKey: ['metaModels'], queryFn: metaApi.models, enabled: open });
   const sources = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, enabled: open });
@@ -41,6 +46,14 @@ export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; o
   const fields: MetaColumn[] = !data ? [] : 'source' in data ? sourceModel(data.source).categories[0].columns : model.data?.categories.flatMap((c) => c.columns) ?? [];
   const [picked, setPicked] = useState<string[]>([]);
   const pick = (d: Data) => { setData(d); setPicked([]); };
+  const [usedWanted, setUsedWanted] = useState(false);
+  const unavailable = !!wanted && !!models.data && !readableModel(wanted, models.data);
+  useEffect(() => {
+    if (!open || usedWanted || !wanted || !models.data) return;
+    setUsedWanted(true);
+    const m = readableModel(wanted, models.data);
+    if (m) pick({ model: m });
+  }, [open, usedWanted, wanted, models.data]);
   const ready = chosen === 'blank' || (chosen === 'template' ? !!template : !!data && picked.length > 0);
   const title = chosen === 'template' ? templates.data?.templates.find((t) => t.id === template)?.name ?? '' : data && 'model' in data ? data.model.name : data ? 'Query' : '';
   const done = () => { setNaming(false); setData(null); setPicked([]); setKind(null); setTemplate(null); onClose(); };
@@ -98,6 +111,7 @@ export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; o
           </>
         ) : <>
         <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Data</div>
+        {unavailable && <p role="alert" className="mt-1 text-sm text-[#7a5300]">The model {wanted?.model} in {wanted?.domain} isn't one you can report on; choose another.</p>}
         <div role="listbox" aria-label="Data" className="mt-1 grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
           {chosen === 'blank' && (
             <button type="button" role="option" aria-selected={data === null} onClick={() => pick(null)} className={cx('flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm', data === null ? 'border-accent bg-accent-soft/40' : 'border-line')}>
