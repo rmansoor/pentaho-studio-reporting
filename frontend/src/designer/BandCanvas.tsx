@@ -49,7 +49,9 @@ const TITLE_W = 132;
 /** Empty bands still get room for their title and resize handle (Report Designer keeps them visible too). */
 const MIN_BAND_PX = 22;
 
-export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api, onMenu, onOpen }: {
+const NONE: Set<string> = new Set();
+
+export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDrop, settings, api, onMenu, onOpen, onOverlaps }: {
   doc: DesignerDocument;
   /** Whether the document differs from the stored file (the layout then comes from the document). */
   edited: boolean;
@@ -67,6 +69,8 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   onMenu?: (el: DesignerElement, at: { x: number; y: number }) => void;
   /** RD-6.1: a sub-report double-clicked: open it in its own tab. */
   onOpen?: (id: string) => void;
+  /** RD-12.3: the elements drawn over another in their band, whenever the layout changes (the inspections panel). */
+  onOverlaps?: (ids: Set<string>) => void;
   /** RD-1.6: filled with what the Arrange menu calls. */
   api?: MutableRefObject<CanvasApi | null>;
 }) {
@@ -256,7 +260,9 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gesture, placed, scale, snap?.dx, snap?.dy]);
 
-  const overlapping = useMemo(() => (settings.showOverlaps ? overlaps(placed) : new Set<string>()), [placed, settings.showOverlaps]);
+  const allOverlaps = useMemo(() => overlaps(placed), [placed]);
+  const overlapping = settings.showOverlaps ? allOverlaps : NONE;
+  useEffect(() => onOverlaps?.(allOverlaps), [allOverlaps, onOverlaps]);
   const setGuides = (el: DesignerElement, name: string, gs: Guide[]) =>
     edit({ kind: 'attribute', id: el.id, ns: DESIGNER_NS, name, value: formatGuides([...gs].sort((a, b) => a.position - b.position)) });
   const ctx: Ctx = {

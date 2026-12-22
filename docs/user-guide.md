@@ -353,6 +353,21 @@ its key from the data.
 The texts are saved with the report. A file that was written on the web keeps its texts, but loses the comments it
 had. Files you don't change are kept exactly as they were.
 
+### Checking a report in the web Report Designer
+
+The **Checks** tab, next to **Report** and **Data**, lists what will go wrong when the report runs, or what is likely a
+mistake. Click an entry to select its element. The list updates as you edit.
+
+- **Missing fields**: an element shows a field the report doesn't have, a group is by one, or a formula reads one.
+  Fields are compared with the saved report's fields. When some data source's columns can't be listed, fields aren't
+  checked, and the tab says so.
+- **Formulas**: a formula that can't run, with the reason.
+- **Overlapping elements**: elements drawn over another element in the same band.
+- **Deprecated**: element types, settings and functions the engine keeps only for older reports.
+- **Missing files**: an image or other file the report refers to but doesn't hold.
+
+Only the report in the tab is checked. Open a sub-report to check it.
+
 ### Templates in the web Report Designer
 
 **New › Report › From a template** starts a report from a finished look: Report Designer's four templates (Cobalt,

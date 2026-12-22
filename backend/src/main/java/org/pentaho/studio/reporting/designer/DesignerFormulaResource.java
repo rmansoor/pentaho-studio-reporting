@@ -26,6 +26,7 @@ import java.util.Map;
  * <ul>
  * <li>GET functions: LibFormula's functions by category, with descriptions and parameters;</li>
  * <li>POST check {formula}: where it fails, which functions and fields it uses;</li>
+ * <li>POST check-all {formulas}: the same for each of a report's formulas (RD-12.3, the inspections panel);</li>
  * <li>POST evaluate {formula, values} or {formula, path} (and {settings, rebuilt} after a Quick change): the result against the values given, or against the first
  * row of the stored report's query (read as the signed-in user, under the field list's rules).</li>
  * </ul>
@@ -48,6 +49,23 @@ public class DesignerFormulaResource {
   public Response check( String body ) {
     JsonNode req = parse( body );
     return req == null ? Json.error( 400, "The request isn't valid" ) : Json.ok( DesignerFormulas.check( Json.text( req, "formula", "" ) ) );
+  }
+
+  /** RD-12.3: checks every formula of a report at once, for the inspections panel ({formulas: [...]}, at most 500). */
+  @POST
+  @Path( "check-all" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response checkAll( String body ) {
+    JsonNode req = parse( body, DesignerFormulas.MAX_BATCH_BYTES );
+    if ( req == null ) {
+      return Json.error( 400, "The request isn't valid" );
+    }
+    try {
+      return Json.ok( DesignerFormulas.checkAll( req.get( "formulas" ) ) );
+    } catch ( IllegalArgumentException e ) {
+      return Json.error( 400, e.getMessage() );
+    }
   }
 
   @POST

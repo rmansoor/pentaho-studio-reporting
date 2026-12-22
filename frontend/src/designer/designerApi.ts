@@ -286,6 +286,8 @@ export interface ElementTypeInfo {
   description?: string;
   group?: string;
   hidden: boolean;
+  /** RD-12.3: the engine keeps it for old reports; the inspections panel says so. */
+  deprecated?: boolean;
   container: boolean;
   insertable?: boolean;
   paletteOrder?: number;
@@ -495,6 +497,8 @@ export const fieldsApi = {
 
 const FORMULA_API = `${DESIGNER_API}/formula`;
 export const formulaApi = {
+  /** RD-12.3: every formula of a report at once (at most 500), in order. */
+  checkAll: (formulas: string[], signal?: AbortSignal) => sendJson<{ results: FormulaCheck[] }>('POST', `${FORMULA_API}/check-all`, { formulas }, signal),
   functions: (signal?: AbortSignal) => sendJson<FormulaCatalog>('GET', `${FORMULA_API}/functions`, undefined, signal),
   check: (formula: string, signal?: AbortSignal) => sendJson<FormulaCheck>('POST', `${FORMULA_API}/check`, { formula }, signal),
   /** Against the first row of the stored report's data. */
