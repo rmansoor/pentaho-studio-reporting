@@ -57,7 +57,10 @@ averages gives a wrong figure. Set its summary to the same aggregation (**Averag
 for a distinct count) to show the database's own figure over all the rows each group covers. The report asks the
 database once per group level and once for the grand total. The totals stay empty when the report's rows were cut
 short, when a filter compares an aggregated value, or for SQL and MDX sources, whose columns aren't aggregated.
-PDF, Excel and CSV exports don't show these totals yet.
+PDF, Excel, CSV and the other exports show them too. There the database is asked once per group, so only the first
+100 groups at each level get these totals and later ones stay empty; the grand total is always filled in. Exports
+also leave them empty for groups by a date, and for a distinct count or average the data model doesn't offer for
+that field.
 
 The status bar shows the row count and how long the query took. **View query** shows the query that runs, for
 people who know MQL.
