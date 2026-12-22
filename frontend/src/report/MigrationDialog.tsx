@@ -43,7 +43,7 @@ export function MigrationDialog({ open, onClose }: { open: boolean; onClose: () 
 
   return (
     <Modal open={open} onOpenChange={(o) => { if (!o) onClose(); }} title="Convert Quick reports" width={760}
-      description="Each Quick report in the folder and its sub-folders gets a report next to it with the same name, owner and permissions, which opens in Quick and in Designer. Links, favourites and schedules lead to it. The Quick reports stay until you remove them."
+      description="Each Quick report in the folder and its sub-folders gets a report next to it with the same name, owner and permissions, which opens in Quick and in Designer. Links, favourites and schedules lead to it, unless the Quick report is edited later. The Quick reports stay until you remove them."
       footer={<Button variant="ghost" onClick={onClose}>Close</Button>}>
       <div className="flex flex-col gap-3">
         <Field label="Folder"><input aria-label="Folder" className={inputCls} value={folder} onChange={(e) => setFolder(e.target.value)} /></Field>

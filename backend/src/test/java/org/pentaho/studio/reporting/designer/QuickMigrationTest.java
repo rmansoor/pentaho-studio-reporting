@@ -258,6 +258,22 @@ class QuickMigrationTest {
     assertEquals( List.of(), trashed );
   }
 
+  /** CWBA-385 decision: a Quick report edited after it was converted opens and runs as itself, so the edit is never ignored. */
+  @Test
+  void anEditAfterConversionStopsTheRedirect() {
+    convert( SALES );
+    QuickMigration m = new QuickMigration( repo, f -> null, () -> false );
+    assertEquals( new QuickMigration.Link( "/home/suzy/Sales.prpt", null ), m.link( SALES ) );
+    assertEquals( "/home/suzy/Sales.prpt", m.target( SALES ) );
+    files.put( SALES, QUICK.replace( "\"columns\":[]", "\"columns\":[\"Region\"]" ) );
+    assertEquals( new QuickMigration.Link( null, "/home/suzy/Sales.prpt" ), m.link( SALES ) );
+    assertNull( m.target( SALES ) );
+    // no recorded checksum: fails closed
+    files.put( SALES, QUICK );
+    meta.get( "/home/suzy/Sales.prpt" ).remove( QuickMigration.SOURCE_CHECKSUM );
+    assertNull( m.target( SALES ) );
+  }
+
   @Test
   void aDryRunSaysWhatTheRealRunWouldForAReportWithNoSavedQuery() {
     files.put( SALES, "{\"kind\":\"report\",\"columns\":[]}" );
