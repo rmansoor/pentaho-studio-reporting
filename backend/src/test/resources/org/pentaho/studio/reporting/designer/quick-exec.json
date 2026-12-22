@@ -1,0 +1,1972 @@
+[
+ {
+  "name": "1-service-line",
+  "spec": {
+   "version": 1,
+   "kind": "report",
+   "title": "Service Line Financial Summary",
+   "description": "Encounters, charges, net payments and direct cost by service line and department.",
+   "domain": "healthcare.xmi",
+   "model": "BV_ENCOUNTERS",
+   "modelName": "Encounters",
+   "columns": [
+    {
+     "id": "c_department_department_name_none",
+     "column": "LC_ENCOUNTERS_DEPARTMENT_DEPARTMENT_NAME",
+     "category": "BC_ENCOUNTERS_DEPARTMENT",
+     "caption": "Department",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_encounter_encounter_count_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_COUNT_SUM",
+     "category": "BC_ENCOUNTERS_UTILIZATION",
+     "caption": "Encounters",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "number",
+      "decimals": 0
+     }
+    },
+    {
+     "id": "c_encounter_total_charges_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Charges",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    },
+    {
+     "id": "c_encounter_paid_amount_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_PAID_AMOUNT_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Payer Paid",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    },
+    {
+     "id": "c_encounter_direct_cost_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_DIRECT_COST_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Direct Cost",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    }
+   ],
+   "groups": [
+    {
+     "id": "g_department_service_line",
+     "column": "LC_ENCOUNTERS_DEPARTMENT_SERVICE_LINE",
+     "category": "BC_ENCOUNTERS_DEPARTMENT",
+     "caption": "Service Line",
+     "dataType": "STRING",
+     "sort": "ASC",
+     "showSummary": true
+    }
+   ],
+   "filters": [
+    {
+     "id": "f_dim_date_year_id",
+     "column": "LC_ENCOUNTERS_DIM_DATE_YEAR_ID",
+     "category": "BC_ENCOUNTERS_ADMIT_DATE",
+     "caption": "Year",
+     "dataType": "NUMERIC",
+     "op": "IN",
+     "values": [
+      "2025"
+     ],
+     "prompt": {
+      "label": "Year",
+      "multi": true,
+      "control": "dropdown"
+     }
+    }
+   ],
+   "options": {
+    "distinct": false,
+    "rowLimit": 5000,
+    "pageSize": 50,
+    "template": "corporate",
+    "showGrandTotal": true,
+    "showRowNumbers": false,
+    "bands": {
+     "title": true,
+     "footer": {
+      "left": {
+       "token": "title"
+      },
+      "center": {
+       "token": "date"
+      },
+      "right": {
+       "token": "page"
+      },
+      "pages": "all"
+     }
+    }
+   }
+  },
+  "exec": {
+   "query": {
+    "domain": "healthcare.xmi",
+    "model": "BV_ENCOUNTERS",
+    "distinct": false,
+    "limit": 5000,
+    "columns": [
+     {
+      "column": "LC_ENCOUNTERS_DEPARTMENT_SERVICE_LINE",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_DEPARTMENT_DEPARTMENT_NAME",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_COUNT_SUM",
+      "aggregation": "SUM"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+      "aggregation": "SUM"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_PAID_AMOUNT_SUM",
+      "aggregation": "SUM"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_DIRECT_COST_SUM",
+      "aggregation": "SUM"
+     }
+    ],
+    "filters": [
+     {
+      "column": "LC_ENCOUNTERS_DIM_DATE_YEAR_ID",
+      "op": "IN",
+      "values": [
+       "2025"
+      ],
+      "combine": "AND",
+      "param": "f_dim_date_year_id"
+     }
+    ],
+    "sorts": [
+     {
+      "column": "LC_ENCOUNTERS_DEPARTMENT_SERVICE_LINE",
+      "aggregation": "NONE",
+      "dir": "ASC"
+     }
+    ]
+   },
+   "params": [
+    {
+     "name": "f_dim_date_year_id",
+     "label": "Year",
+     "op": "IN",
+     "column": "LC_ENCOUNTERS_DIM_DATE_YEAR_ID",
+     "values": [
+      {
+       "u": "2025",
+       "c": "2025"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "2-denied-claims",
+  "spec": {
+   "version": 1,
+   "kind": "report",
+   "title": "Denied Claims Worklist",
+   "description": "Denied and appealed claims by payer type with the denial reason, for revenue cycle follow-up.",
+   "domain": "healthcare.xmi",
+   "model": "BV_ENCOUNTERS",
+   "modelName": "Encounters",
+   "columns": [
+    {
+     "id": "c_encounter_encounter_id_none",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_ID",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Encounter",
+     "dataType": "NUMERIC",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_encounter_admit_date_none",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_ADMIT_DATE",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Service Date",
+     "dataType": "DATE",
+     "aggregation": "NONE",
+     "summary": "NONE",
+     "sort": "DESC"
+    },
+    {
+     "id": "c_payer_payer_name_none",
+     "column": "LC_ENCOUNTERS_PAYER_PAYER_NAME",
+     "category": "BC_ENCOUNTERS_PAYER",
+     "caption": "Payer",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_encounter_encounter_type_none",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_TYPE",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Setting",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_encounter_claim_status_none",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Status",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_encounter_denial_reason_none",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_DENIAL_REASON",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Denial Reason",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE",
+     "width": 220
+    },
+    {
+     "id": "c_encounter_total_charges_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Charges",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    },
+    {
+     "id": "c_encounter_allowed_amount_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_ALLOWED_AMOUNT_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Expected (allowed)",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    }
+   ],
+   "groups": [
+    {
+     "id": "g_payer_payer_type",
+     "column": "LC_ENCOUNTERS_PAYER_PAYER_TYPE",
+     "category": "BC_ENCOUNTERS_PAYER",
+     "caption": "Payer Type",
+     "dataType": "STRING",
+     "sort": "ASC",
+     "showSummary": true
+    }
+   ],
+   "filters": [
+    {
+     "id": "f_encounter_claim_status",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Claim Status",
+     "dataType": "STRING",
+     "op": "IN",
+     "values": [
+      "Denied",
+      "Appealed"
+     ]
+    }
+   ],
+   "options": {
+    "distinct": false,
+    "rowLimit": 5000,
+    "pageSize": 50,
+    "template": "banded",
+    "showGrandTotal": true,
+    "showRowNumbers": false,
+    "bands": {
+     "title": true,
+     "footer": {
+      "left": {
+       "token": "title"
+      },
+      "center": {
+       "token": "date"
+      },
+      "right": {
+       "token": "page"
+      },
+      "pages": "all"
+     }
+    },
+    "page": {
+     "size": "LETTER",
+     "orientation": "landscape",
+     "unit": "in",
+     "margins": {
+      "top": 0.5,
+      "right": 0.5,
+      "bottom": 0.5,
+      "left": 0.5
+     }
+    }
+   }
+  },
+  "exec": {
+   "query": {
+    "domain": "healthcare.xmi",
+    "model": "BV_ENCOUNTERS",
+    "distinct": false,
+    "limit": 5000,
+    "columns": [
+     {
+      "column": "LC_ENCOUNTERS_PAYER_PAYER_TYPE",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_ID",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ADMIT_DATE",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_PAYER_PAYER_NAME",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_TYPE",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_DENIAL_REASON",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+      "aggregation": "SUM"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ALLOWED_AMOUNT_SUM",
+      "aggregation": "SUM"
+     }
+    ],
+    "filters": [
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+      "op": "IN",
+      "values": [
+       "Denied",
+       "Appealed"
+      ],
+      "combine": "AND",
+      "param": "f_encounter_claim_status"
+     }
+    ],
+    "sorts": [
+     {
+      "column": "LC_ENCOUNTERS_PAYER_PAYER_TYPE",
+      "aggregation": "NONE",
+      "dir": "ASC"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ADMIT_DATE",
+      "aggregation": "NONE",
+      "dir": "DESC"
+     }
+    ]
+   },
+   "params": [
+    {
+     "name": "f_encounter_claim_status",
+     "label": "Claim Status",
+     "op": "IN",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+     "values": [
+      {
+       "u": "Denied",
+       "c": "Denied"
+      },
+      {
+       "u": "Appealed",
+       "c": "Appealed"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "3-account-health",
+  "spec": {
+   "version": 1,
+   "kind": "report",
+   "title": "Account Health Register",
+   "description": "Active accounts by segment, least healthy first: plan, MRR, seats, owner.",
+   "domain": "saas.xmi",
+   "model": "BV_ACCOUNTS",
+   "modelName": "Accounts",
+   "columns": [
+    {
+     "id": "c_account_account_name_none",
+     "column": "LC_ACCOUNTS_ACCOUNT_ACCOUNT_NAME",
+     "category": "BC_ACCOUNTS_ACCOUNT",
+     "caption": "Account",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE",
+     "width": 220
+    },
+    {
+     "id": "c_plan_plan_name_none",
+     "column": "LC_ACCOUNTS_PLAN_PLAN_NAME",
+     "category": "BC_ACCOUNTS_CURRENT_PLAN",
+     "caption": "Plan",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_account_health_score_none",
+     "column": "LC_ACCOUNTS_ACCOUNT_HEALTH_SCORE",
+     "category": "BC_ACCOUNTS_ACCOUNT",
+     "caption": "Health",
+     "dataType": "NUMERIC",
+     "aggregation": "NONE",
+     "summary": "NONE",
+     "sort": "ASC",
+     "rules": [
+      {
+       "kind": "value",
+       "op": "LT",
+       "values": [
+        50
+       ],
+       "style": {
+        "color": "#c62828",
+        "bold": true
+       }
+      },
+      {
+       "kind": "icons",
+       "icons": "arrows"
+      }
+     ]
+    },
+    {
+     "id": "c_account_current_mrr_sum",
+     "column": "LC_ACCOUNTS_ACCOUNT_CURRENT_MRR_SUM",
+     "category": "BC_ACCOUNTS_MEASURES",
+     "caption": "MRR",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     },
+     "rules": [
+      {
+       "kind": "rank",
+       "rank": {
+        "dir": "top",
+        "n": 5
+       },
+       "style": {
+        "bold": true,
+        "background": "#fff3cd"
+       }
+      }
+     ]
+    },
+    {
+     "id": "c_account_current_seats_sum",
+     "column": "LC_ACCOUNTS_ACCOUNT_CURRENT_SEATS_SUM",
+     "category": "BC_ACCOUNTS_MEASURES",
+     "caption": "Seats",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "number",
+      "decimals": 0
+     },
+     "rules": [
+      {
+       "kind": "scale",
+       "scale": {
+        "low": "#fde0dc",
+        "high": "#c8e6c9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "c_sales_rep_rep_name_none",
+     "column": "LC_ACCOUNTS_SALES_REP_REP_NAME",
+     "category": "BC_ACCOUNTS_ACCOUNT_OWNER",
+     "caption": "Owner",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_account_country_none",
+     "column": "LC_ACCOUNTS_ACCOUNT_COUNTRY",
+     "category": "BC_ACCOUNTS_ACCOUNT",
+     "caption": "Country",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    }
+   ],
+   "groups": [
+    {
+     "id": "g_account_segment",
+     "column": "LC_ACCOUNTS_ACCOUNT_SEGMENT",
+     "category": "BC_ACCOUNTS_ACCOUNT",
+     "caption": "Segment",
+     "dataType": "STRING",
+     "sort": "ASC",
+     "showSummary": true
+    }
+   ],
+   "filters": [
+    {
+     "id": "f_account_status",
+     "column": "LC_ACCOUNTS_ACCOUNT_STATUS",
+     "category": "BC_ACCOUNTS_ACCOUNT",
+     "caption": "Account Status",
+     "dataType": "STRING",
+     "op": "EQUAL",
+     "values": [
+      "Active"
+     ]
+    }
+   ],
+   "options": {
+    "distinct": false,
+    "rowLimit": 5000,
+    "pageSize": 50,
+    "template": "banded",
+    "showGrandTotal": true,
+    "showRowNumbers": false,
+    "bands": {
+     "title": true,
+     "footer": {
+      "left": {
+       "token": "title"
+      },
+      "center": {
+       "token": "date"
+      },
+      "right": {
+       "token": "page"
+      },
+      "pages": "all"
+     },
+     "header": {
+      "left": {
+       "token": "filters"
+      },
+      "center": {
+       "token": "none"
+      },
+      "right": {
+       "token": "user"
+      },
+      "pages": "all"
+     }
+    },
+    "page": {
+     "size": "LETTER",
+     "orientation": "landscape",
+     "unit": "in",
+     "margins": {
+      "top": 0.5,
+      "right": 0.5,
+      "bottom": 0.5,
+      "left": 0.5
+     }
+    }
+   }
+  },
+  "exec": {
+   "query": {
+    "domain": "saas.xmi",
+    "model": "BV_ACCOUNTS",
+    "distinct": false,
+    "limit": 5000,
+    "columns": [
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_SEGMENT",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_ACCOUNT_NAME",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ACCOUNTS_PLAN_PLAN_NAME",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_HEALTH_SCORE",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_CURRENT_MRR_SUM",
+      "aggregation": "SUM"
+     },
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_CURRENT_SEATS_SUM",
+      "aggregation": "SUM"
+     },
+     {
+      "column": "LC_ACCOUNTS_SALES_REP_REP_NAME",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_COUNTRY",
+      "aggregation": "NONE"
+     }
+    ],
+    "filters": [
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_STATUS",
+      "op": "EQUAL",
+      "values": [
+       "Active"
+      ],
+      "combine": "AND",
+      "param": "f_account_status"
+     }
+    ],
+    "sorts": [
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_SEGMENT",
+      "aggregation": "NONE",
+      "dir": "ASC"
+     },
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_HEALTH_SCORE",
+      "aggregation": "NONE",
+      "dir": "ASC"
+     }
+    ]
+   },
+   "params": [
+    {
+     "name": "f_account_status",
+     "label": "Account Status",
+     "op": "EQUAL",
+     "column": "LC_ACCOUNTS_ACCOUNT_STATUS",
+     "values": [
+      {
+       "u": "Active",
+       "c": "Active"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "4-margin-charts",
+  "spec": {
+   "version": 1,
+   "kind": "report",
+   "title": "Service Line Margin",
+   "description": "Encounters, charges, net payments and direct cost by service line and department.",
+   "domain": "healthcare.xmi",
+   "model": "BV_ENCOUNTERS",
+   "modelName": "Encounters",
+   "columns": [
+    {
+     "id": "c_department_department_name_none",
+     "column": "LC_ENCOUNTERS_DEPARTMENT_DEPARTMENT_NAME",
+     "category": "BC_ENCOUNTERS_DEPARTMENT",
+     "caption": "Department",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_encounter_encounter_count_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_COUNT_SUM",
+     "category": "BC_ENCOUNTERS_UTILIZATION",
+     "caption": "Encounters",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "number",
+      "decimals": 0
+     }
+    },
+    {
+     "id": "c_encounter_total_charges_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Charges",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    },
+    {
+     "id": "c_encounter_paid_amount_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_PAID_AMOUNT_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Payer Paid",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    },
+    {
+     "id": "c_encounter_direct_cost_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_DIRECT_COST_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Direct Cost",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    },
+    {
+     "id": "margin",
+     "column": "calc_margin",
+     "category": "",
+     "caption": "Margin",
+     "dataType": "NUMERIC",
+     "aggregation": "NONE",
+     "summary": "NONE",
+     "calc": {
+      "kind": "formula",
+      "formula": "[LC_ENCOUNTERS_ENCOUNTER_PAID_AMOUNT_SUM] - [LC_ENCOUNTERS_ENCOUNTER_DIRECT_COST_SUM]"
+     },
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     },
+     "rules": [
+      {
+       "kind": "value",
+       "op": "LT",
+       "values": [
+        0
+       ],
+       "style": {
+        "color": "#c62828"
+       }
+      }
+     ]
+    },
+    {
+     "id": "share",
+     "column": "calc_share",
+     "category": "",
+     "caption": "Share",
+     "dataType": "NUMERIC",
+     "aggregation": "NONE",
+     "summary": "NONE",
+     "calc": {
+      "kind": "pctGroup",
+      "source": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+      "level": 0
+     },
+     "format": {
+      "category": "percent",
+      "decimals": 1
+     }
+    },
+    {
+     "id": "running",
+     "column": "calc_running",
+     "category": "",
+     "caption": "Running",
+     "dataType": "NUMERIC",
+     "aggregation": "NONE",
+     "summary": "NONE",
+     "calc": {
+      "kind": "running",
+      "source": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+      "level": -1
+     },
+     "format": {
+      "category": "number",
+      "decimals": 1
+     }
+    }
+   ],
+   "groups": [
+    {
+     "id": "g_department_service_line",
+     "column": "LC_ENCOUNTERS_DEPARTMENT_SERVICE_LINE",
+     "category": "BC_ENCOUNTERS_DEPARTMENT",
+     "caption": "Service Line",
+     "dataType": "STRING",
+     "sort": "ASC",
+     "showSummary": true
+    }
+   ],
+   "filters": [
+    {
+     "id": "f_dim_date_year_id",
+     "column": "LC_ENCOUNTERS_DIM_DATE_YEAR_ID",
+     "category": "BC_ENCOUNTERS_ADMIT_DATE",
+     "caption": "Year",
+     "dataType": "NUMERIC",
+     "op": "IN",
+     "values": [
+      "2025"
+     ],
+     "prompt": {
+      "label": "Year",
+      "multi": true,
+      "control": "dropdown"
+     }
+    }
+   ],
+   "options": {
+    "distinct": false,
+    "rowLimit": 5000,
+    "pageSize": 50,
+    "template": "corporate",
+    "showGrandTotal": true,
+    "showRowNumbers": false,
+    "bands": {
+     "title": true,
+     "footer": {
+      "left": {
+       "token": "title"
+      },
+      "center": {
+       "token": "date"
+      },
+      "right": {
+       "token": "page"
+      },
+      "pages": "all"
+     }
+    }
+   },
+   "charts": [
+    {
+     "id": "c1",
+     "type": "bar",
+     "group": 0,
+     "band": "header",
+     "category": "LC_ENCOUNTERS_DEPARTMENT_DEPARTMENT_NAME",
+     "measures": [
+      "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM"
+     ],
+     "title": "Charges by department"
+    },
+    {
+     "id": "c2",
+     "type": "pie",
+     "group": -1,
+     "band": "footer",
+     "category": "LC_ENCOUNTERS_DEPARTMENT_SERVICE_LINE",
+     "measures": [
+      "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM"
+     ]
+    }
+   ]
+  },
+  "exec": {
+   "query": {
+    "domain": "healthcare.xmi",
+    "model": "BV_ENCOUNTERS",
+    "distinct": false,
+    "limit": 5000,
+    "columns": [
+     {
+      "column": "LC_ENCOUNTERS_DEPARTMENT_SERVICE_LINE",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_DEPARTMENT_DEPARTMENT_NAME",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_COUNT_SUM",
+      "aggregation": "SUM"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+      "aggregation": "SUM"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_PAID_AMOUNT_SUM",
+      "aggregation": "SUM"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_DIRECT_COST_SUM",
+      "aggregation": "SUM"
+     }
+    ],
+    "filters": [
+     {
+      "column": "LC_ENCOUNTERS_DIM_DATE_YEAR_ID",
+      "op": "IN",
+      "values": [
+       "2025"
+      ],
+      "combine": "AND",
+      "param": "f_dim_date_year_id"
+     }
+    ],
+    "sorts": [
+     {
+      "column": "LC_ENCOUNTERS_DEPARTMENT_SERVICE_LINE",
+      "aggregation": "NONE",
+      "dir": "ASC"
+     }
+    ]
+   },
+   "params": [
+    {
+     "name": "f_dim_date_year_id",
+     "label": "Year",
+     "op": "IN",
+     "column": "LC_ENCOUNTERS_DIM_DATE_YEAR_ID",
+     "values": [
+      {
+       "u": "2025",
+       "c": "2025"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "5-crosstab",
+  "spec": {
+   "version": 1,
+   "kind": "report",
+   "title": "Charges by service line and type",
+   "description": "Encounters, charges, net payments and direct cost by service line and department.",
+   "domain": "healthcare.xmi",
+   "model": "BV_ENCOUNTERS",
+   "modelName": "Encounters",
+   "columns": [
+    {
+     "id": "sl",
+     "column": "LC_ENCOUNTERS_DEPARTMENT_SERVICE_LINE",
+     "category": "BC_ENCOUNTERS_DEPARTMENT",
+     "caption": "Service line",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "ty",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_TYPE",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Type",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_encounter_total_charges_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Charges",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    }
+   ],
+   "groups": [],
+   "filters": [
+    {
+     "id": "f_dim_date_year_id",
+     "column": "LC_ENCOUNTERS_DIM_DATE_YEAR_ID",
+     "category": "BC_ENCOUNTERS_ADMIT_DATE",
+     "caption": "Year",
+     "dataType": "NUMERIC",
+     "op": "IN",
+     "values": [
+      "2025"
+     ],
+     "prompt": {
+      "label": "Year",
+      "multi": true,
+      "control": "dropdown"
+     }
+    }
+   ],
+   "options": {
+    "distinct": false,
+    "rowLimit": 5000,
+    "pageSize": 50,
+    "template": "corporate",
+    "showGrandTotal": true,
+    "showRowNumbers": false,
+    "bands": {
+     "title": true,
+     "footer": {
+      "left": {
+       "token": "title"
+      },
+      "center": {
+       "token": "date"
+      },
+      "right": {
+       "token": "page"
+      },
+      "pages": "all"
+     }
+    },
+    "layout": "crosstab"
+   },
+   "crosstab": {
+    "rows": [
+     "LC_ENCOUNTERS_DEPARTMENT_SERVICE_LINE"
+    ],
+    "columns": [
+     "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_TYPE"
+    ],
+    "measures": [
+     "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM"
+    ],
+    "totals": true
+   }
+  },
+  "exec": {
+   "query": {
+    "domain": "healthcare.xmi",
+    "model": "BV_ENCOUNTERS",
+    "distinct": false,
+    "limit": 5000,
+    "columns": [
+     {
+      "column": "LC_ENCOUNTERS_DEPARTMENT_SERVICE_LINE",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_TYPE",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+      "aggregation": "SUM"
+     }
+    ],
+    "filters": [
+     {
+      "column": "LC_ENCOUNTERS_DIM_DATE_YEAR_ID",
+      "op": "IN",
+      "values": [
+       "2025"
+      ],
+      "combine": "AND",
+      "param": "f_dim_date_year_id"
+     }
+    ],
+    "sorts": [
+     {
+      "column": "LC_ENCOUNTERS_DEPARTMENT_SERVICE_LINE",
+      "aggregation": "NONE",
+      "dir": "ASC"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_TYPE",
+      "aggregation": "NONE",
+      "dir": "ASC"
+     }
+    ]
+   },
+   "params": [
+    {
+     "name": "f_dim_date_year_id",
+     "label": "Year",
+     "op": "IN",
+     "column": "LC_ENCOUNTERS_DIM_DATE_YEAR_ID",
+     "values": [
+      {
+       "u": "2025",
+       "c": "2025"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "rank",
+  "spec": {
+   "version": 1,
+   "kind": "report",
+   "title": "Account Health Register",
+   "description": "Active accounts by segment, least healthy first: plan, MRR, seats, owner.",
+   "domain": "saas.xmi",
+   "model": "BV_ACCOUNTS",
+   "modelName": "Accounts",
+   "columns": [
+    {
+     "id": "c_account_account_name_none",
+     "column": "LC_ACCOUNTS_ACCOUNT_ACCOUNT_NAME",
+     "category": "BC_ACCOUNTS_ACCOUNT",
+     "caption": "Account",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE",
+     "width": 220
+    },
+    {
+     "id": "c_plan_plan_name_none",
+     "column": "LC_ACCOUNTS_PLAN_PLAN_NAME",
+     "category": "BC_ACCOUNTS_CURRENT_PLAN",
+     "caption": "Plan",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_account_health_score_none",
+     "column": "LC_ACCOUNTS_ACCOUNT_HEALTH_SCORE",
+     "category": "BC_ACCOUNTS_ACCOUNT",
+     "caption": "Health",
+     "dataType": "NUMERIC",
+     "aggregation": "NONE",
+     "summary": "NONE",
+     "sort": "ASC",
+     "rules": [
+      {
+       "kind": "value",
+       "op": "LT",
+       "values": [
+        50
+       ],
+       "style": {
+        "color": "#c62828",
+        "bold": true
+       }
+      },
+      {
+       "kind": "icons",
+       "icons": "arrows"
+      }
+     ]
+    },
+    {
+     "id": "c_account_current_mrr_sum",
+     "column": "LC_ACCOUNTS_ACCOUNT_CURRENT_MRR_SUM",
+     "category": "BC_ACCOUNTS_MEASURES",
+     "caption": "MRR",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     },
+     "rules": [
+      {
+       "kind": "rank",
+       "rank": {
+        "dir": "top",
+        "n": 5
+       },
+       "style": {
+        "bold": true,
+        "background": "#fff3cd"
+       }
+      }
+     ]
+    },
+    {
+     "id": "c_account_current_seats_sum",
+     "column": "LC_ACCOUNTS_ACCOUNT_CURRENT_SEATS_SUM",
+     "category": "BC_ACCOUNTS_MEASURES",
+     "caption": "Seats",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "number",
+      "decimals": 0
+     },
+     "rules": [
+      {
+       "kind": "scale",
+       "scale": {
+        "low": "#fde0dc",
+        "high": "#c8e6c9"
+       }
+      }
+     ]
+    },
+    {
+     "id": "c_sales_rep_rep_name_none",
+     "column": "LC_ACCOUNTS_SALES_REP_REP_NAME",
+     "category": "BC_ACCOUNTS_ACCOUNT_OWNER",
+     "caption": "Owner",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_account_country_none",
+     "column": "LC_ACCOUNTS_ACCOUNT_COUNTRY",
+     "category": "BC_ACCOUNTS_ACCOUNT",
+     "caption": "Country",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_rank",
+     "column": "RANK_1",
+     "caption": "Rank",
+     "dataType": "NUMERIC",
+     "aggregation": "NONE",
+     "summary": "NONE",
+     "calc": {
+      "kind": "rank",
+      "source": "LC_ACCOUNTS_ACCOUNT_HEALTH_SCORE",
+      "dir": "asc"
+     }
+    }
+   ],
+   "groups": [
+    {
+     "id": "g_account_segment",
+     "column": "LC_ACCOUNTS_ACCOUNT_SEGMENT",
+     "category": "BC_ACCOUNTS_ACCOUNT",
+     "caption": "Segment",
+     "dataType": "STRING",
+     "sort": "ASC",
+     "showSummary": true
+    }
+   ],
+   "filters": [
+    {
+     "id": "f_account_status",
+     "column": "LC_ACCOUNTS_ACCOUNT_STATUS",
+     "category": "BC_ACCOUNTS_ACCOUNT",
+     "caption": "Account Status",
+     "dataType": "STRING",
+     "op": "EQUAL",
+     "values": [
+      "Active"
+     ]
+    }
+   ],
+   "options": {
+    "distinct": false,
+    "rowLimit": 5000,
+    "pageSize": 50,
+    "template": "banded",
+    "showGrandTotal": true,
+    "showRowNumbers": false,
+    "bands": {
+     "title": true,
+     "footer": {
+      "left": {
+       "token": "title"
+      },
+      "center": {
+       "token": "date"
+      },
+      "right": {
+       "token": "page"
+      },
+      "pages": "all"
+     },
+     "header": {
+      "left": {
+       "token": "filters"
+      },
+      "center": {
+       "token": "none"
+      },
+      "right": {
+       "token": "user"
+      },
+      "pages": "all"
+     }
+    },
+    "page": {
+     "size": "LETTER",
+     "orientation": "landscape",
+     "unit": "in",
+     "margins": {
+      "top": 0.5,
+      "right": 0.5,
+      "bottom": 0.5,
+      "left": 0.5
+     }
+    }
+   }
+  },
+  "exec": {
+   "query": {
+    "domain": "saas.xmi",
+    "model": "BV_ACCOUNTS",
+    "distinct": false,
+    "limit": 5000,
+    "columns": [
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_SEGMENT",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_ACCOUNT_NAME",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ACCOUNTS_PLAN_PLAN_NAME",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_HEALTH_SCORE",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_CURRENT_MRR_SUM",
+      "aggregation": "SUM"
+     },
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_CURRENT_SEATS_SUM",
+      "aggregation": "SUM"
+     },
+     {
+      "column": "LC_ACCOUNTS_SALES_REP_REP_NAME",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_COUNTRY",
+      "aggregation": "NONE"
+     }
+    ],
+    "filters": [
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_STATUS",
+      "op": "EQUAL",
+      "values": [
+       "Active"
+      ],
+      "combine": "AND",
+      "param": "f_account_status"
+     }
+    ],
+    "sorts": [
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_SEGMENT",
+      "aggregation": "NONE",
+      "dir": "ASC"
+     },
+     {
+      "column": "LC_ACCOUNTS_ACCOUNT_HEALTH_SCORE",
+      "aggregation": "NONE",
+      "dir": "ASC"
+     }
+    ]
+   },
+   "params": [
+    {
+     "name": "f_account_status",
+     "label": "Account Status",
+     "op": "EQUAL",
+     "column": "LC_ACCOUNTS_ACCOUNT_STATUS",
+     "values": [
+      {
+       "u": "Active",
+       "c": "Active"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "filters",
+  "spec": {
+   "version": 1,
+   "kind": "report",
+   "title": "Denied Claims Worklist",
+   "description": "Denied and appealed claims by payer type with the denial reason, for revenue cycle follow-up.",
+   "domain": "healthcare.xmi",
+   "model": "BV_ENCOUNTERS",
+   "modelName": "Encounters",
+   "columns": [
+    {
+     "id": "c_encounter_encounter_id_none",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_ID",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Encounter",
+     "dataType": "NUMERIC",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_encounter_admit_date_none",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_ADMIT_DATE",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Service Date",
+     "dataType": "DATE",
+     "aggregation": "NONE",
+     "summary": "NONE",
+     "sort": "DESC"
+    },
+    {
+     "id": "c_payer_payer_name_none",
+     "column": "LC_ENCOUNTERS_PAYER_PAYER_NAME",
+     "category": "BC_ENCOUNTERS_PAYER",
+     "caption": "Payer",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_encounter_encounter_type_none",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_TYPE",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Setting",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_encounter_claim_status_none",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Status",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_encounter_denial_reason_none",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_DENIAL_REASON",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Denial Reason",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE",
+     "width": 220
+    },
+    {
+     "id": "c_encounter_total_charges_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Charges",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    },
+    {
+     "id": "c_encounter_allowed_amount_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_ALLOWED_AMOUNT_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Expected (allowed)",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    }
+   ],
+   "groups": [
+    {
+     "id": "g_payer_payer_type",
+     "column": "LC_ENCOUNTERS_PAYER_PAYER_TYPE",
+     "category": "BC_ENCOUNTERS_PAYER",
+     "caption": "Payer Type",
+     "dataType": "STRING",
+     "sort": "ASC",
+     "showSummary": true
+    }
+   ],
+   "filters": [
+    {
+     "id": "f_null",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Claim Status",
+     "dataType": "STRING",
+     "op": "IS_NULL",
+     "values": []
+    },
+    {
+     "id": "f_or",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Claim Status",
+     "dataType": "STRING",
+     "op": "IN",
+     "values": [
+      "Denied"
+     ],
+     "combine": "OR",
+     "prompt": {
+      "label": "",
+      "multi": true,
+      "control": "list"
+     }
+    },
+    {
+     "id": "f_agg",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Claim Status",
+     "dataType": "STRING",
+     "op": "GT",
+     "values": [
+      "100"
+     ],
+     "aggregation": "SUM"
+    },
+    {
+     "id": "f_none",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+     "category": "BC_ENCOUNTERS_ENCOUNTER",
+     "caption": "Claim Status",
+     "dataType": "STRING",
+     "op": "EQUAL",
+     "values": [
+      "Paid"
+     ],
+     "aggregation": "NONE"
+    }
+   ],
+   "options": {
+    "pageSize": 50,
+    "template": "banded",
+    "showGrandTotal": true,
+    "showRowNumbers": false,
+    "bands": {
+     "title": true,
+     "footer": {
+      "left": {
+       "token": "title"
+      },
+      "center": {
+       "token": "date"
+      },
+      "right": {
+       "token": "page"
+      },
+      "pages": "all"
+     }
+    },
+    "page": {
+     "size": "LETTER",
+     "orientation": "landscape",
+     "unit": "in",
+     "margins": {
+      "top": 0.5,
+      "right": 0.5,
+      "bottom": 0.5,
+      "left": 0.5
+     }
+    }
+   }
+  },
+  "exec": {
+   "query": {
+    "domain": "healthcare.xmi",
+    "model": "BV_ENCOUNTERS",
+    "columns": [
+     {
+      "column": "LC_ENCOUNTERS_PAYER_PAYER_TYPE",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_ID",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ADMIT_DATE",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_PAYER_PAYER_NAME",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_TYPE",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_DENIAL_REASON",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+      "aggregation": "SUM"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ALLOWED_AMOUNT_SUM",
+      "aggregation": "SUM"
+     }
+    ],
+    "filters": [
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+      "op": "IS_NULL",
+      "values": [],
+      "combine": "AND"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+      "op": "IN",
+      "values": [
+       "Denied"
+      ],
+      "combine": "OR",
+      "param": "f_or"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+      "op": "GT",
+      "values": [
+       "100"
+      ],
+      "combine": "AND",
+      "aggregation": "SUM",
+      "param": "f_agg"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+      "op": "EQUAL",
+      "values": [
+       "Paid"
+      ],
+      "combine": "AND",
+      "param": "f_none"
+     }
+    ],
+    "sorts": [
+     {
+      "column": "LC_ENCOUNTERS_PAYER_PAYER_TYPE",
+      "aggregation": "NONE",
+      "dir": "ASC"
+     },
+     {
+      "column": "LC_ENCOUNTERS_ENCOUNTER_ADMIT_DATE",
+      "aggregation": "NONE",
+      "dir": "DESC"
+     }
+    ]
+   },
+   "params": [
+    {
+     "name": "f_or",
+     "label": "Claim Status",
+     "op": "IN",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+     "values": [
+      {
+       "u": "Denied",
+       "c": "Denied"
+      }
+     ]
+    },
+    {
+     "name": "f_agg",
+     "label": "Claim Status",
+     "op": "GT",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+     "values": [
+      {
+       "u": "100",
+       "c": "100"
+      }
+     ]
+    },
+    {
+     "name": "f_none",
+     "label": "Claim Status",
+     "op": "EQUAL",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_CLAIM_STATUS",
+     "values": [
+      {
+       "u": "Paid",
+       "c": "Paid"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "source",
+  "spec": {
+   "version": 1,
+   "kind": "report",
+   "title": "Service Line Financial Summary",
+   "description": "Encounters, charges, net payments and direct cost by service line and department.",
+   "domain": "healthcare.xmi",
+   "model": "BV_ENCOUNTERS",
+   "modelName": "Encounters",
+   "columns": [
+    {
+     "id": "c_department_department_name_none",
+     "column": "LC_ENCOUNTERS_DEPARTMENT_DEPARTMENT_NAME",
+     "category": "BC_ENCOUNTERS_DEPARTMENT",
+     "caption": "Department",
+     "dataType": "STRING",
+     "aggregation": "NONE",
+     "summary": "NONE"
+    },
+    {
+     "id": "c_encounter_encounter_count_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_ENCOUNTER_COUNT_SUM",
+     "category": "BC_ENCOUNTERS_UTILIZATION",
+     "caption": "Encounters",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "number",
+      "decimals": 0
+     }
+    },
+    {
+     "id": "c_encounter_total_charges_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Charges",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    },
+    {
+     "id": "c_encounter_paid_amount_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_PAID_AMOUNT_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Payer Paid",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    },
+    {
+     "id": "c_encounter_direct_cost_sum",
+     "column": "LC_ENCOUNTERS_ENCOUNTER_DIRECT_COST_SUM",
+     "category": "BC_ENCOUNTERS_FINANCIALS",
+     "caption": "Direct Cost",
+     "dataType": "NUMERIC",
+     "aggregation": "SUM",
+     "summary": "SUM",
+     "format": {
+      "category": "currency",
+      "decimals": 0,
+      "currencySymbol": "$"
+     }
+    }
+   ],
+   "groups": [
+    {
+     "id": "g_department_service_line",
+     "column": "LC_ENCOUNTERS_DEPARTMENT_SERVICE_LINE",
+     "category": "BC_ENCOUNTERS_DEPARTMENT",
+     "caption": "Service Line",
+     "dataType": "STRING",
+     "sort": "ASC",
+     "showSummary": true
+    }
+   ],
+   "filters": [
+    {
+     "id": "f_dim_date_year_id",
+     "column": "LC_ENCOUNTERS_DIM_DATE_YEAR_ID",
+     "category": "BC_ENCOUNTERS_ADMIT_DATE",
+     "caption": "Year",
+     "dataType": "NUMERIC",
+     "op": "IN",
+     "values": [
+      "2025"
+     ],
+     "prompt": {
+      "label": "Year",
+      "multi": true,
+      "control": "dropdown"
+     }
+    }
+   ],
+   "options": {
+    "distinct": false,
+    "rowLimit": 5000,
+    "pageSize": 50,
+    "template": "corporate",
+    "showGrandTotal": true,
+    "showRowNumbers": false,
+    "bands": {
+     "title": true,
+     "footer": {
+      "left": {
+       "token": "title"
+      },
+      "center": {
+       "token": "date"
+      },
+      "right": {
+       "token": "page"
+      },
+      "pages": "all"
+     }
+    }
+   },
+   "source": {
+    "type": "sql",
+    "name": "DB",
+    "columns": [
+     {
+      "name": "DEPT",
+      "type": "STRING"
+     },
+     {
+      "name": "ENC",
+      "type": "NUMERIC"
+     }
+    ],
+    "params": [
+     {
+      "name": "year",
+      "label": "Year",
+      "multi": true,
+      "default": [
+       "2025"
+      ]
+     },
+     {
+      "name": "dept",
+      "label": "Dept",
+      "multi": false,
+      "default": []
+     }
+    ]
+   }
+  },
+  "exec": {
+   "query": {
+    "columns": [
+     {
+      "column": "DEPT",
+      "aggregation": "NONE"
+     },
+     {
+      "column": "ENC",
+      "aggregation": "NONE"
+     }
+    ],
+    "filters": []
+   },
+   "params": [
+    {
+     "name": "year",
+     "label": "Year",
+     "op": "IN",
+     "column": "year",
+     "values": [
+      {
+       "u": "2025",
+       "c": "2025"
+      }
+     ]
+    },
+    {
+     "name": "dept",
+     "label": "Dept",
+     "op": "EQUAL",
+     "column": "dept",
+     "values": []
+    }
+   ]
+  }
+ }
+]

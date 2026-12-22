@@ -99,6 +99,10 @@ class QuickTableTest {
     QuickTableProvider bean = new QuickTableProvider();
     JsonNode s = Json.parse( bean.apply( "{\"path\":\"" + PATH + "\"}" ) );
     assertEquals( "Grouped", s.path( "title" ).asText() );
+    // the dashboard runs it as a saved report, which needs its exec; a .prpt keeps none, so it is worked out
+    assertEquals( QuickExec.of( s ), s.path( "exec" ) );
+    assertTrue( s.at( "/exec/query" ).isObject(), s.toString() );
+    assertFalse( QuickResource.tableOf( PATH ).body().path( "settings" ).has( "exec" ) );
     granted = EnumSet.noneOf( RepositoryFilePermission.class );
     assertThrows( SecurityException.class, () -> bean.apply( "{\"path\":\"" + PATH + "\"}" ) );
     assertThrows( IllegalArgumentException.class, () -> bean.apply( "{}" ) );
