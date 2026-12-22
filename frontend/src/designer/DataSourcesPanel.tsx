@@ -10,6 +10,7 @@ import { SqlEditor } from './SqlEditor';
 import { MqlEditor } from './MqlEditor';
 import { MdxEditor } from './MdxEditor';
 import { TableEditor } from './TableEditor';
+import { XmlEditor } from './XmlEditor';
 
 /**
  * The data sources panel (RD-3.1, CWBA-245): the report's data sources and their queries; set the query the report
@@ -36,6 +37,8 @@ export function DataSourcesPanel({ doc, stored, edit }: {
   const [editingMdx, setEditingMdx] = useState<string | null>(null);
   /** RD-3.5: the table editor's source ('new' for a new one). */
   const [editingTable, setEditingTable] = useState<string | null>(null);
+  /** RD-13.2: the XML editor's source ('new' for a new one). */
+  const [editingXml, setEditingXml] = useState<string | null>(null);
   const run = (make: () => Op) => {
     try {
       edit(make());
@@ -57,13 +60,18 @@ export function DataSourcesPanel({ doc, stored, edit }: {
         <button aria-label="Add a Metadata data source" title="Add a Metadata data source" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingMql('new')}>+ Metadata</button>
         <button aria-label="Add a table data source" title="Add a table of static data" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingTable('new')}>+ Table</button>
         <button aria-label="Add an OLAP data source" title="Add an OLAP (Mondrian) data source" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingMdx('new')}>+ OLAP</button>
+        <button aria-label="Add an XML data source" title="Add an XML (XPath) data source" className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingXml('new')}>+ XML</button>
       </h3>
-      {sources.length === 0 && <p className="text-xs text-ink-faint">None. Add an SQL, Metadata, OLAP or table data source.</p>}
+      {sources.length === 0 && <p className="text-xs text-ink-faint">None. Add an SQL, Metadata, OLAP, XML or table data source.</p>}
       {sources.map((s) => (
         <div key={s.id} className="mb-2" data-source={s.id}>
           <div className="group flex items-center gap-1">
             <span className="min-w-0 flex-1 truncate font-medium" title={s.class}>{s.label}</span>
             {s.restricted && <span className="text-xs text-[#7a5300]">restricted</span>}
+            {s.xml && (
+              <button aria-label={`Edit the XML of ${s.label}`} title="Edit the file and XPath" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
+                onClick={() => setEditingXml(s.id)}><FileCode2 size={13} /></button>
+            )}
             {s.table && (
               <button aria-label={`Edit the tables of ${s.label}`} title="Edit the table" className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink"
                 onClick={() => setEditingTable(s.id)}><FileCode2 size={13} /></button>
@@ -126,6 +134,7 @@ export function DataSourcesPanel({ doc, stored, edit }: {
           </ul>
         </div>
       ))}
+      <XmlEditor doc={doc} sourceId={editingXml} edit={edit} onClose={() => setEditingXml(null)} />
       <TableEditor doc={doc} sourceId={editingTable} edit={edit} onClose={() => setEditingTable(null)} />
       <MdxEditor doc={doc} sourceId={editingMdx} edit={edit} onClose={() => setEditingMdx(null)} />
       <MqlEditor doc={doc} sourceId={editingMql} edit={edit} onClose={() => setEditingMql(null)} />

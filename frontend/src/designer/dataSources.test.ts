@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import { apply } from './ops';
-import { MDX_CLASS, PMD_CLASS, TABLE_CLASS, newTableSource, tableReason, isStarterTable, valueReason, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
+import { MDX_CLASS, PMD_CLASS, TABLE_CLASS, XML_CLASS, newXmlSource, xmlPathReason, newTableSource, tableReason, isStarterTable, valueReason, addQuery, approvedCatalog, mdxParameter, newMdxSource, withMode, connectionReason, emptyMqlQuery, filterText, mqlReason, newMqlSource, deleteQuery, deleteSource, isStored, nameReason, newSqlSource, renameQuery, schemeOf, setActive, sqlEditOp } from './dataSources';
 
 const sql: DataSource = { id: 'd0', class: 'SQLReportDataFactory', label: 'JDBC', queries: ['Query 1', 'TerritoryList'], editable: true, readOnly: null };
 const script: DataSource = { id: 'd1', class: 'ScriptableDataFactory', label: 'Scripting', queries: ['s'], editable: false, readOnly: 'Runs a script' };
@@ -243,5 +243,22 @@ describe('a blank canvas on a model (CWBA-596)', () => {
     s.mql = { ...s.mql!, texts: { 'Query 1': '' }, builder: { 'Query 1': { ...emptyMqlQuery('claims.xmi', 'BV_CLAIMS'), columns: [{ column: 'PAID', category: 'cat', aggregation: 'SUM' }] } } };
     const d = run(r, sqlEditOp(r, s, {})).doc;
     expect(d.report.query).toBe('Query 1');
+  });
+});
+
+describe('XML data sources (RD-13.2)', () => {
+  it('keeps report and repository files, and refuses addresses, server files and ..', () => {
+    for (const ok of ['customer.xml', 'data/customer.xml', '/public/data/customer.xml']) expect(xmlPathReason(ok)).toBeNull();
+    for (const bad of ['', 'http://example.com/c.xml', 'file:/etc/c.xml', '../c.xml', '/public/../c.xml', 'C:\\c.xml', '//host/c.xml', '/public/c.txt', '/public//c.xml'])
+      expect(xmlPathReason(bad), bad).not.toBeNull();
+  });
+
+  it('adds a new XML source with one query', () => {
+    const r = report();
+    const s = newXmlSource('/public/c.xml', ['Query 1']);
+    expect(s.class).toBe(XML_CLASS);
+    expect(s.queries).toEqual(['Query 2']);
+    const d = run(r, sqlEditOp(r, s, {})).doc;
+    expect(d.report.dataSources?.at(-1)?.xml).toEqual({ file: '/public/c.xml', queries: { 'Query 2': { xpath: '/*/*', legacy: false } } });
   });
 });

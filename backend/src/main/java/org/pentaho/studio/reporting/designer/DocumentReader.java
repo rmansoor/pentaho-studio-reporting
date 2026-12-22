@@ -324,6 +324,10 @@ public final class DocumentReader {
     if ( TableSources.handles( df ) ) {
       n.set( "table", TableSources.read( (org.pentaho.reporting.engine.classic.core.TableDataFactory) df ) );
     }
+    // RD-13.2: an XML source's file and XPath queries
+    if ( XmlSources.handles( df ) ) {
+      n.set( "xml", XmlSources.read( (org.pentaho.reporting.engine.classic.extensions.datasources.xpath.XPathDataFactory) df ) );
+    }
     // RD-3.4: an MDX source's catalog, mode, MDX and scripts
     if ( MdxSources.handles( df ) ) {
       n.set( "mdx", MdxSources.read( df ) );
