@@ -70,6 +70,10 @@ public final class WebEditable {
     if ( namespace != null && ( namespace.endsWith( "/pdf" ) || namespace.endsWith( "/swing" ) ) ) {
       return "Puts script or code into the report's " + namespace.substring( namespace.lastIndexOf( '/' ) + 1 ) + " output; edit it in Report Designer";
     }
+    // RD-13.1: the approved transformation versions change only when an administrator saves a PDI data source
+    if ( KettleSources.NAMESPACE.equals( namespace ) ) {
+      return "Records the PDI transformations an administrator approved; it changes when an administrator saves a PDI data source";
+    }
     if ( namespace != null && namespace.endsWith( "/excel" ) && "formula".equals( name ) ) {
       return "Puts a formula into the report's spreadsheet cells; edit it in Report Designer";
     }

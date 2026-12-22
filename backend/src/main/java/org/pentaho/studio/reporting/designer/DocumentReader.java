@@ -316,13 +316,24 @@ public final class DocumentReader {
     // RD-3.1: the queries of the types the web designer runs can be added, renamed and deleted (their text is
     // edited by RD-3.2 to RD-3.5); other types are kept as they are
     boolean editable = ReportData.editable( df.getClass().getName() );
+    String readOnly = editable ? null : WebEditable.dataSourceReason( df.getClass().getName() );
+    // RD-13.1: a PDI source of transformation files, changed by administrators only
+    if ( KettleSources.handles( df ) ) {
+      boolean files = KettleSources.filesOnly( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) df );
+      editable = files && Boolean.TRUE.equals( ConnectionRules.admin.get() );
+      readOnly = editable ? null : files ? KettleSources.ADMINS : KettleSources.READ_ONLY;
+    }
     n.put( "editable", editable );
-    n.put( "readOnly", editable ? null : WebEditable.dataSourceReason( df.getClass().getName() ) );
+    n.put( "readOnly", readOnly );
     n.put( "restricted", DesignerMetadata.restriction( df.getClass().getName() ) != null );
     // RD-3.2: an SQL source's connection (no secrets), query texts and scripts (shown, read-only)
     // RD-3.5: a table source's tables (columns with types, rows)
     if ( TableSources.handles( df ) ) {
       n.set( "table", TableSources.read( (org.pentaho.reporting.engine.classic.core.TableDataFactory) df ) );
+    }
+    // RD-13.1: a PDI source's transformations, steps and values
+    if ( KettleSources.handles( df ) ) {
+      n.set( "pdi", KettleSources.read( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) df ) );
     }
     // RD-13.2: an XML source's file and XPath queries
     if ( XmlSources.handles( df ) ) {

@@ -347,6 +347,21 @@ export interface DataSource {
   table?: { tables: Record<string, StaticTable> };
   /** RD-13.2: an XML data source's file and XPath queries. */
   xml?: XmlSource;
+  /** RD-13.1: a PDI data source's transformations (administrators change them). */
+  pdi?: PdiSource;
+}
+
+/** RD-13.1: per query, a transformation file in the repository, its step, and the values it is given (formulas). */
+export interface PdiQuery {
+  kind: 'file' | 'other';
+  file?: string;
+  step?: string;
+  arguments?: string[];
+  parameters?: { name: string; formula: string }[];
+}
+
+export interface PdiSource {
+  queries: Record<string, PdiQuery>;
 }
 
 /** RD-13.2: an XML file (one of the report's files, or an absolute repository path) and an XPath expression a query. */

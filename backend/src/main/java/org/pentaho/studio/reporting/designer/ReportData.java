@@ -34,7 +34,12 @@ final class ReportData {
 
   /** Whether the queries of a data source type can be changed on the web. */
   static boolean editable( String className ) {
-    return DesignerFields.QUERYABLE.contains( className ) || XmlSources.TYPE.equals( className );
+    return DesignerFields.QUERYABLE.contains( className ) || XmlSources.TYPE.equals( className ) || KettleSources.TYPE.equals( className );
+  }
+
+  /** Whether this data source's queries can be changed on the web (RD-13.1: a PDI source of transformation files only). */
+  static boolean editable( DataFactory d ) {
+    return editable( d.getClass().getName() ) && ( !KettleSources.handles( d ) || KettleSources.filesOnly( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) d ) );
   }
 
   /** The report's own data sources (not copies) in the order the document lists them (d0, d1, …). */
@@ -123,11 +128,12 @@ final class ReportData {
       boolean sqlNew = SQLReportDataFactory.class.getName().equals( cls );
       boolean tableNew = TableDataFactory.class.getName().equals( cls );
       boolean xmlNew = XmlSources.TYPE.equals( cls );
-      if ( sid.startsWith( DocumentApplier.NEW ) && ( sqlNew || tableNew || xmlNew || MqlSources.PMD.equals( cls ) || MdxSources.creates( cls ) ) ) {
+      boolean pdiNew = KettleSources.TYPE.equals( cls );
+      if ( sid.startsWith( DocumentApplier.NEW ) && ( sqlNew || tableNew || xmlNew || pdiNew || MqlSources.PMD.equals( cls ) || MdxSources.creates( cls ) ) ) {
         if ( added.size() >= 20 ) {
           throw new DocumentApplier.Refused( id + ": at most 20 data sources can be added at once" );
         }
-        added.add( sqlNew ? SqlSources.create( report, id, a ) : tableNew ? TableSources.create( id, a ) : xmlNew ? XmlSources.create( id, a )
+        added.add( sqlNew ? SqlSources.create( report, id, a ) : tableNew ? TableSources.create( id, a ) : xmlNew ? XmlSources.create( id, a ) : pdiNew ? KettleSources.create( report, id, a )
           : MqlSources.PMD.equals( cls ) ? MqlSources.create( id, a ) : MdxSources.create( report, id, a ) );
         changes++;
         continue;
@@ -152,7 +158,15 @@ final class ReportData {
       if ( !Objects.equals( a.path( "class" ).asText(), d.getClass().getName() ) && !modeChange ) {
         throw new DocumentApplier.Refused( id + ": a data source can't change its type" );
       }
-      changes += queries( id, d, before.get( i ), a );
+      // RD-13.1: only administrators change a PDI source
+      if ( KettleSources.handles( d ) && !Objects.equals( before.get( i ), a ) ) {
+        KettleSources.requireAdmin( id );
+      }
+      int renamed = queries( id, d, before.get( i ), a );
+      changes += renamed;
+      if ( KettleSources.handles( d ) ) {
+        changes += KettleSources.apply( report, id, (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) d, before.get( i ).path( "pdi" ), a.path( "pdi" ), renamed > 0 );
+      }
       if ( d instanceof SQLReportDataFactory ) {
         changes += SqlSources.apply( report, id, (SQLReportDataFactory) d, before.get( i ).path( "sql" ), a.path( "sql" ) );
       }
@@ -194,7 +208,7 @@ final class ReportData {
   }
 
   private static int deleted( String id, DataFactory d ) {
-    if ( !editable( d.getClass().getName() ) ) {
+    if ( !editable( d ) ) {
       throw new DocumentApplier.Refused( id + ": a " + d.getClass().getSimpleName() + " data source is kept as it is; delete it in Report Designer" );
     }
     return 1;
@@ -222,7 +236,7 @@ final class ReportData {
       return 0;
     }
     String type = d.getClass().getSimpleName();
-    if ( !editable( d.getClass().getName() ) ) {
+    if ( !editable( d ) ) {
       throw new DocumentApplier.Refused( id + ": the queries of a " + type + " data source are kept as they are; edit them in Report Designer" );
     }
     if ( !was.equals( List.of( d.getQueryNames() ) ) ) {
@@ -280,6 +294,9 @@ final class ReportData {
     if ( XmlSources.handles( d ) ) {
       return new Object[] { ( (org.pentaho.reporting.engine.classic.extensions.datasources.xpath.XPathDataFactory) d ).getQuery( q ) };
     }
+    if ( KettleSources.handles( d ) ) {
+      return new Object[] { ( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) d ).getQuery( q ) };
+    }
     return new Object[] { call( d, "getQuery", q ), call( d, "getScriptingLanguage", q ), call( d, "getScript", q ) };
   }
 
@@ -287,6 +304,11 @@ final class ReportData {
   private static void write( DataFactory d, String q, Object[] v ) {
     if ( d instanceof TableDataFactory ) {
       ( (TableDataFactory) d ).addTable( q, v == null ? new DefaultTableModel() : (javax.swing.table.TableModel) v[ 0 ] );
+      return;
+    }
+    if ( KettleSources.handles( d ) ) {
+      ( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) d ).setQuery( q, v == null ? KettleSources.placeholder()
+        : (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleTransformationProducer) v[ 0 ] );
       return;
     }
     if ( XmlSources.handles( d ) ) {
@@ -306,6 +328,10 @@ final class ReportData {
   static void remove( DataFactory d, String q ) {
     if ( d instanceof TableDataFactory ) {
       ( (TableDataFactory) d ).removeTable( q );
+      return;
+    }
+    if ( KettleSources.handles( d ) ) {
+      ( (org.pentaho.reporting.engine.classic.extensions.datasources.kettle.KettleDataFactory) d ).setQuery( q, null );
       return;
     }
     if ( XmlSources.handles( d ) ) {

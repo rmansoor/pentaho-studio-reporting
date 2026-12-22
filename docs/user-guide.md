@@ -232,6 +232,30 @@ index in the report footer, as Report Designer does.
 Its data comes from the report, so its data source and query can't be changed, and it has no parameters. The preview
 shows the entries with their page numbers.
 
+### PDI data sources in the web Report Designer
+
+A **PDI** data source reads the rows one step of a PDI transformation passes on. Only administrators add or change
+one (**+ PDI** in the Data tab); everyone else sees it read-only, and its queries run for them as for anyone.
+
+- **The transformation** is a `.ktr` file in the repository, in the folder administrators chose for transformations
+  (the data sources' transformation settings; by default `/public/datasets/transformations`).
+- **The step** is the one whose rows the report reads.
+- **Arguments and parameters** give the transformation values: a field such as `[CUSTOMER]`, or a formula such as
+  `=[YEAR] + 1`. A parameter also has the name the transformation knows it by.
+
+The same transformation policy as datasets applies whenever the web designer runs one (fields, query preview, report
+preview):
+
+- the file is in the administrators' folder, and no one but administrators can change it;
+- it is the version an administrator approved: applying the PDI editor approves the transformation as it is then. If
+  the file changes later, the query doesn't run until an administrator applies again;
+- steps that run code (scripts, Java, processes, other transformations or jobs) are refused unless administrators
+  allowed them;
+- the file is read as you.
+
+Transformations kept inside the report, or in a PDI repository, as Report Designer can make them, are shown read-only
+and don't run in the web designer.
+
 ### XML data sources in the web Report Designer
 
 An **XML** data source reads rows from an XML file with XPath, as in Report Designer. **+ XML** in the Data tab adds

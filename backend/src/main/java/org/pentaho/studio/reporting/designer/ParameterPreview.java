@@ -91,7 +91,7 @@ final class ParameterPreview {
       : copy.getParameterDefinition().getParameterDefinitions();
 
     // the data sources a list may read: the types the designer runs, with connections the policy allows
-    List<DataFactory> all = DesignerFields.flatten( copy.getDataFactory() );
+    List<DataFactory> all = DesignerFields.flatten( copy.getDataFactory(), copy );
     CompoundDataFactory usable = new CompoundDataFactory();
     for ( DataFactory df : all ) {
       if ( DesignerFields.queryable.test( df.getClass().getName() ) && ConnectionRules.runReason( df ) == null ) {
