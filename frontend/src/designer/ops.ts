@@ -37,6 +37,8 @@ export type Op =
   /** RD-6.2: what a sub-report imports from its parent and exports to it, as one change. */
   | { kind: 'mappings'; id: string; inputMappings: import('./designerApi').ParameterMapping[]; exportMappings: import('./designerApi').ParameterMapping[] }
   /** Several operations as one undo step (for example a paste or an alignment of many elements). */
+  /** RD-10.2: the report's own files, as the save sends them */
+  | { kind: 'resources'; resources: import('./resources').BundleFile[] }
   | { kind: 'batch'; ops: Op[] };
 
 /** What an edit answers: whether it was made; later, when the author is asked first (a change of the data, CWBA-383). */
@@ -136,6 +138,7 @@ function guard(root: DesignerElement, op: Op) {
     case 'functions':
     case 'property':
     case 'parameters':
+    case 'resources':
       return;
   }
 }
@@ -228,6 +231,11 @@ export function apply(doc: DesignerDocument, op: Op): { doc: DesignerDocument; i
       const old = structuredClone(next.parameters);
       next.parameters = structuredClone(op.parameters);
       return { doc: next, inverse: { kind: 'parameters', parameters: old } };
+    }
+    case 'resources': {
+      const old = structuredClone(next.resources ?? []);
+      next.resources = structuredClone(op.resources);
+      return { doc: next, inverse: { kind: 'resources', resources: old } };
     }
     case 'property': {
       const props = (next.properties ??= {});
