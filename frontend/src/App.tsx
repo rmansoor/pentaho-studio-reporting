@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { HelixBar } from '@studio/common/components/HelixBar';
 import { Spinner, Toaster } from '@studio/common/components/ui';
 import { parseRoute } from '@studio/common/lib/route';
-import { convertedAddress, wantsOriginal } from './report/conversion';
+import { changedSinceNote, opening, wantsOriginal } from './report/conversion';
 
 const ReportApp = lazy(() => import('./report/ReportApp').then((m) => ({ default: m.ReportApp })));
 const DesignerApp = lazy(() => import('./designer/DesignerApp').then((m) => ({ default: m.DesignerApp })));
@@ -36,15 +36,25 @@ export function App() {
 function Converted({ path, children }: { path: string | null; children: ReactNode }) {
   const check = !!path && /\.xtable$/i.test(path) && !wantsOriginal(window.location.search);
   const [open, setOpen] = useState(!check);
+  const [changed, setChanged] = useState<string | null>(null);
   useEffect(() => {
     if (!check) return;
     let live = true;
-    convertedAddress(path, window.location.search, window.location.hash).then((to) => {
+    opening(path, window.location.search, window.location.hash).then(({ to, changedSince }) => {
       if (!live) return;
       if (to) window.location.replace(to);
-      else setOpen(true);
+      else {
+        setChanged(changedSince);
+        setOpen(true);
+      }
     });
     return () => { live = false; };
   }, [check, path]);
-  return open ? <>{children}</> : <div className="flex h-full items-center justify-center"><Spinner label="Opening…" /></div>;
+  if (!open) return <div className="flex h-full items-center justify-center"><Spinner label="Opening…" /></div>;
+  return (
+    <>
+      {changed && <p role="status" className="bg-[#fdf3d8] px-3 py-1 text-xs text-[#7a5300]">{changedSinceNote(changed)}</p>}
+      {children}
+    </>
+  );
 }

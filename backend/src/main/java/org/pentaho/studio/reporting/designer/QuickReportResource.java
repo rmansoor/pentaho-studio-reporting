@@ -196,13 +196,18 @@ public class QuickReportResource {
     }
   }
 
-  /** RD-14.5: where a converted Quick report's .prpt is, {@code {target}} (null when it isn't converted or can't be read). */
+  /**
+   * RD-14.5: where a converted Quick report's .prpt is, {@code {target}} (null when it isn't converted, can't be read, or
+   * the Quick report changed since; then {@code changedSince} names the .prpt).
+   */
   @GET
   @Path( "/migration/target" )
   @Produces( MediaType.APPLICATION_JSON )
   public Response migrationTarget( @QueryParam( "path" ) String path ) {
     ObjectNode out = Json.MAPPER.createObjectNode();
-    out.put( "target", migration().target( path ) );
+    QuickMigration.Link link = migration().link( path );
+    out.put( "target", link.target() );
+    out.put( "changedSince", link.changedSince() );
     return DesignerResource.response( new Answer( 200, out ) );
   }
 

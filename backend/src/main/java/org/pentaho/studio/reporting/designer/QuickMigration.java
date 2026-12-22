@@ -31,7 +31,8 @@ import java.util.function.BooleanSupplier;
  * <ul>
  * <li>The .prpt has the .xtable's permissions and owner; if they can't be copied, nothing is written.</li>
  * <li>The two files point at each other in their repository metadata (file ids, and a checksum of the .xtable as
- * converted), so a second run changes nothing, and opening, links and schedules can follow the .xtable to its .prpt.</li>
+ * converted), so a second run changes nothing, and opening, links and schedules can follow the .xtable to its .prpt
+ * while the .xtable is unchanged; once it is edited, it opens and runs as itself again.</li>
  * <li>The .xtable is never changed or removed here: it stays as the backup until an administrator removes it.</li>
  * <li>A .prpt already at the target that wasn't made from this .xtable is never touched.</li>
  * </ul>
@@ -97,17 +98,44 @@ public final class QuickMigration {
 
   /** Where the .prpt made from this .xtable is, if it was converted and the user can read the .prpt; else null. */
   String target( String path ) {
+    return link( path ).target();
+  }
+
+  /**
+   * Where opening and schedules of this .xtable lead. {@code target}: its .prpt, when the .xtable is unchanged since it
+   * was converted (or was removed after); null otherwise. {@code changedSince}: the .prpt made from it when the .xtable
+   * was edited after conversion; then it opens and runs as itself, so an edit is never ignored.
+   */
+  record Link( String target, String changedSince ) {
+    static final Link NONE = new Link( null, null );
+  }
+
+  Link link( String path ) {
+    try {
+      return find( path );
+    } catch ( IOException e ) {
+      return Link.NONE;
+    }
+  }
+
+  private Link find( String path ) throws IOException {
     RepositoryFile f = path == null ? null : repo.getFile( path );
     if ( f == null && path != null && path.toLowerCase( Locale.ROOT ).endsWith( ".xtable" ) ) {
       // removed after conversion: its .prpt, next to where it was, says it was made from this path
       RepositoryFile t = repo.getFile( path.substring( 0, path.length() - ".xtable".length() ) + ".prpt" );
-      return t != null && !t.isFolder() && path.equals( metadata( t.getId() ).get( CONVERTED_FROM_PATH ) ) ? t.getPath() : null;
+      return t != null && !t.isFolder() && path.equals( metadata( t.getId() ).get( CONVERTED_FROM_PATH ) ) ? new Link( t.getPath(), null ) : Link.NONE;
     }
     if ( f == null || f.isFolder() ) {
-      return null;
+      return Link.NONE;
     }
     RepositoryFile t = convertedTo( f );
-    return t == null ? null : t.getPath();
+    if ( t == null ) {
+      return Link.NONE;
+    }
+    // edited after conversion: the .prpt doesn't have the edit, so don't lead there (fails closed: unreadable = changed)
+    byte[] bytes = read( f );
+    Object was = metadata( t.getId() ).get( SOURCE_CHECKSUM );
+    return bytes != null && was != null && checksum( bytes ).equals( was.toString() ) ? new Link( t.getPath(), null ) : new Link( null, t.getPath() );
   }
 
   /**

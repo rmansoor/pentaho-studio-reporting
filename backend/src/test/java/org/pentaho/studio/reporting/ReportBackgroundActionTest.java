@@ -46,7 +46,7 @@ class ReportBackgroundActionTest {
     Map<String, Map<String, java.io.Serializable>> meta = new java.util.HashMap<>();
     files.put( org.pentaho.studio.reporting.designer.QuickRedirectTest.XTABLE, "{}".getBytes() );
     files.put( org.pentaho.studio.reporting.designer.QuickRedirectTest.PRPT, org.pentaho.studio.reporting.designer.QuickRedirectTest.converted( "Printed from the prpt" ) );
-    org.pentaho.studio.reporting.designer.QuickRedirectTest.link( meta );
+    org.pentaho.studio.reporting.designer.QuickRedirectTest.link( files, meta );
     ReportBackgroundAction a = new ReportBackgroundAction();
     a.repository = () -> org.pentaho.studio.reporting.designer.QuickRedirectTest.repository( files, meta );
     a.setVarArgs( new java.util.HashMap<>( Map.of( "ActionAdapterQuartzJob-StreamProvider-InputFile", org.pentaho.studio.reporting.designer.QuickRedirectTest.XTABLE ) ) );

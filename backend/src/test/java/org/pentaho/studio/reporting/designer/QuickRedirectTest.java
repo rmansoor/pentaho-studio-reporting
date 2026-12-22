@@ -68,10 +68,11 @@ public class QuickRedirectTest {
     } );
   }
 
-  /** Links the two files as a conversion does. */
-  public static void link( Map<String, Map<String, Serializable>> meta ) {
+  /** Links the two files as a conversion does, with the checksum of the .xtable as it is now. */
+  public static void link( Map<String, byte[]> files, Map<String, Map<String, Serializable>> meta ) {
     meta.put( XTABLE, new HashMap<>( Map.of( QuickMigration.CONVERTED_TO, PRPT ) ) );
-    meta.put( PRPT, new HashMap<>( Map.of( QuickMigration.CONVERTED_FROM, XTABLE ) ) );
+    meta.put( PRPT, new HashMap<>( Map.of( QuickMigration.CONVERTED_FROM, XTABLE,
+      QuickMigration.SOURCE_CHECKSUM, QuickMigration.checksum( files.get( XTABLE ) ) ) ) );
   }
 
   @BeforeEach
@@ -83,7 +84,7 @@ public class QuickRedirectTest {
 
   @Test
   void aConvertedReportRunsWithTheSchedulesValues() {
-    link( meta );
+    link( files, meta );
     MasterReport r = QuickRedirect.scheduled( repo, XTABLE, Map.of( "f_region", List.of( "East", "West" ), "f_year", List.of( "2025" ) ) );
     assertNotNull( r );
     assertEquals( "From the converted report", r.getName() );
@@ -93,13 +94,13 @@ public class QuickRedirectTest {
   }
 
   @Test
-  void otherwiseTheQuickReportRuns() {
+  void otherwiseTheQuickReportRuns() throws Exception {
     // not converted
     assertNull( QuickRedirect.scheduled( repo, XTABLE, Map.of() ) );
     // linked one way only: a .xtable can't send its schedule to any file
     meta.put( XTABLE, new HashMap<>( Map.of( QuickMigration.CONVERTED_TO, PRPT ) ) );
     assertNull( QuickRedirect.scheduled( repo, XTABLE, Map.of() ) );
-    link( meta );
+    link( files, meta );
     // a value the .prpt has no parameter for (a filter that doesn't prompt), or can't take
     assertNull( QuickRedirect.scheduled( repo, XTABLE, Map.of( "f_status", List.of( "Shipped" ) ) ) );
     assertNull( QuickRedirect.scheduled( repo, XTABLE, Map.of( "f_year", List.of( "soon" ) ) ) );
@@ -107,6 +108,15 @@ public class QuickRedirectTest {
     files.put( PRPT, "not a report".getBytes() );
     assertNull( QuickRedirect.scheduled( repo, XTABLE, Map.of() ) );
     files.remove( PRPT );
+    assertNull( QuickRedirect.scheduled( repo, XTABLE, Map.of() ) );
+    // edited after it was converted: the .prpt lacks the edit, so the Quick report runs (CWBA-385 decision)
+    files.put( PRPT, converted( "From the converted report" ) );
+    link( files, meta );
+    assertNotNull( QuickRedirect.scheduled( repo, XTABLE, Map.of() ) );
+    files.put( XTABLE, "{\"kind\":\"report\",\"title\":\"edited\"}".getBytes() );
+    assertNull( QuickRedirect.scheduled( repo, XTABLE, Map.of() ) );
+    // nor without a recorded checksum
+    meta.get( PRPT ).remove( QuickMigration.SOURCE_CHECKSUM );
     assertNull( QuickRedirect.scheduled( repo, XTABLE, Map.of() ) );
     // not a Quick report's schedule
     assertNull( QuickRedirect.scheduled( repo, PRPT, Map.of() ) );

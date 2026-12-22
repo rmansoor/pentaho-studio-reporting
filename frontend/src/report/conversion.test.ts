@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { convertedAddress, wantsOriginal } from './conversion';
+import { changedSinceNote, convertedAddress, opening, wantsOriginal } from './conversion';
 
 /** RD-14.5 (CWBA-385): opening a converted Quick report leads to its .prpt. */
 describe('opening a converted Quick report', () => {
@@ -30,5 +30,13 @@ describe('opening a converted Quick report', () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(wantsOriginal('?original=true')).toBe(true);
     expect(wantsOriginal('?original=1')).toBe(false);
+  });
+
+  it('opens a Quick report edited after it was converted as itself, with a note', async () => {
+    vi.stubGlobal('fetch', answer({ target: null, changedSince: '/home/suzy/Sales.prpt' }));
+    expect(await opening('/home/suzy/Sales.xtable', '', '')).toEqual({ to: null, changedSince: '/home/suzy/Sales.prpt' });
+    expect(changedSinceNote('/home/suzy/Sales.prpt')).toBe('This Quick report changed since it was converted to Sales.prpt; convert it again to update the report.');
+    vi.stubGlobal('fetch', answer({ target: '/home/suzy/Sales.prpt' }));
+    expect((await opening('/home/suzy/Sales.xtable', '', '')).changedSince).toBeNull();
   });
 });
