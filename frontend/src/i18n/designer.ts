@@ -82,6 +82,9 @@ export const en = {
     edit: 'Edit in Report Designer',
     dismiss: 'Dismiss',
   },
+  problems: {
+    title: "This report can't be previewed or exported here yet",
+  },
   details: {
     opens: 'Opens {file}',
     computedLink: 'A computed link',

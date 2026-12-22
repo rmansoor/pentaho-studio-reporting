@@ -628,7 +628,7 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
 function ProblemsBanner({ problems }: { problems: string[] }) {
   return (
     <div role="status" className="border-b border-[#f0dfaa] bg-[#fdf3d8] px-4 py-2 text-[13px] text-[#7a5300]">
-      <b>This report can't be previewed or exported here yet</b>
+      <b>{t('problems.title')}</b>
       <ul className="list-disc pl-5">{problems.map((p) => <li key={p}>{p}.</li>)}</ul>
     </div>
   );
