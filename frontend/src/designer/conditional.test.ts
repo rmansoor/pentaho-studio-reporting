@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { CompiledRules, DesignerDocument, DesignerElement } from './designerApi';
+import type { CompiledRules, ConditionalRule, DesignerDocument, DesignerElement } from './designerApi';
+import compiledFixture from './conditional.compiled.json';
 import { appliedRules, applyOps, scopes } from './conditional';
 import { History, OpError, apply } from './ops';
 
@@ -110,3 +111,49 @@ describe('rules read back from their formulas (CWBA-431)', () => {
     expect(after.attributeExpressions).toEqual({});
   });
 });
+
+/**
+ * CWBA-431: every kind of rule, compiled by the server (ConditionalReadBackTest writes conditional.compiled.json),
+ * reads back to the rules it was made from, with their group, and applying them again changes nothing.
+ */
+describe('rules compiled by the server read back to the same rules', () => {
+  type Case = { request: { rules: ConditionalRule[]; group?: string; groupFields?: string[] }; compiled: CompiledRules };
+  const cases = compiledFixture as unknown as Case[];
+  const placed = (c: Case) => {
+    const d = doc();
+    const x = d.report.children![0].children![0].children![0].children![0].children![0];
+    const h = new History(d);
+    h.do({ kind: 'batch', ops: applyOps(d.report, x, c.compiled) });
+    return { h, x: () => h.doc.report.children![0].children![0].children![0].children![0].children![0] };
+  };
+  const key = (r: ConditionalRule) => JSON.stringify(r, Object.keys(r).sort());
+  const norm = (r: ConditionalRule): ConditionalRule => (r.kind === 'value' ? { ...r, values: r.values.map(Number) } : r);
+
+  it.each(cases.map((c, i) => [i, c] as const))('case %i', (_, c) => {
+    const { h, x } = placed(c);
+    const back = appliedRules(h.doc.report, x());
+    expect(back.unread).toEqual([]);
+    expect(back.rules.map(key).sort()).toEqual(c.request.rules.map(norm).map(key).sort());
+    expect(back.group ?? null).toEqual(c.request.group ?? null);
+    // rules that set the same style keep their order: it decides which one wins
+    for (const s of ['color', 'background', 'bold', 'italic'] as const) {
+      const order = (rs: ConditionalRule[]) => rs.filter((r) => 'style' in r && r.style[s] !== undefined).map(key);
+      expect(order(back.rules)).toEqual(order(c.request.rules.map(norm)));
+    }
+    // Apply again (the dialog compiles the same rules to the same formulas): nothing is dropped or added twice
+    const before = JSON.stringify(h.doc);
+    h.do({ kind: 'batch', ops: applyOps(h.doc.report, x(), c.compiled) });
+    expect(JSON.stringify(h.doc)).toBe(before);
+    expect(Object.values(x().styleExpressions).map((e) => (formulaText(e).match(/studio-rank:/g) ?? []).length))
+      .toEqual(Object.values(c.compiled.styleExpressions).map((e) => (e.properties.formula.match(/studio-rank:/g) ?? []).length));
+  });
+
+  it('covers every kind of rule, a group and the reported case (Top 3 after the first rule)', () => {
+    const kinds = new Set(cases.flatMap((c) => c.request.rules.map((r) => r.kind)));
+    expect([...kinds].sort()).toEqual(['icons', 'rank', 'scale', 'value']);
+    expect(cases.some((c) => c.request.group)).toBe(true);
+    expect(cases.some((c) => c.request.rules.length === 2 && c.request.rules[1].kind === 'rank' && (c.request.rules[1] as { rank: { n: number } }).rank.n === 3)).toBe(true);
+  });
+});
+
+const formulaText = (e: unknown) => String((e as { properties?: { formula?: unknown } }).properties?.formula ?? '');

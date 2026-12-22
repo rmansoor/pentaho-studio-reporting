@@ -90,18 +90,33 @@ function comparison(cond: string, field: string): { op: Extract<ConditionalRule,
   return two ? { op: 'BETWEEN', values: [Number(two[1]), Number(two[2])] } : null;
 }
 
+/** A top/bottom rule's own term (ConditionalFormats.rankCondition): direction, count or percentage, and its group. */
+const RANK = new RegExp(`;ISTEXT\\("studio-rank:(top|bottom):${NUMBER}(%?)(?:@((?:[^"]|"")*))?"\\)\\)$`);
+
+/** A top/bottom rule and its group (null: the whole report), or null. */
+function rankRule(cond: string, field: string): { rank: Extract<ConditionalRule, { kind: 'rank' }>['rank']; group: string | null } | null {
+  const m = cond.match(RANK);
+  if (!m) return null;
+  const top = m[1] === 'top';
+  const f = `[${field}]`;
+  const head = cond.slice(0, m.index);
+  if (head !== 'AND(FALSE()' && !head.startsWith(`AND(ISNUMBER(${f});${f}${top ? '>=' : '<='}`)) return null;
+  return { rank: { dir: top ? 'top' : 'bottom', n: Number(m[2]), percent: m[3] === '%' }, group: m[4] === undefined ? null : m[4].replace(/""/g, '"') };
+}
+
 /** What a field's rules were, read from the formulas that they were compiled to (CWBA-431). */
 export interface AppliedRules {
   rules: ConditionalRule[];
   /** The group the scale and the arrows compare within (null: the whole report); undefined when no rule says. */
   group?: string | null;
-  /** Formulas that applying replaces and that aren't shown as rules: top/bottom per group, or written by hand. */
+  /** Formulas that applying replaces and that aren't shown as rules: written by hand, or by a version before CWBA-431. */
   unread: string[];
 }
 
 export function appliedRules(report: DesignerElement, el: DesignerElement): AppliedRules {
   const field = fieldOf(el);
-  const rules: { cond: string; rule: Extract<ConditionalRule, { kind: 'value' }> }[] = [];
+  const rules: { cond: string; rule: Extract<ConditionalRule, { kind: 'value' | 'rank' }> }[] = [];
+  let rankGroup: string | null | undefined;
   const extra: ConditionalRule[] = [];
   const unread: string[] = [];
   for (const [name, key] of STYLES) {
@@ -122,10 +137,12 @@ export function appliedRules(report: DesignerElement, el: DesignerElement): Appl
         break;
       }
       const c = comparison(cond, field);
+      const r = c ? null : rankRule(cond, field);
       const style = key === 'bold' || key === 'italic' ? value === 'TRUE()' || null : value.match(/^"(#[0-9a-f]{6})"$/)?.[1];
-      if (!c || !style) { ok = false; break; }
-      let i = rules.findIndex((r, k) => k >= at && r.cond === cond && r.rule.style[key] === undefined);
-      if (i < 0) rules.splice(i = at, 0, { cond, rule: { kind: 'value', ...c, style: {} } });
+      if ((!c && !r) || !style) { ok = false; break; }
+      if (r) rankGroup = r.group;
+      let i = rules.findIndex((x, k) => k >= at && x.cond === cond && x.rule.style[key] === undefined);
+      if (i < 0) rules.splice(i = at, 0, { cond, rule: c ? { kind: 'value', ...c, style: {} } : { kind: 'rank', rank: r!.rank, style: {} } });
       rules[i].rule.style = { ...rules[i].rule.style, [key]: style };
       at = i + 1;
       rest = next;
@@ -135,5 +152,6 @@ export function appliedRules(report: DesignerElement, el: DesignerElement): Appl
   if (arrows(formulaOf(el.attributeExpressions[CORE]?.['format-string']), field)) extra.push({ kind: 'icons', icons: 'arrows' });
   else if (formulaOf(el.attributeExpressions[CORE]?.['format-string'])) unread.push('format-string');
   const min = (report.expressions ?? []).find((x) => x.name === `studio_cf_min_${field.replace(/[^A-Za-z0-9_]/g, '_')}`);
-  return { rules: [...rules.map((r) => r.rule), ...extra], unread, ...(extra.length && min ? { group: typeof min.properties?.group === 'string' && min.properties.group ? min.properties.group : null } : {}) };
+  const group = extra.length && min ? (typeof min.properties?.group === 'string' && min.properties.group ? min.properties.group : null) : rankGroup;
+  return { rules: [...rules.map((r) => r.rule), ...extra], unread, ...(group !== undefined ? { group } : {}) };
 }
