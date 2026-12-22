@@ -26,6 +26,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppHeader } from '@studio/common/components/AppHeader';
 import { ImportDialog } from './ImportDialog';
+import { MigrationDialog } from './MigrationDialog';
 import { hasTokens, resolveTokens, tokenFields, tokenPrompts, unknownToken } from '@studio/common/report/titleTokens';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Pop, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
@@ -206,6 +207,9 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
   // opened from a dashboard link in this tab (CWBA-155): the way back, read once
   const [back] = useState(() => (embedded ? null : backLink(window.location.hash)));
   const [importOpen, setImportOpen] = useState(false);
+  // RD-14.5 (CWBA-385): administrators convert Quick reports for good
+  const [migrationOpen, setMigrationOpen] = useState(false);
+  const sources = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, staleTime: 60_000 });
   const [openDlg, setOpenDlg] = useState(false);
   const [queryDlg, setQueryDlg] = useState(false);
   const [dragLabel, setDragLabel] = useState<string | null>(null);
@@ -375,7 +379,8 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
             ? <Button size="sm" variant="ghost" onClick={() => setQueryDlg2(true)}><Code2 size={15} /> Query</Button>
             : <IconButton label="View query" onClick={() => setQueryDlg(true)}><Code2 size={17} /></IconButton>}
         </div>
-      ) : <AppHeader kind="report" newItems={[{ label: 'Import Interactive Reports…', icon: <FileInput size={16} />, onSelect: () => setImportOpen(true) }]} title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
+      ) : <AppHeader kind="report" newItems={[{ label: 'Import Interactive Reports…', icon: <FileInput size={16} />, onSelect: () => setImportOpen(true) },
+        ...(sources.data?.admin ? [{ label: 'Convert Quick reports…', icon: <FileInput size={16} />, onSelect: () => setMigrationOpen(true) }] : [])]} title={spec.title} onTitle={(t) => set((s) => ({ ...s, title: t }))} path={file.path} dirty={file.dirty} mode={mode} onMode={setMode} onOpen={() => setOpenDlg(true)} onSave={file.save} onSaveAs={() => file.setSaveAsOpen(true)}
         onSchedule={() => setScheduleOpen(true)}
         right={<>
           <Button size="sm" variant="ghost" disabled={!file.path} onClick={copyLink} title={file.path ? 'Copy a link to this report with the current prompt values' : 'Save the report first'}><Link2 size={15} /> Copy link</Button>
@@ -621,6 +626,7 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
       />
       <FileDialog open={openDlg} onOpenChange={setOpenDlg} mode="open" extensions={['xview', 'xtable', 'xboard']} title="Open" initialPath={file.path ?? undefined} onChoose={(p) => window.location.assign(studioUrl(null, p, 'edit'))} />
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
+      <MigrationDialog open={migrationOpen} onClose={() => setMigrationOpen(false)} />
       <FileDialog open={file.saveAsOpen} onOpenChange={file.setSaveAsOpen} mode="save" extensions={['xtable']} title="Save report as" initialPath={file.path ?? undefined} defaultName={file.path ? file.path.split('/').pop() : safeName(spec.title)} onChoose={(p) => { file.setSaveAsOpen(false); file.saveTo(p); }} />
       </>}
     </div>

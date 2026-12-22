@@ -17,7 +17,25 @@ export const isPrptPath = (path: string) => /^\/.+\.prpt$/i.test(path.trim());
  * RD-14.5 (CWBA-385): the .prpt a Quick report was converted to, which opening the Quick report leads to; null when it
  * wasn't converted or the .prpt can't be read.
  */
+export type MigrationOutcome = 'converted' | 'already' | 'changed_since' | 'target_taken' | 'not_allowed' | 'not_a_report' | 'failed';
+export interface MigrationRun {
+  dryRun: boolean;
+  more: boolean;
+  counts: Partial<Record<MigrationOutcome, number>>;
+  results: { path: string; outcome: MigrationOutcome; target?: string; message?: string }[];
+}
+export interface Originals {
+  remove: { path: string; target: string; schedules: string[] }[];
+  kept: { path: string; reason: string }[];
+  confirm: string;
+  removed: number;
+  message?: string;
+}
 export const migrationApi = {
+  /** An administrator converts every Quick report in a folder and its sub-folders (dryRun: says what would happen). */
+  run: (folder: string, dryRun: boolean) => postJson<MigrationRun>(`${pluginApi('report')}/quick-report/migration`, { folder, dryRun }),
+  /** "Remove originals": without confirm, the list; with the list's confirm, to the trash. */
+  originals: (folder: string, confirm?: string) => postJson<Originals>(`${pluginApi('report')}/quick-report/migration/originals`, confirm ? { folder, confirm } : { folder }),
   target: (path: string) =>
     getJson<{ target: string | null }>(`${pluginApi('report')}/quick-report/migration/target?path=${encodeURIComponent(path)}`).then((r) => r.target ?? null),
 };

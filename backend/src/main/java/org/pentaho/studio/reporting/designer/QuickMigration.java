@@ -42,6 +42,11 @@ public final class QuickMigration {
   static final String CONVERTED_TO = "studio.quick.convertedTo";
   /** On the .prpt: the id of the .xtable it was made from. */
   static final String CONVERTED_FROM = "studio.quick.convertedFrom";
+  /**
+   * On the .prpt: the path of the .xtable it was made from, so that links to the .xtable still lead to it after the
+   * .xtable went to the trash.
+   */
+  static final String CONVERTED_FROM_PATH = "studio.quick.convertedFromPath";
   /** On the .prpt: the checksum of the .xtable as it was converted. */
   static final String SOURCE_CHECKSUM = "studio.quick.sourceChecksum";
   /** The most files one bulk run looks at; the rest wait for the next run. */
@@ -93,11 +98,100 @@ public final class QuickMigration {
   /** Where the .prpt made from this .xtable is, if it was converted and the user can read the .prpt; else null. */
   String target( String path ) {
     RepositoryFile f = path == null ? null : repo.getFile( path );
+    if ( f == null && path != null && path.toLowerCase( Locale.ROOT ).endsWith( ".xtable" ) ) {
+      // removed after conversion: its .prpt, next to where it was, says it was made from this path
+      RepositoryFile t = repo.getFile( path.substring( 0, path.length() - ".xtable".length() ) + ".prpt" );
+      return t != null && !t.isFolder() && path.equals( metadata( t.getId() ).get( CONVERTED_FROM_PATH ) ) ? t.getPath() : null;
+    }
     if ( f == null || f.isFolder() ) {
       return null;
     }
     RepositoryFile t = convertedTo( f );
     return t == null ? null : t.getPath();
+  }
+
+  /**
+   * "Remove originals" (an administrator): the converted Quick reports in a folder and its sub-folders that haven't
+   * changed since, with the schedules that still name them. Without the confirmation that this list gives (or when the
+   * list changed since), nothing is done; with it, they go to the trash, from where they can be restored.
+   *
+   * @param schedules the schedules that name each path
+   */
+  ObjectNode originals( String path, String confirm, java.util.function.Function<String, java.util.List<String>> schedules ) {
+    RepositoryFile root = path == null ? null : repo.getFile( path );
+    if ( root == null || !root.isFolder() ) {
+      throw new Json.BadRequest( "folder must be a repository folder" );
+    }
+    ObjectNode out = Json.MAPPER.createObjectNode();
+    ArrayNode remove = out.putArray( "remove" );
+    ArrayNode kept = out.putArray( "kept" );
+    java.util.List<RepositoryFile[]> pairs = new java.util.ArrayList<>();
+    StringBuilder list = new StringBuilder();
+    Deque<RepositoryFile> todo = new ArrayDeque<>();
+    Map<Serializable, Integer> depth = new HashMap<>();
+    todo.add( root );
+    depth.put( root.getId(), 0 );
+    int seen = 0;
+    while ( !todo.isEmpty() && seen < MAX_FILES ) {
+      RepositoryFile folder = todo.poll();
+      for ( RepositoryFile c : repo.getChildren( folder.getId() ) ) {
+        if ( c.isFolder() ) {
+          int d = depth.get( folder.getId() ) + 1;
+          if ( d <= MAX_DEPTH ) {
+            depth.put( c.getId(), d );
+            todo.add( c );
+          }
+          continue;
+        }
+        if ( !c.getName().toLowerCase( Locale.ROOT ).endsWith( ".xtable" ) || seen++ >= MAX_FILES ) {
+          continue;
+        }
+        RepositoryFile made = convertedTo( c );
+        String why = null;
+        if ( made == null ) {
+          why = "not converted";
+        } else {
+          try {
+            byte[] bytes = read( c );
+            if ( bytes == null || !checksum( bytes ).equals( metadata( made.getId() ).get( SOURCE_CHECKSUM ) ) ) {
+              why = "changed after it was converted";
+            }
+          } catch ( IOException e ) {
+            why = "it can't be read";
+          }
+        }
+        if ( why != null ) {
+          kept.addObject().put( "path", c.getPath() ).put( "reason", why );
+          continue;
+        }
+        ObjectNode n = remove.addObject().put( "path", c.getPath() ).put( "target", made.getPath() );
+        ArrayNode named = n.putArray( "schedules" );
+        java.util.List<String> js = schedules.apply( c.getPath() );
+        js.forEach( named::add );
+        pairs.add( new RepositoryFile[] { c, made } );
+        list.append( c.getPath() ).append( '\n' ).append( made.getPath() ).append( '\n' ).append( String.join( "\n", js ) ).append( "\n\n" );
+      }
+    }
+    String token = checksum( list.toString().getBytes( StandardCharsets.UTF_8 ) );
+    out.put( "confirm", token );
+    if ( confirm == null || !confirm.equals( token ) || pairs.isEmpty() ) {
+      out.put( "removed", 0 );
+      if ( confirm != null && !confirm.equals( token ) ) {
+        out.put( "message", "The list changed since it was shown; nothing was removed. Check it again." );
+      }
+      return out;
+    }
+    int removed = 0;
+    for ( RepositoryFile[] p : pairs ) {
+      Map<String, Serializable> meta = new HashMap<>( metadata( p[ 1 ].getId() ) );
+      meta.put( CONVERTED_FROM_PATH, p[ 0 ].getPath() );
+      repo.setFileMetadata( p[ 1 ].getId(), meta );
+      // not permanent: the repository's trash, from where it can be restored
+      repo.deleteFile( p[ 0 ].getId(), false, "Converted to " + p[ 1 ].getPath() );
+      removed++;
+    }
+    out.put( "removed", removed );
+    return out;
   }
 
   /**
@@ -229,6 +323,7 @@ public final class QuickMigration {
       Map<String, Serializable> meta = new HashMap<>( metadata( created.getId() ) );
       meta.put( CONVERTED_FROM, String.valueOf( xtable.getId() ) );
       meta.put( SOURCE_CHECKSUM, sum );
+      meta.put( CONVERTED_FROM_PATH, path );
       repo.setFileMetadata( created.getId(), meta );
       link( xtable, created );
       return new Result( path, Outcome.CONVERTED, created.getPath() == null ? targetPath : created.getPath(), null );
