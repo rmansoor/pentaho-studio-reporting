@@ -36,7 +36,7 @@ import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
 import { uid } from '@studio/common/lib/history';
 import { studioUrl } from '@studio/common/lib/route';
 import { useFileDocument } from '@studio/common/lib/useFile';
-import type { MetaColumn, MetaModel, ModelRef, NumberFormat, ReportColumn, ReportFilter, ReportGroup, ReportSource, ReportSpec, SummaryType } from '@studio/common/lib/types';
+import type { MetaColumn, MetaModel, ModelRef, ReportColumn, ReportFilter, ReportGroup, ReportSource, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { ReportFilterDialog } from './ReportFilterDialog';
 import { BandsSetup } from './BandsSetup';
 import { PageSetup } from './PageSetup';
@@ -58,6 +58,9 @@ import { RENDER_FORMATS, SCHEDULE_FORMATS, exportReport, setSourcePath, type Ren
 import { SourceDialog, SourcesAdminDialog } from './SourceDialog';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, summaryAllowed, describeReportFilter, isNumeric, newReport, paginate, reportExec, sourcePrompts, type ReportLine } from '@studio/common/report/reportModel';
+import { columnOf, sourceModel } from './columns';
+
+export { sourceModel };
 
 export function ReportApp({ path, mode }: { path: string | null; mode: 'edit' | 'view' }) {
   const file = useFileDocument<ReportSpec>('report', path);
@@ -99,13 +102,6 @@ function useAddressPrompts(spec: ReportSpec | null, ready: boolean): FromAddress
 
 const Center = ({ children }: { children: ReactNode }) => <div className="flex h-full items-center justify-center">{children}</div>;
 
-/** The fields of a query source as a one-category model, so the editor works the same (CWBA-104). */
-export function sourceModel(source: ReportSource): MetaModel {
-  return {
-    domain: '', model: '', name: `${source.name} query`, description: '',
-    categories: [{ id: 'query', name: 'Query', columns: source.columns.map((c) => ({ id: c.name, name: c.name, category: 'query', dataType: c.dataType, aggregations: [], defaultAggregation: 'NONE' })) }],
-  } as unknown as MetaModel;
-}
 
 function ModelPicker({ onPick, onSource, openOnLoad }: { onPick: (m: ModelRef) => void; onSource: (s: ReportSource) => void; openOnLoad?: boolean }) {
   const models = useQuery({ queryKey: ['metaModels'], queryFn: metaApi.models });
@@ -165,16 +161,6 @@ export type WorkspaceFile = Pick<FileDoc, 'path' | 'dirty' | 'saveAsOpen' | 'set
   doc: Pick<FileDoc['doc'], 'set' | 'undo' | 'redo' | 'canUndo' | 'canRedo'>;
 };
 type DragData = { kind: 'field'; col: MetaColumn } | { kind: 'column'; id: string };
-
-/** Number format from the metadata column mask, e.g. "$#,##0.00" -> currency with 2 decimals. */
-function maskFormat(mask?: string): NumberFormat | undefined {
-  if (!mask) return undefined;
-  const positive = mask.split(';')[0]; // "$#,##0.00;($#,##0.00)" -> positive section only
-  const decimals = (positive.split('.')[1]?.match(/^[0#]+/)?.[0] ?? '').length;
-  if (mask.includes('%')) return { category: 'percent', decimals };
-  const cur = mask.match(/[$€£¥]/)?.[0];
-  return cur ? { category: 'currency', decimals, currencySymbol: cur } : { category: 'number', decimals };
-}
 
 function FieldItem({ col, onAdd, menu }: { col: MetaColumn; onAdd: () => void; menu: MenuItem[] }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `f:${col.id}`, data: { kind: 'field', col } satisfies DragData });
@@ -287,7 +273,7 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
   const pages = useMemo(() => paginate(result.lines, spec.options.pageSize, spec.groups), [result.lines, spec.options.pageSize, spec.groups]);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
-  const toColumn = (c: MetaColumn): ReportColumn => ({ id: uid('c'), column: c.id, category: c.category, caption: c.name, dataType: c.dataType, aggregation: c.defaultAggregation || 'NONE', summary: defaultSummary(c), format: maskFormat(c.mask) });
+  const toColumn = columnOf;
   /** In a layout edited by hand a new column or group has no place: Designer adds it. */
   const noPlace = () => toast(LIMITED, 'error');
   const replaceField = (id: string, c: MetaColumn) => set((s) => ({ ...s, columns: s.columns.map((x) => (x.id === id ? { ...toColumn(c), id: x.id, style: x.style, rules: x.rules, sort: x.sort } : x)) }));

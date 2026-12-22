@@ -122,6 +122,22 @@ class QuickNewReportTest {
     assertEquals( settings(), same.at( "/before/settings" ) );
   }
 
+  /** New › Report › Quick report: without a field there is no report to make; the chooser asks for the first fields. */
+  @Test
+  void aReportWithoutFieldsIsRefused() throws Exception {
+    ObjectNode empty = (ObjectNode) Json.parse( "{\"version\":1,\"kind\":\"report\",\"title\":\"Claims\",\"domain\":\"claims.xmi\",\"model\":\"BV\","
+      + "\"modelName\":\"Claims\",\"columns\":[],\"groups\":[],\"filters\":[],\"options\":{\"distinct\":true,\"rowLimit\":1000,"
+      + "\"pageSize\":50,\"template\":\"clean\",\"showGrandTotal\":true,\"showRowNumbers\":false},\"exec\":{\"query\":{\"columns\":[]}}}" );
+    for ( QuickBase.Maker m : new QuickBase.Maker[] { maker } ) {
+      written = null;
+      QuickBase.maker = m;
+      QuickBase.clear();
+      Answer a = QuickResource.created( request( empty ) );
+      assertEquals( 400, a.status(), a.body().toString() );
+      assertEquals( null, written, "nothing is created" );
+    }
+  }
+
   @Test
   void whatCantBeCreatedIsRefused() {
     assertEquals( 400, QuickResource.created( "{" ).status() );

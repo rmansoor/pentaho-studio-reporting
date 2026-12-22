@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, Spinner, cx, toast } from '@studio/common/components/ui';
 import { metaApi, sourcesApi } from '@studio/common/lib/api';
-import type { ModelRef, ReportSource } from '@studio/common/lib/types';
+import type { MetaColumn, ModelRef, ReportSource } from '@studio/common/lib/types';
 import { newReport } from '@studio/common/report/reportModel';
+import { columnOf, sourceModel } from '../report/columns';
 import { SourceDialog } from '../report/SourceDialog';
 import { designerApi, type DataSource } from './designerApi';
 import { newMqlSource } from './dataSources';
@@ -28,16 +29,26 @@ export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; o
   const [queryOpen, setQueryOpen] = useState(false);
   const [naming, setNaming] = useState(false);
   const chosen = kind ?? (on.data ? 'quick' : 'blank');
-  const ready = chosen === 'blank' || !!data;
+  // a Quick report is made with its first fields: the server makes no report without columns
+  const model = useQuery({
+    queryKey: ['metaModel', data && 'model' in data ? data.model.domain : '', data && 'model' in data ? data.model.model : ''],
+    queryFn: () => metaApi.model((data as { model: ModelRef }).model.domain, (data as { model: ModelRef }).model.model),
+    enabled: open && chosen === 'quick' && !!data && 'model' in data, staleTime: 600_000,
+  });
+  const fields: MetaColumn[] = !data ? [] : 'source' in data ? sourceModel(data.source).categories[0].columns : model.data?.categories.flatMap((c) => c.columns) ?? [];
+  const [picked, setPicked] = useState<string[]>([]);
+  const pick = (d: Data) => { setData(d); setPicked([]); };
+  const ready = chosen === 'blank' || (!!data && picked.length > 0);
   const title = data && 'model' in data ? data.model.name : data ? 'Query' : '';
-  const done = () => { setNaming(false); setData(null); setKind(null); onClose(); };
+  const done = () => { setNaming(false); setData(null); setPicked([]); setKind(null); onClose(); };
   const create = async (path: string) => {
     setNaming(false);
     try {
       if (chosen === 'quick' && data) {
         const name = path.split('/').pop()!.replace(/\.prpt$/i, '');
         const settings = 'model' in data ? newReport(data.model.domain, data.model.model, data.model.name) : { ...newReport('', '', 'Query'), source: data.source };
-        const r = await quickApi.create(path, { ...settings, title: name });
+        const columns = picked.map((id) => columnOf(fields.find((f) => f.id === id)!));
+        const r = await quickApi.create(path, { ...settings, title: name, columns });
         onCreated(r.path);
       } else {
         const r = await designerApi.create(path);
@@ -49,7 +60,7 @@ export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; o
     }
   };
   const option = (k: Kind, icon: React.ReactNode, name: string, text: string, off?: string) => (
-    <button type="button" role="radio" aria-checked={chosen === k} disabled={!!off} title={off} onClick={() => { setKind(k); if (k === 'blank' && data && 'source' in data) setData(null); }}
+    <button type="button" role="radio" aria-checked={chosen === k} disabled={!!off} title={off} onClick={() => { setKind(k); if (k === 'blank' && data && 'source' in data) pick(null); }}
       className={cx('flex flex-1 items-start gap-3 rounded-xl border p-4 text-left', chosen === k ? 'border-accent bg-accent-soft/40' : 'border-line bg-surface hover:border-accent', off && 'cursor-not-allowed opacity-50')}>
       <span className="mt-0.5 shrink-0 text-accent">{icon}</span>
       <span><b className="block text-sm">{name}</b><span className="block text-xs text-ink-soft">{off ?? text}</span></span>
@@ -66,7 +77,7 @@ export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; o
         <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Data</div>
         <div role="listbox" aria-label="Data" className="mt-1 grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
           {chosen === 'blank' && (
-            <button type="button" role="option" aria-selected={data === null} onClick={() => setData(null)} className={cx('flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm', data === null ? 'border-accent bg-accent-soft/40' : 'border-line')}>
+            <button type="button" role="option" aria-selected={data === null} onClick={() => pick(null)} className={cx('flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm', data === null ? 'border-accent bg-accent-soft/40' : 'border-line')}>
               <FileText size={16} className="text-ink-soft" /> No data yet
             </button>
           )}
@@ -75,7 +86,7 @@ export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; o
           {models.data?.map((m) => {
             const sel = !!data && 'model' in data && data.model.domain === m.domain && data.model.model === m.model;
             return (
-              <button key={`${m.domain}/${m.model}`} type="button" role="option" aria-selected={sel} onClick={() => setData({ model: m })}
+              <button key={`${m.domain}/${m.model}`} type="button" role="option" aria-selected={sel} onClick={() => pick({ model: m })}
                 className={cx('flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm', sel ? 'border-accent bg-accent-soft/40' : 'border-line')}>
                 <Database size={16} className="shrink-0 text-ok" /><span className="min-w-0"><span className="block truncate">{m.name}</span><span className="block truncate text-xs text-ink-soft">{m.description || m.domain}</span></span>
               </button>
@@ -88,9 +99,25 @@ export function NewReportDialog({ open, onClose, onCreated }: { open: boolean; o
             {data && 'source' in data && <span className="text-ink-soft">Query chosen</span>}
           </div>
         )}
+        {chosen === 'quick' && data && (
+          <>
+            <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">Fields</div>
+            {model.isLoading && <Spinner label="Loading fields…" />}
+            {model.error && <ErrorBox error={model.error} />}
+            <div role="group" aria-label="Fields" className="mt-1 grid max-h-48 gap-x-4 overflow-auto sm:grid-cols-2">
+              {fields.map((f) => (
+                <label key={f.id} className="flex items-center gap-2 py-0.5 text-sm">
+                  <input type="checkbox" checked={picked.includes(f.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, f.id] : p.filter((x) => x !== f.id)))} />
+                  <span className="truncate">{f.name}</span>
+                </label>
+              ))}
+            </div>
+            {fields.length > 0 && picked.length === 0 && <p className="mt-1 text-xs text-ink-soft">Choose the fields to start with; you can add, group and sort in Quick.</p>}
+          </>
+        )}
         {chosen === 'blank' && <p className="mt-2 text-xs text-ink-soft">SQL queries, cubes and typed-in tables are added in Designer’s Data tab.</p>}
       </Modal>
-      <SourceDialog open={queryOpen} onClose={() => setQueryOpen(false)} source={null} onSave={(source) => { setQueryOpen(false); setData({ source }); }} />
+      <SourceDialog open={queryOpen} onClose={() => setQueryOpen(false)} source={null} onSave={(source) => { setQueryOpen(false); pick({ source }); }} />
       <FileDialog open={naming} onOpenChange={(o) => { if (!o) setNaming(false); }} mode="save" extensions={['prpt']} title="Save the new report" defaultName={`${title || 'New report'}.prpt`} onChoose={(p) => void create(p)} />
     </>
   );

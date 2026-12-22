@@ -39,6 +39,10 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     Element.prototype.scrollIntoView ??= () => {};
     vi.spyOn(quickApi, 'enabled').mockImplementation(async () => ({ enabled: on }));
     vi.spyOn(metaApi, 'models').mockResolvedValue([{ domain: 'claims.xmi', model: 'BV_CLAIMS', name: 'Claims', description: '' }] as never);
+    vi.spyOn(metaApi, 'model').mockResolvedValue({ domain: 'claims.xmi', model: 'BV_CLAIMS', name: 'Claims', categories: [{ id: 'cat', name: 'Claims', columns: [
+      { id: 'REGION', name: 'Region', category: 'cat', dataType: 'STRING', aggregations: [], defaultAggregation: 'NONE' },
+      { id: 'PAID', name: 'Paid', category: 'cat', dataType: 'NUMERIC', aggregations: ['SUM'], defaultAggregation: 'SUM', mask: '$#,##0.00' },
+    ] }] } as never);
     vi.spyOn(sourcesApi, 'list').mockResolvedValue({ approved: { sql: [], olap: [] }, author: false, admin: false });
     vi.spyOn(designerApi, 'document').mockImplementation(async (p) => doc(p));
     vi.spyOn(metadataApi, 'get').mockResolvedValue(md);
@@ -64,12 +68,19 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     expect(button('Quick report').getAttribute('aria-checked')).toBe('true');
     expect(button('Create report').disabled).toBe(true); // Quick needs data
     await click('Claims');
+    // and its first fields: the server makes no Quick report without columns
+    await until(() => !!document.querySelector('[role=group][aria-label=Fields] input'));
+    expect(button('Create report').disabled).toBe(true);
+    const paid = [...document.querySelectorAll<HTMLLabelElement>('[role=group][aria-label=Fields] label')].find((l) => l.textContent === 'Paid')!.querySelector('input')!;
+    await act(async () => paid.click());
+    await settle();
     await click('Create report');
     await click('Save here');
     await until(() => (designerApi.document as unknown as { mock: { calls: unknown[][] } }).mock.calls.some((c) => c[0] === '/home/suzy/Claims.prpt'));
     expect(quickCreate).toHaveBeenCalledTimes(1);
     const [path, settings] = quickCreate.mock.calls[0];
     expect([path, settings.domain, settings.model, settings.title]).toEqual(['/home/suzy/Claims.prpt', 'claims.xmi', 'BV_CLAIMS', 'Claims']);
+    expect(settings.columns.map((c) => [c.column, c.summary, c.format?.category])).toEqual([['PAID', 'SUM', 'currency']]);
     expect(blankCreate).not.toHaveBeenCalled();
   });
 
