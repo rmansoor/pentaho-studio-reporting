@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Eye, FilePlus2, FileText, FolderOpen, Link2, Lock, Paperclip, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
+import { Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, Lock, Paperclip, Redo2, Save, Settings2, Trash2, Undo2, X } from 'lucide-react';
 import { Activity, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
@@ -23,6 +23,8 @@ import { useCanvasSettings } from './canvasSettings';
 import { ViewSettings } from './ViewSettings';
 import { ReportPropertiesDialog } from './ReportPropertiesDialog';
 import { ResourcesDialog } from './ResourcesDialog';
+import { TextsDialog } from './TextsDialog';
+import { bundlesOf } from './texts';
 import { imageFiles } from './resources';
 import { ImageDialog, Palette, typeLabel } from './Palette';
 import { insertOp, insertTarget, needsImage, paletteElement, paletteOf } from './paletteModel';
@@ -173,6 +175,8 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
   const [reportProps, setReportProps] = useState(false);
   /** RD-10.2: the report's files. */
   const [filesOpen, setFilesOpen] = useState(false);
+  /** RD-10.3: the report's texts per language. */
+  const [textsOpen, setTextsOpen] = useState(false);
   /** RD-7.1: the preview of the unsaved document, under the canvas or instead of it. */
   const [preview, setPreview] = useState<'off' | 'split' | 'full'>('off');
   /** RD-8.1: the chart open in the chart dialog. */
@@ -500,6 +504,8 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
         <ReportPropertiesDialog open={reportProps} doc={d} edit={edit} onClose={() => setReportProps(false)} />
         <Button size="sm" variant="ghost" onClick={() => setFilesOpen(true)} disabled={!!v.report.readOnly}><Paperclip size={15} /> Files…</Button>
         <ResourcesDialog open={filesOpen} doc={d} edit={edit} onClose={() => setFilesOpen(false)} />
+        <Button size="sm" variant="ghost" onClick={() => setTextsOpen(true)}><Languages size={15} /> Texts…</Button>
+        <TextsDialog open={textsOpen} doc={d} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setTextsOpen(false)} />
         <Button size="sm" variant="ghost" aria-pressed={preview !== 'off'} onClick={() => setPreview((p) => (p === 'off' ? 'split' : 'off'))}><Eye size={15} /> Preview</Button>
         <ExportMenu doc={d} />
         <ArrangeMenu api={canvas} report={v.report} md={md.data} edit={edit}
@@ -558,7 +564,7 @@ function Editor({ initial, onDirty }: { initial: DesignerDocument; onDirty: (pat
             </div>
           )}
           <div className="mt-4 border-t border-line pt-3">
-            <PropertySheet md={md.data} report={v.report} edit={edit} path={v.path} fileVersion={d.fileVersion} fixed={selection.some((id) => inCrosstab(v.report, id)) ? fixedInCrosstab : undefined}
+            <PropertySheet md={md.data} report={v.report} edit={edit} bundles={bundlesOf(d)} path={v.path} fileVersion={d.fileVersion} fixed={selection.some((id) => inCrosstab(v.report, id)) ? fixedInCrosstab : undefined}
               selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e)}
               locked={selection.map((id) => lockedBy(v.report, id)).find(Boolean) ? 'Part of the selection is read-only on the web: its properties are shown for reference.'
                 : selection.some((id) => find(v.report, id)?.crosstab) ? 'A crosstab is changed with Edit crosstab… and Headers and cells…; its own properties are shown for reference.' : undefined} />

@@ -3,6 +3,7 @@ package org.pentaho.studio.reporting.designer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.pentaho.reporting.engine.classic.core.AttributeNames;
 import org.pentaho.reporting.engine.classic.core.Element;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
@@ -40,6 +41,8 @@ import java.util.regex.Pattern;
  * <ul>
  * <li>an entry with {@code "$embed": {"name", "mimeType", "data"}} adds a file or replaces the one at its path
  * (base64; the same bytes as stored are no change);</li>
+ * <li>a resource bundle's entry with {@code "texts": {key: text}} (RD-10.3, {@link BundleTexts}) writes the file from
+ * them, or makes it when it is new; the same texts as stored are no change;</li>
  * <li>a stored file left out of the list is deleted, unless an element still names it (refused, with the element).</li>
  * </ul>
  * New files are PNG, JPEG or GIF images under {@value #IMAGES} (the checks of an embedded image, {@link ImageValues})
@@ -111,7 +114,12 @@ final class BundleResources {
       if ( !sticky( b, p ) || models.contains( p ) || p.endsWith( "/" ) ) {
         continue;
       }
-      a.add( F.objectNode().put( "path", p ).put( "mimeType", mime( b, p ) ).put( "size", size( b, p ) ) );
+      ObjectNode f = a.addObject().put( "path", p ).put( "mimeType", mime( b, p ) ).put( "size", size( b, p ) );
+      byte[] data = p.endsWith( PROPERTIES ) ? bytes( b, p ) : null;
+      Map<String, String> texts = data == null ? null : BundleTexts.parse( data );
+      if ( texts != null ) {
+        f.set( BundleTexts.FIELD, BundleTexts.json( texts ) ); // RD-10.3: edited in the designer
+      }
     }
     return a;
   }
@@ -140,6 +148,27 @@ final class BundleResources {
       String path = e.path( "path" ).asText();
       if ( !kept.add( path ) ) {
         throw new Refused( "The report lists the file " + path + " twice" );
+      }
+      if ( !e.has( ImageValues.EMBED ) && e.has( BundleTexts.FIELD ) && path.endsWith( PROPERTIES ) ) {
+        // RD-10.3: a resource bundle written from its texts; the same texts as stored are no change (comments stay)
+        String where = "The file " + path;
+        checkPath( path, before, where );
+        Map<String, String> texts = BundleTexts.fromJson( e.get( BundleTexts.FIELD ), where );
+        byte[] old = before.contains( path ) ? bytes( b, path ) : null;
+        if ( old != null && texts.equals( BundleTexts.parse( old ) ) ) {
+          continue;
+        }
+        byte[] bytes = BundleTexts.write( texts );
+        if ( bytes.length > MAX_PROPERTIES_BYTES ) {
+          throw new Refused( where + ": a resource bundle can be at most " + MAX_PROPERTIES_BYTES / 1024 + " KB" );
+        }
+        added += bytes.length;
+        if ( added > MAX_ADDED_BYTES ) {
+          throw new Refused( "A save can add at most " + MAX_ADDED_BYTES / ( 1024 * 1024 ) + " MB of files" );
+        }
+        put.put( path, bytes );
+        types.put( path, "text/plain" );
+        continue;
       }
       if ( !e.has( ImageValues.EMBED ) ) {
         if ( !before.contains( path ) ) {

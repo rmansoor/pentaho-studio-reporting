@@ -15,6 +15,8 @@ export interface BundleFile {
   size: number;
   /** A new file, or new bytes for this path, sent with the next save. */
   $embed?: { name: string; mimeType: string; data: string };
+  /** RD-10.3: a resource bundle's keys and texts, in the file's order; changed ones are written by the next save. */
+  texts?: Record<string, string>;
 }
 
 export const IMAGES = 'images/';

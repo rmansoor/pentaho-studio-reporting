@@ -5,6 +5,7 @@ import type { DesignerDocument } from './designerApi';
 import { ParameterFields } from './ParameterPreview';
 import { framed, newView, useReportPreview, type PreviewValues } from './previewApi';
 import { rememberValues } from './exportApi';
+import { languageName, languages } from './texts';
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -21,7 +22,11 @@ export function ReportPreview({ doc, full, onFull, onClose }: { doc: DesignerDoc
   const [goTo, setGoTo] = useState('1');
   const [zoom, setZoom] = useState(1);
   const [run, setRun] = useState(0);
-  const q = useReportPreview({ doc, values, page, view, run });
+  /** RD-10.3: the language of the report's texts; '' is the server's. */
+  const [locale, setLocale] = useState('');
+  const langs = languages(doc.whole?.resources ?? doc.resources ?? []);
+  const shownLocale = langs.includes(locale) ? locale : '';
+  const q = useReportPreview({ doc, values, page, view, run, locale: shownLocale });
   const data = q.data;
   const shown = data?.page ?? page;
   const pages = data?.pages ?? 0;
@@ -52,6 +57,14 @@ export function ReportPreview({ doc, full, onFull, onClose }: { doc: DesignerDoc
             {ZOOMS.map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
           </select>
         </label>
+        {langs.length > 0 && (
+          <label className="ml-2 flex items-center gap-1">Language
+            <select aria-label="Preview language" className="h-7 rounded-md border border-line bg-surface px-1 text-xs text-ink" value={shownLocale} onChange={(e) => setLocale(e.target.value)}>
+              <option value="">Server's language</option>
+              {langs.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
+            </select>
+          </label>
+        )}
         {q.isFetching && <Spinner label="Running the report…" />}
         <span className="ml-auto flex items-center gap-1">
           <IconButton label="Run again" onClick={() => setRun((n) => n + 1)}><RefreshCw size={14} /></IconButton>
