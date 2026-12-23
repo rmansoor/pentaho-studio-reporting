@@ -77,7 +77,7 @@ export function ReportFilterDialog({
     setFormula(existing?.prompt?.defaultFormula ?? '');
     setRules(existing?.prompt?.validation ?? {});
   }, [open, column, existing, asPrompt, colDt]);
-  const promptOthers = agg !== 'NONE' ? [] : others.filter((f) => f.prompt && f.id !== existing?.id && !f.aggregation);
+  const promptOthers = agg !== 'NONE' ? [] : others.filter((f) => f.prompt && f.id !== existing?.id && (!f.aggregation || f.aggregation === 'NONE'));
 
   const listOp = op === 'IN' || op === 'NOT_IN';
   const noValue = op === 'IS_NULL' || op === 'NOT_NULL';
@@ -115,7 +115,8 @@ export function ReportFilterDialog({
                 category: column.category,
                 caption: column.name,
                 dataType: dt,
-                ...(agg !== 'NONE' ? { aggregation: agg } : {}),
+                // stored also for each row's value, so the file says what the filter compares (CWBA-529)
+                aggregation: agg,
                 ...(agg !== 'NONE' ? { combine: 'AND' as const } : existing?.combine ? { combine: existing.combine } : {}),
                 op,
                 values: finalValues.filter((v) => v !== ''),

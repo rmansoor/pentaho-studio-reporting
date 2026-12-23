@@ -11,3 +11,18 @@
 - **For administrators:** to keep the earlier behaviour for this release, start the server with
   `-Dstudio.reporting.quickInPrpt=false`, for example in `CATALINA_OPTS`. The switch will be removed in the next
   release, together with the old Quick editor's code for creating `.xtable` files.
+
+## Helix 1.0
+
+### A filter compares what its "Filter on" choice says (CWBA-529)
+
+- A number filter used to compare the column's total when the column adds up by default (for example a sales amount
+  whose aggregation is Sum), even where the report showed "Each row's value". It now compares what its "Filter on"
+  choice says: each row's value, or the total, average, count, minimum or maximum chosen.
+- **Check saved reports with a number filter.** A saved filter that has no choice stored now compares each row's value.
+  If such a filter was meant for the total, open the report, edit the filter, choose the total under **Filter on**, and
+  save. The report's figures can change after this update for that reason.
+- The filter dialog now stores the choice for every new or edited filter, "Each row's value" too.
+- A filter on each row's value and a filter on a total can't be joined with OR: the totals are compared after the row
+  filters. Such a report says so and asks for AND.
+- Dashboards apply these filters the same way.
