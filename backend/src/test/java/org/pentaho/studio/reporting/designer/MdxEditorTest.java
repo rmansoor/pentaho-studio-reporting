@@ -153,6 +153,44 @@ class MdxEditorTest {
     assertTrue( refusal( doc ).contains( "scripts" ) );
   }
 
+  /** CWBA-815: a catalog's DataSource is read as Mondrian reads its connect string. */
+  @Test
+  void theCatalogsDataSourceIsUnquoted() {
+    assertEquals( "Healthcare", MdxSources.dataSourceOf( "Provider=mondrian;DataSource=\"Healthcare\"" ) );
+    assertEquals( "SampleData", MdxSources.dataSourceOf( "Provider=mondrian; DataSource=SampleData;EnableXmla=false" ) );
+    assertEquals( "a;b", MdxSources.dataSourceOf( "datasource=\"a;b\";Provider=mondrian" ) );
+    assertEquals( "say \"hi\"", MdxSources.dataSourceOf( "DataSource=\"say \"\"hi\"\"\"" ) );
+    assertNull( MdxSources.dataSourceOf( "Provider=mondrian" ) );
+    assertNull( MdxSources.dataSourceOf( null ) );
+  }
+
+  /** CWBA-815: a source added in the browser is sent without the cubeFile and jndi the server reads back; that isn't a change. */
+  @Test
+  void aSourceSentWithoutItsConnectionKeepsIt() throws Exception {
+    ObjectNode doc = DocumentSaveTest.doc( topN );
+    mdx( doc ).remove( "cubeFile" );
+    mdx( doc ).remove( "jndi" );
+    mdx( doc ).with( "texts" ).put( "TopNMDX", text( doc ) + " " );
+    AbstractMDXDataFactory df = (AbstractMDXDataFactory) sourceOf( DocumentSave.save( topN, doc ) );
+    assertEquals( text( doc ), ( (org.pentaho.reporting.engine.classic.extensions.datasources.mondrian.AbstractNamedMDXDataFactory) df ).getQuery( "TopNMDX" ) );
+    assertEquals( MdxSources.jndiOf( ( (AbstractMDXDataFactory) sourceOf( topN ) ).getDataSourceProvider() ), MdxSources.jndiOf( df.getDataSourceProvider() ) );
+  }
+
+  /** CWBA-815: a report saved with the quoted name takes the plain one at its next save. */
+  @Test
+  void aQuotedDataSourceIsRepairedOnTheNextSave() throws Exception {
+    MdxSources.catalogJndi = name -> name.equals( "SampleData" ) ? "\"SampleDataJNDI\"" : "SampleData"; // as before the fix
+    ObjectNode doc = DocumentSaveTest.doc( topN );
+    mdx( doc ).put( "catalog", "SampleData" );
+    byte[] quoted = DocumentSave.save( topN, doc );
+    assertEquals( "\"SampleDataJNDI\"", MdxSources.jndiOf( ( (AbstractMDXDataFactory) sourceOf( quoted ) ).getDataSourceProvider() ) );
+    author();
+    ObjectNode next = DocumentSaveTest.doc( quoted );
+    mdx( next ).with( "texts" ).put( "TopNMDX", text( next ) + " " );
+    AbstractMDXDataFactory df = (AbstractMDXDataFactory) sourceOf( DocumentSave.save( quoted, next ) );
+    assertEquals( "SampleDataJNDI", MdxSources.jndiOf( df.getDataSourceProvider() ) );
+  }
+
   @Test
   void newMdxSources() throws Exception {
     ObjectNode doc = DocumentSaveTest.doc( topN );
