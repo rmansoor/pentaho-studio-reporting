@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, type ReactNode } from 'react';
+import { act, type ReactElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MenuItem } from '@studio/common/components/ui';
@@ -11,7 +11,7 @@ import { designerApi, fieldsApi, layoutApi, metadataApi, type DesignerDocument, 
  * CWBA-808: Arrange > Morph into > Number field on a text field. The shared menu is drawn as plain buttons here (the
  * real one brings its own React under vitest); the rest is the designer as it runs: select on the canvas, choose, save.
  */
-const flat = (items: MenuItem[], into: string[] = []): ReactNode[] => items.flatMap((it, i) => (it.separator ? [] : it.children
+const flat = (items: MenuItem[], into: string[] = []): ReactElement[] => items.flatMap((it, i) => (it.separator ? [] : it.children
   ? flat(it.children, [...into, it.label ?? ''])
   : [<button key={`${into.join('>')}>${i}`} type="button" data-menu={[...into, it.label].join(' > ')} disabled={it.disabled} onClick={() => it.onSelect?.()}>{it.label}</button>]));
 vi.mock('@studio/common/components/ui', async (original) => ({
