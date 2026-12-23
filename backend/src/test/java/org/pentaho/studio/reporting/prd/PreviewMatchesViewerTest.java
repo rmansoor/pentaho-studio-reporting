@@ -50,7 +50,7 @@ class PreviewMatchesViewerTest {
     ReportCompiler.layout( r, SPEC );
     r.setDataFactory( data() );
     r.setQuery( "default" );
-    return r;
+    return FixedClock.set( r ); // both render at one moment, so the run's date and time match
   }
 
   /** As saved: written as a .prpt and read back, as the reporting plugin opens it. */
@@ -60,7 +60,7 @@ class PreviewMatchesViewerTest {
     MasterReport r = (MasterReport) rm.createDirectly( prpt, MasterReport.class ).getResource();
     r.setDataFactory( data() ); // the saved file's own query runs on the server; the same rows here
     r.setQuery( "default" );
-    return r;
+    return FixedClock.set( r ); // both render at one moment, so the run's date and time match
   }
 
   private static String text( MasterReport r, int page ) throws Exception {

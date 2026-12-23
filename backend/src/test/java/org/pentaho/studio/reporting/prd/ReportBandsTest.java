@@ -71,7 +71,7 @@ class ReportBandsTest {
     ReportCompiler.layout( r, spec, ctx );
     r.setDataFactory( new TableDataFactory( "default", m ) );
     r.setQuery( "default" );
-    return r;
+    return FixedClock.set( r ); // its run date is a fixed moment, so no test depends on when it runs
   }
 
   static ReportBands.Context ctx( byte[] logo, String alert ) {
@@ -190,8 +190,9 @@ class ReportBandsTest {
   }
 
   /** Today as the engine prints a date token. */
+  /** The run's date as the title band shows it: the fixed moment the tests render at. */
   static String today() {
-    return new java.text.SimpleDateFormat( ReportBands.DATE_FORMAT, java.util.Locale.getDefault() ).format( new java.util.Date() );
+    return FixedClock.date();
   }
 
   @Test
