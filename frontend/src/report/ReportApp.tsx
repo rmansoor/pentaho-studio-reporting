@@ -223,6 +223,8 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
   const [dragLabel, setDragLabel] = useState<string | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [printLayout, setPrintLayout] = useState(false);
+  // CWBA-827: Preview (view mode) shows the engine's pages, as the saved report's viewer does; the canvas is for editing
+  const enginePages = (printLayout || !edit) && spec.columns.length > 0;
   const [prptOpen, setPrptOpen] = useState(false);
   const [designerOpen, setDesignerOpen] = useState(false);
   const [calcDlg, setCalcDlg] = useState<{ existing: ReportColumn | null } | null>(null);
@@ -492,8 +494,8 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
 
             {/* The design view stays mounted under the print layout, so its selection and scroll survive the toggle. */}
             <div className="relative flex min-h-0 flex-1 flex-col">
-            {printLayout && spec.columns.length > 0 && <PrintPreview run={run} params={promptValues} />}
-            <div className="min-h-0 flex-1 overflow-auto p-4" inert={printLayout || undefined}>
+            {enginePages && <PrintPreview run={run} params={promptValues} />}
+            <div className="min-h-0 flex-1 overflow-auto p-4" inert={enginePages || undefined}>
               <div className="mx-auto max-w-[1100px] rounded-[14px] border border-line bg-surface p-6 shadow-sm">
                 <div className="mb-1 flex items-baseline justify-between gap-4">
                   <h1 className="text-2xl font-semibold text-ink">{withValues(spec.title)}</h1>
@@ -581,7 +583,7 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
               </div>
             </div>
 
-            <footer className="no-print flex items-center justify-between border-t border-line bg-surface px-4 py-1.5 text-xs text-ink-soft" inert={printLayout || undefined}>
+            <footer className="no-print flex items-center justify-between border-t border-line bg-surface px-4 py-1.5 text-xs text-ink-soft" inert={enginePages || undefined}>
               <span>
                 {result.data ? `${result.data.truncated ? t('canvas.rowsLimited', { count: result.data.rows.length, limit: spec.options.rowLimit }) : t('canvas.rows', { count: result.data.rows.length })} · ${result.data.elapsedMs ?? 0} ms` : ''}
                 {result.loading && <span className="ml-2 inline-block align-middle"><Spinner /></span>}

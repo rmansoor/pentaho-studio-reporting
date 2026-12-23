@@ -14,19 +14,36 @@ const PAPER_CSS =
   '<style>html{background:#e9ecf2}body{background:#fff;margin:24px auto;padding:36px 40px;width:fit-content;min-width:min(100%,595pt);' +
   'box-shadow:0 1px 3px rgba(16,24,40,.12),0 8px 24px rgba(16,24,40,.08);border-radius:2px}</style>';
 
+/** How long the report must stay unchanged before it is laid out again. */
+export const SETTLE_MS = 400;
+
+function useSettled(value: string, ms: number): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    if (value === settled) return;
+    const timer = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, settled, ms]);
+  return settled;
+}
+
 /**
  * CWBA-89 print layout: one page of the report as the Pentaho Reporting engine paginates it
- * (POST report/render/html?page=N), with first / previous / go to / next / last navigation.
+ * (POST report/render/html?page=N), with first / previous / go to / next / last navigation. Since CWBA-827 it is
+ * also what Preview shows, so the editor previews the same pages the saved report's viewer shows.
  */
 export function PrintPreview({ run, params }: { run: ReportSpec; params: Record<string, string[]> }) {
   const [page, setPage] = useState(0);
   const [goTo, setGoTo] = useState('1');
-  const key = JSON.stringify([run, params]);
+  // Laid out again once the report stops changing (CWBA-827): the server paginates it once per version, then
+  // turning pages reads what it kept.
+  const key = useSettled(JSON.stringify([run, params]), SETTLE_MS);
   const q = useQuery({
     queryKey: ['print-layout', key, page],
     queryFn: async () => {
       const t0 = performance.now();
-      const { blob, pages } = await renderReport('html', run, params, page);
+      const [settledRun, settledParams] = JSON.parse(key) as [ReportSpec, Record<string, string[]>];
+      const { blob, pages } = await renderReport('html', settledRun, settledParams, page);
       const html = await blob.text();
       return { html, pages: pages ?? 1, ms: Math.round(performance.now() - t0) };
     },

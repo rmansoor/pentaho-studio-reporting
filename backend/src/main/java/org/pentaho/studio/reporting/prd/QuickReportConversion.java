@@ -92,7 +92,7 @@ public final class QuickReportConversion {
       out.add( "Sub-reports are copied in: " + list( subs ) + ". Later changes to the originals don't reach the copies." );
     }
     JsonNode bands = file.path( "options" ).path( "bands" );
-    if ( bands.isObject() && bands.path( "title" ).asBoolean( true ) && !Json.text( bands, "logo", "" ).isBlank() ) {
+    if ( ReportBands.showsTitle( bands ) && !Json.text( bands, "logo", "" ).isBlank() ) {
       out.add( "The logo is copied in. A new logo in the repository doesn't reach the copy." );
     }
     if ( SourceQuery.has( file ) && "sql".equals( Json.text( file.path( "source" ), "type", "" ) ) ) {
@@ -101,7 +101,7 @@ public final class QuickReportConversion {
     }
     if ( ReportCrosstab.isCrosstab( file ) ) {
       out.add( "The crosstab prints as before but can't be changed in the web Report Designer. The rest of the report can." );
-    } else if ( bands.isObject() && bands.path( "title" ).asBoolean( true ) || !ReportCharts.at( file, -1, "header" ).isEmpty() ) {
+    } else if ( ReportBands.showsTitle( bands ) || !ReportCharts.at( file, -1, "header" ).isEmpty() ) {
       // ReportBands: the headings follow the title on page 1, and stand in the page header after that
       out.add( "The column headings are there twice: in the report header for page 1, and in the page header for later pages. Change both." );
     }
