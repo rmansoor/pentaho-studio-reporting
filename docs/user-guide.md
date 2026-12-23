@@ -374,6 +374,118 @@ What was checked for both reports:
 - two non-administrators (Business Analyst and Report Author roles) ran both reports;
 - Report Designer's own libraries open both files, save them again and reopen them without errors.
 
+### MDX (Mondrian) data sources in the web Report Designer
+
+An **OLAP** data source runs MDX on a Mondrian cube. **+ OLAP** in the Data tab adds one; the edit button next to it
+changes its queries. Three example reports were built this way, only by clicking in the web designer, on the sample
+cubes. Their files are in [examples/mdx-reports](examples/mdx-reports):
+
+- *Procedure Charges by Category* (Healthcare cube): a parameter, a hierarchy shown as groups, a calculated measure,
+  a running total and percent of total.
+- *MRR Movement by Month* (SaaS cube): two parameters, quarters as groups, net new MRR year to date.
+- *Allowed Amount by Region* (Meridian Regions cube): two groups from one hierarchy, and a cube whose roles decide
+  which regions a reader sees.
+
+**Before you start**, an administrator approves the catalogs reports may use, as for SQL connections. A catalog's
+connection comes with it; you don't choose one.
+
+#### A query with a parameter and a calculated measure
+
+**Step 1.** Add an OLAP data source and choose the catalog, here *Meridian Health cubes*. Keep **Banded**: one row
+per member, with a column for each level of the row hierarchy. The query adds a calculated measure with
+`WITH MEMBER`, each procedure's share of all charges, and takes the year from the report:
+`WHERE Parameter("Year", [Date], [Date].[2025])`.
+
+![Add an OLAP data source](images/mdx-reports/21-01-mdx-main.jpg)
+
+**Step 2.** `Parameter()` wants a member, such as `[Date].[2025]`. A second query lists the years with each year's
+unique name as a calculated measure, `[Date].CurrentMember.UniqueName`. **Run query** shows what it returns.
+
+![A query for the Year list](images/mdx-reports/21-02-mdx-years.jpg)
+
+**Step 3.** In **Parameters**, Year is a list from that query: it stores the unique name and shows the year.
+
+![The Year parameter](images/mdx-reports/21-03-mdx-param.jpg)
+
+**After adding an OLAP data source, save and reopen the report** before changing anything else. Until then the
+designer refuses further changes with "the connection follows the catalog" (CWBA-815).
+
+#### A hierarchy as groups
+
+**Step 4.** In banded mode each level of the row hierarchy is its own column (`[Procedure].[Procedure Category]`,
+`[Procedure].[Procedure]`), so a group can use the upper level. **Groups → Edit**: one group, *Category*, on
+`[Procedure].[Procedure Category]`. Wait until the query's columns are in the field list before you add the field.
+
+![A group on the hierarchy's upper level](images/mdx-reports/21-04-mdx-group.jpg)
+
+#### Running totals and percent of total
+
+**Step 5.** **Functions → Edit**. **Percent of Total (Running)** divides each procedure's charges by its category's
+total (Reset on Group Name: *Category*). Turn off **Scale Result To 100** when the field shows a percentage format.
+
+![Percent of total within the category](images/mdx-reports/21-05-mdx-percent.jpg)
+
+**Step 6.** **Sum (Running)** adds the charges up row by row: the last row equals the total. **Sum Quotient**
+gives each category's average charge.
+
+![A running total](images/mdx-reports/21-06-mdx-running.jpg)
+
+To use an MDX column in an Open Formula, put its name in quotes inside the brackets:
+`=["[Measures].[Margin]"] / ["[Measures].[Allowed Amount]"]`. To print the year rather than its unique name,
+`=MID([Year]; 9; 4)` turns `[Date].[2025]` into `2025`.
+
+**Step 7.** Preview with the default year. The totals match the database and Analytics Studio: 9,060 procedures,
+$9,880,360.
+
+![The preview](images/mdx-reports/21-07-mdx-preview.jpg)
+
+#### Months, quarters and a second parameter
+
+**Step 8.** The second report uses the SaaS catalog. `Descendants()` of the chosen year gives its months, and the
+Month hierarchy's Year and Quarter come with each row. A second parameter, Segment, goes in the `WHERE` slice.
+
+![Months of the chosen year](images/mdx-reports/21-08-mdx-descendants.jpg)
+
+**Step 9.** Segment is a list of *All Segments* and each segment, made the same way as Year.
+
+![The Segment parameter](images/mdx-reports/21-09-mdx-segment.jpg)
+
+**Step 10.** Sum (Running) of Net New MRR is the year to date; Percent of Total gives each month's share of the
+year's new MRR.
+
+![Year to date and share of the year](images/mdx-reports/21-10-mdx-ytd.jpg)
+
+![Report 2's preview](images/mdx-reports/21-13-mdx-mrr-preview.jpg)
+
+#### A cube with roles
+
+**Step 11.** The third report uses the *Meridian Regions* catalog, whose schema has roles. The MDX names no role: it
+runs as the report's viewer, and Mondrian applies the viewer's roles. Each platform role is matched to the
+Mondrian role of the same name. An administrator sees every region.
+
+![The Meridian Regions catalog](images/mdx-reports/21-11-mdx-roles.jpg)
+
+**Step 12.** Two groups from one hierarchy: Region outside, State inside.
+
+![Two groups from one hierarchy](images/mdx-reports/21-12-mdx-two-groups.jpg)
+
+**Step 13.** A reader with the role *Regional Manager West* sees only West, and the totals are West's. A reader with
+*Regional Manager Midwest* sees the Midwest without Ohio, as that role says. A reader with none of the cube's roles
+can't run the report (for now with an unclear message; see CWBA-816).
+
+![The report as a Regional Manager West](images/mdx-reports/21-14-mdx-role-west.jpg)
+
+What was checked for the three reports:
+
+- the totals match the same question asked in Analytics Studio and the same SQL on the database (*Procedures*:
+  9,060 and $9,880,360; *MRR*: $1,372,582 new and $1,423,022 net new in 2025; *Allowed amount*: $6,493,846 for all
+  regions, $1,492,541 for West);
+- the PDF, Excel and HTML exports;
+- two non-administrators (Business Analyst and Report Author) ran the reports on the Healthcare and SaaS cubes; the
+  two regional managers saw only their own part of the third;
+- Report Designer's own libraries open the files, save them again and reopen them without errors. Before you use them
+  in the desktop Report Designer, remove the quotes around the JNDI name (CWBA-815).
+
 ### PDI data sources in the web Report Designer
 
 A **PDI** data source reads the rows one step of a PDI transformation passes on. Only administrators add or change
