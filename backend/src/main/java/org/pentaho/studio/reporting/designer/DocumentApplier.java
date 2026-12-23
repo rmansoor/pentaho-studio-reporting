@@ -591,6 +591,11 @@ public final class DocumentApplier {
         JsonNode bv = b.get( name );
         JsonNode av = a.get( name );
         AttributeMetaData am = md == null ? null : md.getAttributeDescription( ns, name );
+        // CWBA-807: a group's fields are its document's "fields" (groupFields); the same list read back as an attribute
+        // isn't applied, since a group added in the browser has no such attribute and the next save would clear them
+        if ( e instanceof org.pentaho.reporting.engine.classic.core.RelationalGroup && CORE_NS.equals( ns ) && GROUP_FIELDS.equals( name ) ) {
+          continue;
+        }
         // RD-2.6: page setup, within bounds
         if ( CORE_NS.equals( ns ) && "page-definition".equals( name ) && !same( bv, av ) ) {
           if ( !( e instanceof MasterReport ) || av == null || !av.has( "$page" ) ) {
@@ -659,6 +664,7 @@ public final class DocumentApplier {
   }
 
   private static final String CORE_NS = "http://reporting.pentaho.org/namespaces/engine/attributes/core";
+  private static final String GROUP_FIELDS = "group-fields";
 
   /**
    * HTML rich text (rich-text-type text/html): its links reach the HTML output, so they are checked like link targets

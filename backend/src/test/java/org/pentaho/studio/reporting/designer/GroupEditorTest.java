@@ -112,6 +112,38 @@ class GroupEditorTest {
     assertEquals( java.util.List.of( "Order:[\"ORDERNUMBER\"]:By ORDERNUMBER" ), chain( DocumentSaveTest.doc( DocumentSave.save( swapped, removed ) ) ) );
   }
 
+  /**
+   * CWBA-807: the browser's copy of a group it added has no group-fields attribute (the server reads the fields back as
+   * one too); the next save, about something else, keeps the group's fields.
+   */
+  @Test
+  void aNewGroupKeepsItsFieldsOnTheNextSave() throws Exception {
+    ObjectNode edited = DocumentSaveTest.doc( blank );
+    ObjectNode outer = root( edited );
+    JsonNode details = outer.get( "children" ).get( 1 );
+    ObjectNode sub = node( "new:s", "sub-group-body" );
+    sub.withArray( "children" ).add( group( "Order", "ORDERNUMBER", details ) );
+    ( (ArrayNode) outer.get( "children" ) ).set( 1, sub );
+    byte[] saved = DocumentSave.save( blank, edited );
+
+    ObjectNode next = DocumentSaveTest.doc( saved );
+    ObjectNode inner = (ObjectNode) root( next ).get( "children" ).get( 1 ).get( "children" ).get( 0 );
+    assertEquals( "ORDERNUMBER", inner.at( "/attributes" ).path( PaletteInsertTest.CORE ).path( "group-fields" ).asText(), "read back as an attribute too" );
+    ( (ObjectNode) inner.get( "attributes" ) ).removeAll(); // as the browser has the group it added
+    ObjectNode label = node( "new:x", "label" );
+    label.remove( "children" );
+    label.with( "attributes" ).putObject( PaletteInsertTest.CORE ).put( "value", "Order" );
+    ( (ArrayNode) inner.get( "children" ).get( 0 ).get( "children" ) ).add( label );
+    byte[] again = DocumentSave.save( saved, next );
+    assertArrayEquals( new String[] { "ORDERNUMBER" }, ( (RelationalGroup) DocumentIO.parse( again ).getGroup( 1 ) ).getFieldsArray() );
+
+    // the fields still change through "fields", whatever the attribute says
+    ObjectNode changed = DocumentSaveTest.doc( again );
+    ObjectNode g = (ObjectNode) root( changed ).get( "children" ).get( 1 ).get( "children" ).get( 0 );
+    g.putArray( "fields" ).add( "ORDERDATE" );
+    assertArrayEquals( new String[] { "ORDERDATE" }, ( (RelationalGroup) DocumentIO.parse( DocumentSave.save( again, changed ) ).getGroup( 1 ) ).getFieldsArray() );
+  }
+
   @Test
   void shapesTheEngineCantHoldAreRefused() throws Exception {
     ObjectNode edited = DocumentSaveTest.doc( blank );
