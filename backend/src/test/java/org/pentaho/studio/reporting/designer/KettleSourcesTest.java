@@ -7,6 +7,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.pentaho.platform.plugin.services.reporting.PdiReportSourcesCaller;
 import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.studio.pdi.TransformationFiles;
@@ -41,6 +42,8 @@ class KettleSourcesTest {
   final Map<String, String> stamps = new HashMap<>();
   final Map<String, String> writers = new HashMap<>();
   boolean allowCode;
+  /** Whether the signed-in user has Administer Security, as the server's run check asks it. */
+  boolean callerAdministers = true;
 
   @BeforeAll
   static void boot() throws Exception {
@@ -71,6 +74,9 @@ class KettleSourcesTest {
       }
     };
     PdiPolicy.content = repo::get;
+    // The server runs a report's transformation only for an administrator when the report isn't a repository
+    // file (as here: the reports are parsed from bytes); there is no signed-in session in these tests.
+    PdiReportSourcesCaller.administers( () -> callerAdministers );
   }
 
   @AfterEach
@@ -78,6 +84,7 @@ class KettleSourcesTest {
     ConnectionRules.admin = () -> false;
     PdiPolicy.settings = () -> TransformationRules.defaults();
     PdiPolicy.content = p -> null;
+    PdiReportSourcesCaller.reset();
   }
 
   static ObjectNode pdiSource( JsonNode doc ) {
@@ -117,6 +124,10 @@ class KettleSourcesTest {
     assertTrue( rows.contains( "Lisbon" ), rows );
     String fields = DesignerFields.fields( r, 10000, "Cities" ).toString();
     assertTrue( fields.contains( "CITY" ), fields );
+    // the server's run check still applies: without Administer Security an unsaved report's transformation doesn't run
+    callerAdministers = false;
+    rows = DesignerFields.preview( r, "Cities", 10 ).toString();
+    assertFalse( rows.contains( "Lisbon" ), rows );
   }
 
   @Test
