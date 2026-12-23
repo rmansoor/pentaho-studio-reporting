@@ -265,6 +265,115 @@ index in the report footer, as Report Designer does.
 Its data comes from the report, so its data source and query can't be changed, and it has no parameters. The preview
 shows the entries with their page numbers.
 
+### SQL data sources in the web Report Designer
+
+An **SQL** data source runs SQL on a database connection. **+ SQL** in the Data tab adds one; **Edit SQL** next to it
+changes its connection and queries. Two example reports were built this way, only by clicking in the web designer, on
+the sample databases. Their files are in [examples/sql-reports](examples/sql-reports):
+
+- *Support SLA by Priority* (Flowboard SaaS): a query with parameters, a list that depends on another list, groups
+  with totals and a percentage of totals.
+- *Encounters and Charges by Department* (Meridian Health): a query joining four tables, and a list that stores an id
+  but shows a name.
+
+**Before you start**, an administrator approves the connections reports may use. Until then the connection list is
+empty. (The approval dialog can't yet be reached from the designer; see CWBA-806.)
+
+#### A query with parameters
+
+**Step 1.** Add an SQL data source. Keep **Server (JNDI)** and choose the approved connection, here *Flowboard SaaS*.
+Type the query. `${Region}`, `${Country}` and `${Year}` become parameters; their values are passed to the database
+as values, never pasted into the SQL text.
+
+![Add an SQL data source](images/sql-reports/20-01-sql-main.jpg)
+
+**Step 2.** Add a query (**+**) for each list the reader chooses from. The countries query uses `${Region}`, so it
+depends on the region the reader picked.
+
+![A query for each list](images/sql-reports/20-02-sql-lists.jpg)
+
+**Step 3.** Back in the Data tab, rename the queries (pencil), choose *Tickets* as the report's query, and delete
+the empty *Table* data source the blank report came with.
+
+![The queries in the Data tab](images/sql-reports/20-03-sql-queries.jpg)
+
+**Step 4.** In **Parameters**, make *Region* and *Country* lists from their queries, and *Year* a whole number typed
+in a text box. Because the countries query uses `${Region}`, the country choices follow the region.
+**Re-evaluate on failed values** works out the default again when the chosen value is no longer a choice. With a
+fixed default (*Germany*) the reader picks a new country instead.
+
+![Country is a list from the Countries query](images/sql-reports/20-04-sql-cascading.jpg)
+
+#### Groups and totals
+
+**Step 5.** **Groups → Edit**: one group, *Priority*. The query already sorts by a rank (Urgent, High, Normal, Low),
+so the groups come in that order.
+
+![One group on PRIORITY](images/sql-reports/20-05-sql-group.jpg)
+
+**Step 6.** **Functions → Edit**. Two Open Formulas work on each row: the share of tickets that breached, and the
+average first response in hours.
+
+![Two formulas on each row](images/sql-reports/20-06-sql-formulas.jpg)
+
+**Step 7.** For a priority and for the whole report, **Sum Quotient** divides the sums (breaches by tickets), so the
+percentage is never an average of percentages.
+
+![Sum Quotient for the group and the report](images/sql-reports/20-07-sql-quotient.jpg)
+
+**Step 8.** Right-click a number column, **Add a total**: *Sum* for the Priority group, then again for the whole
+report. Each total lands in its footer, under its column.
+
+![Add a total](images/sql-reports/20-08-sql-total.jpg)
+
+**Step 9.** The page footer names who ran the report and when: `env::username` and `report.date` are under
+**Data → System values**.
+
+![The page footer](images/sql-reports/20-09-sql-footer.jpg)
+
+**Step 10.** Preview with the default values: Germany, EMEA, 2026. The numbers match the database: 370 tickets,
+24 outside the service level (6.5%).
+
+![The preview](images/sql-reports/20-10-sql-preview.jpg)
+
+**Step 11.** Choose another region and the country list follows, because its query runs again with the new
+`${Region}`. The old country is marked until you pick one of the new choices, here Australia.
+
+![The country list follows the region](images/sql-reports/20-11-sql-cascade.jpg)
+
+#### A join, and a list that shows names
+
+**Step 12.** The second report, on Meridian Health. One query joins encounters, facilities, departments, providers
+and dates, and adds up each provider's encounters, days of stay, charges and payments.
+
+![A query joining several tables](images/sql-reports/20-12-sql-join.jpg)
+
+**Step 13.** A list can store one column and show another: the report filters on `FACILITY_ID`, a whole number,
+while the reader sees `FACILITY_NAME`.
+
+![Value column and label column](images/sql-reports/20-13-sql-id-label.jpg)
+
+**Step 14.** **Run query** tries the query on the saved connection with the parameters' default values and shows the
+first rows. (Save the report first after changing the connection.)
+
+![Run query](images/sql-reports/20-14-sql-run.jpg)
+
+#### Running them
+
+Readers open the reports from **Files** in the console like any other. They need to be able to read the report
+and use the connection; no other permission is needed. The parameters show on the left, and **View as** switches
+between web page and PDF.
+
+![The report in the console, run by a non-administrator](images/sql-reports/20-15-sql-console-viewer.jpg)
+
+What was checked for both reports:
+
+- the totals match the same SQL run on the database (*Support SLA*: 370 / 346 / 24 tickets; *Encounters*: 399
+  encounters, 96 days, $1,511,038 charged, $493,613 paid);
+- the PDF (1 and 3 pages), Excel and HTML exports;
+- two non-administrators (Business Analyst and Report Author roles) ran both reports;
+- Report Designer's own libraries open both files, save them again and reopen them without errors.
+
 ### PDI data sources in the web Report Designer
 
 A **PDI** data source reads the rows one step of a PDI transformation passes on. Only administrators add or change
