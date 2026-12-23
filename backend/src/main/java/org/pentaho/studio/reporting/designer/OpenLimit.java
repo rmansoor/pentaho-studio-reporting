@@ -12,6 +12,16 @@ public final class OpenLimit {
   public static final int MAX_PARALLEL_PER_USER = 2;
   private static final Map<String, Semaphore> SLOTS = new ConcurrentHashMap<>();
 
+  /**
+   * CWBA-825: how long a read the designer makes by itself waits for a slot. After a save the browser reads the
+   * document, the layout and the parameters again (CWBA-429), and a preview compiles the report too: more than the
+   * user's slots at once. Those reads now wait their turn on the server instead of answering 429.
+   */
+  static java.time.Duration readWait = java.time.Duration.ofSeconds( 5 );
+  /** How many of one user's reads may wait at a time; past that a read is refused at once, so no user ties up threads. */
+  static final int MAX_WAITING_PER_USER = 4;
+  private static final Map<String, java.util.concurrent.atomic.AtomicInteger> WAITING = new ConcurrentHashMap<>();
+
   private OpenLimit() {
   }
 
@@ -32,6 +42,28 @@ public final class OpenLimit {
     } catch ( InterruptedException e ) {
       Thread.currentThread().interrupt();
       return null;
+    }
+  }
+
+  /**
+   * CWBA-825: a slot for a read (the document, its layout, its parameters), waiting up to {@link #readWait} for one;
+   * null when none came free in that time, or when {@link #MAX_WAITING_PER_USER} of the user's reads already wait.
+   */
+  public static Semaphore acquireRead( String user ) {
+    Semaphore now = acquire( user );
+    if ( now != null ) {
+      return now;
+    }
+    java.util.concurrent.atomic.AtomicInteger waiting =
+      WAITING.computeIfAbsent( user == null ? "" : user, u -> new java.util.concurrent.atomic.AtomicInteger() );
+    if ( waiting.incrementAndGet() > MAX_WAITING_PER_USER ) {
+      waiting.decrementAndGet();
+      return null;
+    }
+    try {
+      return acquire( user, readWait );
+    } finally {
+      waiting.decrementAndGet();
     }
   }
 

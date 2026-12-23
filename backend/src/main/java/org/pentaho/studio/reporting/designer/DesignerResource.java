@@ -72,7 +72,7 @@ public class DesignerResource {
     if ( othersDraft( path, user ) ) {
       return Json.error( 404, "No such report: " + path );
     }
-    Semaphore slots = OpenLimit.acquire( user );
+    Semaphore slots = OpenLimit.acquireRead( user );
     if ( slots == null ) {
       return Json.error( 429, OpenLimit.busyMessage() );
     }

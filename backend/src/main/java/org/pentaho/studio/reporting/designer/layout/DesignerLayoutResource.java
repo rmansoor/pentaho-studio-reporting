@@ -83,7 +83,7 @@ public class DesignerLayoutResource {
       MasterReport report = ReportCache.cached( QuickBase.key( user(), f, edited ) );
       if ( report == null ) {
         // a cache miss parses the file: it shares the user's limit with opening and saving (review of #38)
-        java.util.concurrent.Semaphore slot = OpenLimit.acquire( user() );
+        java.util.concurrent.Semaphore slot = OpenLimit.acquireRead( user() );
         if ( slot == null ) {
           return Json.error( 429, OpenLimit.busyMessage() );
         }

@@ -161,7 +161,7 @@ public class DesignerFieldsResource {
         return Json.error( 413, "The report is too large to open in the web designer" );
       }
       String version = QuickBase.version( f );
-      java.util.concurrent.Semaphore slot = OpenLimit.acquire( user() );
+      java.util.concurrent.Semaphore slot = OpenLimit.acquireRead( user() );
       if ( slot == null ) {
         return Json.error( 429, OpenLimit.busyMessage() );
       }
