@@ -75,7 +75,7 @@ export function TableEditor({ doc, sourceId, edit, onClose }: {
                       onChange={(e) => setT({ ...t, columns: t.columns.map((x, j) => (j === ci ? { ...x, name: e.target.value } : x)) })} />
                     <button aria-label={tx('table.removeColumn', { name: c.name })} title={tx('table.removeColumnTitle')} className="text-ink-faint hover:text-danger" onClick={() => removeColumn(ci)}><X size={12} /></button>
                   </div>
-                  <select aria-label={tx('table.columnType', { name: c.name })} className="mt-0.5 h-6 w-full rounded border border-line bg-surface text-[11px] font-normal" value={c.type}
+                  <select aria-label={tx('table.columnType', { name: c.name })} className="mt-0.5 h-6 w-full rounded border border-line bg-surface text-xs font-normal" value={c.type}
                     onChange={(e) => setT({ ...t, columns: t.columns.map((x, j) => (j === ci ? { ...x, type: e.target.value } : x)) })}>
                     {!TABLE_TYPES.some(([v]) => v === c.type) && <option value={c.type}>{tx('table.chooseAnother', { type: c.type })}</option>}
                     {TABLE_TYPES.map(([v]) => <option key={v} value={v}>{typeLabel(v)}</option>)}
@@ -90,7 +90,7 @@ export function TableEditor({ doc, sourceId, edit, onClose }: {
           <tbody>
             {t.rows.map((row, ri) => (
               <tr key={ri} className="odd:bg-surface even:bg-sunken/30">
-                <td className="px-1 text-right text-[11px] text-ink-faint">{ri + 1}</td>
+                <td className="px-1 text-right text-xs text-ink-faint">{ri + 1}</td>
                 {t.columns.map((c, ci) => {
                   const v = row[ci] ?? null;
                   const why = valueReason(c.type, v);

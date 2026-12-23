@@ -48,7 +48,7 @@ export function ParameterFields({ panel, busy = false, onChange }: { panel: Para
         {shown.map((p) => <Field key={p.name} p={p} onChange={(v) => onChange(p.name, v)} />)}
       </div>
       {hidden.length > 0 && (
-        <p className="text-[11px] text-ink-faint">
+        <p className="text-xs text-ink-faint">
           {tx('preview.hidden', { list: hidden.map((p) => `${p.name} = ${p.value.join(', ') || tx('preview.none')}${p.error ? ` (${p.error})` : ''}`).join('; ') })}
         </p>
       )}
@@ -110,10 +110,10 @@ function Field({ p, onChange }: { p: PanelParameter; onChange: (v: string | stri
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-xs font-medium text-ink-soft">{p.label}{p.mandatory && <span className="text-danger"> *</span>}</label>
       {body}
-      {p.list && p.more && <p className="text-[11px] text-ink-faint">{tx('preview.firstOnly', { count: choices.length })}</p>}
-      {p.list && !p.note && choices.length === 0 && <p className="text-[11px] text-ink-faint">{tx('preview.noValues')}</p>}
-      {p.note && <p className="text-[11px] text-[#7a5300]">{p.note}</p>}
-      {p.error && <p role="alert" className="text-[11px] text-danger">{p.error}</p>}
+      {p.list && p.more && <p className="text-xs text-ink-faint">{tx('preview.firstOnly', { count: choices.length })}</p>}
+      {p.list && !p.note && choices.length === 0 && <p className="text-xs text-ink-faint">{tx('preview.noValues')}</p>}
+      {p.note && <p className="text-xs text-[#7a5300]">{p.note}</p>}
+      {p.error && <p role="alert" className="text-xs text-danger">{p.error}</p>}
     </div>
   );
 }

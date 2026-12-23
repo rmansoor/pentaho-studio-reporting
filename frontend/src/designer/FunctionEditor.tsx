@@ -91,7 +91,7 @@ export function FunctionEditor({ doc, open, edit, onClose }: { doc: DesignerDocu
                 className={cx('flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-sm', i === sel ? 'bg-accent-soft font-medium text-accent-strong' : 'hover:bg-sunken')}>
                 <span className="min-w-0 flex-1 truncate">{x.name || tx('functions.noName')}</span>
                 {lockedReason(x, infoOf(md.data, x.class)) && <Lock size={11} className="text-ink-faint" aria-label={tx('functions.readOnly')} />}
-                <span className="truncate text-[10px] text-ink-faint">{infoOf(md.data, x.class)?.label ?? x.class.split('.').pop()}</span>
+                <span className="truncate text-xs text-ink-faint">{infoOf(md.data, x.class)?.label ?? x.class.split('.').pop()}</span>
               </li>
             ))}
           </ul>

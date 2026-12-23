@@ -97,7 +97,7 @@ export function CrosstabEditor({ doc, el, band, md, edit, onClose }: {
               {(read.error || read.data?.error) && <p role="alert" className="p-1 text-xs text-danger">{t('crosstab.fieldsError', { error: read.data?.error ?? (read.error as Error).message })}</p>}
               {fields.map((f) => (
                 <div key={f.name} className="flex items-center gap-2 rounded px-1.5 py-0.5 text-sm hover:bg-sunken">
-                  <span className="min-w-0 flex-1 truncate" title={f.name}>{f.label ?? f.name}</span><span className="text-[11px] text-ink-faint">{t(`crosstab.kinds.${kindOf(f.type)}`)}</span>{add(f.name)}
+                  <span className="min-w-0 flex-1 truncate" title={f.name}>{f.label ?? f.name}</span><span className="text-xs text-ink-faint">{t(`crosstab.kinds.${kindOf(f.type)}`)}</span>{add(f.name)}
                 </div>
               ))}
             </div>
@@ -147,14 +147,14 @@ const totals = (d: CrosstabColumn, on: boolean): Partial<CrosstabColumn> => ({ t
 function Add({ label, on, onClick, children }: { label: string; on: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" aria-label={label} aria-pressed={on} disabled={on} onClick={onClick}
-      className={cx('rounded border px-1.5 py-0.5 text-[11px]', on ? 'border-accent bg-accent-soft text-accent-strong' : 'border-line text-ink-soft hover:border-accent hover:text-ink')}>{children}</button>
+      className={cx('rounded border px-1.5 py-0.5 text-xs', on ? 'border-accent bg-accent-soft text-accent-strong' : 'border-line text-ink-soft hover:border-accent hover:text-ink')}>{children}</button>
   );
 }
 
 function Section({ name, hint, empty, children }: { name: string; hint: string; empty: boolean; children: ReactNode }) {
   return (
     <section aria-label={name}>
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{name}</h3>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{name}</h3>
       {empty ? <p className="text-xs text-ink-faint">{hint}</p> : <ul className="mt-1 flex flex-col gap-1">{children}</ul>}
     </section>
   );

@@ -499,7 +499,7 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
 
   return (
     <section aria-label={label} className={cx('relative border-b border-dashed border-line', hidden && 'opacity-45')} data-band={el.id}>
-      <div className="absolute top-0 flex items-start gap-1 text-right text-[11px] font-semibold text-ink-soft" style={{ left: -TITLE_W, width: TITLE_W - 10 - (ctx.settings.rulers ? RULER : 0) }}>
+      <div className="absolute top-0 flex items-start gap-1 text-right text-xs font-semibold text-ink-soft" style={{ left: -TITLE_W, width: TITLE_W - 10 - (ctx.settings.rulers ? RULER : 0) }}>
         <button aria-label={collapsed ? tx('canvas.expand', { band: label }) : tx('canvas.collapse', { band: label })} aria-expanded={!collapsed} className="ml-auto mt-0.5 text-ink-faint hover:text-ink" onClick={onToggle}>
           {collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
         </button>
@@ -515,7 +515,7 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
         </div>
       )}
       {hiddenBand ? (
-        <div className="flex h-5 items-center bg-sunken px-2 text-[10px] italic text-ink-faint">{tx('canvas.hiddenBand')}</div>
+        <div className="flex h-5 items-center bg-sunken px-2 text-xs italic text-ink-faint">{tx('canvas.hiddenBand')}</div>
       ) : collapsed ? (
         <div className="h-4 bg-sunken" />
       ) : (
@@ -537,7 +537,7 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
         <div className="flex flex-wrap gap-1 bg-sunken px-1 py-0.5" style={{ width }}>
           {el.subreports.map((s) => (
             <button key={s.id} type="button" data-subreport={s.id} aria-pressed={selection.includes(s.id)} title={s.crosstab ? tx('canvas.editBelow') : tx('canvas.openBelow')}
-              className={cx('max-w-full truncate rounded border bg-surface px-1.5 py-0.5 text-[11px] text-ink-soft hover:border-accent', selection.includes(s.id) ? 'border-accent text-accent-strong' : 'border-line')}
+              className={cx('max-w-full truncate rounded border bg-surface px-1.5 py-0.5 text-xs text-ink-soft hover:border-accent', selection.includes(s.id) ? 'border-accent text-accent-strong' : 'border-line')}
               onClick={() => ctx.select([s.id])} onDoubleClick={() => { if (s.crosstab || isSubReport(s)) ctx.open?.(s.id); }}>{s.crosstab ? crosstabLabel(s) : isSubReport(s) ? subReportLabel(s) : s.type}</button>
           ))}
         </div>
@@ -546,7 +546,7 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
         <div role="separator" aria-orientation="horizontal" aria-label={tx('canvas.resize', { band: label })} aria-valuenow={Math.round(shownPt)}
           className="absolute inset-x-0 -bottom-1 z-20 h-2 cursor-ns-resize hover:bg-accent/30" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} />
       )}
-      {drag != null && <span className="absolute -bottom-5 right-0 rounded bg-ink px-1 text-[10px] text-white">{drag} pt</span>}
+      {drag != null && <span className="absolute -bottom-5 right-0 rounded bg-ink px-1 text-xs text-white">{drag} pt</span>}
     </section>
   );
 }
@@ -659,7 +659,7 @@ function Box({ el, ctx }: { el: DesignerElement; ctx: Ctx }) {
       style={{ ...css, left: b.x * scale, top: b.y * scale, width: Math.max(b.width * scale, 1), height: Math.max(b.height * scale, 1), padding: css.paddingTop ? undefined : `0 ${2 * scale}px` }}>
       {el.type === 'horizontal-line' && <span aria-hidden="true" className="absolute inset-x-0 top-1/2 border-t border-ink" />}
       {el.type === 'vertical-line' && <span aria-hidden="true" className="absolute inset-y-0 left-1/2 border-l border-ink" />}
-      {readOnly ? <span className="text-[10px] font-semibold text-[#7a5300]">{tx('canvas.readOnlyBox', { type: el.type })}</span>
+      {readOnly ? <span className="text-xs font-semibold text-[#7a5300]">{tx('canvas.readOnlyBox', { type: el.type })}</span>
         : preview ? <img src={preview} alt="" className="pointer-events-none h-full w-full object-contain" /> : text}
     </button>
   );

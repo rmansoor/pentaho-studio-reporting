@@ -97,7 +97,7 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
         </div>
         {chosen === 'template' ? (
           <>
-            <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{tx('newReport.templateHeading')}</div>
+            <div className="mt-4 text-xs font-semibold uppercase tracking-wide text-ink-soft">{tx('newReport.templateHeading')}</div>
             {templates.isLoading && <Spinner label={tx('newReport.loadingTemplates')} />}
             {templates.error && <ErrorBox error={templates.error} />}
             <div role="listbox" aria-label={tx('newReport.templateHeading')} className="mt-1 grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
@@ -111,7 +111,7 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
             <p className="mt-2 text-xs text-ink-soft">{tx('newReport.templateNote')}</p>
           </>
         ) : <>
-        <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{tx('newReport.data')}</div>
+        <div className="mt-4 text-xs font-semibold uppercase tracking-wide text-ink-soft">{tx('newReport.data')}</div>
         {unavailable && <p role="alert" className="mt-1 text-sm text-[#7a5300]">{tx('newReport.unavailable', { model: wanted?.model, domain: wanted?.domain })}</p>}
         <div role="listbox" aria-label={tx('newReport.data')} className="mt-1 grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
           {chosen === 'blank' && (
@@ -139,7 +139,7 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
         )}
         {chosen === 'quick' && data && (
           <>
-            <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{tx('newReport.fields')}</div>
+            <div className="mt-4 text-xs font-semibold uppercase tracking-wide text-ink-soft">{tx('newReport.fields')}</div>
             {model.isLoading && <Spinner label={tx('newReport.loadingFields')} />}
             {model.error && <ErrorBox error={model.error} />}
             <div role="group" aria-label={tx('newReport.fields')} className="mt-1 grid max-h-48 gap-x-4 overflow-auto sm:grid-cols-2">

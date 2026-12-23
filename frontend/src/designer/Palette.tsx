@@ -56,7 +56,7 @@ export function Palette({ types, onInsert }: { types: ElementTypeInfo[]; onInser
     <div role="toolbar" aria-label={t('palette.insert')} className="grid grid-cols-3 gap-1 px-2">
       {types.map((type) => (
         <button key={type.name} type="button" draggable title={type.description ? t('palette.titleWithDescription', { type: typeLabel(type), description: type.description }) : t('palette.title', { type: typeLabel(type) })}
-          className="flex flex-col items-center gap-0.5 rounded-md border border-transparent px-1 py-1.5 text-[11px] leading-tight text-ink-soft hover:border-line hover:bg-sunken hover:text-ink"
+          className="flex flex-col items-center gap-0.5 rounded-md border border-transparent px-1 py-1.5 text-xs leading-tight text-ink-soft hover:border-line hover:bg-sunken hover:text-ink"
           onClick={() => onInsert(type)}
           onDragStart={(e) => { e.dataTransfer.setData(PALETTE_MIME, type.name); e.dataTransfer.effectAllowed = 'copy'; }}>
           <span aria-hidden="true">{ICONS[type.name] ?? <Shapes size={16} />}</span>
