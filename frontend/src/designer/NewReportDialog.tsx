@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Database, FileText, LayoutTemplate, Palette, Table2 } from 'lucide-react';
+import { FileText, LayoutTemplate, Palette, Table2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { DataPicker } from '@studio/common/components/DataPicker';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, Spinner, cx, toast } from '@studio/common/components/ui';
 import { metaApi, sourcesApi } from '@studio/common/lib/api';
+import type { DataChoice } from '@studio/common/lib/dataPicker';
 import type { MetaColumn, ModelRef, ReportSource } from '@studio/common/lib/types';
 import { newReport } from '@studio/common/report/reportModel';
 import { columnOf, sourceModel } from '../report/columns';
@@ -47,6 +49,10 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
   const fields: MetaColumn[] = !data ? [] : 'source' in data ? sourceModel(data.source).categories[0].columns : model.data?.categories.flatMap((c) => c.columns) ?? [];
   const [picked, setPicked] = useState<string[]>([]);
   const pick = (d: Data) => { setData(d); setPicked([]); };
+  // what the data picker shows as selected: the dataset or table chosen there, or the model chosen otherwise
+  const [choice, setChoice] = useState<DataChoice | null>(null);
+  const dataChoice: DataChoice | null = !data || !('model' in data) ? null
+    : choice && (choice.kind === 'model' ? choice.model : choice.kind === 'dataset' ? choice.model : undefined) === data.model ? choice : { kind: 'model', model: data.model };
   const [usedWanted, setUsedWanted] = useState(false);
   const unavailable = !!wanted && !!models.data && !readableModel(wanted, models.data);
   useEffect(() => {
@@ -113,23 +119,17 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
         ) : <>
         <div className="mt-4 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{tx('newReport.data')}</div>
         {unavailable && <p role="alert" className="mt-1 text-sm text-[#7a5300]">{tx('newReport.unavailable', { model: wanted?.model, domain: wanted?.domain })}</p>}
-        <div role="listbox" aria-label={tx('newReport.data')} className="mt-1 grid max-h-64 gap-1 overflow-auto sm:grid-cols-2">
-          {chosen === 'blank' && (
-            <button type="button" role="option" aria-selected={data === null} onClick={() => pick(null)} className={cx('flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm', data === null ? 'border-accent bg-accent-soft/40' : 'border-line')}>
-              <FileText size={16} className="text-ink-soft" /> {tx('newReport.noData')}
-            </button>
-          )}
-          {models.isLoading && <Spinner label={tx('newReport.loadingModels')} />}
-          {models.error && <ErrorBox error={models.error} />}
-          {models.data?.map((m) => {
-            const sel = !!data && 'model' in data && data.model.domain === m.domain && data.model.model === m.model;
-            return (
-              <button key={`${m.domain}/${m.model}`} type="button" role="option" aria-selected={sel} onClick={() => pick({ model: m })}
-                className={cx('flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm', sel ? 'border-accent bg-accent-soft/40' : 'border-line')}>
-                <Database size={16} className="shrink-0 text-ok" /><span className="min-w-0"><span className="block truncate">{m.name}</span><span className="block truncate text-xs text-ink-soft">{m.description || m.domain}</span></span>
-              </button>
-            );
-          })}
+        {chosen === 'blank' && (
+          <button type="button" aria-pressed={data === null} onClick={() => pick(null)} className={cx('mt-1 flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm', data === null ? 'border-accent bg-accent-soft/40' : 'border-line')}>
+            <FileText size={16} className="text-ink-soft" /> {tx('newReport.noData')}
+          </button>
+        )}
+        {/* the data picker every Studio tool shares (CWBA-830): tables, and the datasets that publish one */}
+        <div className="mt-1">
+          <DataPicker open={open} onClose={() => {}} kinds={['dataset', 'model']} title={tx('newReport.data')} preview={false} value={dataChoice} onSelect={(c) => {
+            const m = c.kind === 'model' ? c.model : c.kind === 'dataset' ? c.model : undefined;
+            if (m) { setChoice(c); pick({ model: m }); }
+          }} />
         </div>
         {chosen === 'quick' && sources.data?.author && (
           <div className="mt-2 flex items-center gap-2 text-sm">
