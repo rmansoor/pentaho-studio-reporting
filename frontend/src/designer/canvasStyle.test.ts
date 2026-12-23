@@ -20,6 +20,14 @@ describe('band canvas styles (RD-1.2)', () => {
     expect(css.backgroundColor).toBe('#ffeeee');
   });
 
+  it('CWBA-824: with no font set anywhere, draws the font the report prints in (the engine default, Serif 10 pt)', () => {
+    const css = cssFor(el('label', {}), {}, 1);
+    expect(css.fontFamily).toBe(fontFamily('Serif'));
+    expect(css.fontSize).toBe('10px');
+    const own = cssFor(el('label', { font: 'SansSerif' }), {}, 1);
+    expect(own.fontFamily).toBe(fontFamily('SansSerif'));
+  });
+
   it('draws borders and dims hidden elements', () => {
     const css = cssFor(el('rectangle', { 'border-top-width': '2', 'border-top-color': '#ff0000', 'border-top-style': 'dashed', visible: 'false' }), {}, 1);
     expect(css.borderTop).toBe('2px dashed #ff0000');

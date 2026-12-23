@@ -40,13 +40,17 @@ export function withRules(el: DesignerElement, ruled: Record<string, Record<stri
 /** The engine's colour strings are #rrggbb or a name; anything else is left to the browser. */
 const color = (v: string | undefined) => v;
 
+/** The font the engine uses where no element, band or report sets one (ElementDefaultStyleSheet). */
+export const ENGINE_FONT = 'Serif';
+
 /** CSS for an element at a zoom, from its own styles and what it inherits. */
 export function cssFor(el: DesignerElement, inherited: StyleMap, scale: number): CSSProperties {
   const own = (k: string) => str(el.styles[k]);
   const s = (k: string) => own(k) ?? inherited[k];
   const size = Number(s('font-size') ?? 10);
   const css: CSSProperties = {
-    fontFamily: fontFamily(s('font') ?? 'SansSerif'),
+    // CWBA-824: with no font set anywhere, the engine prints its default (ElementDefaultStyleSheet: Serif, 10 pt)
+    fontFamily: fontFamily(s('font') ?? ENGINE_FONT),
     fontSize: `${(Number.isFinite(size) ? size : 10) * scale}px`,
     fontWeight: s('font-bold') === 'true' ? 700 : 400,
     fontStyle: s('font-italic') === 'true' ? 'italic' : 'normal',
