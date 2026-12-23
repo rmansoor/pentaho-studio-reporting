@@ -92,7 +92,7 @@ export const properties: Shape<typeof en> = {
     file: 'Datei',
     upload: 'Hochladen…',
     uploadLabel: 'Stildatei hochladen',
-    kept: 'Der Bericht verwendet {path}, das außerhalb des Berichts liegt: Es bleibt unverändert, und der Web-Designer zeigt oder lädt seine Regeln nicht.',
+    kept: 'Der Bericht verwendet {path}, das außerhalb des Berichts liegt: Es bleibt unverändert, und der Berichtsdesigner zeigt oder lädt seine Regeln nicht.',
     readOnSave: '{path} wird beim Speichern des Berichts gelesen; dann werden seine Regeln angezeigt.',
     rules: 'Regeln',
     noRules: 'Noch keine Regeln.',
