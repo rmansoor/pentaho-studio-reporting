@@ -129,9 +129,6 @@
                  needs it); a server without them leaves a path that isn't there, which surefire ignores -->
             <additionalClasspathElement>${pentaho.lib}/encoder-1.2.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/commons-codec-1.15.jar</additionalClasspathElement>
-            <!-- the server's check before a report runs a transformation asks the platform's authorization policy;
-                 PentahoSystem needs Spring Security's classes to look it up -->
-            <additionalClasspathElement>${pentaho.lib}/spring-security-core-6.5.11.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/guava-${guava.version}.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/commons-lang3-3.18.0.jar</additionalClasspathElement>
             <additionalClasspathElement>${pentaho.lib}/poi-ooxml-5.5.1.jar</additionalClasspathElement>

@@ -7,9 +7,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.pentaho.platform.api.engine.IAuthorizationPolicy;
-import org.pentaho.platform.api.engine.IPentahoObjectRegistration;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
+import org.pentaho.platform.plugin.services.reporting.PdiReportSourcesCaller;
 import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.studio.pdi.TransformationFiles;
@@ -25,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** RD-13.1 (CWBA-274): the PDI data source under data-access's transformation policy. */
 class KettleSourcesTest {
-  static final String ADMINISTER_SECURITY = "org.pentaho.security.administerSecurity";
   static final String FOLDER = "/public/datasets/transformations";
   static final String CITIES = FOLDER + "/cities.ktr";
   static final String SCRIPT = FOLDER + "/script.ktr";
@@ -47,7 +44,6 @@ class KettleSourcesTest {
   boolean allowCode;
   /** Whether the signed-in user has Administer Security, as the server's run check asks it. */
   boolean callerAdministers = true;
-  IPentahoObjectRegistration authorization;
 
   @BeforeAll
   static void boot() throws Exception {
@@ -79,11 +75,8 @@ class KettleSourcesTest {
     };
     PdiPolicy.content = repo::get;
     // The server runs a report's transformation only for an administrator when the report isn't a repository
-    // file (as here: the reports are parsed from bytes), and asks the platform's authorization policy.
-    authorization = PentahoSystem.registerObject( (IAuthorizationPolicy) java.lang.reflect.Proxy.newProxyInstance(
-      getClass().getClassLoader(), new Class<?>[] { IAuthorizationPolicy.class },
-      ( p, m, a ) -> m.getName().equals( "isAllowed" ) ? callerAdministers && ADMINISTER_SECURITY.equals( a[ 0 ] ) : null ),
-      IAuthorizationPolicy.class );
+    // file (as here: the reports are parsed from bytes); there is no signed-in session in these tests.
+    PdiReportSourcesCaller.administers( () -> callerAdministers );
   }
 
   @AfterEach
@@ -91,7 +84,7 @@ class KettleSourcesTest {
     ConnectionRules.admin = () -> false;
     PdiPolicy.settings = () -> TransformationRules.defaults();
     PdiPolicy.content = p -> null;
-    authorization.remove();
+    PdiReportSourcesCaller.reset();
   }
 
   static ObjectNode pdiSource( JsonNode doc ) {
