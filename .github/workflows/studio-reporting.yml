@@ -173,6 +173,10 @@ jobs:
         working-directory: pentaho-studio-reporting/frontend
         run: npm run -s check:text-size
 
+      - name: Browser tests (mocked server)
+        working-directory: pentaho-studio-reporting/frontend
+        run: npm run test:e2e:mock
+
       - name: Versioned zip, checksum and build notes
         env:
           VERSION: ${{ steps.version.outputs.version }}

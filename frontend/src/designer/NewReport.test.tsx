@@ -33,6 +33,9 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
   const until = async (ready: () => boolean) => { for (let i = 0; i < 150 && !ready(); i++) await settle(); expect(ready()).toBe(true); };
   const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((e) => e.textContent?.trim().startsWith(name) || e.getAttribute('aria-label') === name)!;
   const click = async (name: string) => { await act(async () => button(name).click()); await settle(); };
+  // the data is chosen in the shared data picker (CWBA-830): its rows are options
+  const dataOption = (name: string) => [...document.querySelectorAll<HTMLElement>('section[aria-label=Data] [role=option]')].find((e) => e.textContent?.startsWith(name));
+  const choose = async (name: string) => { await act(async () => dataOption(name)!.click()); await settle(); };
   const quickCreate = vi.spyOn(quickApi, 'create');
   const blankCreate = vi.spyOn(designerApi, 'create');
   const save = vi.spyOn(designerApi, 'save');
@@ -59,7 +62,7 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
     await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DesignerApp /></QueryClientProvider>));
-    await until(() => !!document.querySelector('[role=dialog][aria-label="New report"]') && !!button('Claims'));
+    await until(() => !!document.querySelector('[role=dialog][aria-label="New report"]') && !!dataOption('Claims'));
   });
   afterEach(async () => {
     await act(async () => root.unmount());
@@ -70,7 +73,7 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
   it('a Quick report: the server makes the .prpt from its settings, and it opens', async () => {
     expect(button('Quick report').getAttribute('aria-checked')).toBe('true');
     expect(button('Create report').disabled).toBe(true); // Quick needs data
-    await click('Claims');
+    await choose('Claims');
     // and its first fields: the server makes no Quick report without columns
     await until(() => !!document.querySelector('[role=group][aria-label=Fields] input'));
     expect(button('Create report').disabled).toBe(true);
@@ -89,7 +92,7 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
 
   it('a blank canvas on a model starts with the model\'s data source and no empty query, still to be saved', async () => {
     await click('Blank canvas');
-    await click('Claims');
+    await choose('Claims');
     await click('Create report');
     await click('Save here');
     await until(() => !!button('Save') && !button('Save').disabled);
@@ -148,7 +151,7 @@ describe('a link to a new report on a model (CWBA-386)', () => {
   let host: HTMLElement;
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
   const until = async (ready: () => boolean) => { for (let i = 0; i < 150 && !ready(); i++) await settle(); expect(ready()).toBe(true); };
-  const option = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role=listbox][aria-label=Data] [role=option]')].find((e) => e.textContent?.startsWith(name));
+  const option = (name: string) => [...document.querySelectorAll<HTMLElement>('section[aria-label=Data] [role=option]')].find((e) => e.textContent?.startsWith(name));
   const open = async (search: string) => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     vi.spyOn(quickApi, 'enabled').mockResolvedValue({ enabled: true });
