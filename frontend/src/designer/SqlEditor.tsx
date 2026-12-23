@@ -111,7 +111,7 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
       )}
       <div className="grid grid-cols-[260px_minmax(0,1fr)] gap-4">
         <section aria-label={t('sql.connection')} className="flex flex-col gap-2">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('sql.connection')}</h3>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('sql.connection')}</h3>
           {c.kind === 'other' ? <p className="text-xs text-ink-soft">{t('sql.otherConnection', { name: c.class })}</p> : (
             <>
               <div className="flex gap-3 text-sm">
@@ -128,7 +128,7 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
                 <>
                   <label className="flex flex-col gap-1 text-xs text-ink-soft">{t('sql.url')}
                     <input aria-label={t('sql.jdbcUrl')} className={input} value={c.url ?? ''} disabled={readOnly} placeholder="jdbc:postgresql://host:5432/db" onChange={(e) => setConn({ url: e.target.value, urlHidden: undefined })} />
-                    {c.urlHidden && <span className="text-[11px] text-ink-faint">{t('sql.urlHidden')}</span>}
+                    {c.urlHidden && <span className="text-xs text-ink-faint">{t('sql.urlHidden')}</span>}
                   </label>
                   <label className="flex flex-col gap-1 text-xs text-ink-soft">{t('sql.driver')}
                     <select aria-label={t('sql.jdbcDriver')} className={input} value={c.driver ?? ''} disabled={readOnly} onChange={(e) => setConn({ driver: e.target.value || null })}>
@@ -149,23 +149,23 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
                         placeholder={c.passwordSaved ? t('sql.newPasswordPlaceholder') : ''} onChange={(e) => setConn({ password: e.target.value })} />
                     )}
                   </div>
-                  <p className="text-[11px] text-ink-faint">{t('sql.refusedOptions')}</p>
+                  <p className="text-xs text-ink-faint">{t('sql.refusedOptions')}</p>
                 </>
               )}
             </>
           )}
-          <h3 className="mt-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('common.queries')}
+          <h3 className="mt-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('common.queries')}
             {!readOnly && <button aria-label={t('common.addQuery')} className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink" onClick={addQuery}><Plus size={13} /></button>}
           </h3>
           <ul role="listbox" aria-label={t('common.queries')} className="flex flex-col">
             {src.queries.map((q) => (
               <li key={q} role="option" aria-selected={q === active} onClick={() => { setActive(q); setResult(null); }}
                 className={cx('cursor-pointer truncate rounded px-2 py-1 text-sm', q === active ? 'bg-accent-soft font-medium text-accent-strong' : 'hover:bg-sunken')}>
-                {q}{(sql.scripts[q] || sql.globalScript) && <span className="ml-1 text-[11px] text-[#7a5300]">{t('common.script')}</span>}
+                {q}{(sql.scripts[q] || sql.globalScript) && <span className="ml-1 text-xs text-[#7a5300]">{t('common.script')}</span>}
               </li>
             ))}
           </ul>
-          <p className="text-[11px] text-ink-faint">{t('common.renameHint')}</p>
+          <p className="text-xs text-ink-faint">{t('common.renameHint')}</p>
         </section>
         <section aria-label={t('common.queryLabel', { name: active })} className="flex min-w-0 flex-col gap-2">
           {scripted && (

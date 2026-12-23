@@ -44,7 +44,7 @@ export function InspectionsPanel({ inspections, notes, onSelect }: { inspections
       {inspections.length === 0 && <p className="text-xs text-ink-soft">{t('checks.none')}</p>}
       {[...groups].map(([kind, items]) => (
         <div key={kind}>
-          <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{KIND_LABEL[kind]} ({items.length})</h3>
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{KIND_LABEL[kind]} ({items.length})</h3>
           <ul className="flex flex-col gap-0.5">
             {items.map((i, n) => (
               <li key={`${i.id}-${n}`}>

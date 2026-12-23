@@ -71,17 +71,17 @@ export function DataSourcesPanel({ doc, stored, edit }: {
   const sources = r.dataSources ?? [];
   return (
     <section aria-label={t('panel.heading')}>
-      <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><Database size={12} /> {t('panel.heading')}
-        <button aria-label={t('panel.addSql')} title={t('panel.addSql')} className="ml-auto rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditing('new')}>+ SQL</button>
-        <button aria-label={t('panel.addMetadata')} title={t('panel.addMetadata')} className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingMql('new')}>{t('panel.plusMetadata')}</button>
-        <button aria-label={t('panel.addTable')} title={t('panel.addTableTitle')} className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingTable('new')}>{t('panel.plusTable')}</button>
-        <button aria-label={t('panel.addOlap')} title={t('panel.addOlapTitle')} className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingMdx('new')}>+ OLAP</button>
-        <button aria-label={t('panel.addXml')} title={t('panel.addXmlTitle')} className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingXml('new')}>+ XML</button>
-        <button aria-label={t('panel.addSequence')} title={t('panel.addSequenceTitle')} className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingSequence('new')}>{t('panel.plusSequence')}</button>
-        <button aria-label={t('panel.addCda')} title={t('panel.addCdaTitle')} className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingCda('new')}>+ CDA</button>
-        <button aria-label={t('panel.addExternal')} title={t('panel.addExternalTitle')} className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => run(() => sqlEditOp(r, newExternalSource(), {}))}>{t('panel.plusExternal')}</button>
-        {scripting && <button aria-label={t('panel.addScript')} title={t('panel.addScriptTitle')} className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingScript('new')}>{t('panel.plusScript')}</button>}
-        {admin && <button aria-label={t('panel.addPdi')} title={t('panel.addPdiTitle')} className="rounded p-0.5 text-[10px] text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingPdi('new')}>+ PDI</button>}
+      <h3 className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink-soft"><Database size={12} /> {t('panel.heading')}
+        <button aria-label={t('panel.addSql')} title={t('panel.addSql')} className="ml-auto rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditing('new')}>+ SQL</button>
+        <button aria-label={t('panel.addMetadata')} title={t('panel.addMetadata')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingMql('new')}>{t('panel.plusMetadata')}</button>
+        <button aria-label={t('panel.addTable')} title={t('panel.addTableTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingTable('new')}>{t('panel.plusTable')}</button>
+        <button aria-label={t('panel.addOlap')} title={t('panel.addOlapTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingMdx('new')}>+ OLAP</button>
+        <button aria-label={t('panel.addXml')} title={t('panel.addXmlTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingXml('new')}>+ XML</button>
+        <button aria-label={t('panel.addSequence')} title={t('panel.addSequenceTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingSequence('new')}>{t('panel.plusSequence')}</button>
+        <button aria-label={t('panel.addCda')} title={t('panel.addCdaTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingCda('new')}>+ CDA</button>
+        <button aria-label={t('panel.addExternal')} title={t('panel.addExternalTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => run(() => sqlEditOp(r, newExternalSource(), {}))}>{t('panel.plusExternal')}</button>
+        {scripting && <button aria-label={t('panel.addScript')} title={t('panel.addScriptTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingScript('new')}>{t('panel.plusScript')}</button>}
+        {admin && <button aria-label={t('panel.addPdi')} title={t('panel.addPdiTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingPdi('new')}>+ PDI</button>}
       </h3>
       {sources.length === 0 && <p className="text-xs text-ink-faint">{t('panel.none')}</p>}
       {sources.map((s) => (
@@ -134,8 +134,8 @@ export function DataSourcesPanel({ doc, stored, edit }: {
               </>
             )}
           </div>
-          {!s.editable && s.readOnly && <p className="pl-3 text-[11px] text-ink-faint">{s.readOnly}</p>}
-          {s.external && <p className="pl-3 text-[11px] text-ink-faint">{t('panel.external')}</p>}
+          {!s.editable && s.readOnly && <p className="pl-3 text-xs text-ink-faint">{s.readOnly}</p>}
+          {s.external && <p className="pl-3 text-xs text-ink-faint">{t('panel.external')}</p>}
           <ul role="radiogroup" aria-label={t('panel.queriesOf', { name: s.label })}>
             {s.queries.map((q) => {
               const active = q === r.query;

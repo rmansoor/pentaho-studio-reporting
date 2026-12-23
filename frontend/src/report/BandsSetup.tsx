@@ -28,7 +28,7 @@ export function BandsSetup({ bands, onChange }: { bands: ReportBands | undefined
   };
   return (
     <fieldset className="mt-3 rounded-lg border border-line p-2">
-      <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('bands.legend')}</legend>
+      <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('bands.legend')}</legend>
       <Toggle checked={b.title} onChange={(title) => set({ title })} label={t('bands.titleBand')} />
       {b.title && (
         <div className="mb-2 flex items-center gap-1 text-xs">
@@ -39,7 +39,7 @@ export function BandsSetup({ bands, onChange }: { bands: ReportBands | undefined
       )}
       <BandEditor label={t('bands.pageHeader')} band={b.header} fallback={DEFAULT_HEADER} onChange={(header) => set({ header })} />
       <BandEditor label={t('bands.pageFooter')} band={b.footer} fallback={DEFAULT_FOOTER} onChange={(footer) => set({ footer })} />
-      <p className="mt-1 text-[11px] text-ink-faint">{t('bands.printNote')}</p>
+      <p className="mt-1 text-xs text-ink-faint">{t('bands.printNote')}</p>
       <FileDialog open={pickLogo} onOpenChange={setPickLogo} mode="open" extensions={['png', 'jpg', 'jpeg', 'gif']} title={t('bands.logoTitle')} onChoose={(logo) => { set({ logo }); setPickLogo(false); }} />
     </fieldset>
   );
@@ -52,7 +52,7 @@ function BandEditor({ label, band, fallback, onChange }: { label: string; band: 
       {band && (
         <div className="ml-1 space-y-1 border-l border-line pl-2">
           {SIDES.map((side) => (
-            <div key={side} className="grid grid-cols-[3.2rem_1fr] items-center gap-1 text-[11px] capitalize text-ink-soft">
+            <div key={side} className="grid grid-cols-[3.2rem_1fr] items-center gap-1 text-xs capitalize text-ink-soft">
               {t(`bands.side.${side}`)}
               <div className="flex gap-1">
                 <Select value={band[side].token} onChange={(t) => onChange({ ...band, [side]: { token: t as BandToken, text: band[side].text } })} options={TOKENS.map(({ value, label }) => ({ value, label }))} />

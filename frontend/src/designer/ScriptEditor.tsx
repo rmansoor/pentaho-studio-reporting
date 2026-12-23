@@ -48,7 +48,7 @@ export function ScriptEditor({ doc, sourceId, edit, onClose }: {
         <option value="javascript">JavaScript</option>
         <option value="groovy">Groovy</option>
       </select>
-      {why && <p className="mt-1 text-[11px] text-danger">{why}</p>}
+      {why && <p className="mt-1 text-xs text-danger">{why}</p>}
       {src.queries.length > 1 && (
         <div role="tablist" aria-label={t('common.queries')} className="mb-2 mt-3 flex flex-wrap gap-1">
           {src.queries.map((name) => (

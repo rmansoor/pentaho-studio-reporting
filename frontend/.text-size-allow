@@ -1,0 +1,3 @@
+# CWBA-831: text drawn to scale with the content, not UI chrome.
+# The rulers mark points/millimetres along the page.
+src/designer/Ruler.tsx

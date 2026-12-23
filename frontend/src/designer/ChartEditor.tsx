@@ -122,10 +122,10 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
                         put={(v) => setDraft({ ...draft, chart: withProperty(draft.chart, p.name, v) })} fields={fieldNames} groups={groupNames} />
                       {p.name in formulas ? (
                         <button type="button" aria-label={tx('charts.formulaFor', { label: p.label })} title={formulas[p.name]} onClick={() => setWriting({ name: p.name, label: p.label })}
-                          className="truncate text-left font-mono text-[11px] text-accent hover:underline">ƒ {formulas[p.name] || tx('charts.empty')}</button>
+                          className="truncate text-left font-mono text-xs text-accent hover:underline">ƒ {formulas[p.name] || tx('charts.empty')}</button>
                       ) : formulaAllowed(p) && (
                         <button type="button" aria-label={tx('charts.addFormulaFor', { label: p.label })} onClick={() => setWriting({ name: p.name, label: p.label })}
-                          className="self-start text-[11px] text-ink-soft hover:text-ink">ƒ {tx('charts.addFormula')}</button>
+                          className="self-start text-xs text-ink-soft hover:text-ink">ƒ {tx('charts.addFormula')}</button>
                       )}
                     </div>
                   ))}
@@ -148,7 +148,7 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
 function Group({ name, children }: { name: string; children: ReactNode }) {
   return (
     <fieldset className="min-w-0">
-      <legend className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{name}</legend>
+      <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{name}</legend>
       <div className="grid grid-cols-2 gap-3">{children}</div>
     </fieldset>
   );

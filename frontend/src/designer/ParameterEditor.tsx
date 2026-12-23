@@ -103,7 +103,7 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
               <li key={i} role="option" aria-selected={i === sel} onClick={() => setSel(i)}
                 className={cx('flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-sm', i === sel ? 'bg-accent-soft font-medium text-accent-strong' : 'hover:bg-sunken')}>
                 <span className="min-w-0 flex-1 truncate">{x.name || t('parameters.noName')}</span>
-                <span className="text-[10px] text-ink-faint">{t(`parameters.kinds.${x.class === LIST ? 'list' : x.class === PLAIN ? 'plain' : 'other'}`)}</span>
+                <span className="text-xs text-ink-faint">{t(`parameters.kinds.${x.class === LIST ? 'list' : x.class === PLAIN ? 'plain' : 'other'}`)}</span>
               </li>
             ))}
           </ul>
@@ -177,7 +177,7 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
                 </select>
               </label>
             )}
-            <p className="col-span-2 text-[11px] text-ink-faint">{t('parameters.noQueries')}</p>
+            <p className="col-span-2 text-xs text-ink-faint">{t('parameters.noQueries')}</p>
           </section>
         )}
       </div>
