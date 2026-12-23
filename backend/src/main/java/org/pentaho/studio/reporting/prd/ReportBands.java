@@ -7,6 +7,7 @@ import org.pentaho.reporting.engine.classic.core.Element;
 import org.pentaho.reporting.engine.classic.core.ElementAlignment;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.reporting.engine.classic.core.filter.types.ContentType;
+import org.pentaho.reporting.engine.classic.core.filter.types.DateFieldType;
 import org.pentaho.reporting.engine.classic.core.filter.types.LabelType;
 import org.pentaho.reporting.engine.classic.core.filter.types.TextFieldType;
 import org.pentaho.reporting.engine.classic.core.function.FormulaExpression;
@@ -48,8 +49,10 @@ final class ReportBands {
   static final String PAGE_TOTAL = "studio_page_total";
   /** Paginated outputs: PDF and other pageable writers, and the paged HTML of the print layout. */
   static final String PAGINATED = "OR(ISEXPORTTYPE(\"pageable\");ISEXPORTTYPE(\"table/html+pagination\"))";
-  private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern( "MMM d, yyyy", Locale.US );
-  private static final DateTimeFormatter DATETIME = DateTimeFormatter.ofPattern( "MMM d, yyyy h:mm a", Locale.US );
+  static final String DATE_FORMAT = "MMM d, yyyy";
+  static final String DATETIME_FORMAT = "MMM d, yyyy h:mm a";
+  private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern( DATE_FORMAT, Locale.US );
+  private static final DateTimeFormatter DATETIME = DateTimeFormatter.ofPattern( DATETIME_FORMAT, Locale.US );
 
   private ReportBands() {
   }
@@ -144,13 +147,15 @@ final class ReportBands {
         TitleTokens.check( Json.text( bands.path( b ).path( side ), "text", "" ), file, "Page " + b + " text" );
       }
     }
-    boolean showTitle = bands.isObject() && bands.path( "title" ).asBoolean( true );
+    boolean showTitle = showsTitle( bands );
     if ( showTitle || ctx.alert != null ) {
       // The engine prints the page header (which holds the column header row) before the report header. To read
       // title, then columns on page 1, the report header carries the title band plus a copy of the column header
       // row, and the page header's own column row starts on page 2. (Images in the page header don't reach the
       // HTML outputs, so the logo stays in the report header.)
-      report.getReportHeader().addElement( titleBand( report, showTitle ? title : null, showTitle ? subtitle : "", ctx, t ) );
+      // CWBA-827: a report without band settings shows its title and, at the right, when it ran, as the editor does
+      report.getReportHeader().addElement( titleBand( report, showTitle ? title : null, showTitle ? subtitle : "", ctx, t,
+        showTitle && !bands.isObject() ) );
       Band columns = columnHeaderRow( report );
       if ( columns != null ) {
         report.getReportHeader().addElement( (Band) columns.derive() );
@@ -174,6 +179,14 @@ final class ReportBands {
       report.getPageFooter().addElement( slots( report, footer, title, ctx, t, "studio-page-footer" ) );
       excel( report, footer, title, ctx, false );
     }
+  }
+
+  /**
+   * Whether the report shows its title band: unless band settings turn it off. A report without band settings (every
+   * new one) shows it, as the editor has always shown the title (CWBA-827).
+   */
+  static boolean showsTitle( JsonNode bands ) {
+    return !bands.isObject() || bands.path( "title" ).asBoolean( true );
   }
 
   /** The column header row the compiler put in the page header. */
@@ -228,6 +241,11 @@ final class ReportBands {
   }
 
   static Band titleBand( MasterReport report, String title, String subtitle, Context ctx, ReportCompiler.Template t ) {
+    return titleBand( report, title, subtitle, ctx, t, false );
+  }
+
+  /** @param ranAt also show, at the right, the date and time of the run (worked out when the report runs) */
+  static Band titleBand( MasterReport report, String title, String subtitle, Context ctx, ReportCompiler.Template t, boolean ranAt ) {
     Band row = new Band();
     row.setName( "studio-title" );
     ElementStyleSheet rs = row.getStyle();
@@ -272,7 +290,48 @@ final class ReportBands {
       text.addElement( textElement( "studio-alert", ctx.alert, 10, true, new Color( 0xB4, 0x23, 0x18 ), ElementAlignment.LEFT ) );
     }
     row.addElement( text );
+    if ( ranAt ) {
+      Element at = runtimeElement( "datetime", 8, t.soft, ElementAlignment.RIGHT );
+      at.setName( "studio-report-ran-at" );
+      at.getStyle().setStyleProperty( ElementStyleKeys.MIN_WIDTH, 150f );
+      row.addElement( at );
+      // the band a report gets without band settings stays out of CSV, which carries data rows only
+      FormulaExpression notCsv = new FormulaExpression();
+      notCsv.setFormula( "=NOT(ISEXPORTTYPE(\"table/csv\"))" );
+      row.setStyleExpression( ElementStyleKeys.VISIBLE, notCsv );
+    }
     return row;
+  }
+
+  /**
+   * CWBA-827: the date, date and time, or user of the run, worked out by the engine each time the report runs, so a
+   * saved .prpt shows the day it is read and who reads it, not the day it was saved or who saved it.
+   */
+  static Element runtimeElement( String token, int size, Color color, ElementAlignment align ) {
+    Element e = new Element();
+    FormulaExpression value = new FormulaExpression();
+    if ( "user".equals( token ) ) {
+      e.setElementType( new LabelType() );
+      value.setFormula( "=ENV(\"username\")" );
+    } else {
+      e.setElementType( new DateFieldType() );
+      e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FORMAT_STRING, "date".equals( token ) ? DATE_FORMAT : DATETIME_FORMAT );
+      value.setFormula( "=NOW()" );
+    }
+    e.setAttributeExpression( AttributeNames.Core.NAMESPACE, AttributeNames.Core.VALUE, value );
+    ElementStyleSheet s = e.getStyle();
+    s.setStyleProperty( ElementStyleKeys.MIN_WIDTH, -100f );
+    s.setStyleProperty( ElementStyleKeys.DYNAMIC_HEIGHT, Boolean.TRUE );
+    s.setStyleProperty( TextStyleKeys.FONTSIZE, size );
+    s.setStyleProperty( ElementStyleKeys.PAINT, color );
+    s.setStyleProperty( ElementStyleKeys.ALIGNMENT, align );
+    return e;
+  }
+
+  /** Whether a slot's text is worked out when the report runs (CWBA-827). */
+  static boolean runtime( JsonNode slot ) {
+    String tok = token( slot );
+    return "date".equals( tok ) || "datetime".equals( tok ) || "user".equals( tok );
   }
 
   static Band slots( MasterReport report, JsonNode band, String title, Context ctx, ReportCompiler.Template t, String name ) {
@@ -294,6 +353,8 @@ final class ReportBands {
         e.setElementType( new TextFieldType() );
         e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FIELD, PAGE_OF_PAGES );
         styleSlot( e, align[ i ], t );
+      } else if ( runtime( slot ) ) {
+        e = runtimeElement( token( slot ), 8, t.soft, align[ i ] );
       } else {
         String raw = text( slot, title, ctx );
         e = textElement( null, TitleTokens.resolve( raw, ctx.values, f -> "" ), 8, false, t.soft, align[ i ] );
@@ -389,6 +450,12 @@ final class ReportBands {
   static String excelText( JsonNode slot, String title, Context ctx ) {
     if ( "page".equals( token( slot ) ) ) {
       return "Page &P of &N";
+    }
+    if ( "date".equals( token( slot ) ) ) {
+      return "&D"; // Excel's date of printing, as the other outputs show the date of the run (CWBA-827)
+    }
+    if ( "datetime".equals( token( slot ) ) ) {
+      return "&D &T";
     }
     String s = text( slot, title, ctx );
     if ( s == null ) {

@@ -75,10 +75,23 @@ public class ReportRenderResource {
       }
       JsonNode req = Json.parse( body );
       JsonNode file = guarded( req );
-      MasterReport report = new ReportCompiler().compile( file, params( req.path( "params" ) ) );
       ByteArrayOutputStream buf = new ByteArrayOutputStream();
       Integer pages = null;
       String title = Json.text( file, "title", "report" );
+      String user = sessionUser();
+      List<String> roles = user == null ? null : roles( user );
+      if ( "html".equals( format ) && page != null && roles != null ) {
+        // CWBA-827: the editor's print layout, paginated once per user, roles, locale, report and prompt values
+        String key = PreviewPages.key( user, roles, org.pentaho.platform.util.messages.LocaleHelper.getLocale() + "\n"
+          + file.toString() + "\n" + req.path( "params" ).toString() );
+        PreviewPages.Page p = PreviewPages.shared().page( key, user, page, () -> new ReportCompiler().compile( file, params( req.path( "params" ) ) ) );
+        buf.write( p.html() );
+        pages = p.pages();
+        Response r = ExportSupport.download( buf.toByteArray(), title, format, MIME.get( format ), true );
+        return Response.fromResponse( r ).header( "X-Page-Count", pages ).header( "Cache-Control", "no-store" )
+          .header( "Access-Control-Expose-Headers", "X-Page-Count" ).build();
+      }
+      MasterReport report = new ReportCompiler().compile( file, params( req.path( "params" ) ) );
       if ( "html".equals( format ) && page != null ) {
         pages = pagedHtml( report, page, buf );
       } else if ( "prpt".equals( format ) ) {
@@ -104,6 +117,26 @@ public class ReportRenderResource {
   }
 
   static final Map<String, String> MIME = ReportOutput.MIME;
+
+  /** The signed-in user, or null outside a request. */
+  static String sessionUser() {
+    org.pentaho.platform.api.engine.IPentahoSession s = org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession();
+    return s == null || s.getName() == null || s.getName().isBlank() ? null : s.getName();
+  }
+
+  /**
+   * The user's roles, as row rules read them; null when they can't be read, and then nothing is kept for the user
+   * (pages are laid out fresh each time), so a change of roles can't be missed.
+   */
+  static List<String> roles( String user ) {
+    try {
+      org.pentaho.platform.api.engine.IUserRoleListService service =
+        org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.engine.IUserRoleListService.class );
+      return service == null ? null : service.getRolesForUser( null, user );
+    } catch ( RuntimeException | LinkageError e ) {
+      return null;
+    }
+  }
 
   /**
    * The report as laid out by the pre-engine table renderer ({@link org.pentaho.studio.reporting.ReportExecutor},

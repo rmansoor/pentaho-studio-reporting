@@ -21,14 +21,33 @@ class QuickReportConversionTest {
 
   private static final String IN = "\"dataType\":\"STRING\",\"op\":\"IN\"";
 
+  /**
+   * The notes, less the column-headings one a report without band settings always gets now that it has a title band
+   * (CWBA-827); {@link #aReportWithoutBandSettingsSaysItsHeadingsAreTwice} checks that one.
+   */
+  private static List<String> notes( JsonNode file ) {
+    List<String> notes = new java.util.ArrayList<>( QuickReportConversion.notes( file ) );
+    if ( !file.path( "options" ).path( "bands" ).isObject() && notes.size() > 1 ) {
+      notes.remove( TWICE );
+    }
+    return notes;
+  }
+
   private static String only( JsonNode file ) {
-    List<String> notes = QuickReportConversion.notes( file );
+    List<String> notes = notes( file );
     assertEquals( 1, notes.size(), notes.toString() );
     return notes.get( 0 );
   }
 
   private static void none( JsonNode file ) {
-    assertEquals( List.of(), QuickReportConversion.notes( file ) );
+    List<String> notes = notes( file );
+    assertEquals( file.path( "options" ).path( "bands" ).isObject() ? List.of() : List.of( TWICE ), notes );
+  }
+
+  @Test
+  void aReportWithoutBandSettingsSaysItsHeadingsAreTwice() {
+    assertEquals( List.of( TWICE ), QuickReportConversion.notes( QuickReports.ALL.get( "plain" ) ) );
+    assertEquals( List.of(), QuickReportConversion.notes( Json.parse( "{\"columns\":[],\"options\":{\"bands\":{\"title\":false}}}" ) ) );
   }
 
   @Test

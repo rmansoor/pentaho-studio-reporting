@@ -27,5 +27,6 @@ public class ReportingLifecycleListener implements IPluginLifecycleListener {
   @Override
   public void unLoaded() throws PluginLifecycleException {
     // registrations are in-memory and disappear with the server
+    org.pentaho.studio.reporting.prd.PreviewPages.clearShared(); // CWBA-827: the print layout's kept reports
   }
 }

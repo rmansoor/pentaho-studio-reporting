@@ -81,7 +81,7 @@ final class InlineHtml {
     }
   }
 
-  private static AllItemsHtmlPrinter printer( MasterReport report, OutputStream out, File dataDir ) throws ReportProcessingException {
+  static AllItemsHtmlPrinter printer( MasterReport report, OutputStream out, File dataDir ) throws ReportProcessingException {
     // With a data folder the engine would externalize the stylesheet and ask for its URL before writing it (an
     // empty data: URI). Keep the styles in the document's own <style> block instead.
     report.getReportConfiguration().setConfigProperty(
@@ -117,7 +117,7 @@ final class InlineHtml {
     }
   }
 
-  private static void delete( File dir ) {
+  static void delete( File dir ) {
     try ( java.util.stream.Stream<java.nio.file.Path> s = Files.walk( dir.toPath() ) ) {
       s.sorted( Comparator.reverseOrder() ).forEach( p -> p.toFile().delete() );
     } catch ( Exception ignore ) {
