@@ -115,7 +115,13 @@ public class QuickResource {
     if ( !req.path( "settings" ).isObject() ) {
       return Answer.error( 400, "settings are required" );
     }
-    return DesignerResource.createReport( repository, Json.text( req, "path", null ), "Created as a Quick report in the web Report Designer",
+    String path = Json.text( req, "path", null );
+    if ( path == null || path.isBlank() ) {
+      // CWBA-832: an unsaved draft of the author's, named at its first Save
+      return DesignerResource.createDraft( repository, DesignerResource.currentUser(), Json.text( req.get( "settings" ), "title", null ),
+        "Started as a Quick report in the web Report Designer", title -> QuickBase.fresh( req.get( "settings" ) ) );
+    }
+    return DesignerResource.createReport( repository, path, "Created as a Quick report in the web Report Designer",
       title -> QuickBase.fresh( req.get( "settings" ) ) );
   }
 

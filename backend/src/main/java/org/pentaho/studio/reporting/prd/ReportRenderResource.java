@@ -149,6 +149,9 @@ public class ReportRenderResource {
       if ( !path.startsWith( "/" ) || !path.toLowerCase( java.util.Locale.ROOT ).endsWith( ".prpt" ) || path.contains( ".." ) ) {
         throw new Json.BadRequest( "path must be an absolute repository path ending in .prpt" );
       }
+      if ( org.pentaho.studio.reporting.designer.DraftStore.inDraftsFolder( path ) ) {
+        throw new Json.BadRequest( org.pentaho.studio.reporting.designer.DraftStore.REFUSED_TARGET );
+      }
       PrptExporter.Bundle b = new PrptExporter().export( guarded( req ), params( req.path( "params" ) ) );
       try ( java.io.OutputStream os = new org.pentaho.platform.repository2.unified.fileio.RepositoryFileOutputStream( path ) ) {
         os.write( b.bytes );
