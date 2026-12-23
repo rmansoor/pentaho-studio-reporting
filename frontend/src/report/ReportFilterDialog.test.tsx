@@ -47,4 +47,19 @@ describe('the filter dialog', () => {
     expect(onSave.mock.calls[0][0]).toMatchObject({ column: 'LC_YEAR', values: [] });
     expect(onSave.mock.calls[0][0].prompt).toBeUndefined();
   });
+
+  it('stores what the filter compares, also each row\'s value (CWBA-529)', async () => {
+    const onSave = vi.fn();
+    await show({ prompts: false, onSave });
+    await act(async () => apply().click());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ aggregation: 'NONE' });
+  });
+
+  it('keeps a stored total', async () => {
+    const onSave = vi.fn();
+    const existing = { id: 'f1', column: 'LC_YEAR', category: 'BC_DATE', caption: 'Year', dataType: 'NUMERIC', op: 'GT', values: ['5'], aggregation: 'AVERAGE' };
+    await show({ prompts: false, onSave, existing });
+    await act(async () => apply().click());
+    expect(onSave.mock.calls[0][0]).toMatchObject({ aggregation: 'AVERAGE', op: 'GT', values: ['5'] });
+  });
 });

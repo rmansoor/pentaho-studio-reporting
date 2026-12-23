@@ -48,6 +48,10 @@ The report itself is the canvas on the right:
   the report is viewed. Prompts can be a drop-down, a list, radio buttons, check boxes, toggle buttons or a date
   picker, can allow several values, and can cascade (a prompt's values depend on another prompt's choice).
 
+A filter's **Filter on** choice says what it compares: **Each row's value**, or a total, average, count, distinct count,
+minimum or maximum per row of the report. A filter on a total keeps the report rows whose total matches, after the row
+filters; it is joined to the others with AND. A filter saved without a choice compares each row's value.
+
 Each column's menu sets its **Aggregation** (sum, average, count, count distinct, min, max) and its **Summary** at
 group and report level. It can also add a calculation: running total, % of group or report total, rank, or the
 difference from the previous row.
