@@ -66,20 +66,64 @@ final class MdxSources {
       org.pentaho.platform.plugin.action.mondrian.catalog.IMondrianCatalogService s = org.pentaho.platform.engine.core.system.PentahoSystem.get(
         org.pentaho.platform.plugin.action.mondrian.catalog.IMondrianCatalogService.class, org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession() );
       org.pentaho.platform.plugin.action.mondrian.catalog.MondrianCatalog c = s == null ? null : s.getCatalog( name, org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession() );
-      String info = c == null ? null : c.getDataSourceInfo();
-      if ( info != null ) {
-        for ( String part : info.split( ";" ) ) {
-          String[] kv = part.split( "=", 2 );
-          if ( kv.length == 2 && kv[ 0 ].trim().equalsIgnoreCase( "DataSource" ) ) {
-            return kv[ 1 ].trim();
-          }
-        }
-      }
-      return null;
+      return dataSourceOf( c == null ? null : c.getDataSourceInfo() );
     } catch ( RuntimeException | LinkageError e ) {
       return null;
     }
   };
+
+  /**
+   * CWBA-815: the DataSource of a catalog's connect string ({@code Provider=mondrian;DataSource="Healthcare"}), read as
+   * Mondrian reads it: a quoted value is unquoted (a doubled quote inside is one quote), a ';' inside quotes is kept.
+   */
+  static String dataSourceOf( String info ) {
+    if ( info == null || info.isBlank() ) {
+      return null;
+    }
+    int i = 0;
+    int n = info.length();
+    while ( i < n ) {
+      int eq = info.indexOf( '=', i );
+      if ( eq < 0 ) {
+        return null;
+      }
+      String key = info.substring( i, eq ).trim();
+      StringBuilder value = new StringBuilder();
+      int j = eq + 1;
+      while ( j < n && info.charAt( j ) == ' ' ) {
+        j++;
+      }
+      if ( j < n && ( info.charAt( j ) == '"' || info.charAt( j ) == '\'' ) ) {
+        char q = info.charAt( j++ );
+        for ( ; j < n; j++ ) {
+          char c = info.charAt( j );
+          if ( c == q && j + 1 < n && info.charAt( j + 1 ) == q ) {
+            value.append( q );
+            j++;
+          } else if ( c == q ) {
+            j++;
+            break;
+          } else {
+            value.append( c );
+          }
+        }
+        while ( j < n && info.charAt( j ) != ';' ) {
+          j++;
+        }
+      } else {
+        int end = info.indexOf( ';', j );
+        end = end < 0 ? n : end;
+        value.append( info, j, end );
+        j = end;
+      }
+      if ( key.equalsIgnoreCase( "DataSource" ) ) {
+        String name = value.toString().trim();
+        return name.isEmpty() ? null : name;
+      }
+      i = j + 1;
+    }
+    return null;
+  }
 
   private MdxSources() {
   }
@@ -285,10 +329,14 @@ final class MdxSources {
     if ( !Objects.equals( before.path( "family" ), after.path( "family" ) ) ) {
       throw new DocumentApplier.Refused( where + ": its kind (Mondrian or olap4j) isn't changed here" );
     }
-    if ( !Objects.equals( before.path( "cubeFile" ), after.path( "cubeFile" ) ) || !Objects.equals( before.path( "jndi" ), after.path( "jndi" ) )
-      || !Objects.equals( before.path( "connection" ), after.path( "connection" ) ) ) {
-      throw new DocumentApplier.Refused( where + ": the connection follows the catalog; choose another catalog instead" );
+    // CWBA-815: a source added in the browser has no cubeFile or jndi of its own until the report is opened again; what
+    // isn't sent is unchanged
+    for ( String k : new String[] { "cubeFile", "jndi", "connection" } ) {
+      if ( after.has( k ) && !Objects.equals( before.path( k ), after.path( k ) ) ) {
+        throw new DocumentApplier.Refused( where + ": the connection follows the catalog; choose another catalog instead" );
+      }
     }
+    unquote( df );
     // the mode: another Mondrian factory with the same settings and queries
     String mode = after.path( "mode" ).asText( mode( df ) );
     if ( !mode.equals( mode( df ) ) ) {
@@ -362,6 +410,23 @@ final class MdxSources {
       return DocumentWriter.dataSourceName( (org.pentaho.reporting.platform.plugin.connection.PentahoMondrianDataSourceProvider) d );
     }
     return null;
+  }
+
+  /**
+   * CWBA-815: a source saved before the catalog's DataSource was unquoted names {@code "Healthcare"} with its quotes,
+   * which no JNDI lookup finds outside this server; it takes the plain name of the same catalog.
+   */
+  private static void unquote( DataFactory df ) {
+    if ( !( df instanceof AbstractMDXDataFactory ) ) {
+      return;
+    }
+    AbstractMDXDataFactory m = (AbstractMDXDataFactory) df;
+    String stored = jndiOf( m.getDataSourceProvider() );
+    String catalog = m.getCubeFileProvider() == null ? null : m.getCubeFileProvider().getCubeConnectionName();
+    String jndi = catalog == null ? null : catalogJndi.apply( catalog );
+    if ( jndi != null && stored != null && stored.equals( "\"" + jndi + "\"" ) ) {
+      m.setDataSourceProvider( new JndiDataSourceProvider( jndi ) );
+    }
   }
 
   private static void setCatalog( AbstractMDXDataFactory df, String catalog ) {
