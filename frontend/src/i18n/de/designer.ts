@@ -5,7 +5,7 @@ import type { en } from '../designer';
 /** Deutsch. */
 export const designer: Shape<typeof en> = {
   app: {
-    title: 'Report Designer',
+    title: 'Berichtsdesigner',
     openReports: 'Geöffnete Berichte',
     unsavedTitle: '{path} (ungespeicherte Änderungen)',
     unsavedChanges: 'Ungespeicherte Änderungen',
@@ -23,7 +23,7 @@ export const designer: Shape<typeof en> = {
     text: 'Um die Änderungen zu behalten, kehren Sie zum Bericht zurück und speichern ihn zuerst.',
   },
   welcome: {
-    title: 'Report Designer im Web',
+    title: 'Berichtsdesigner',
     text: 'Öffnen Sie einen Bericht aus dem Pentaho Report Designer (.prpt) oder beginnen Sie einen neuen. Mehrere Berichte können gleichzeitig geöffnet sein, jeder in einem eigenen Tab.',
     newReport: 'Neuer Bericht',
     open: 'Öffnen…',
@@ -50,6 +50,7 @@ export const designer: Shape<typeof en> = {
     styles: 'Stile…',
     saveTemplate: 'Als Vorlage speichern…',
     wizard: 'Assistent…',
+    more: 'Mehr',
     canvasHint: 'Ziehen zum Verschieben oder Auswählen; Umschalt+Klick erweitert die Auswahl; Pfeiltasten verschieben fein.',
     structure: 'Struktur',
     insert: 'Einfügen',
@@ -156,13 +157,13 @@ export const designer: Shape<typeof en> = {
     duplicate: 'Duplizieren',
     bringToFront: 'In den Vordergrund',
     sendToBack: 'In den Hintergrund',
-    show: 'Im Designer anzeigen',
-    hide: 'Im Designer ausblenden',
+    show: 'Im Entwurfsmodus anzeigen',
+    hide: 'Im Entwurfsmodus ausblenden',
     stillPrinted: 'wird weiter gedruckt',
     delete: 'Löschen',
     collapse: 'Zuklappen',
     expand: 'Aufklappen',
-    hiddenInDesigner: 'im Designer ausgeblendet',
+    hiddenInDesigner: 'im Entwurfsmodus ausgeblendet',
     tree: 'Berichtsstruktur',
   },
   fields: {
@@ -383,7 +384,7 @@ export const designer: Shape<typeof en> = {
     expand: '{band} aufklappen',
     collapse: '{band} zuklappen',
     hidden: 'ausgeblendet',
-    hiddenBand: 'Im Designer ausgeblendet (wird gedruckt): Über die Strukturansicht wieder einblenden',
+    hiddenBand: 'Im Entwurfsmodus ausgeblendet (wird gedruckt): Über die Strukturansicht wieder einblenden',
     editBelow: 'Wird unter den Elementen dieses Bereichs gedruckt. Doppelklick zum Bearbeiten.',
     openBelow: 'Wird unter den Elementen dieses Bereichs gedruckt. Doppelklick zum Öffnen.',
     resize: '{band}: Größe ändern',

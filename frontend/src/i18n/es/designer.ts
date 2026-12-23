@@ -50,6 +50,7 @@ export const designer: Shape<typeof en> = {
     styles: 'Estilos…',
     saveTemplate: 'Guardar como plantilla…',
     wizard: 'Asistente…',
+    more: 'Más',
     canvasHint: 'Arrastre para mover o seleccionar; Mayús+clic amplía la selección; las flechas desplazan.',
     structure: 'Estructura',
     insert: 'Insertar',

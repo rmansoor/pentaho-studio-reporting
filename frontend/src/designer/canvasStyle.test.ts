@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignerElement } from './designerApi';
-import { CORE, chartLabel, cssFor, designText, fieldLabels, fieldOf, fontFamily, inherit, pageWidth } from './canvasStyle';
+import { CORE, chartLabel, cssFor, designText, fieldLabels, fieldOf, fontFamily, inherit, modelLabels, mqlModels, pageWidth } from './canvasStyle';
 
 const el = (type: string, styles: Record<string, string> = {}, core: Record<string, string> = {}): DesignerElement => ({
   id: 'x', type, attributes: { [CORE]: core }, styles, attributeExpressions: {}, styleExpressions: {},
@@ -53,9 +53,11 @@ describe('band canvas styles (RD-1.2)', () => {
     expect(designText(el('text-field', {}, { field: 'REGION' }), names)).toBe('REGION');
     expect(designText(el('text-field', {}, { field: 'CITY' }), names)).toBe('CITY');
     expect(designText(el('number-field', {}, { field: id }))).toBe(id);
-    // labels and messages show their own text, not a field's name
+    // a label shows its own text, not a field's name
     expect(designText(el('label', {}, { value: id }), names)).toBe(id);
-    expect(designText(el('message', {}, { value: `$(${id})` }), names)).toBe(`$(${id})`);
+    // CWBA-785 R2: a message names the fields it shows; other references stay as written
+    expect(designText(el('message', {}, { value: `Total: $(${id})` }), names)).toBe('Total: $(Total Charges)');
+    expect(designText(el('message', {}, { value: '$(page) of $(totalPages)' }), names)).toBe('$(page) of $(totalPages)');
     expect(fieldOf(el('number-field', {}, { field: id }))).toBe(id);
     expect(fieldOf(el('label', {}, { value: id }))).toBeUndefined();
   });
@@ -81,5 +83,23 @@ describe('band canvas styles (RD-1.2)', () => {
     expect(designText(el('simple-barcodes', {}, { value: '123' }))).toBe('barcode: 123');
     expect(designText(el('pie-sparkline', {}, { field: 'SHARE' }))).toBe('pie sparkline: SHARE');
     expect(designText({ ...el('survey-scale', {}, { field: 'A' }), attributeExpressions: { [CORE]: { value: { class: 'x.FormulaExpression' } } } })).toBe('survey scale: formula');
+  });
+});
+
+describe('field names from Metadata models (CWBA-785 R2)', () => {
+  const src = (mql: Record<string, unknown>) => ({ id: 's', class: 'x', label: 'Metadata', queries: [], editable: true, mql: { domain: 'steel-wheels/metadata.xmi', texts: {}, builder: {}, scripts: {}, globalScript: null, ...mql } }) as never;
+  it('finds the models from the builder form and from the MQL itself', () => {
+    expect(mqlModels([src({ builder: { q: { domain: 'steel-wheels/metadata.xmi', model: 'BV_INVENTORY', columns: [], filters: [], sorts: [] } } })]))
+      .toEqual([{ domain: 'steel-wheels/metadata.xmi', model: 'BV_INVENTORY' }]);
+    const mql = '<mql><domain_type>relational</domain_type><domain_id>steel-wheels/metadata.xmi</domain_id><model_id>BV_ORDERS</model_id></mql>';
+    expect(mqlModels([src({ texts: { q: mql } }), src({ texts: { q: mql } })])).toEqual([{ domain: 'steel-wheels/metadata.xmi', model: 'BV_ORDERS' }]);
+    expect(mqlModels([{ id: 's', class: 'sql', label: 'SQL', queries: [], editable: true } as never])).toEqual([]);
+    expect(mqlModels(undefined)).toEqual([]);
+  });
+  it('names columns by their model names', () => {
+    const model = { categories: [{ id: 'c', name: 'Products', columns: [{ id: 'BC_PRODUCTS_PRODUCTNAME', name: 'Product Name' }, { id: 'SAME', name: 'SAME' }] }] } as never;
+    const names = modelLabels([model, undefined]);
+    expect([...names]).toEqual([['BC_PRODUCTS_PRODUCTNAME', 'Product Name']]);
+    expect(designText(el('text-field', {}, { field: 'BC_PRODUCTS_PRODUCTNAME' }), names)).toBe('Product Name');
   });
 });

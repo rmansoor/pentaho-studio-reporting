@@ -50,6 +50,7 @@ export const designer: Shape<typeof en> = {
     styles: 'Styles…',
     saveTemplate: 'Enregistrer comme modèle…',
     wizard: 'Assistant…',
+    more: 'Plus',
     canvasHint: 'Faites glisser pour déplacer ou sélectionner ; Maj+clic étend la sélection ; les flèches déplacent finement.',
     structure: 'Structure',
     insert: 'Insérer',

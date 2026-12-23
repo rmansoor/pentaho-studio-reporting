@@ -7,7 +7,7 @@ export const report: Shape<typeof en> = {
   app: {
     loading: 'Wird geladen…',
     opening: 'Wird geöffnet…',
-    changedSince: 'Dieser Quick-Bericht wurde seit der Umwandlung in {name} geändert. Wandeln Sie ihn erneut um, um den Bericht zu aktualisieren.',
+    changedSince: 'Dieser Schnellbericht wurde seit der Umwandlung in {name} geändert. Wandeln Sie ihn erneut um, um den Bericht zu aktualisieren.',
   },
   open: {
     opening: 'Bericht wird geöffnet…',
@@ -27,8 +27,8 @@ export const report: Shape<typeof en> = {
     sourceModel: 'Abfrage {name}',
   },
   notes: {
-    xtable: 'Dies ist ein älterer Quick-Bericht (.xtable). Neue Berichte sind .prpt-Dateien: „Speichern unter“ erstellt eine, die sich in Quick und im Designer öffnen lässt. Ein Administrator kann alle Quick-Berichte auf einmal umwandeln.',
-    limited: 'Das Layout wurde von Hand bearbeitet: Neue Spalten, Gruppen, Diagramme und das Layout ändern Sie im Designer. Hier können Sie ein Feld ersetzen oder entfernen.',
+    xtable: 'Dies ist ein älterer Schnellbericht (.xtable). Neue Berichte sind .prpt-Dateien: „Speichern unter“ erstellt eine, die sich im Schnell- und im Entwurfsmodus öffnen lässt. Ein Administrator kann alle Schnellberichte auf einmal umwandeln.',
+    limited: 'Das Layout wurde von Hand bearbeitet: Neue Spalten, Gruppen, Diagramme und das Layout ändern Sie im Entwurfsmodus. Hier können Sie ein Feld ersetzen oder entfernen.',
   },
   field: {
     dragHint: 'Auf den Bericht ziehen oder zum Hinzufügen doppelklicken',
@@ -77,7 +77,7 @@ export const report: Shape<typeof en> = {
     query: 'Abfrage',
     viewQuery: 'Abfrage anzeigen',
     importIr: 'Interactive Reports importieren…',
-    convertQuick: 'Quick-Berichte umwandeln…',
+    convertQuick: 'Schnellberichte umwandeln…',
     copyLink: 'Link kopieren',
     copyLinkTitle: 'Einen Link zu diesem Bericht mit den aktuellen Parameterwerten kopieren',
     saveFirst: 'Speichern Sie zuerst den Bericht',
@@ -247,8 +247,8 @@ export const report: Shape<typeof en> = {
     number: 'Zahl',
     currencyName: 'Währung {symbol}',
     named: '{name} ({pattern})',
-    dates: 'Ein Quick-Bericht kann Datumswerte als {short}, {long} oder {iso} anzeigen.',
-    numbers: 'Ein Quick-Bericht kann Zahlen als {plain} mit bis zu 10 Dezimalstellen ({decimals}), mit vorangestelltem Währungssymbol ({currency}) oder mit nachgestelltem % ({percent}) anzeigen.',
+    dates: 'Ein Schnellbericht kann Datumswerte als {short}, {long} oder {iso} anzeigen.',
+    numbers: 'Ein Schnellbericht kann Zahlen als {plain} mit bis zu 10 Dezimalstellen ({decimals}), mit vorangestelltem Währungssymbol ({currency}) oder mit nachgestelltem % ({percent}) anzeigen.',
     notNumber: '„{sample}“ ist keine Zahl.',
   },
 };

@@ -44,7 +44,7 @@ export const en = {
   },
   row: {
     mixed: '(mixed)',
-    notSet: '(not set)',
+    notSet: 'Default',
     inherited: 'inherited',
     rule: 'rule {rule}',
     structured: 'structured',

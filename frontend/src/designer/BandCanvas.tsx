@@ -1,11 +1,12 @@
 import { crosstabLabel } from './crosstab';
-import { isSubReport, subReportLabel } from './subreports';
-import { useQuery } from '@tanstack/react-query';
+import { find, isSubReport, subReportLabel } from './subreports';
+import { useQueries, useQuery } from '@tanstack/react-query';
+import { metaApi } from '@studio/common/lib/api';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import { ErrorBox, cx } from '@studio/common/components/ui';
 import { bands, fieldsApi, layoutApi, points, type DesignLayout, type DesignerDocument, type DesignerElement, type ReportField } from './designerApi';
-import { SHAPES, cssFor, designText, fieldLabels, fieldOf, inherit, pageWidth, withRules, type StyleMap } from './canvasStyle';
+import { SHAPES, cssFor, designText, fieldLabels, fieldOf, inherit, modelLabels, mqlModels, pageWidth, withRules, type StyleMap } from './canvasStyle';
 import { CHART } from './charts';
 import { lockedBy, type Op, type Edited } from './ops';
 import { HANDLES, batch, movable, placeOps, placements, rect, resized, rubberBand, type Box as Geom, type Handle, type Placed, type Target } from './arrange';
@@ -88,7 +89,15 @@ export function BandCanvas({ doc, edited, zoom, selection, onSelect, edit, onDro
   const active = doc.report.query ?? null;
   const fieldList = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active, doc.focus),
     enabled: false, staleTime: Infinity, retry: false });
-  const fieldNames = useMemo(() => fieldLabels(fieldList.data?.fields), [fieldList.data]);
+  // CWBA-785 R2: a Metadata query's fields are named from its model (no query runs); the field list's names win
+  const focused = doc.focus ? find(doc.report, doc.focus) : null;
+  const models = useMemo(() => mqlModels([...(doc.report.dataSources ?? []), ...(focused?.dataSources ?? [])]), [doc.report.dataSources, focused?.dataSources]);
+  const modelQs = useQueries({ queries: models.map((m) => ({ queryKey: ['metaModel', m.domain, m.model], queryFn: () => metaApi.model(m.domain, m.model), staleTime: 600_000, retry: false })) });
+  const modelData = modelQs.map((q) => q.data);
+  const modelKey = modelQs.map((q) => q.dataUpdatedAt).join();
+  const fieldNames = useMemo(() => new Map([...modelLabels(modelData), ...fieldLabels(fieldList.data?.fields)]),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fieldList.data, modelKey]);
   // a failed re-layout (an edit the server refuses, a lost connection) keeps the last good one on screen
   const lastGood = useRef<(DesignLayout & { v: number }) | undefined>(undefined);
   if (layout.data) lastGood.current = layout.data;

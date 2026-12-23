@@ -1,6 +1,7 @@
 import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
 import type { Op } from './ops';
 import { propertiesTexts as tx } from '../i18n/properties';
+import { styleLabel } from '../i18n/styleNames';
 
 /**
  * The property sheet's model (RD-2.1, CWBA-239): the style keys and attributes of the selected elements' types, from
@@ -94,7 +95,8 @@ export function rows(md: DesignerMetadata & { styles?: StyleInfo[] }, selected: 
     const info = styleInfo.get(n);
     if (!info || !visible(info)) return [];
     const editor = editorFor(info, n);
-    return [{ kind: 'style' as const, key: `s:${n}`, name: n, info, editor, readOnly: info.notSaved ?? (editor === 'readonly' ? tx('parse.editedInDesigner') : undefined) }];
+    // CWBA-785 R2: a plain name ("Grow to fit content", not "dynamic-height"); the engine's name stays in the tooltip
+    return [{ kind: 'style' as const, key: `s:${n}`, name: n, info: { ...info, label: styleLabel(n, info.label) }, editor, readOnly: info.notSaved ?? (editor === 'readonly' ? tx('parse.editedInDesigner') : undefined) }];
   }).sort(order);
 
   const attrs = common(meta.map((m) => m!.attributes ?? []), (a) => `${a.namespace}|${a.name}`);
