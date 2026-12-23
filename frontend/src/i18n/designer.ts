@@ -14,6 +14,7 @@ export const en = {
     openReports: 'Open reports',
     unsavedTitle: '{path} (unsaved changes)',
     unsavedChanges: 'Unsaved changes',
+    unsavedReport: 'New report (not saved)',
     closeTab: 'Close {name}',
     new: 'New',
     open: 'Open',

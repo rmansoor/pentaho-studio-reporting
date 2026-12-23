@@ -20,6 +20,7 @@ vi.mock('@studio/common/components/FileDialog', () => ({
   FileDialog: ({ open, mode, onChoose }: { open: boolean; mode: string; onChoose: (p: string) => void }) => (open && mode === 'save' ? <button onClick={() => onChoose('/home/suzy/Claims.prpt')}>Save here</button> : null),
 }));
 
+const DRAFT = '/home/suzy/.drafts/0f8fad5b-d9cb-469f-a165-70867728950e.prpt';
 const el = (id: string, type: string, more: Partial<DesignerElement> = {}): DesignerElement => ({ id, type, attributes: {}, styles: {}, attributeExpressions: {}, styleExpressions: {}, ...more });
 const doc = (path: string): DesignerDocument => ({ version: 1, path, fileVersion: '1', lastModified: 1, bundle: [], opaqueValues: 0, parameters: [], report: el('r', 'master-report', { name: 'Claims', children: [el('r.0', 'report-header', { children: [] })],
   // as the server sends a new report: the engine's empty Table "default" is its query (CWBA-596)
@@ -37,8 +38,11 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
   const dataOption = (name: string) => [...document.querySelectorAll<HTMLElement>('section[aria-label=Data] [role=option]')].find((e) => e.textContent?.startsWith(name));
   const choose = async (name: string) => { await act(async () => dataOption(name)!.click()); await settle(); };
   const quickCreate = vi.spyOn(quickApi, 'create');
-  const blankCreate = vi.spyOn(designerApi, 'create');
+  // CWBA-832: a new report starts as the author's unsaved draft; its first Save asks where it goes
+  const blankCreate = vi.spyOn(designerApi, 'draft');
   const save = vi.spyOn(designerApi, 'save');
+  const saveAs = vi.spyOn(designerApi, 'saveAs');
+  const opened = (p: string) => (designerApi.document as unknown as { mock: { calls: unknown[][] } }).mock.calls.some((c) => c[0] === p);
 
   beforeEach(async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -50,14 +54,15 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
       { id: 'PAID', name: 'Paid', category: 'cat', dataType: 'NUMERIC', aggregations: ['SUM'], defaultAggregation: 'SUM', mask: '$#,##0.00' },
     ] }] } as never);
     vi.spyOn(sourcesApi, 'list').mockResolvedValue({ approved: { sql: [], olap: [] }, author: false, admin: false });
-    vi.spyOn(designerApi, 'document').mockImplementation(async (p) => doc(p));
+    vi.spyOn(designerApi, 'document').mockImplementation(async (p) => ({ ...doc(p), draft: p === DRAFT }));
     vi.spyOn(metadataApi, 'get').mockResolvedValue(md);
     vi.spyOn(layoutApi, 'stored').mockResolvedValue({ bands: {}, elements: {} } as never);
     vi.spyOn(layoutApi, 'edited').mockResolvedValue({ bands: {}, elements: {} } as never);
     vi.spyOn(fieldsApi, 'get').mockResolvedValue({ fields: [], notes: [] });
-    quickCreate.mockReset().mockImplementation(async (path) => ({ path }));
-    blankCreate.mockReset().mockImplementation(async (path) => ({ path }));
+    quickCreate.mockReset().mockImplementation(async () => ({ path: DRAFT, draft: true }));
+    blankCreate.mockReset().mockImplementation(async () => ({ path: DRAFT, draft: true as const }));
     save.mockReset().mockResolvedValue({ saved: true, fileVersion: '2', lastModified: 2 });
+    saveAs.mockReset().mockResolvedValue({ saved: true, path: '/home/suzy/Claims.prpt', fileVersion: '2', lastModified: 2 });
     window.history.replaceState(null, '', '/?type=designer&new');
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
@@ -81,25 +86,36 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     await act(async () => paid.click());
     await settle();
     await click('Create report');
-    await click('Save here');
-    await until(() => (designerApi.document as unknown as { mock: { calls: unknown[][] } }).mock.calls.some((c) => c[0] === '/home/suzy/Claims.prpt'));
+    // it opens at once, unsaved: no folder was asked for
+    await until(() => opened(DRAFT));
     expect(quickCreate).toHaveBeenCalledTimes(1);
     const [path, settings] = quickCreate.mock.calls[0];
-    expect([path, settings.domain, settings.model, settings.title]).toEqual(['/home/suzy/Claims.prpt', 'claims.xmi', 'BV_CLAIMS', 'Claims']);
+    expect([path, settings.domain, settings.model, settings.title]).toEqual([null, 'claims.xmi', 'BV_CLAIMS', 'Claims']);
     expect(settings.columns.map((c) => [c.column, c.summary, c.format?.category])).toEqual([['PAID', 'SUM', 'currency']]);
     expect(blankCreate).not.toHaveBeenCalled();
+    expect(button('New report (not saved)')).toBeTruthy();
+    // its first Save asks for a name and a folder; the tab then opens the saved file
+    await until(() => !!button('Save') && !button('Save').disabled);
+    await click('Save');
+    await click('Save here');
+    await until(() => saveAs.mock.calls.length === 1);
+    expect(saveAs.mock.calls[0].slice(1)).toEqual(['/home/suzy/Claims.prpt', true]);
+    expect(save).not.toHaveBeenCalled();
+    await until(() => opened('/home/suzy/Claims.prpt'));
+    await until(() => !!button('Claims'));
+    expect(button('New report (not saved)')).toBeUndefined();
   });
 
   it('a blank canvas on a model starts with the model\'s data source and no empty query, still to be saved', async () => {
     await click('Blank canvas');
     await choose('Claims');
     await click('Create report');
-    await click('Save here');
     await until(() => !!button('Save') && !button('Save').disabled);
-    expect(blankCreate).toHaveBeenCalledWith('/home/suzy/Claims.prpt');
+    expect(blankCreate).toHaveBeenCalledWith('Claims');
     await click('Save');
-    await until(() => save.mock.calls.length === 1);
-    const sent = save.mock.calls[0][0].report;
+    await click('Save here');
+    await until(() => saveAs.mock.calls.length === 1);
+    const sent = saveAs.mock.calls[0][0].report;
     const ds = sent.dataSources!;
     // the server saves no Metadata query without columns: the source has none yet, and the model waits on the report;
     // the new report's empty Table "default" is gone, so the first Metadata query becomes the report's query (CWBA-596)
@@ -121,10 +137,9 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     expect(button('Invoice').textContent).toContain('/public/Templates');
     await click('Jade');
     await click('Create report');
-    await click('Save here');
     await until(() => blankCreate.mock.calls.length === 1);
-    expect(blankCreate).toHaveBeenCalledWith('/home/suzy/Claims.prpt', 'shipped:jade');
-    await until(() => (designerApi.document as unknown as { mock: { calls: unknown[][] } }).mock.calls.some((c) => c[0] === '/home/suzy/Claims.prpt'));
+    expect(blankCreate).toHaveBeenCalledWith('Jade', 'shipped:jade');
+    await until(() => opened(DRAFT));
     expect(quickCreate).not.toHaveBeenCalled();
   });
 
@@ -140,8 +155,8 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     await until(() => !!button('Quick report') && button('Quick report').disabled);
     expect(button('Blank canvas').getAttribute('aria-checked')).toBe('true');
     await click('Create report');
-    await click('Save here');
     await until(() => blankCreate.mock.calls.length === 1);
+    expect(blankCreate).toHaveBeenCalledWith('New report');
     expect(quickCreate).not.toHaveBeenCalled();
   });
 });

@@ -9,6 +9,7 @@ export const designer: Shape<typeof en> = {
     openReports: '已打开的报表',
     unsavedTitle: '{path}（有未保存的更改）',
     unsavedChanges: '未保存的更改',
+    unsavedReport: '新报表（未保存）',
     closeTab: '关闭 {name}',
     new: '新建',
     open: '打开',

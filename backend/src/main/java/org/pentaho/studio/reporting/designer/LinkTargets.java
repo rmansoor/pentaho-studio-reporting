@@ -191,6 +191,10 @@ public final class LinkTargets {
     if ( !DRILLDOWN_TYPES.contains( ext ) ) {
       return "a drill-down opens a report (.prpt) or Studio content (.xtable, .xboard, .xview); " + path + " isn't one";
     }
+    if ( DraftStore.inDraftsFolder( path ) ) {
+      // CWBA-832: an unsaved report is its author's alone and goes away at its first Save
+      return "the drill-down target " + path + ": " + DraftStore.REFUSED_LINK;
+    }
     return readable.test( path ) ? null : "the drill-down target " + path + " isn't a report you can open; choose it again";
   }
 

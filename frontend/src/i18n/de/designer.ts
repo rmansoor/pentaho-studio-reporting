@@ -9,6 +9,7 @@ export const designer: Shape<typeof en> = {
     openReports: 'Geöffnete Berichte',
     unsavedTitle: '{path} (ungespeicherte Änderungen)',
     unsavedChanges: 'Ungespeicherte Änderungen',
+    unsavedReport: 'Neuer Bericht (nicht gespeichert)',
     closeTab: '{name} schließen',
     new: 'Neu',
     open: 'Öffnen',

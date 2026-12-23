@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import { FileText, LayoutTemplate, Palette, Table2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DataPicker } from '@studio/common/components/DataPicker';
-import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, Spinner, cx, toast } from '@studio/common/components/ui';
 import { metaApi, sourcesApi } from '@studio/common/lib/api';
 import type { DataChoice } from '@studio/common/lib/dataPicker';
@@ -38,7 +37,6 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
   const templates = useQuery({ queryKey: ['designerTemplates'], queryFn: designerApi.templates, enabled: open && kind === 'template' });
   const [data, setData] = useState<Data>(null);
   const [queryOpen, setQueryOpen] = useState(false);
-  const [naming, setNaming] = useState(false);
   const chosen = kind ?? (on.data ? 'quick' : 'blank');
   // a Quick report is made with its first fields: the server makes no report without columns
   const model = useQuery({
@@ -63,26 +61,30 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
   }, [open, usedWanted, wanted, models.data]);
   const ready = chosen === 'blank' || (chosen === 'template' ? !!template : !!data && picked.length > 0);
   const title = chosen === 'template' ? templates.data?.templates.find((t) => t.id === template)?.name ?? '' : data && 'model' in data ? data.model.name : data ? tx('newReport.query') : '';
-  const done = () => { setNaming(false); setData(null); setPicked([]); setKind(null); setTemplate(null); onClose(); };
-  const create = async (path: string) => {
-    setNaming(false);
+  const done = () => { setData(null); setPicked([]); setKind(null); setTemplate(null); onClose(); };
+  // CWBA-832: a new report opens straight away as the author's unsaved draft; its first Save asks for a name and a folder
+  const [creating, setCreating] = useState(false);
+  const create = async () => {
+    const name = title || tx('newReport.title');
+    setCreating(true);
     try {
       if (chosen === 'template' && template) {
-        const r = await designerApi.create(path, template);
+        const r = await designerApi.draft(name, template);
         onCreated(r.path);
       } else if (chosen === 'quick' && data) {
-        const name = path.split('/').pop()!.replace(/\.prpt$/i, '');
         const settings = 'model' in data ? newReport(data.model.domain, data.model.model, data.model.name) : { ...newReport('', '', 'Query'), source: data.source };
         const columns = picked.map((id) => columnOf(fields.find((f) => f.id === id)!));
-        const r = await quickApi.create(path, { ...settings, title: name, columns });
+        const r = await quickApi.create(null, { ...settings, title: name, columns });
         onCreated(r.path);
       } else {
-        const r = await designerApi.create(path);
+        const r = await designerApi.draft(name);
         onCreated(r.path, data && 'model' in data ? { source: startMqlSource(data.model.domain), model: `${data.model.domain}/${data.model.model}` } : undefined);
       }
       done();
     } catch (e) {
       toast((e as Error).message, 'error');
+    } finally {
+      setCreating(false);
     }
   };
   const option = (k: Kind, icon: React.ReactNode, name: string, text: string, off?: string) => (
@@ -94,8 +96,8 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
   );
   return (
     <>
-      <Modal open={open && !naming && !queryOpen} onOpenChange={(o) => { if (!o) done(); }} title={tx('newReport.title')} description={tx('newReport.description')} width={640}
-        footer={<><Button variant="ghost" onClick={done}>{tx('newReport.cancel')}</Button><Button variant="primary" disabled={!ready} onClick={() => setNaming(true)}>{tx('newReport.create')}</Button></>}>
+      <Modal open={open && !queryOpen} onOpenChange={(o) => { if (!o) done(); }} title={tx('newReport.title')} description={tx('newReport.description')} width={640}
+        footer={<><Button variant="ghost" onClick={done}>{tx('newReport.cancel')}</Button><Button variant="primary" disabled={!ready || creating} onClick={() => void create()}>{tx('newReport.create')}</Button></>}>
         <div role="radiogroup" aria-label={tx('newReport.howToStart')} className="flex gap-3">
           {option('quick', <Table2 size={20} />, tx('newReport.quick'), tx('newReport.quickText'), on.data === false ? tx('newReport.quickOff') : undefined)}
           {option('blank', <LayoutTemplate size={20} />, tx('newReport.blank'), tx('newReport.blankText'))}
@@ -157,7 +159,6 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
         </>}
       </Modal>
       <SourceDialog open={queryOpen} onClose={() => setQueryOpen(false)} source={null} onSave={(source) => { setQueryOpen(false); pick({ source }); }} />
-      <FileDialog open={naming} onOpenChange={(o) => { if (!o) setNaming(false); }} mode="save" extensions={['prpt']} title={tx('newReport.saveTitle')} defaultName={`${title || tx('newReport.title')}.prpt`} onChoose={(p) => void create(p)} />
     </>
   );
 }
