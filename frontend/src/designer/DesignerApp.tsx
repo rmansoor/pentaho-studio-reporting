@@ -54,6 +54,7 @@ import { numericField } from './quickFunctions';
 import { SavedIds } from './savedIds';
 import { pathTo, subReportLabel, viewOf } from './subreports';
 import { designerTexts as t } from '../i18n/designer';
+import { elementsTexts } from '../i18n/elements';
 import { currentLanguage } from '@studio/common/lib/i18n';
 
 const QuickEditor = lazy(() => import('./QuickEditor'));
@@ -105,6 +106,16 @@ export function DesignerApp() {
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [unsaved]);
+  // CWBA-832: a draft's first Save: its tab now opens the saved file, in the same place among the tabs
+  const savedAs = useCallback((from: string, to: string) => {
+    setUnsaved((l) => l.filter((x) => x !== from));
+    setPaths((ps) => {
+      const at = ps.indexOf(from);
+      const rest = ps.filter((x) => x !== to);
+      return at < 0 ? rest : rest.map((x) => (x === from ? to : x));
+    });
+    setActive((a) => (a === from ? to : a));
+  }, []);
   const close = (p: string) => {
     setClosing(null);
     onDirty(p, false);
@@ -131,7 +142,7 @@ export function DesignerApp() {
         <Button size="sm" variant="ghost" onClick={() => setNewDlg(true)}><FilePlus2 size={15} /> {t('app.new')}</Button>
         <Button size="sm" variant="ghost" onClick={() => setOpenDlg(true)}><FolderOpen size={15} /> {t('app.open')}</Button>
       </header>
-      {paths.map((p) => <Activity key={p} mode={p === active ? 'visible' : 'hidden'}><DocumentView path={p} onDirty={onDirty} /></Activity>)}
+      {paths.map((p) => <Activity key={p} mode={p === active ? 'visible' : 'hidden'}><DocumentView path={p} onDirty={onDirty} onSavedAs={savedAs} /></Activity>)}
       {!active && <Welcome onNew={() => setNewDlg(true)} onOpen={() => setOpenDlg(true)} />}
       <Modal open={!!closing} onOpenChange={(o) => { if (!o) setClosing(null); }} title={t('closeDialog.title')} width={420}
         description={closing ? t('closeDialog.description', { name: fileName(closing) }) : undefined}
@@ -144,7 +155,11 @@ export function DesignerApp() {
   );
 }
 
-const fileName = (p: string) => p.split('/').pop()!.replace(/\.prpt$/i, '');
+const fileName = (p: string) => (isDraftPath(p) ? t('app.unsavedReport') : p.split('/').pop()!.replace(/\.prpt$/i, ''));
+/** CWBA-832: an unsaved draft's place, /home/<user>/.drafts/<uuid>.prpt; its tab is named for what it is. */
+const isDraftPath = (p: string) => /^\/home\/[^/]+\/\.drafts\/[0-9a-f-]{36}\.prpt$/.test(p);
+/** A report's title as a file name: without the characters a repository name can't have. */
+const safeFileName = (title: string) => title.replace(/[\\/:*?"<>|\t\n\r]+/g, ' ').trim().slice(0, 120);
 
 function Welcome({ onNew, onOpen }: { onNew: () => void; onOpen: () => void }) {
   return (
@@ -159,7 +174,7 @@ function Welcome({ onNew, onOpen }: { onNew: () => void; onOpen: () => void }) {
   );
 }
 
-function DocumentView({ path, onDirty }: { path: string; onDirty: (path: string, dirty: boolean) => void }) {
+function DocumentView({ path, onDirty, onSavedAs }: { path: string; onDirty: (path: string, dirty: boolean) => void; onSavedAs?: (from: string, to: string) => void }) {
   const doc = useQuery({ queryKey: ['designerDocument', path], queryFn: () => designerApi.document(path), staleTime: Infinity, gcTime: 0 });
   // read once: while the tab is behind another, the query may drop its data, and reading again must not replace the editor
   const [opened, setOpened] = useState<DesignerDocument | null>(null);
@@ -169,13 +184,17 @@ function DocumentView({ path, onDirty }: { path: string; onDirty: (path: string,
     const r = await doc.refetch();
     if (r.data) setOpened(r.data);
   };
-  if (opened) return <Editor key={`${opened.fileVersion}:${opened.lastModified}`} initial={opened} onDirty={onDirty} onReplaced={() => void reopen()} />;
+  if (opened) return <Editor key={`${opened.fileVersion}:${opened.lastModified}`} initial={opened} onDirty={onDirty} onReplaced={() => void reopen()} onSavedAs={onSavedAs} />;
   if (doc.error) return <div className="p-6"><ErrorBox error={doc.error} /></div>;
   return <div className="flex flex-1 items-center justify-center"><Spinner label={t('app.opening')} /></div>;
 }
 
 /** One open report: its edit history (RD-0.5), save, and the views over the document. */
-function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; onDirty: (path: string, dirty: boolean) => void; onReplaced?: () => void }) {
+function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
+  initial: DesignerDocument; onDirty: (path: string, dirty: boolean) => void; onReplaced?: () => void;
+  /** CWBA-832: an unsaved draft was saved where the author chose: the tab now shows that file. */
+  onSavedAs?: (from: string, to: string) => void;
+}) {
   const history = useRef(new History(described(initial, initial.quick)));
   const [d, setD] = useState(history.current.doc);
   /** RD-6.1: the sub-report open in its own tab, if any; `v` is what the canvas and panels show. */
@@ -187,6 +206,8 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
   const setSelected = useCallback((id: string) => setSelection([id]), []);
   const [zoom, setZoom] = useState(1);
   const [saving, setSaving] = useState(false);
+  /** CWBA-832: the first Save of a draft asks for a name and a folder. */
+  const [naming, setNaming] = useState(false);
   /** RD-2.6: the Report properties dialog. */
   const [reportProps, setReportProps] = useState(false);
   /** RD-10.2: the report's files. */
@@ -388,8 +409,13 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
   // Without Create Content the designer is for exploring, as in the other Studio tools: Save is off, with the reason
   // (CWBA-783, studio-common #89); the server refuses the save as well
   const exploreOnly = useCanCreateContent() === false;
-  const save = useCallback(async () => {
+  const save = useCallback(async (target?: string) => {
     if (savingNow.current) return;
+    // CWBA-832: a draft has no place yet: its first Save asks where it goes
+    if (initial.draft && target === undefined) {
+      setNaming(true);
+      return;
+    }
     savingNow.current = true;
     setSaving(true);
     const q = pendingQuick.current;
@@ -400,6 +426,15 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
       if (q && !(await q.flush())) return;
       q?.hold();
       const sent = history.current.doc;
+      if (target !== undefined) {
+        // the report is written where the author chose, then the draft goes; the tab opens the saved file
+        const saved = await designerApi.saveAs(sent, target, true);
+        history.current.saved(saved.fileVersion, saved.lastModified);
+        onDirty(initial.path, false);
+        toast(t('editor.saved'));
+        onSavedAs?.(initial.path, saved.path);
+        return;
+      }
       const r = await designerApi.save(sent);
       // CWBA-429: what was read from the file before this save is out of date, and a server that keeps no versions gives
       // the file the same version as before. The canvas goes back to the stored layout now, so it must not find the old one.
@@ -422,6 +457,8 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
       }
       toast(r.saved ? t('editor.saved') : t('editor.nothingToSave'));
     } catch (e) {
+      // the Save dialog shows a refused first Save and keeps the name
+      if (target !== undefined) throw e;
       toast((e as Error).message, 'error');
     } finally {
       savingNow.current = false;
@@ -431,7 +468,7 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
       // also when the save ended behind another tab, where effects don't run
       onDirty(initial.path, history.current.dirty);
     }
-  }, [initial.path, onDirty, follow, queries]);
+  }, [initial.path, initial.draft, onDirty, onSavedAs, follow, queries]);
   // Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z (or Ctrl+Y), Ctrl/Cmd+S; typing in a field keeps the field's own undo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -517,7 +554,7 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
               className="cursor-not-allowed opacity-35 hover:bg-transparent"><Save size={15} /> {t('editor.save')}</Button>
             <span className="whitespace-nowrap rounded-full bg-sunken px-2 py-0.5 text-xs font-medium text-ink-soft" title={commonTexts('header.saveNeedsCreate')}>{commonTexts('header.exploreOnly')}</span>
           </>
-        ) : <Button size="sm" variant="ghost" disabled={!dirty || saving} onClick={() => void save()}><Save size={15} /> {saving ? t('editor.saving') : t('editor.save')}</Button>}
+        ) : <Button size="sm" variant="ghost" disabled={(!dirty && !initial.draft) || saving} onClick={() => void save()}><Save size={15} /> {saving ? t('editor.saving') : t('editor.save')}</Button>}
         <Button size="sm" variant="ghost" disabled={!h.canUndo && !updating} onClick={undo} aria-label={t('editor.undo')}><Undo2 size={15} /></Button>
         <Button size="sm" variant="ghost" disabled={!h.canRedo} onClick={redo} aria-label={t('editor.redo')}><Redo2 size={15} /></Button>
         <span className="ml-2 text-xs text-ink-soft">{dirty ? t('app.unsavedChanges') : t('editor.saved')}</span>
@@ -540,7 +577,11 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
         <ResourcesDialog open={filesOpen} doc={d} edit={edit} onClose={() => setFilesOpen(false)} />
         <TextsDialog open={textsOpen} doc={d} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setTextsOpen(false)} />
         <StylesDialog open={stylesOpen} doc={d} md={md.data} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setStylesOpen(false)} />
-        <SaveTemplateDialog open={asTemplate} path={d.path} dirty={dirty} onClose={() => setAsTemplate(false)} />
+        {initial.draft && (
+        <FileDialog open={naming} onOpenChange={setNaming} mode="save" extensions={['prpt']} title={elementsTexts('newReport.saveTitle')}
+          defaultName={`${safeFileName(d.report.name ?? '') || elementsTexts('newReport.title')}.prpt`} onChoose={(p) => save(p)} />
+      )}
+      <SaveTemplateDialog open={asTemplate} path={d.path} dirty={dirty} onClose={() => setAsTemplate(false)} />
         {/* Used less often: in More, so the bar fits one line at 1440 px (CWBA-785 R2). */}
         <Menu trigger={<Button size="sm" variant="ghost" aria-label={t('editor.more')}><MoreHorizontal size={15} /> {t('editor.more')}</Button>} items={[
           { label: t('editor.files'), icon: <Paperclip size={14} />, disabled: !!v.report.readOnly, onSelect: () => setFilesOpen(true) },

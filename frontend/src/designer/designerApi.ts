@@ -147,6 +147,8 @@ export interface DesignerDocument {
   /** RD-10.1: the report's style rules and the style file it uses (StyleSheets on the server); see styles.ts. */
   stylesheet?: import('./styles').StyleSheet;
   path: string;
+  /** CWBA-832: a new report not saved yet (the author's draft); its first Save asks where it goes. */
+  draft?: boolean;
   fileVersion: string | null;
   lastModified: number;
   /** CWBA-384: whether the saved report opens in Quick, and why not. Missing while that is off. */
@@ -170,6 +172,8 @@ export const designerApi = {
   document: (path: string) => whenFree(() => getJson<DesignerDocument>(`${DESIGNER_API}/document?path=${encodeURIComponent(path)}`)),
   /** RD-12.1: a template's id (shipped:cobalt, or a .prpt in the templates folder) starts the report from it. */
   create: (path: string, template?: string) => postJson<{ path: string }>(`${DESIGNER_API}/document/new`, template ? { path, template } : { path }),
+  /** CWBA-832: a new report as the author's unsaved draft; its first Save asks for a name and a folder. */
+  draft: (title: string, template?: string) => postJson<{ path: string; draft: true }>(`${DESIGNER_API}/document/new`, template ? { title, template } : { title }),
   /** RD-12.1: the templates a new report can start from. */
   templates: () => getJson<TemplateList>(`${DESIGNER_API}/templates`),
   /** RD-12.1: the saved report as a template; 409 (ApiError) when one of that name is there and replace isn't set. */
@@ -181,24 +185,34 @@ export const designerApi = {
     postJson<{ fileVersion: string | null; lastModified: number }>(`${DESIGNER_API}/document/wizard`,
       { path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, ...answers }),
   /** RD-0.2: save the document to its file; 409 (ApiError) when the file changed since it was opened. */
-  save: async (doc: DesignerDocument) => {
-    const res = await send('PUT', `${DESIGNER_API}/document`, {
-      body: JSON.stringify({ path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, document: sendable(doc), ...quickPart(doc.quickState) }),
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    });
-    const text = await res.text();
-    if (!res.ok) {
-      let msg = text;
-      try {
-        msg = JSON.parse(text).error ?? text;
-      } catch {
-        /* plain text */
-      }
-      throw new ApiError(res.status, msg.startsWith('<') ? `${res.status} ${res.statusText}` : msg);
-    }
-    return JSON.parse(text) as { saved: boolean; fileVersion: string | null; lastModified: number };
-  },
+  save: (doc: DesignerDocument) => write('PUT', `${DESIGNER_API}/document`, { path: doc.path, fileVersion: doc.fileVersion, lastModified: doc.lastModified, document: sendable(doc), ...quickPart(doc.quickState) }),
+  /**
+   * CWBA-832: the first Save of a draft, to {target}. A refusal (403, or 409 for a file already there without replace)
+   * comes back as an ApiError, so the Save dialog keeps the name and says why.
+   */
+  saveAs: (doc: DesignerDocument, target: string, replace: boolean) =>
+    write('PUT', `${DESIGNER_API}/document/save-as`, { path: doc.path, target, replace, fileVersion: doc.fileVersion, lastModified: doc.lastModified, document: sendable(doc), ...quickPart(doc.quickState) }) as Promise<SaveAnswer & { path: string }>,
 };
+
+type SaveAnswer = { saved: boolean; fileVersion: string | null; lastModified: number };
+
+async function write(method: 'PUT', url: string, body: unknown): Promise<SaveAnswer> {
+  const res = await send(method, url, {
+    body: JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    let msg = text;
+    try {
+      msg = JSON.parse(text).error ?? text;
+    } catch {
+      /* plain text */
+    }
+    throw new ApiError(res.status, msg.startsWith('<') ? `${res.status} ${res.statusText}` : msg);
+  }
+  return JSON.parse(text) as SaveAnswer;
+}
 
 /** The report file itself, to edit in Report Designer 11.1 or later (the repository's download, as the user). */
 export function downloadUrl(path: string): string {

@@ -69,6 +69,9 @@ public class DesignerResource {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
     }
     String user = currentUser();
+    if ( othersDraft( path, user ) ) {
+      return Json.error( 404, "No such report: " + path );
+    }
     Semaphore slots = OpenLimit.acquireRead( user );
     if ( slots == null ) {
       return Json.error( 429, OpenLimit.busyMessage() );
@@ -93,6 +96,8 @@ public class DesignerResource {
         doc.set( "quick", QuickSettings.mode( report ) );
       }
       doc.put( "path", path );
+      // CWBA-832: a new report not saved yet; its first Save asks where it goes
+      doc.put( "draft", DraftStore.isOwnDraft( path, user ) );
       // what a save checks against (RD-0.2): the file must not have changed since it was opened
       doc.put( "fileVersion", f.getVersionId() == null ? null : String.valueOf( f.getVersionId() ) );
       doc.put( "lastModified", f.getLastModifiedDate() == null ? 0L : f.getLastModifiedDate().getTime() );
@@ -141,6 +146,9 @@ public class DesignerResource {
       return response( refused );
     }
     String user = currentUser();
+    if ( othersDraft( path, user ) ) {
+      return Json.error( 404, "No such report: " + path );
+    }
     Semaphore slots = OpenLimit.acquire( user );
     if ( slots == null ) {
       return Json.error( 429, OpenLimit.busyMessage() );
@@ -213,8 +221,13 @@ public class DesignerResource {
       return Json.error( 400, "The request isn't valid JSON" );
     }
     String template = Json.text( req, "template", null );
+    // CWBA-832: without a path the report starts as the author's unsaved draft; its first Save asks where it goes
+    String path = Json.text( req, "path", null );
+    boolean draft = path == null || path.isBlank();
+    String title = Json.text( req, "title", null );
     if ( template == null || template.isBlank() ) {
-      return response( createReport( () -> PentahoSystem.get( IUnifiedRepository.class ), Json.text( req, "path", null ), "Created in the web Report Designer", BlankReport::create ) );
+      return response( draft ? createDraft( () -> PentahoSystem.get( IUnifiedRepository.class ), currentUser(), title, "Started in the web Report Designer", BlankReport::create )
+        : createReport( () -> PentahoSystem.get( IUnifiedRepository.class ), path, "Created in the web Report Designer", BlankReport::create ) );
     }
     // RD-12.1: from a template, read before anything is created (a template the user can't read makes no report)
     IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
@@ -230,8 +243,8 @@ public class DesignerResource {
       LOG.error( "Reading the template " + template + " failed [" + id + "]", e );
       return Json.error( 500, "The template couldn't be read (error " + id + ")" );
     }
-    return response( createReport( () -> repo, Json.text( req, "path", null ), "Created from a template in the web Report Designer",
-      title -> ReportTemplates.create( bytes, title ) ) );
+    return response( draft ? createDraft( () -> repo, currentUser(), title, "Started from a template in the web Report Designer", t -> ReportTemplates.create( bytes, t ) )
+      : createReport( () -> repo, path, "Created from a template in the web Report Designer", t -> ReportTemplates.create( bytes, t ) ) );
   }
 
   /** RD-12.1: the templates a new report can start from (the shipped ones and the templates folder's). */
@@ -317,6 +330,9 @@ public class DesignerResource {
     if ( refused != null ) {
       return response( refused );
     }
+    if ( othersDraft( path, currentUser() ) ) {
+      return Json.error( 404, "No such report: " + path );
+    }
     String template = Json.text( req, "template", null );
     Semaphore slots = OpenLimit.acquire( currentUser() );
     if ( slots == null ) {
@@ -369,6 +385,9 @@ public class DesignerResource {
     if ( path == null || slash < 0 || !path.toLowerCase().endsWith( ".prpt" ) || path.length() - slash <= 6 || path.contains( ".." ) ) {
       return DesignerPreviewResource.Answer.error( 400, "path must be a repository path to a new .prpt file" );
     }
+    if ( DraftStore.inDraftsFolder( path ) ) {
+      return DesignerPreviewResource.Answer.error( 400, DraftStore.REFUSED_TARGET );
+    }
     DesignerPreviewResource.Answer refused = refusedWithoutCreate();
     if ( refused != null ) {
       return refused;
@@ -404,6 +423,163 @@ public class DesignerResource {
       String id = UUID.randomUUID().toString().substring( 0, 8 );
       LOG.error( "Creating " + path + " in the designer failed [" + id + "]", e );
       return DesignerPreviewResource.Answer.error( 500, "The report couldn't be created (error " + id + ")" );
+    }
+  }
+
+  /** Longest title a new report takes; the rest is cut. */
+  static final int MAX_TITLE = 200;
+  /** The time cleanup of old drafts goes by (tests replace it). */
+  static java.util.function.LongSupplier clock = System::currentTimeMillis;
+
+  /** Whether the path is someone else's draft: never theirs to open, whatever the repository says (CWBA-832). */
+  static boolean othersDraft( String path, String user ) {
+    return DraftStore.isDraft( path ) && !DraftStore.isOwnDraft( path, user );
+  }
+
+  /**
+   * CWBA-832: a new report as the author's unsaved draft, {@code /home/<user>/.drafts/<uuid>.prpt}, hidden in the
+   * repository and made as the author. Old drafts of theirs are cleaned up first. Needs Create Content, as any new report.
+   */
+  static DesignerPreviewResource.Answer createDraft( java.util.function.Supplier<IUnifiedRepository> repository, String user, String title,
+                                                     String comment, NewReport content ) {
+    DesignerPreviewResource.Answer refused = refusedWithoutCreate();
+    if ( refused != null ) {
+      return refused;
+    }
+    String shown = title == null || title.isBlank() ? "New report" : title.strip();
+    if ( shown.length() > MAX_TITLE ) {
+      shown = shown.substring( 0, MAX_TITLE );
+    }
+    try {
+      IUnifiedRepository repo = repository.get();
+      String path = DraftStore.newDraft( repo, user, clock.getAsLong() );
+      int slash = path.lastIndexOf( '/' );
+      RepositoryFile folder = repo.getFile( path.substring( 0, slash ) );
+      RepositoryFile created = repo.createFile( folder.getId(), new RepositoryFile.Builder( path.substring( slash + 1 ) ).title( shown ).hidden( true ).build(),
+        new SimpleRepositoryFileData( new ByteArrayInputStream( content.bytes( shown ) ), "UTF-8", "application/zip" ), comment );
+      ObjectNode out = Json.MAPPER.createObjectNode();
+      out.put( "path", created.getPath() );
+      out.put( "draft", true );
+      return new DesignerPreviewResource.Answer( 200, out );
+    } catch ( org.pentaho.platform.api.repository2.unified.UnifiedRepositoryAccessDeniedException e ) {
+      return DesignerPreviewResource.Answer.error( 403, "You don't have permission to start a report in your home folder" );
+    } catch ( Json.BadRequest | DocumentApplier.Refused e ) {
+      return DesignerPreviewResource.Answer.error( 400, e.getMessage() );
+    } catch ( SecurityException e ) {
+      return DesignerPreviewResource.Answer.error( 403, e.getMessage() );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Starting a new report in the designer failed [" + id + "]", e );
+      return DesignerPreviewResource.Answer.error( 500, "The report couldn't be started (error " + id + ")" );
+    }
+  }
+
+  /**
+   * CWBA-832: the first Save of a draft. Body: {path (the draft), target, fileVersion, lastModified, document, settings?,
+   * rebuilt?, replace?}. The report with the author's edits is written to {@code target} as the author (so the target
+   * folder's permissions apply), and only then is the draft deleted: when the write fails, the draft is as it was.
+   * 409 when a file is at the target and {@code replace} isn't set.
+   */
+  @PUT
+  @Path( "/document/save-as" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response saveAs( String body ) {
+    if ( body == null || body.length() > MAX_SAVE_CHARS ) {
+      return Json.error( 413, "The document is too large" );
+    }
+    JsonNode req;
+    try {
+      req = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Json.error( 400, "The request isn't valid JSON" );
+    }
+    String user = currentUser();
+    Semaphore slots = OpenLimit.acquire( user );
+    if ( slots == null ) {
+      return Json.error( 429, OpenLimit.busyMessage() );
+    }
+    try {
+      return response( saveAs( () -> PentahoSystem.get( IUnifiedRepository.class ), user, req ) );
+    } finally {
+      OpenLimit.release( slots );
+    }
+  }
+
+  static DesignerPreviewResource.Answer saveAs( java.util.function.Supplier<IUnifiedRepository> repository, String user, JsonNode req ) {
+    String path = Json.text( req, "path", null );
+    String target = Json.text( req, "target", null );
+    if ( !req.has( "document" ) ) {
+      return DesignerPreviewResource.Answer.error( 400, "document is required" );
+    }
+    if ( !DraftStore.isOwnDraft( path, user ) ) {
+      // someone else's draft isn't there for this user; a saved report is saved with PUT /document
+      return DesignerPreviewResource.Answer.error( 404, "No such unsaved report: " + path );
+    }
+    int slash = target == null ? -1 : target.lastIndexOf( '/' );
+    if ( target == null || slash < 0 || !target.toLowerCase().endsWith( ".prpt" ) || target.length() - slash <= 6 || target.contains( ".." ) ) {
+      return DesignerPreviewResource.Answer.error( 400, "target must be a repository path to a .prpt file" );
+    }
+    if ( DraftStore.inDraftsFolder( target ) ) {
+      return DesignerPreviewResource.Answer.error( 400, DraftStore.REFUSED_TARGET );
+    }
+    DesignerPreviewResource.Answer refused = refusedWithoutCreate();
+    if ( refused != null ) {
+      return refused;
+    }
+    try {
+      IUnifiedRepository repo = repository.get();
+      RepositoryFile draft = repo.getFile( path );
+      if ( draft == null || draft.isFolder() ) {
+        return DesignerPreviewResource.Answer.error( 404, "No such unsaved report: " + path );
+      }
+      if ( changed( draft, req ) ) {
+        return DesignerPreviewResource.Answer.error( 409, "The report was changed since you opened it; reopen it to see the changes" );
+      }
+      String folderPath = slash == 0 ? "/" : target.substring( 0, slash );
+      RepositoryFile folder = repo.getFile( folderPath );
+      if ( folder == null || !folder.isFolder() ) {
+        return DesignerPreviewResource.Answer.error( 404, "No such folder: " + folderPath );
+      }
+      String name = target.substring( slash + 1 );
+      String bad = reserved( name, repo.getReservedChars() );
+      if ( bad != null ) {
+        return DesignerPreviewResource.Answer.error( 400, "A report name can't contain " + bad );
+      }
+      RepositoryFile existing = repo.getFile( target );
+      if ( existing != null && ( existing.isFolder() || !req.path( "replace" ).asBoolean( false ) ) ) {
+        return DesignerPreviewResource.Answer.error( 409, "A file with that name is already there" );
+      }
+      byte[] stored;
+      try ( InputStream in = repo.getDataForRead( draft.getId(), SimpleRepositoryFileData.class ).getInputStream() ) {
+        stored = in.readNBytes( DocumentIO.MAX_BYTES + 1 );
+      }
+      byte[] edited = QuickBase.edited( stored, req );
+      byte[] bytes = edited == null ? stored : edited;
+      SimpleRepositoryFileData data = new SimpleRepositoryFileData( new ByteArrayInputStream( bytes ), "UTF-8", "application/zip" );
+      // the draft isn't changed until the report is safely where the author wants it
+      RepositoryFile saved = existing != null ? repo.updateFile( existing, data, "Saved in the web Report Designer" )
+        : repo.createFile( folder.getId(), new RepositoryFile.Builder( name ).title( name.substring( 0, name.length() - ".prpt".length() ) ).build(),
+          data, "Saved in the web Report Designer" );
+      DraftStore.delete( repo, draft, "Saved as " + saved.getPath() );
+      ObjectNode out = Json.MAPPER.createObjectNode();
+      out.put( "saved", true );
+      out.put( "path", saved.getPath() );
+      out.put( "fileVersion", saved.getVersionId() == null ? null : String.valueOf( saved.getVersionId() ) );
+      out.put( "lastModified", saved.getLastModifiedDate() == null ? 0L : saved.getLastModifiedDate().getTime() );
+      return new DesignerPreviewResource.Answer( 200, out );
+    } catch ( org.pentaho.platform.api.repository2.unified.UnifiedRepositoryAccessDeniedException e ) {
+      return DesignerPreviewResource.Answer.error( 403, "You don't have permission to save a report in that folder" );
+    } catch ( DocumentApplier.Refused | Json.BadRequest r ) {
+      return DesignerPreviewResource.Answer.error( 400, r.getMessage() );
+    } catch ( SecurityException e ) {
+      return DesignerPreviewResource.Answer.error( 403, e.getMessage() );
+    } catch ( IllegalArgumentException e ) {
+      return DesignerPreviewResource.Answer.error( 413, e.getMessage() );
+    } catch ( Exception e ) {
+      String id = UUID.randomUUID().toString().substring( 0, 8 );
+      LOG.error( "Saving an unsaved report from the designer failed [" + id + "]", e );
+      return DesignerPreviewResource.Answer.error( 500, "The report couldn't be saved (error " + id + ")" );
     }
   }
 
