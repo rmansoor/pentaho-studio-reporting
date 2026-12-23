@@ -3,6 +3,8 @@ import { BookmarkPlus, Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, L
 import { Activity, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
+import { useCanCreateContent } from '@studio/common/lib/permissions';
+import { commonTexts } from '@studio/common/i18n/common';
 import { ApiError } from '@studio/common/lib/api';
 import { BAND_LABEL, designerApi, designerUrl, downloadUrl, fieldsApi, metadataApi, openFromUrl, readOnlyParts, type DataSource, type DesignerDocument, type DesignerElement, type DocValue, type ElementTypeInfo } from './designerApi';
 import { CONTAINERS, History, OpError, inCrosstab, lockedBy, type Op } from './ops';
@@ -383,6 +385,9 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
     settingsSeen.current = d.quickState;
     for (const k of ['designerFields', 'designerPreview', 'parameterPreview']) void queries.invalidateQueries({ queryKey: [k, initial.path] });
   }, [d.quickState, initial.path, queries]);
+  // Without Create Content the designer is for exploring, as in the other Studio tools: Save is off, with the reason
+  // (CWBA-783, studio-common #89); the server refuses the save as well
+  const exploreOnly = useCanCreateContent() === false;
   const save = useCallback(async () => {
     if (savingNow.current) return;
     savingNow.current = true;
@@ -436,11 +441,11 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
       const k = e.key.toLowerCase();
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
       else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
-      else if (k === 's') { e.preventDefault(); void save(); }
+      else if (k === 's') { e.preventDefault(); if (exploreOnly) toast(commonTexts('header.saveNeedsCreate')); else void save(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [undo, redo, save]);
+  }, [undo, redo, save, exploreOnly]);
   // the tab shows whether there are unsaved changes, and closing it or leaving the page asks first
   const dirty = h.dirty || updating;
   /** 3c: the server's comparison first, then the author's answer; the answer is one undo step. */
@@ -506,7 +511,13 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
       )}
       <div className="flex items-center gap-1 border-b border-line bg-surface px-3 py-1">
         {hasQuick(quick) && <ModeSwitch mode={mode} onChange={(m) => void change(m)} />}
-        <Button size="sm" variant="ghost" disabled={!dirty || saving} onClick={() => void save()}><Save size={15} /> {saving ? t('editor.saving') : t('editor.save')}</Button>
+        {exploreOnly ? (
+          <>
+            <Button size="sm" variant="ghost" aria-disabled="true" title={commonTexts('header.saveNeedsCreate')} aria-label={`${t('editor.save')}: ${commonTexts('header.saveNeedsCreate')}`}
+              className="cursor-not-allowed opacity-35 hover:bg-transparent"><Save size={15} /> {t('editor.save')}</Button>
+            <span className="whitespace-nowrap rounded-full bg-sunken px-2 py-0.5 text-[11px] font-medium text-ink-soft" title={commonTexts('header.saveNeedsCreate')}>{commonTexts('header.exploreOnly')}</span>
+          </>
+        ) : <Button size="sm" variant="ghost" disabled={!dirty || saving} onClick={() => void save()}><Save size={15} /> {saving ? t('editor.saving') : t('editor.save')}</Button>}
         <Button size="sm" variant="ghost" disabled={!h.canUndo && !updating} onClick={undo} aria-label={t('editor.undo')}><Undo2 size={15} /></Button>
         <Button size="sm" variant="ghost" disabled={!h.canRedo} onClick={redo} aria-label={t('editor.redo')}><Redo2 size={15} /></Button>
         <span className="ml-2 text-xs text-ink-soft">{dirty ? t('app.unsavedChanges') : t('editor.saved')}</span>

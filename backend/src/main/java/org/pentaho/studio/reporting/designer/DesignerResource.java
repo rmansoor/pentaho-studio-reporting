@@ -31,6 +31,31 @@ import java.util.concurrent.Semaphore;
  */
 @Path( "/studio-reporting/api/designer" )
 public class DesignerResource {
+
+  /** The answer to someone without Create Content who makes or saves a report (CWBA-783). */
+  static final String NEEDS_CREATE = "Making and saving reports needs the Create Content permission, which you don't have";
+
+  /**
+   * Whether the caller may make or save reports (Create Content, CWBA-783). The repository refuses such writes too, but
+   * with an error that reads as a crash; this answers 403 with a plain message first. Unit tests run without the
+   * platform (its classes need Spring Security, which isn't on their class path); there the repository's own check is
+   * left to decide. On a server the classes are always there.
+   */
+  static java.util.function.BooleanSupplier mayCreate = () -> {
+    org.pentaho.platform.api.engine.IAuthorizationPolicy p;
+    try {
+      p = PentahoSystem.get( org.pentaho.platform.api.engine.IAuthorizationPolicy.class );
+    } catch ( NoClassDefFoundError noPlatform ) {
+      return true;
+    }
+    return p == null || p.isAllowed( "org.pentaho.repository.create" );
+  };
+
+  /** 403 for someone without Create Content, else null. */
+  static DesignerPreviewResource.Answer refusedWithoutCreate() {
+    return mayCreate.getAsBoolean() ? null : DesignerPreviewResource.Answer.error( 403, NEEDS_CREATE );
+  }
+
   private static final Log LOG = LogFactory.getLog( DesignerResource.class );
   /** Parsing a report costs memory and CPU: at most this many opens per user at a time (review of #31). */
   static final int MAX_PARALLEL_PER_USER = OpenLimit.MAX_PARALLEL_PER_USER;
@@ -110,6 +135,10 @@ public class DesignerResource {
     String path = Json.text( req, "path", null );
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) || !req.has( "document" ) ) {
       return Json.error( 400, "path (a .prpt) and document are required" );
+    }
+    DesignerPreviewResource.Answer refused = refusedWithoutCreate();
+    if ( refused != null ) {
+      return response( refused );
     }
     String user = currentUser();
     Semaphore slots = OpenLimit.acquire( user );
@@ -284,6 +313,10 @@ public class DesignerResource {
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
       return Json.error( 400, "path (a .prpt) is required" );
     }
+    DesignerPreviewResource.Answer refused = refusedWithoutCreate();
+    if ( refused != null ) {
+      return response( refused );
+    }
     String template = Json.text( req, "template", null );
     Semaphore slots = OpenLimit.acquire( currentUser() );
     if ( slots == null ) {
@@ -335,6 +368,10 @@ public class DesignerResource {
     int slash = path == null ? -1 : path.lastIndexOf( '/' );
     if ( path == null || slash < 0 || !path.toLowerCase().endsWith( ".prpt" ) || path.length() - slash <= 6 || path.contains( ".." ) ) {
       return DesignerPreviewResource.Answer.error( 400, "path must be a repository path to a new .prpt file" );
+    }
+    DesignerPreviewResource.Answer refused = refusedWithoutCreate();
+    if ( refused != null ) {
+      return refused;
     }
     try {
       IUnifiedRepository repo = repository.get();
