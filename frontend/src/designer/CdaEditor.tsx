@@ -56,7 +56,7 @@ export function CdaEditor({ doc, sourceId, edit, onClose }: {
         <label className="mb-1 block text-xs font-medium" htmlFor="cda-path">{t('cda.file')}</label>
         <input id="cda-path" aria-invalid={!!why} className={cx(field, why ? 'border-danger' : 'border-line')} value={cda.path ?? ''} placeholder="/public/sales/orders.cda"
           onChange={(e) => setSrc({ ...src, cda: { ...cda, path: e.target.value } })} />
-        <p className={cx('mb-3 mt-1 text-[11px]', why ? 'text-danger' : 'text-ink-faint')}>{why ?? t('cda.fileHint')}</p>
+        <p className={cx('mb-3 mt-1 text-xs', why ? 'text-danger' : 'text-ink-faint')}>{why ?? t('cda.fileHint')}</p>
         {src.queries.length > 1 && (
           <div role="tablist" aria-label={t('common.queries')} className="mb-2 flex flex-wrap gap-1">
             {src.queries.map((name) => (
@@ -68,9 +68,9 @@ export function CdaEditor({ doc, sourceId, edit, onClose }: {
         <label className="mb-1 block text-xs font-medium" htmlFor="cda-id">{t('cda.queryId', { name: active })}</label>
         <input id="cda-id" className={cx(field, 'border-line')} value={q.id} placeholder="1" onChange={(e) => setQ({ ...q, id: e.target.value })} />
         <h4 className="mb-1 mt-3 flex items-center justify-between text-xs font-medium">{t('cda.parameters')}
-          <button type="button" className="text-[11px] text-ink-faint hover:text-ink" onClick={() => setQ({ ...q, parameters: [...q.parameters, { field: '', name: '' }] })}>{t('cda.addParameter')}</button>
+          <button type="button" className="text-xs text-ink-faint hover:text-ink" onClick={() => setQ({ ...q, parameters: [...q.parameters, { field: '', name: '' }] })}>{t('cda.addParameter')}</button>
         </h4>
-        {q.parameters.length === 0 && <p className="text-[11px] text-ink-faint">{t('cda.noParameters')}</p>}
+        {q.parameters.length === 0 && <p className="text-xs text-ink-faint">{t('cda.noParameters')}</p>}
         {q.parameters.map((p, i) => (
           <div key={i} className="mb-1 grid grid-cols-[1fr_1fr_auto] gap-2">
             <input aria-label={t('cda.parameterName', { n: i + 1 })} className={cx(field, 'border-line')} value={p.name} placeholder={t('cda.cdaParameter')} onChange={(e) => setParam(i, { ...p, name: e.target.value })} />

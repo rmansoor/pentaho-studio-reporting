@@ -66,7 +66,7 @@ export function ExpressionProperty({ p, value, put, fields, groups, id }: {
                 <button aria-label={t('expression.removeNth', { name: p.label, n: k + 1 })} className="px-0.5" onClick={() => put(textArray(items.filter((_, j) => j !== k)))}><X size={11} /></button>
               </li>
             ))}
-            <li><button className="flex h-6 items-center gap-0.5 rounded border border-dashed border-line px-1.5 text-[11px]" onClick={() => put(textArray([...items, '#4f81bd']))}><Plus size={11} /> {t('expression.addColor')}</button></li>
+            <li><button className="flex h-6 items-center gap-0.5 rounded border border-dashed border-line px-1.5 text-xs" onClick={() => put(textArray([...items, '#4f81bd']))}><Plus size={11} /> {t('expression.addColor')}</button></li>
           </ul>
         </div>
       );
@@ -126,7 +126,7 @@ function Items({ name, items, put }: { name: string; items: string[]; put: (item
   return (
     <ul aria-label={name} className="flex flex-wrap gap-1">
       {items.map((x, k) => (
-        <li key={`${x}-${k}`} className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 font-mono text-[11px] text-ink">
+        <li key={`${x}-${k}`} className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 font-mono text-xs text-ink">
           {x}<button aria-label={t('expression.remove', { name: x })} onClick={() => put(items.filter((_, j) => j !== k))}><X size={11} /></button>
         </li>
       ))}

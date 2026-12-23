@@ -108,7 +108,7 @@ export function ResourcesDialog({ open, doc, edit, onClose }: {
                     <span className="flex items-center gap-1.5">
                       {isImage(f) ? <FileImage size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
                       <span title={f.path}>{f.path}</span>
-                      {f.$embed && <span className="rounded bg-sunken px-1 text-[11px] text-ink-soft">{t('files.notSaved')}</span>}
+                      {f.$embed && <span className="rounded bg-sunken px-1 text-xs text-ink-soft">{t('files.notSaved')}</span>}
                     </span>
                   </td>
                   <td className="text-ink-soft">{sizeText(f.size)}</td>
@@ -133,7 +133,7 @@ export function ResourcesDialog({ open, doc, edit, onClose }: {
             {embedded.map((m) => (
               <li key={m.id} className="flex items-center gap-2 border-t border-line py-1.5">
                 <FileImage size={14} aria-hidden="true" />
-                <span className="flex-1">{m.label}: {m.name}{m.pending && <span className="ml-1.5 rounded bg-sunken px-1 text-[11px] text-ink-soft">{t('files.notSaved')}</span>}</span>
+                <span className="flex-1">{m.label}: {m.name}{m.pending && <span className="ml-1.5 rounded bg-sunken px-1 text-xs text-ink-soft">{t('files.notSaved')}</span>}</span>
                 <Button size="sm" variant="ghost" disabled={busy} aria-label={t('files.replaceImage', { label: m.label })}
                   onClick={() => choose({ element: m.id }, 'image/png,image/jpeg,image/gif')}><Replace size={14} /> {t('files.replaceButton')}</Button>
               </li>

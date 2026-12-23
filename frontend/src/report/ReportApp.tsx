@@ -173,7 +173,7 @@ function FieldItem({ col, onAdd, menu }: { col: MetaColumn; onAdd: () => void; m
   return (
     <div className={cx('group flex items-center rounded-md hover:bg-sunken', isDragging && 'opacity-40')}>
       <div ref={setNodeRef} {...attributes} {...listeners} role="button" onDoubleClick={onAdd} title={col.description || t('field.dragHint')} className="min-w-0 flex-1 cursor-grab truncate px-2 py-1 text-[13px]">
-        <span className={cx('mr-1.5 inline-block w-4 text-center font-mono text-[10px]', isNumeric(col.dataType) ? 'text-accent' : col.dataType === 'DATE' ? 'text-[#b38600]' : 'text-ink-faint')}>
+        <span className={cx('mr-1.5 inline-block w-4 text-center font-mono text-xs', isNumeric(col.dataType) ? 'text-accent' : col.dataType === 'DATE' ? 'text-[#b38600]' : 'text-ink-faint')}>
           {isNumeric(col.dataType) ? '#' : col.dataType === 'DATE' ? '◷' : 'A'}
         </span>
         {col.name}
@@ -223,6 +223,8 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
   const [dragLabel, setDragLabel] = useState<string | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [printLayout, setPrintLayout] = useState(false);
+  // CWBA-827: Preview (view mode) shows the engine's pages, as the saved report's viewer does; the canvas is for editing
+  const enginePages = (printLayout || !edit) && spec.columns.length > 0;
   const [prptOpen, setPrptOpen] = useState(false);
   const [designerOpen, setDesignerOpen] = useState(false);
   const [calcDlg, setCalcDlg] = useState<{ existing: ReportColumn | null } | null>(null);
@@ -492,8 +494,8 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
 
             {/* The design view stays mounted under the print layout, so its selection and scroll survive the toggle. */}
             <div className="relative flex min-h-0 flex-1 flex-col">
-            {printLayout && spec.columns.length > 0 && <PrintPreview run={run} params={promptValues} />}
-            <div className="min-h-0 flex-1 overflow-auto p-4" inert={printLayout || undefined}>
+            {enginePages && <PrintPreview run={run} params={promptValues} />}
+            <div className="min-h-0 flex-1 overflow-auto p-4" inert={enginePages || undefined}>
               <div className="mx-auto max-w-[1100px] rounded-[14px] border border-line bg-surface p-6 shadow-sm">
                 <div className="mb-1 flex items-baseline justify-between gap-4">
                   <h1 className="text-2xl font-semibold text-ink">{withValues(spec.title)}</h1>
@@ -508,13 +510,13 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
                 {edit && (
                   <div className="no-print mb-3 grid gap-2 sm:grid-cols-2">
                     <Drop id="groups" label={t('canvas.groupBy')} className="rounded-lg border border-dashed border-line p-2">
-                      <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('canvas.groups')}</div>
+                      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('canvas.groups')}</div>
                       <div className="flex flex-wrap gap-1">
                         {spec.groups.map((g, i) => (
                           <span key={g.id} className="chip chip-level h-7 text-xs">
                             {i + 1}. {g.caption}
                             <button className="text-ink-soft" title={t('canvas.toggleSort')} onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, sort: x.sort === 'ASC' ? 'DESC' : 'ASC' } : x)) }))}>{g.sort === 'ASC' ? '↑' : '↓'}</button>
-                            <button className={cx('text-[10px]', g.showSummary ? 'text-accent' : 'text-ink-faint')} title={t('canvas.groupTotals')} onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, showSummary: !x.showSummary } : x)) }))}>Σ</button>
+                            <button className={cx('text-xs', g.showSummary ? 'text-accent' : 'text-ink-faint')} title={t('canvas.groupTotals')} onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, showSummary: !x.showSummary } : x)) }))}>Σ</button>
                             <GroupOptions spec={spec} group={g} onPatch={(p) => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, ...p } : x)) }))} />
                             <button aria-label={t('canvas.removeGroup', { name: g.caption })} onClick={() => set((s) => {
                               // charts of this group go with it; charts of inner groups move up a level (CWBA-98)
@@ -528,7 +530,7 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
                       </div>
                     </Drop>
                     <Drop id="filters" label={t('canvas.filters')} className="rounded-lg border border-dashed border-line p-2">
-                      <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('canvas.filters')}</div>
+                      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('canvas.filters')}</div>
                       <span className="text-xs text-ink-faint">{spec.filters.length ? t('canvas.activeFilters', { count: spec.filters.length }) : t('canvas.dropToFilter')}</span>
                     </Drop>
                   </div>
@@ -581,7 +583,7 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
               </div>
             </div>
 
-            <footer className="no-print flex items-center justify-between border-t border-line bg-surface px-4 py-1.5 text-xs text-ink-soft" inert={printLayout || undefined}>
+            <footer className="no-print flex items-center justify-between border-t border-line bg-surface px-4 py-1.5 text-xs text-ink-soft" inert={enginePages || undefined}>
               <span>
                 {result.data ? `${result.data.truncated ? t('canvas.rowsLimited', { count: result.data.rows.length, limit: spec.options.rowLimit }) : t('canvas.rows', { count: result.data.rows.length })} · ${result.data.elapsedMs ?? 0} ms` : ''}
                 {result.loading && <span className="ml-2 inline-block align-middle"><Spinner /></span>}
@@ -648,7 +650,7 @@ function ColumnTab({ c, selected, onSelect }: { c: ReportColumn; selected: boole
   const drop = useDroppable({ id: `before:${c.id}`, data: { target: `before:${c.id}` } });
   return (
     <div ref={drop.setNodeRef} className={cx('shrink-0', drop.isOver && 'border-l-2 border-accent')}>
-      <button ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners} onClick={onSelect} title={t('canvas.dragToReorder')} className={cx('cursor-grab rounded-md border px-2 py-0.5 text-[11px]', selected ? 'border-accent bg-accent-soft text-accent-strong' : 'border-line text-ink-soft hover:bg-sunken', drag.isDragging && 'opacity-40')}>
+      <button ref={drag.setNodeRef} {...drag.attributes} {...drag.listeners} onClick={onSelect} title={t('canvas.dragToReorder')} className={cx('cursor-grab rounded-md border px-2 py-0.5 text-xs', selected ? 'border-accent bg-accent-soft text-accent-strong' : 'border-line text-ink-soft hover:bg-sunken', drag.isDragging && 'opacity-40')}>
         ⠿ {c.caption}
       </button>
     </div>
@@ -668,8 +670,8 @@ function PromptControl({ spec, filter, value, values, error, onChange }: { spec:
   const options = (vals.data?.values ?? []).map(String);
   const multi = control === 'list' || control === 'checkbox' || (control === 'buttons' && filter.prompt?.multi);
   const toggle = (v: string) => onChange(multi ? (value.includes(v) ? value.filter((x) => x !== v) : [...value, v]) : value[0] === v ? [] : [v]);
-  const label = <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{filter.prompt?.label}</span>;
-  const err = error ? <span className="mt-1 block text-[11px] text-danger" role="alert">{error}</span> : null;
+  const label = <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-ink-soft">{filter.prompt?.label}</span>;
+  const err = error ? <span className="mt-1 block text-xs text-danger" role="alert">{error}</span> : null;
   const box = cx(inputCls, error && 'border-danger');
   switch (control) {
     case 'date':

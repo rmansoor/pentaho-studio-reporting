@@ -69,7 +69,7 @@ export function StructurePanel({ doc, stored, selection, onSelect, edit, actions
       <div role="tablist" aria-label={t('editor.structure')} className="flex gap-1 px-3 pb-1">
         {tabs.map((k) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={cx('flex items-center gap-1 border-b-2 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
+            className={cx('flex items-center gap-1 border-b-2 px-1.5 py-1 text-xs font-semibold uppercase tracking-wide', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
             {k === 'report' ? <ListTree size={12} /> : k === 'data' ? <Database size={12} /> : <ListChecks size={12} />} {t(`structure.${k}`)}
           </button>
         ))}
@@ -276,7 +276,7 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
   ];
   return (
     <section aria-label={t('fields.title')}>
-      <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><ListTree size={12} /> {t('fields.title')}</h3>
+      <h3 className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink-soft"><ListTree size={12} /> {t('fields.title')}</h3>
       {!readable && <p className="text-xs text-ink-faint">{isUnsaved(doc.focus) ? t('fields.saveSubReport') : t('fields.saveQuery', { query: active })}</p>}
       {readable && q.isLoading && <p className="text-xs text-ink-faint">{t('fields.reading')}</p>}
       {q.error && <p role="alert" className="text-xs text-danger">{(q.error as Error).message}</p>}
@@ -284,7 +284,7 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
       {q.data?.notes.map((n) => <p key={n} className="mb-1 text-xs text-[#7a5300]">{n}</p>)}
       {q.data && groups.map(([title, list]) => list.length > 0 && (
         <div key={title} className="mb-1.5">
-          <div className="text-[11px] text-ink-faint">{title}</div>
+          <div className="text-xs text-ink-faint">{title}</div>
           <ul>
             {list.map((f) => (
               <li key={f.name} draggable title={t('fields.drag', { name: f.name, type: short(f.type), element: t(FIELD_KIND[elementTypeFor(f.type)]) })}
@@ -293,7 +293,7 @@ function Fields({ doc, stored }: { doc: DesignerDocument; stored?: DataSource[] 
                 <span aria-hidden="true" className="text-ink-faint">{ICON[elementTypeFor(f.type)]}</span>
                 <span className="min-w-0 flex-1 truncate">{f.label ? `${f.label}` : f.name}</span>
                 {/* a column's id is in the tooltip (CWBA-432): a Metadata column's is long and leaves no room for its name */}
-                {f.label && f.source !== 'table' && <span className="truncate text-[11px] text-ink-faint">{f.name}</span>}
+                {f.label && f.source !== 'table' && <span className="truncate text-xs text-ink-faint">{f.name}</span>}
               </li>
             ))}
           </ul>
@@ -321,7 +321,7 @@ function Passed({ title, list, own }: { title: string; list: ParameterMapping[] 
   const from = own === 'name' ? 'alias' : 'name';
   return (
     <div className="mb-1.5">
-      <div className="text-[11px] text-ink-faint">{title}</div>
+      <div className="text-xs text-ink-faint">{title}</div>
       {passesAll(list) ? <p className="text-xs">{t('dataTab.everyField')}</p> : !list?.length && <p className="text-xs text-ink-faint">{t('dataTab.none')}</p>}
       {!passesAll(list) && (list ?? []).map((m) => (
         <div key={m[own]} className="flex justify-between gap-2"><span className="truncate">{m[own]}</span><span className="shrink-0 truncate text-xs text-ink-faint">{m.name === m.alias ? '' : t('dataTab.from', { name: m[from] })}</span></div>
@@ -356,7 +356,7 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
         // RD-6.2: a sub-report's parameters are what it imports from its parent; it can also export to it
         <>
           <section aria-label={t('dataTab.subReportParameters')}>
-            <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> {t('dataTab.parameters')}<button aria-label={t('dataTab.editSubReportParameters')} title={t('dataTab.editSubReportParameters')} className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setMappings(true)}>{t('dataTab.edit')}</button></h3>
+            <h3 className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> {t('dataTab.parameters')}<button aria-label={t('dataTab.editSubReportParameters')} title={t('dataTab.editSubReportParameters')} className="ml-auto text-xs font-normal normal-case text-accent hover:underline" onClick={() => setMappings(true)}>{t('dataTab.edit')}</button></h3>
             <Passed title={t('dataTab.imported')} list={r.inputMappings} own="alias" />
             <Passed title={t('dataTab.exported')} list={r.exportMappings} own="name" />
           </section>
@@ -365,7 +365,7 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
       ) : (
         <>
       <section aria-label={t('dataTab.parameters')}>
-        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> {t('dataTab.parameters')}<button aria-label={t('dataTab.editParameters')} title={t('dataTab.editParameters')} className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setParams(true)}>{t('dataTab.edit')}</button></h3>
+        <h3 className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink-soft"><SlidersHorizontal size={12} /> {t('dataTab.parameters')}<button aria-label={t('dataTab.editParameters')} title={t('dataTab.editParameters')} className="ml-auto text-xs font-normal normal-case text-accent hover:underline" onClick={() => setParams(true)}>{t('dataTab.edit')}</button></h3>
         {doc.parameters.length === 0 && <p className="text-xs text-ink-faint">{t('dataTab.none')}</p>}
         {doc.parameters.map((p) => (
           <div key={p.name} className="flex justify-between gap-2"><span className="truncate">{p.name}{p.mandatory && <span className="text-danger"> *</span>}</span><span className="shrink-0 text-xs text-ink-faint">{short(p.valueType ?? p.class)}</span></div>
@@ -375,14 +375,14 @@ function DataTab({ doc, stored, edit }: { doc: DesignerDocument; stored?: DataSo
         </>
       )}
       <section aria-label={t('dataTab.groups')}>
-        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><Rows3 size={12} /> {t('dataTab.groups')}<button aria-label={t('dataTab.editGroups')} title={t('dataTab.editGroups')} className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setGroups(true)}>{t('dataTab.edit')}</button></h3>
+        <h3 className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink-soft"><Rows3 size={12} /> {t('dataTab.groups')}<button aria-label={t('dataTab.editGroups')} title={t('dataTab.editGroups')} className="ml-auto text-xs font-normal normal-case text-accent hover:underline" onClick={() => setGroups(true)}>{t('dataTab.edit')}</button></h3>
         {specsOf(r).map((g, i) => (
           <div key={g.id} className="flex justify-between gap-2" style={{ paddingLeft: i * 8 }}><span className="truncate">{g.name || t('dataTab.noName')}</span><span className="shrink-0 truncate text-xs text-ink-faint">{g.fields.join(', ') || t('dataTab.wholeReport')}</span></div>
         ))}
       </section>
       <GroupEditor doc={doc} open={groups} edit={edit} onClose={() => setGroups(false)} />
       <section aria-label={t('dataTab.functions')}>
-        <h3 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft"><FunctionSquare size={12} /> {t('dataTab.functions')}<button aria-label={t('dataTab.editFunctions')} title={t('dataTab.editFunctions')} className="ml-auto text-[10px] font-normal normal-case text-accent hover:underline" onClick={() => setFunctions(true)}>{t('dataTab.edit')}</button></h3>
+        <h3 className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink-soft"><FunctionSquare size={12} /> {t('dataTab.functions')}<button aria-label={t('dataTab.editFunctions')} title={t('dataTab.editFunctions')} className="ml-auto text-xs font-normal normal-case text-accent hover:underline" onClick={() => setFunctions(true)}>{t('dataTab.edit')}</button></h3>
         {fns.length === 0 && <p className="text-xs text-ink-faint">{t('dataTab.none')}</p>}
         {fns.map((f, i) => (
           <div key={i} className="flex justify-between gap-2"><span className="truncate">{f.name ?? t('dataTab.unnamed')}</span><span className="shrink-0 text-xs text-ink-faint">{short(f.class)}</span></div>

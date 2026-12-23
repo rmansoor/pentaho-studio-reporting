@@ -64,10 +64,10 @@ export function PdiEditor({ doc, sourceId, edit, onClose }: {
       <label className="mb-1 block text-xs font-medium" htmlFor="pdi-file">{t('pdi.transformation')}</label>
       <input id="pdi-file" aria-invalid={!!why} className={cx(field, why && 'border-danger')} value={q.file ?? ''} placeholder="/public/datasets/transformations/sales.ktr"
         onChange={(e) => setQ({ ...q, file: e.target.value })} />
-      <p className={cx('mb-3 mt-1 text-[11px]', why ? 'text-danger' : 'text-ink-faint')}>{why ?? t('pdi.fileHint')}</p>
+      <p className={cx('mb-3 mt-1 text-xs', why ? 'text-danger' : 'text-ink-faint')}>{why ?? t('pdi.fileHint')}</p>
       <label className="mb-1 block text-xs font-medium" htmlFor="pdi-step">{t('pdi.step')}</label>
       <input id="pdi-step" className={field} value={q.step ?? ''} placeholder="Output" onChange={(e) => setQ({ ...q, step: e.target.value })} />
-      <p className="mb-3 mt-1 text-[11px] text-ink-faint">{t('pdi.stepHint')}</p>
+      <p className="mb-3 mt-1 text-xs text-ink-faint">{t('pdi.stepHint')}</p>
 
       <h4 className="mb-1 text-xs font-medium">{t('pdi.arguments')}</h4>
       {args.map((a, i) => (

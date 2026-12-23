@@ -1,7 +1,7 @@
 {
   "name": "studio-reporting-web",
   "private": true,
-  "version": "0.1.0-SNAPSHOT",
+  "version": "0.2.0-SNAPSHOT",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,6 +9,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "check:text-size": "node scripts/check-text-size.mjs src",
     "test:e2e:mock": "playwright test -c playwright.mock.config.ts"
   },
   "dependencies": {
