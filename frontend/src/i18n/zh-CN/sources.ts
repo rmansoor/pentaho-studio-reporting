@@ -95,6 +95,7 @@ export const sources: Shape<typeof en> = {
     otherConnection: '此连接（{name}）需在 Report Designer 中编辑。',
     server: '服务器（JNDI）',
     jndiConnection: 'JNDI 连接',
+    approveConnections: '已批准的数据源…',
     url: 'URL',
     jdbcUrl: 'JDBC URL',
     urlHidden: 'URL 中的机密已隐藏（********）；更改 URL 时需重新输入。',

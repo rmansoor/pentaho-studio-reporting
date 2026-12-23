@@ -8,6 +8,7 @@ import { ApprovedSourceSelect, CantWriteQueries, QueryPanel, sqlParameter } from
 import { fieldsApi, type DataSource, type DesignerDocument, type QueryPreview, type SqlConnection } from './designerApi';
 import type { Op, Edited } from './ops';
 import { sourcesTexts as t } from '../i18n/sources';
+import { SourcesAdminDialog } from '../report/SourceDialog';
 import { DRIVERS, MAX_TEXT, connectionReason, nameReason, newSqlSource, schemeOf, sqlEditOp } from './dataSources';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink disabled:bg-sunken disabled:text-ink-soft';
@@ -35,6 +36,8 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
   const [limit, setLimit] = useState('');
   const [timeout, setTimeoutText] = useState('');
   const [replacing, setReplacing] = useState(false);
+  // CWBA-806: with Quick reports the model picker (and its button) isn't shown, so administrators approve connections here
+  const [approving, setApproving] = useState(false);
   const [result, setResult] = useState<QueryPreview | null>(null);
   const [testing, setTesting] = useState(false);
   useEffect(() => {
@@ -118,6 +121,9 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
               {c.kind === 'jndi' && (
                 <ApprovedSourceSelect label={t('sql.jndiConnection')} what="connections" value={c.name ?? ''} approved={approved} loading={access.isLoading} disabled={readOnly} onChange={(name) => setConn({ name })} />
               )}
+              {c.kind === 'jndi' && access.data?.admin && (
+                <Button size="sm" variant="ghost" className="self-start" onClick={() => setApproving(true)}>{t('sql.approveConnections')}</Button>
+              )}
               {c.kind === 'jdbc' && (
                 <>
                   <label className="flex flex-col gap-1 text-xs text-ink-soft">{t('sql.url')}
@@ -171,6 +177,7 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
             runHint={!src.id.startsWith('d') || connectionChanged ? t('sql.saveToRun') : t('sql.runHint')} />
         </section>
       </div>
+      <SourcesAdminDialog open={approving} onClose={() => setApproving(false)} />
     </Modal>
   );
 }
