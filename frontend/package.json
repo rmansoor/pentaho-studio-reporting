@@ -9,6 +9,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "check:text-size": "node scripts/check-text-size.mjs src",
     "test:e2e:mock": "playwright test -c playwright.mock.config.ts"
   },
   "dependencies": {

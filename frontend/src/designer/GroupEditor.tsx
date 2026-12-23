@@ -65,7 +65,7 @@ export function GroupEditor({ doc, open, edit, onClose }: { doc: DesignerDocumen
               <li key={x.id} role="option" aria-selected={i === sel} onClick={() => setSel(i)} style={{ paddingLeft: 8 + i * 10 }}
                 className={cx('flex cursor-pointer items-center gap-1 rounded py-1 pr-2 text-sm', i === sel ? 'bg-accent-soft font-medium text-accent-strong' : 'hover:bg-sunken')}>
                 <span className="min-w-0 flex-1 truncate">{x.name || t('groups.noName')}</span>
-                <span className="truncate text-[10px] text-ink-faint">{x.fields.join(', ') || t('groups.wholeReport')}</span>
+                <span className="truncate text-xs text-ink-faint">{x.fields.join(', ') || t('groups.wholeReport')}</span>
               </li>
             ))}
           </ul>
@@ -87,7 +87,7 @@ export function GroupEditor({ doc, open, edit, onClose }: { doc: DesignerDocumen
               <ul aria-label={t('groups.groupFields')} className="flex flex-wrap gap-1">
                 {s.fields.length === 0 && <li className="text-xs text-ink-faint">{t('groups.noFields')}</li>}
                 {s.fields.map((f) => (
-                  <li key={f} className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 font-mono text-[11px] text-ink">
+                  <li key={f} className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 font-mono text-xs text-ink">
                     {f}<button aria-label={t('groups.remove', { field: f })} className="text-ink-faint hover:text-danger" onClick={() => set({ fields: s.fields.filter((x) => x !== f) })}><X size={11} /></button>
                   </li>
                 ))}

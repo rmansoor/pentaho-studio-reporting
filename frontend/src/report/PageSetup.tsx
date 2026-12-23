@@ -19,7 +19,7 @@ export function PageSetup({ page, onChange }: { page: ReportPage | undefined; on
   const max = page?.unit === 'in' ? 4 : 100;
   return (
     <fieldset className="mt-3 rounded-lg border border-line p-2">
-      <legend className="px-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('page.legend')}</legend>
+      <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('page.legend')}</legend>
       <div className="grid gap-1">
         <Field label={t('page.paper')}>
           <Select
@@ -42,7 +42,7 @@ export function PageSetup({ page, onChange }: { page: ReportPage | undefined; on
           </div>
           <div className="mt-1 grid grid-cols-4 gap-1">
             {SIDES.map((side) => (
-              <label key={side} className="text-[11px] capitalize text-ink-soft">
+              <label key={side} className="text-xs capitalize text-ink-soft">
                 {t(`page.side.${side}`)}
                 <input
                   type="number"
@@ -62,7 +62,7 @@ export function PageSetup({ page, onChange }: { page: ReportPage | undefined; on
           </div>
         </>
       )}
-      {!page && <p className="mt-1 text-[11px] text-ink-faint">{t('page.defaultNote')}</p>}
+      {!page && <p className="mt-1 text-xs text-ink-faint">{t('page.defaultNote')}</p>}
     </fieldset>
   );
 }

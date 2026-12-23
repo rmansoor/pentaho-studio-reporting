@@ -94,7 +94,7 @@ export function SequenceEditor({ doc, sourceId, edit, onClose }: {
               <label className="text-xs">{t('sequence.columnName')}<input id="seq-label" className={field} value={q.label ?? ''} placeholder={q.column || ''} onChange={(e) => setQ({ ...q, label: e.target.value || null })} /></label>
             </div>
           )}
-          <p className={cx('mt-2 text-[11px]', why ? 'text-danger' : 'text-ink-faint')}>{why ?? t('sequence.hint')}</p>
+          <p className={cx('mt-2 text-xs', why ? 'text-danger' : 'text-ink-faint')}>{why ?? t('sequence.hint')}</p>
         </>
       )}
     </Modal>

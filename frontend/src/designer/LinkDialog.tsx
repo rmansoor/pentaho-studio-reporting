@@ -61,7 +61,7 @@ export function LinkDialog({ el, fields, open, edit, onClose }: { el: DesignerEl
               </table>
               <datalist id="link-fields">{fields.map((f) => <option key={f} value={`[${f}]`} />)}</datalist>
               <div><Button size="sm" variant="ghost" onClick={() => set({ params: [...spec.params, { name: '', value: '' }] })}><Plus size={13} /> {t('link.parameter')}</Button></div>
-              <span className="text-[11px] text-ink-faint">{t('link.valueHint')}</span>
+              <span className="text-xs text-ink-faint">{t('link.valueHint')}</span>
             </div>
           </>
         )}
@@ -70,7 +70,7 @@ export function LinkDialog({ el, fields, open, edit, onClose }: { el: DesignerEl
         )}
         {spec.kind === 'formula' && (
           <label className={label}>{t('link.formula')}<input aria-label={t('link.formulaLabel')} className={cx(input, 'font-mono text-[12px]')} value={spec.formula} placeholder='="https://example.com/?id=" & [ID]' onChange={(e) => set({ formula: e.target.value })} />
-            <span className="text-[11px] text-ink-faint">{t('link.formulaHint')}</span>
+            <span className="text-xs text-ink-faint">{t('link.formulaHint')}</span>
           </label>
         )}
         {spec.kind !== 'none' && (

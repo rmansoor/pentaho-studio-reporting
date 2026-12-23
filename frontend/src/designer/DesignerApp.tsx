@@ -515,7 +515,7 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
           <>
             <Button size="sm" variant="ghost" aria-disabled="true" title={commonTexts('header.saveNeedsCreate')} aria-label={`${t('editor.save')}: ${commonTexts('header.saveNeedsCreate')}`}
               className="cursor-not-allowed opacity-35 hover:bg-transparent"><Save size={15} /> {t('editor.save')}</Button>
-            <span className="whitespace-nowrap rounded-full bg-sunken px-2 py-0.5 text-[11px] font-medium text-ink-soft" title={commonTexts('header.saveNeedsCreate')}>{commonTexts('header.exploreOnly')}</span>
+            <span className="whitespace-nowrap rounded-full bg-sunken px-2 py-0.5 text-xs font-medium text-ink-soft" title={commonTexts('header.saveNeedsCreate')}>{commonTexts('header.exploreOnly')}</span>
           </>
         ) : <Button size="sm" variant="ghost" disabled={!dirty || saving} onClick={() => void save()}><Save size={15} /> {saving ? t('editor.saving') : t('editor.save')}</Button>}
         <Button size="sm" variant="ghost" disabled={!h.canUndo && !updating} onClick={undo} aria-label={t('editor.undo')}><Undo2 size={15} /></Button>
@@ -574,7 +574,7 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
       <DataDialog open={!!askingData} onAnswer={(goOn) => askingData?.(goOn)} />
       <div className={cx('flex min-h-0 flex-1', mode === 'quick' && 'hidden')}>
         <aside aria-label={t('editor.structure')} className={cx('w-72 shrink-0 overflow-auto border-r border-line bg-surface py-2', preview === 'full' && 'hidden')}>
-          {!inner && <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('editor.insert')}</div>}
+          {!inner && <div className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('editor.insert')}</div>}
           {inner ? null : md.error ? <div className="px-3 pb-2 text-xs text-danger">{t('editor.paletteError', { message: (md.error as Error).message })}</div>
             : <Palette types={types} onInsert={(type) => {
               const band = insertTarget(v.report, selected);
@@ -717,7 +717,7 @@ function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocu
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{el.type}</div>
+        <div className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{el.type}</div>
         <div className="font-semibold">{label(el)}</div>
         {exprs > 0 && <div className="text-xs text-ink-soft">{t('details.expressions', { count: exprs })}</div>}
       </div>
@@ -745,7 +745,7 @@ function Details({ doc, el, parent, lock, edit, onDeleted }: { doc: DesignerDocu
       )}
       {el.id === 'r' && (
         <div>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('details.data')}</div>
+          <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('details.data')}</div>
           {(el.dataSources ?? []).map((s, i) => (
             <div key={i} className="mb-1 text-xs"><span className="font-medium">{s.label}</span><span className="text-ink-soft"> · {s.queries.join(', ') || t('details.noQueries')}</span></div>
           ))}

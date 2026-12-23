@@ -112,7 +112,7 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
       <div role="tablist" aria-label={t('sheet.tabs')} className="flex gap-1">
         {(['style', 'attributes', 'expressions'] as const).map((k) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={cx('border-b-2 px-1.5 py-1 text-[11px] font-semibold uppercase tracking-wide', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
+            className={cx('border-b-2 px-1.5 py-1 text-xs font-semibold uppercase tracking-wide', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
             {k === 'style' ? t('sheet.style', { count: all.styles.length }) : k === 'attributes' ? t('sheet.attributes', { count: all.attributes.length }) : t('sheet.formulas', { count: formulas.length })}
           </button>
         ))}
@@ -128,7 +128,7 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
                   <span className="font-medium">{f.label}</span>
                   <button className="text-accent hover:underline disabled:text-ink-faint" disabled={!!locked} onClick={() => setEditing(f)}>{t('sheet.editFormula')}</button>
                 </div>
-                <code className="block truncate text-[11px] text-ink-soft" title={f.formula}>{f.formula}</code>
+                <code className="block truncate text-xs text-ink-soft" title={f.formula}>{f.formula}</code>
               </li>
             ))}
           </ul>
@@ -168,13 +168,13 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
       <div className="flex items-center gap-2">
         <input aria-label={t('sheet.find')} placeholder={t('sheet.find')} value={filter} onChange={(e) => setFilter(e.target.value)}
           className="h-7 min-w-0 flex-1 rounded-md border border-line px-2 text-xs" />
-        <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-soft"><input type="checkbox" checked={expert} onChange={(e) => setExpert(e.target.checked)} /> {t('sheet.expert')}</label>
+        <label className="flex shrink-0 items-center gap-1 text-xs text-ink-soft"><input type="checkbox" checked={expert} onChange={(e) => setExpert(e.target.checked)} /> {t('sheet.expert')}</label>
       </div>
-      {selected.length > 1 && <p className="text-[11px] text-ink-faint">{t('sheet.showingAll', { count: selected.length })}</p>}
-      {locked && <p className="flex gap-1 text-[11px] text-[#7a5300]"><Lock size={12} className="mt-0.5 shrink-0" /> {locked}</p>}
+      {selected.length > 1 && <p className="text-xs text-ink-faint">{t('sheet.showingAll', { count: selected.length })}</p>}
+      {locked && <p className="flex gap-1 text-xs text-[#7a5300]"><Lock size={12} className="mt-0.5 shrink-0" /> {locked}</p>}
       {groups.map(([g, rs]) => (
         <section key={g} aria-label={g}>
-          <button className="flex w-full items-center gap-1 py-0.5 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-soft" aria-expanded={!closed.has(g)}
+          <button className="flex w-full items-center gap-1 py-0.5 text-left text-xs font-semibold uppercase tracking-wide text-ink-soft" aria-expanded={!closed.has(g)}
             onClick={() => setClosed((c) => { const n = new Set(c); if (n.has(g)) n.delete(g); else n.add(g); return n; })}>
             {closed.has(g) ? <ChevronRight size={12} /> : <ChevronDown size={12} />} {g}
           </button>
@@ -275,7 +275,7 @@ function PropertyRow({ row, report, selected, ruled, disabled, onSet, onFormula 
         onClick={() => onFormula(expr?.formula ?? '=', !!expr)}>ƒ</button>
     </div>
     {anyExpr && (
-      <code className="ml-1 block truncate text-[10px] text-accent" title={expr?.formula ?? undefined}>
+      <code className="ml-1 block truncate text-xs text-accent" title={expr?.formula ?? undefined}>
         {expr?.formula ?? (expr ? `${expr.className?.split('.').pop()}` : t('row.different'))}
       </code>
     )}

@@ -105,7 +105,7 @@ export function StylesDialog({ open, doc, md, edit, onClose, readOnly }: {
         )}
       </div>
       {sheet.referenceKept && sheet.reference && (
-        <p className="mb-2 text-[11px] text-ink-soft">
+        <p className="mb-2 text-xs text-ink-soft">
           {t('styles.kept', { path: sheet.reference })}
         </p>
       )}
@@ -164,7 +164,7 @@ function RuleCard({ rule, index, count, rows, readOnly, onChange, onMove, onRemo
           <Button size="sm" variant="ghost" aria-label={t('styles.remove', { n })} onClick={onRemove}><Trash2 size={13} /></Button>
         </>}
       </div>
-      {rule.readOnly && <p className="mt-1 text-[11px] text-ink-soft">{rule.readOnly}</p>}
+      {rule.readOnly && <p className="mt-1 text-xs text-ink-soft">{rule.readOnly}</p>}
       <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_20px] items-center gap-x-2 gap-y-1">
         {set.map((name) => (
           <StyleValue key={name} name={name} row={byName.get(name)} value={rule.styles[name]} readOnly={readOnly}

@@ -62,7 +62,7 @@ function inherited(report: DesignerElement): Map<string, StyleMap> {
 function Box({ band, label, styles, zoom, selection, onSelect, span, dim }: {
   band: DesignerElement | undefined; label: string; styles: Map<string, StyleMap>; zoom: number; selection: string[]; onSelect: (ids: string[]) => void; span?: number; dim?: boolean;
 }) {
-  if (!band) return <td colSpan={span} aria-label={label} title={t('crosstab.saveToSee')} className="min-w-24 border border-line bg-sunken px-2 text-center text-[10px] italic text-ink-faint">{t('crosstab.afterSaving')}</td>;
+  if (!band) return <td colSpan={span} aria-label={label} title={t('crosstab.saveToSee')} className="min-w-24 border border-line bg-sunken px-2 text-center text-xs italic text-ink-faint">{t('crosstab.afterSaving')}</td>;
   const css = cssFor(band, styles.get(band.id) ?? {}, zoom);
   const on = selection.includes(band.id);
   return (

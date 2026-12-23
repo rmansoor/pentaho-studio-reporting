@@ -132,18 +132,18 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
       )}
       <div className="grid grid-cols-[200px_minmax(0,1fr)] gap-4">
         <section aria-label={t('common.queries')} className="flex flex-col gap-1">
-          <h3 className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('common.queries')}
+          <h3 className="flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('common.queries')}
             {!readOnly && <button aria-label={t('common.addQuery')} className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink" onClick={addQuery}><Plus size={13} /></button>}
           </h3>
           <ul role="listbox" aria-label={t('common.queries')}>
             {src.queries.map((name) => (
               <li key={name} role="option" aria-selected={name === active} onClick={() => { setActive(name); setResult(null); }}
                 className={cx('cursor-pointer truncate rounded px-2 py-1 text-sm', name === active ? 'bg-accent-soft font-medium text-accent-strong' : 'hover:bg-sunken')}>
-                {name}{!m.builder[name] && <span className="ml-1 text-[11px] text-ink-faint">MQL</span>}{(m.scripts[name] || m.globalScript) && <span className="ml-1 text-[11px] text-[#7a5300]">{t('common.script')}</span>}
+                {name}{!m.builder[name] && <span className="ml-1 text-xs text-ink-faint">MQL</span>}{(m.scripts[name] || m.globalScript) && <span className="ml-1 text-xs text-[#7a5300]">{t('common.script')}</span>}
               </li>
             ))}
           </ul>
-          <p className="text-[11px] text-ink-faint">{t('common.renameHint')}</p>
+          <p className="text-xs text-ink-faint">{t('common.renameHint')}</p>
         </section>
         <section aria-label={t('common.queryLabel', { name: active })} className="flex min-w-0 flex-col gap-2">
           {scripted && (
@@ -167,13 +167,13 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
                   {model.isLoading && <p className="p-1 text-xs text-ink-faint">{t('mql.loadingModel')}</p>}
                   {(model.data?.categories ?? []).map((c) => (
                     <div key={c.id}>
-                      <div className="px-1 pt-1 text-[11px] font-semibold text-ink-soft">{c.name}</div>
+                      <div className="px-1 pt-1 text-xs font-semibold text-ink-soft">{c.name}</div>
                       {c.columns.map((col) => (
                         <div key={col.id} className="group flex items-center gap-1 rounded px-1 py-0.5 text-xs hover:bg-sunken">
                           <span className="min-w-0 flex-1 truncate" title={col.id}>{col.name}</span>
                           <button aria-label={t('mql.add', { name: col.name })} title={t('mql.addTitle')} disabled={readOnly} className="text-ink-faint hover:text-ink"
                             onClick={() => patch({ columns: [...q.columns, { column: col.id, category: c.id, aggregation: col.defaultAggregation && col.aggregations?.includes(col.defaultAggregation) ? col.defaultAggregation : 'NONE' }] })}><Plus size={12} /></button>
-                          <button aria-label={t('mql.filterOn', { name: col.name })} title={t('mql.filterTitle')} disabled={readOnly} className="text-[10px] text-ink-faint hover:text-ink"
+                          <button aria-label={t('mql.filterOn', { name: col.name })} title={t('mql.filterTitle')} disabled={readOnly} className="text-xs text-ink-faint hover:text-ink"
                             onClick={() => setFilterFor({ column: { ...col, category: c.id }, index: null })}>{t('mql.filter')}</button>
                         </div>
                       ))}
@@ -182,7 +182,7 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
                 </div>
                 <div className="flex min-w-0 flex-col gap-2">
                   <div aria-label={t('mql.columns')}>
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('mql.columns')}</div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('mql.columns')}</div>
                     {!q.columns.length && <p className="text-xs text-ink-faint">{t('mql.noColumns')}</p>}
                     {q.columns.map((c, i) => {
                       const col = byId(c.column);
@@ -203,7 +203,7 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
                     })}
                   </div>
                   <div aria-label={t('mql.filters')}>
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('mql.filters')}</div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('mql.filters')}</div>
                     {!q.filters.length && <p className="text-xs text-ink-faint">{t('mql.noFilters')}</p>}
                     {q.filters.map((f, i) => (
                       <div key={i} className="flex items-center gap-1 py-0.5 text-xs">
@@ -218,7 +218,7 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
                     ))}
                   </div>
                   <div aria-label={t('mql.sorts')}>
-                    <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('mql.sort')}
+                    <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('mql.sort')}
                       <select aria-label={t('mql.addSort')} className={small} value="" disabled={readOnly || !q.columns.length}
                         onChange={(e) => { const c = q.columns[Number(e.target.value)]; if (c) patch({ sorts: [...q.sorts, { column: c.column, category: c.category, aggregation: c.aggregation, dir: 'ASC' }] }); }}>
                         <option value="">{t('mql.addChoice')}</option>
@@ -249,7 +249,7 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
           <QueryRun onRun={() => void test()} running={testing} canRun={mayWrite && !scripted && src.id.startsWith('d')}
             hint={src.id.startsWith('d') ? t('mql.runHint') : t('common.saveToRunNew')} />
           <QueryRows result={result} />
-          {result?.mql && <details className="text-xs"><summary className="cursor-pointer text-ink-soft">{t('mql.built')}</summary><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-sunken p-2 text-[11px]">{result.mql}</pre></details>}
+          {result?.mql && <details className="text-xs"><summary className="cursor-pointer text-ink-soft">{t('mql.built')}</summary><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-sunken p-2 text-xs">{result.mql}</pre></details>}
         </section>
       </div>
       {filterFor && q && (

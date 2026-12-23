@@ -102,8 +102,8 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
       <div className="grid grid-cols-[220px_minmax(0,1fr)] gap-4">
         <section aria-label={t('mdx.connection')} className="flex flex-col gap-2">
           <ApprovedSourceSelect label={t('mdx.catalog')} what="catalogs" value={known ?? m.catalog ?? ''} approved={access.data?.approved.olap ?? []} loading={access.isLoading} disabled={readOnly || (m.family === 'olap4j' && !src.id.startsWith('new'))} onChange={(catalog) => setM({ catalog })} />
-          {m.cubeFile && <span className="text-[11px] text-ink-faint">{t('mdx.schemaFile', { file: m.cubeFile })}</span>}
-          {m.jndi && <span className="text-[11px] text-ink-faint">{t('mdx.connectionName', { name: m.jndi })}</span>}
+          {m.cubeFile && <span className="text-xs text-ink-faint">{t('mdx.schemaFile', { file: m.cubeFile })}</span>}
+          {m.jndi && <span className="text-xs text-ink-faint">{t('mdx.connectionName', { name: m.jndi })}</span>}
           <fieldset className="flex flex-col gap-0.5 text-xs" aria-label={t('mdx.mode')} disabled={readOnly || (m.family === 'olap4j' && !src.id.startsWith('new'))}>
             <legend className="text-ink-soft">{t('mdx.mode')}</legend>
             {(['banded', 'denormalized', 'legacy'] as const).map((md) => (
@@ -111,14 +111,14 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
                 {md === 'banded' ? t('mdx.banded') : md === 'denormalized' ? t('mdx.denormalized') : t('mdx.legacy')}</label>
             ))}
           </fieldset>
-          <h3 className="mt-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-ink-soft">{t('common.queries')}
+          <h3 className="mt-1 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('common.queries')}
             {!readOnly && <button aria-label={t('common.addQuery')} className="rounded p-0.5 text-ink-faint hover:bg-sunken hover:text-ink" onClick={addQuery}><Plus size={13} /></button>}
           </h3>
           <ul role="listbox" aria-label={t('common.queries')}>
             {src.queries.map((q) => (
               <li key={q} role="option" aria-selected={q === active} onClick={() => { setActive(q); setResult(null); }}
                 className={cx('cursor-pointer truncate rounded px-2 py-1 text-sm', q === active ? 'bg-accent-soft font-medium text-accent-strong' : 'hover:bg-sunken')}>
-                {q}{(m.scripts[q] || m.globalScript) && <span className="ml-1 text-[11px] text-[#7a5300]">{t('common.script')}</span>}
+                {q}{(m.scripts[q] || m.globalScript) && <span className="ml-1 text-xs text-[#7a5300]">{t('common.script')}</span>}
               </li>
             ))}
           </ul>
