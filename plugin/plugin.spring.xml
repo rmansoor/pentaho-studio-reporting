@@ -78,6 +78,8 @@
   <bean id="xtable.tableData" class="org.pentaho.studio.reporting.ReportTableProvider" scope="singleton"/>
   <!-- Cross-plugin query contract (CWBA-140): one meta/query request as the endpoint runs it; studio-dashboards batches with it -->
   <bean id="xtable.query" class="org.pentaho.studio.reporting.meta.MetaQueryProvider" scope="singleton"/>
+  <!-- CWBA-804: studio-dashboards' metrics on report models: their formulas checked and worked out (pure functions only) -->
+  <bean id="xtable.formula.query" class="org.pentaho.studio.reporting.prd.MetricFormulaProvider" scope="singleton"/>
   <!-- CWBA-706: a .prpt's Quick settings, for studio-dashboards' server-side report widgets (read access) -->
   <bean id="prpt.query" class="org.pentaho.studio.reporting.designer.QuickTableProvider" scope="singleton"/>
 
