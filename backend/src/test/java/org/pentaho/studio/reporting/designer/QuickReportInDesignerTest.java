@@ -1,5 +1,6 @@
 package org.pentaho.studio.reporting.designer;
 
+import org.pentaho.studio.reporting.prd.FixedClock;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.lowagie.text.pdf.PdfReader;
@@ -38,7 +39,7 @@ class QuickReportInDesignerTest {
 
   static List<String> pdf( MasterReport r ) throws Exception {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
-    PdfReportUtil.createPDF( r, out );
+    PdfReportUtil.createPDF( FixedClock.set( r ), out );
     PdfReader reader = new PdfReader( out.toByteArray() );
     List<String> pages = new ArrayList<>();
     for ( int i = 1; i <= reader.getNumberOfPages(); i++ ) {
@@ -49,14 +50,14 @@ class QuickReportInDesignerTest {
 
   static String csv( MasterReport r ) throws Exception {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
-    CSVReportUtil.createCSV( r, out, "UTF-8" );
+    CSVReportUtil.createCSV( FixedClock.set( r ), out, "UTF-8" );
     return out.toString( StandardCharsets.UTF_8 );
   }
 
   /** The HTML with its styles, so colours, fonts and links count too. */
   static String html( MasterReport r ) throws Exception {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
-    HtmlReportUtil.createStreamHTML( r, out );
+    HtmlReportUtil.createStreamHTML( FixedClock.set( r ), out );
     return out.toString( StandardCharsets.UTF_8 );
   }
 
