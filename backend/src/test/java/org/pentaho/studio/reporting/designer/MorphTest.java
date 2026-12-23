@@ -60,6 +60,30 @@ class MorphTest {
   }
 
   @Test
+  void aTextFieldBecomesANumberFieldKeepingItsField() throws Exception {
+    // CWBA-808: what the designer sends for Morph into > Number field on a text field
+    byte[] blank = BlankReport.create( "Morph" );
+    ObjectNode edited = DocumentSaveTest.doc( blank );
+    ArrayNode kids = (ArrayNode) PaletteInsertTest.details( edited ).withArray( "children" );
+    ObjectNode text = PaletteInsertTest.insert( kids, "text-field", 0 );
+    PaletteInsertTest.core( text ).put( "field", "TOTAL" );
+    text.with( "styles" ).put( "font-size", "12" );
+    byte[] stored = DocumentSave.save( blank, edited );
+
+    ObjectNode doc = DocumentSaveTest.doc( stored );
+    ObjectNode t = (ObjectNode) PaletteInsertTest.details( doc ).get( "children" ).get( 0 );
+    t.put( "type", "number-field" );
+    byte[] saved = DocumentSave.save( stored, doc );
+    MasterReport r = DocumentIO.parse( saved );
+    Element n = r.getItemBand().getElement( 0 );
+    assertEquals( "number-field", n.getElementTypeName() );
+    assertEquals( "TOTAL", n.getAttribute( CORE, "field" ) );
+    assertEquals( 12, n.getStyle().getIntStyleProperty( org.pentaho.reporting.engine.classic.core.style.TextStyleKeys.FONTSIZE, 0 ) );
+    ObjectNode back = (ObjectNode) PaletteInsertTest.details( DocumentSaveTest.doc( saved ) ).get( "children" ).get( 0 );
+    assertEquals( "number-field", back.path( "type" ).asText(), "the designer reads it back as a number field" );
+  }
+
+  @Test
   void onlyBetweenBasicTypes() throws Exception {
     byte[] blank = BlankReport.create( "Morph" );
     ObjectNode edited = DocumentSaveTest.doc( blank );
