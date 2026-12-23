@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookmarkPlus, Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, Lock, Paintbrush, Paperclip, Redo2, Save, Settings2, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
+import { BookmarkPlus, Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, Lock, MoreHorizontal, Paintbrush, Paperclip, Redo2, Save, Settings2, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
 import { Activity, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
-import { Button, ErrorBox, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
+import { Button, ErrorBox, Menu, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
 import { useCanCreateContent } from '@studio/common/lib/permissions';
 import { commonTexts } from '@studio/common/i18n/common';
 import { ApiError } from '@studio/common/lib/api';
@@ -509,7 +509,7 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
           <button aria-label={inner ? t('editor.closeCrosstab') : t('editor.closeSubReport')} className="ml-auto rounded p-1 text-ink-faint hover:bg-sunken" onClick={() => { setFocus(null); setSelection(['r']); }}><X size={14} /></button>
         </nav>
       )}
-      <div className="flex items-center gap-1 border-b border-line bg-surface px-3 py-1">
+      <div className="flex min-w-0 items-center gap-1 whitespace-nowrap border-b border-line bg-surface px-3 py-1">
         {hasQuick(quick) && <ModeSwitch mode={mode} onChange={(m) => void change(m)} />}
         {exploreOnly ? (
           <>
@@ -537,15 +537,19 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
         <ViewSettings settings={settings} onChange={setSettings} />
         <Button size="sm" variant="ghost" onClick={() => setReportProps(true)} disabled={!!v.report.readOnly}><Settings2 size={15} /> {t('editor.reportProperties')}</Button>
         <ReportPropertiesDialog open={reportProps} doc={d} edit={edit} onClose={() => setReportProps(false)} />
-        <Button size="sm" variant="ghost" onClick={() => setFilesOpen(true)} disabled={!!v.report.readOnly}><Paperclip size={15} /> {t('editor.files')}</Button>
         <ResourcesDialog open={filesOpen} doc={d} edit={edit} onClose={() => setFilesOpen(false)} />
-        <Button size="sm" variant="ghost" onClick={() => setTextsOpen(true)}><Languages size={15} /> {t('editor.texts')}</Button>
         <TextsDialog open={textsOpen} doc={d} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setTextsOpen(false)} />
-        <Button size="sm" variant="ghost" onClick={() => setStylesOpen(true)}><Paintbrush size={15} /> {t('editor.styles')}</Button>
         <StylesDialog open={stylesOpen} doc={d} md={md.data} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setStylesOpen(false)} />
-        <Button size="sm" variant="ghost" onClick={() => setAsTemplate(true)}><BookmarkPlus size={15} /> {t('editor.saveTemplate')}</Button>
         <SaveTemplateDialog open={asTemplate} path={d.path} dirty={dirty} onClose={() => setAsTemplate(false)} />
-        <Button size="sm" variant="ghost" onClick={() => setWizard(true)} disabled={!!v.report.readOnly}><WandSparkles size={15} /> {t('editor.wizard')}</Button>
+        {/* Used less often: in More, so the bar fits one line at 1440 px (CWBA-785 R2). */}
+        <Menu trigger={<Button size="sm" variant="ghost" aria-label={t('editor.more')}><MoreHorizontal size={15} /> {t('editor.more')}</Button>} items={[
+          { label: t('editor.files'), icon: <Paperclip size={14} />, disabled: !!v.report.readOnly, onSelect: () => setFilesOpen(true) },
+          { label: t('editor.texts'), icon: <Languages size={14} />, onSelect: () => setTextsOpen(true) },
+          { label: t('editor.styles'), icon: <Paintbrush size={14} />, onSelect: () => setStylesOpen(true) },
+          { label: t('editor.wizard'), icon: <WandSparkles size={14} />, disabled: !!v.report.readOnly, onSelect: () => setWizard(true) },
+          { separator: true },
+          { label: t('editor.saveTemplate'), icon: <BookmarkPlus size={14} />, onSelect: () => setAsTemplate(true) },
+        ]} />
         <WizardDialog open={wizard} doc={d} dirty={dirty} onClose={() => setWizard(false)} onDone={() => {
           setWizard(false);
           for (const k of ['designerFields', 'designerPreview', 'parameterPreview', 'designerLayout']) void queries.invalidateQueries({ queryKey: [k, d.path] });
@@ -555,7 +559,7 @@ function Editor({ initial, onDirty, onReplaced }: { initial: DesignerDocument; o
         <ExportMenu doc={d} />
         <ArrangeMenu api={canvas} report={v.report} md={md.data} edit={edit}
           selected={selection.map((id) => find(v.report, id)).filter((e): e is DesignerElement => !!e && !inner && !e.crosstab && !lockedBy(v.report, e.id) && CONTAINERS.has(parentOf(v.report, e.id)?.type ?? ''))} />
-        <span className="ml-auto flex items-center gap-1 text-xs text-ink-soft"><Lock size={12} aria-hidden="true" /> {t('editor.canvasHint')}</span>
+        <span className="ml-auto hidden min-w-0 items-center gap-1 truncate text-xs text-ink-soft 2xl:flex" title={t('editor.canvasHint')}><Lock size={12} aria-hidden="true" /> <span className="truncate">{t('editor.canvasHint')}</span></span>
         </>}
       </div>
       {mode === 'designer' && !(handMade && editedHere(d)) && quick?.hasSettings && quick.reasons.length > 0 && <EditedBanner key={String(dataChanged(quick))} quick={quick} />}

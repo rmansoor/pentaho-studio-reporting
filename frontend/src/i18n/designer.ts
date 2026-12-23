@@ -55,6 +55,7 @@ export const en = {
     styles: 'Styles…',
     saveTemplate: 'Save as template…',
     wizard: 'Wizard…',
+    more: 'More',
     canvasHint: 'Drag to move or select; shift-click adds to the selection; arrows nudge.',
     structure: 'Structure',
     insert: 'Insert',

@@ -50,6 +50,7 @@ export const designer: Shape<typeof en> = {
     styles: 'Stile…',
     saveTemplate: 'Als Vorlage speichern…',
     wizard: 'Assistent…',
+    more: 'Mehr',
     canvasHint: 'Ziehen zum Verschieben oder Auswählen; Umschalt+Klick erweitert die Auswahl; Pfeiltasten verschieben fein.',
     structure: 'Struktur',
     insert: 'Einfügen',

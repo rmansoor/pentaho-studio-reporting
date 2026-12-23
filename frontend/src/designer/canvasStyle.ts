@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
-import type { DesignerElement, DocValue, ReportField } from './designerApi';
+import type { MetaModel } from '@studio/common/lib/types';
+import type { DataSource, DesignerElement, DocValue, ReportField } from './designerApi';
 
 /**
  * How the band canvas draws an element (RD-1.2): its own styles over the ones it inherits from its bands and the
@@ -106,6 +107,31 @@ export function fieldLabels(fields: ReportField[] | undefined): ReadonlyMap<stri
   return out;
 }
 
+/**
+ * The models a report's Metadata queries read ({domain, model}), from the query builder's form or the MQL itself, so
+ * the canvas can name their fields without running a query (CWBA-785 R2).
+ */
+export function mqlModels(sources: DataSource[] | undefined): { domain: string; model: string }[] {
+  const out = new Map<string, { domain: string; model: string }>();
+  for (const s of sources ?? []) {
+    if (!s.mql) continue;
+    for (const b of Object.values(s.mql.builder ?? {})) if (b?.model) out.set(`${s.mql.domain}/${b.model}`, { domain: s.mql.domain, model: b.model });
+    for (const text of Object.values(s.mql.texts ?? {})) {
+      const m = /<model_id>\s*([^<\s]+)\s*<\/model_id>/.exec(text ?? '');
+      const d = /<domain_id>\s*([^<]+?)\s*<\/domain_id>/.exec(text ?? '')?.[1] ?? s.mql.domain;
+      if (m && d) out.set(`${d}/${m[1]}`, { domain: d, model: m[1] });
+    }
+  }
+  return [...out.values()];
+}
+
+/** Column ids to their names in the models (a column whose name is its id adds nothing). */
+export function modelLabels(models: (MetaModel | undefined)[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of models) for (const c of m?.categories ?? []) for (const col of c.columns) if (col.name && col.name !== col.id) out.set(col.id, col.name);
+  return out;
+}
+
 /** The field an element shows, or undefined. */
 export function fieldOf(el: DesignerElement): string | undefined {
   return FIELD_TYPES.has(el.type) ? str(el.attributes[CORE]?.field) : undefined;
@@ -129,6 +155,8 @@ export function designText(el: DesignerElement, names?: ReadonlyMap<string, stri
     case 'content-field':
       return field === undefined ? '(no field)' : names?.get(field) ?? field;
     case 'message':
+      // "$(BC_PRODUCTS_PRODUCTLINE)" reads as "$(Product Line)"; the message itself is unchanged (CWBA-785 R2)
+      return (str(core.value) ?? '').replace(/\$\(([^)]+)\)/g, (all, id: string) => (names?.has(id) ? `$(${names.get(id)})` : all));
     case 'resource-message':
       return str(core.value) ?? '';
     case 'content':

@@ -38,7 +38,7 @@ export const properties: Shape<typeof en> = {
   },
   row: {
     mixed: '(mixte)',
-    notSet: '(non défini)',
+    notSet: 'Par défaut',
     inherited: 'hérité',
     rule: 'règle {rule}',
     structured: 'structuré',

@@ -8,6 +8,7 @@ import { quickTexts } from './quick';
 import { reportTexts } from './report';
 import { reportEditorsTexts } from './reportEditors';
 import { sourcesTexts } from './sources';
+import { styleNamesTexts } from './styleNames';
 
 /* CWBA-54: every Studio Reporting text in every language, with the English one's placeholders. */
 
@@ -19,6 +20,7 @@ const AREAS = {
   sources: sourcesTexts,
   elements: elementsTexts,
   quick: quickTexts,
+  styleNames: styleNamesTexts,
 };
 const LANGUAGES = ['de', 'es', 'fr', 'zh-CN'];
 // every language file, to check its review mark
@@ -73,7 +75,7 @@ describe('Studio Reporting texts (CWBA-54)', () => {
     resetLanguage('fr-FR');
     expect(quickTexts('rebuildGo')).toBe('Refaire');
     resetLanguage('de-DE');
-    expect(quickTexts('both', { count: 2, list: 'x' })).toBe('2 Bearbeitungen aus dem Designer bleiben, obwohl Quick dasselbe geändert hat: x');
+    expect(quickTexts('both', { count: 2, list: 'x' })).toBe('2 Bearbeitungen aus dem Entwurfsmodus bleiben, obwohl der Schnellmodus dasselbe geändert hat: x');
     expect(reasonText({ code: 'moved', kind: 'column', name: 'Paid %', text: 'x' })).toBe('Verschoben oder in der Größe geändert: die Spalte „Paid %“');
     resetLanguage('zh-CN');
     expect(quickTexts('cancel')).toBe('取消');

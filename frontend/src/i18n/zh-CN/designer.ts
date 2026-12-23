@@ -50,6 +50,7 @@ export const designer: Shape<typeof en> = {
     styles: '样式…',
     saveTemplate: '另存为模板…',
     wizard: '向导…',
+    more: '更多',
     canvasHint: '拖动可移动或选择；Shift+单击可加入选择；方向键可微调。',
     structure: '结构',
     insert: '插入',
