@@ -101,6 +101,7 @@ export const en = {
     otherConnection: 'This connection ({name}) is edited in Report Designer.',
     server: 'Server (JNDI)',
     jndiConnection: 'JNDI connection',
+    approveConnections: 'Approved data sources…',
     url: 'URL',
     jdbcUrl: 'JDBC URL',
     urlHidden: 'Secrets in the URL are hidden (********); changing the URL means typing them again.',

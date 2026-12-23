@@ -95,6 +95,7 @@ export const sources: Shape<typeof en> = {
     otherConnection: 'Cette connexion ({name}) se modifie dans Report Designer.',
     server: 'Serveur (JNDI)',
     jndiConnection: 'Connexion JNDI',
+    approveConnections: 'Sources de données approuvées…',
     url: 'URL',
     jdbcUrl: 'URL JDBC',
     urlHidden: 'Les secrets de l’URL sont masqués (********) ; si vous modifiez l’URL, saisissez-les à nouveau.',
