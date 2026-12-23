@@ -23,6 +23,7 @@ import java.util.function.Supplier;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** CWBA-383, New › Report: a Quick report saved as a .prpt from its settings alone, made the way a Quick change is. */
@@ -101,6 +102,21 @@ class QuickNewReportTest {
     assertTrue( DocumentReader.read( report, Locale.US ).at( "/report/children" ).size() > 0 );
     // the same report a Quick change makes from these settings
     assertArrayEquals( QuickBase.fresh( settings() ), written );
+  }
+
+  @Test
+  void withoutCreateContentNothingIsWritten() throws Exception {
+    // CWBA-783: refused with a plain 403 before the repository is asked
+    java.util.function.BooleanSupplier was = DesignerResource.mayCreate;
+    DesignerResource.mayCreate = () -> false;
+    try {
+      Answer a = QuickResource.created( request( settings() ) );
+      assertEquals( 403, a.status() );
+      assertEquals( DesignerResource.NEEDS_CREATE, a.body().path( "error" ).asText() );
+      assertNull( written );
+    } finally {
+      DesignerResource.mayCreate = was;
+    }
   }
 
   @Test
