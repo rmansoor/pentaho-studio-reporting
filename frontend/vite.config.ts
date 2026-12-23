@@ -24,5 +24,5 @@ export default defineConfig({
     // `npm run dev` proxies the Pentaho APIs; log in at http://localhost:5173/pentaho/Login first.
     proxy: { '/pentaho': { target, changeOrigin: true } },
   },
-  test: { environment: 'jsdom' },
+  test: { environment: 'jsdom', exclude: ['e2e/**', 'node_modules/**', 'dist/**'] },
 });
