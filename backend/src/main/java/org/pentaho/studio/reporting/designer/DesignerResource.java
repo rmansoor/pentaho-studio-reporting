@@ -69,7 +69,7 @@ public class DesignerResource {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
     }
     String user = currentUser();
-    Semaphore slots = OpenLimit.acquire( user );
+    Semaphore slots = OpenLimit.acquireRead( user );
     if ( slots == null ) {
       return Json.error( 429, OpenLimit.busyMessage() );
     }
