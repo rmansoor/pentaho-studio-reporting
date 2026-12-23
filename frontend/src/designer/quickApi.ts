@@ -9,7 +9,8 @@ export const quickApi = {
   /** Are Quick settings in .prpt files on? */
   enabled: () => sendJson<{ enabled: boolean }>('GET', `${DESIGNER_API}/quick/enabled`),
   /** New › Report, "Quick report": a new .prpt at `path`, made from the settings; nothing else is in it yet. */
-  create: (path: string, settings: ReportSpec) => sendJson<{ path: string }>('POST', `${DESIGNER_API}/quick/new`, { path, settings: withExec(settings) }),
+  /** A path makes the file there; without one (CWBA-832) the report starts as the author's unsaved draft. */
+  create: (path: string | null, settings: ReportSpec) => sendJson<{ path: string; draft?: boolean }>('POST', `${DESIGNER_API}/quick/new`, path ? { path, settings: withExec(settings) } : { settings: withExec(settings) }),
   settings: (path: string, signal?: AbortSignal) =>
     sendJson<{ settings: ReportSpec; fileVersion: string | null; lastModified: number }>('GET', `${DESIGNER_API}/quick/settings?path=${encodeURIComponent(path)}`, undefined, signal),
   apply: ({ document: d, settings, rebuilt }: QuickState, change: ReportSpec, signal?: AbortSignal) =>
