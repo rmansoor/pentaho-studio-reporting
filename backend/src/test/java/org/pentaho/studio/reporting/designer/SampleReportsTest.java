@@ -78,6 +78,19 @@ class SampleReportsTest {
     return n[ 0 ];
   }
 
+  /** The data sources of a report, inside the compound source the designer wraps them in. */
+  static List<DataFactory> factories( DataFactory f ) {
+    List<DataFactory> all = new ArrayList<>();
+    if ( f instanceof CompoundDataFactory c ) {
+      for ( int i = 0; i < c.size(); i++ ) {
+        all.addAll( factories( c.getReference( i ) ) );
+      }
+    } else if ( f != null ) {
+      all.add( f );
+    }
+    return all;
+  }
+
   static List<String> queryNames( DataFactory f ) {
     List<String> names = new ArrayList<>( Arrays.asList( f.getQueryNames() ) );
     if ( f instanceof CompoundDataFactory c ) {
@@ -95,9 +108,12 @@ class SampleReportsTest {
 
     // Data: a Metadata (MQL) source on the dataset's own model, and the report's query is one of its queries.
     String domain = f.getParentFile().getName().equals( "Meridian Health" ) ? "healthcare.xmi" : "saas.xmi";
-    String ds = new String( Files.readAllBytes( f.toPath() ), java.nio.charset.StandardCharsets.ISO_8859_1 );
-    assertTrue( ds.contains( "pmd-datasource" ) && ds.contains( domain ), "a Metadata source on " + domain );
-    assertNotNull( r.getDataFactory() );
+    List<String> sources = new ArrayList<>();
+    for ( DataFactory d : factories( r.getDataFactory() ) ) {
+      sources.add( d.getClass().getSimpleName().equals( "PmdDataFactory" )
+        ? "Metadata " + d.getClass().getMethod( "getDomainId" ).invoke( d ) : d.getClass().getSimpleName() );
+    }
+    assertTrue( sources.contains( "Metadata " + domain ), "a Metadata source on " + domain + " among " + sources );
     assertTrue( queryNames( r.getDataFactory() ).contains( r.getQuery() ),
       "query '" + r.getQuery() + "' among " + queryNames( r.getDataFactory() ) );
 
