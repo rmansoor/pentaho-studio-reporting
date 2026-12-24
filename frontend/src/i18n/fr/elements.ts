@@ -32,6 +32,10 @@ export const elements: Shape<typeof en> = {
     chooseFields: 'Choisissez les champs de départ ; vous pourrez ajouter, grouper et trier dans Quick.',
     blankNote: 'Les requêtes SQL, cubes et tables saisies s’ajoutent dans l’onglet Données de Designer.',
     saveTitle: 'Enregistrer le nouveau rapport',
+    replaceTitle: 'Remplacer le rapport ?',
+    exists: 'Un rapport nommé {name} existe déjà. Le remplacer ?',
+    otherName: 'Choisir un autre nom',
+    replace: 'Le remplacer',
     query: 'Requête',
   },
   wizard: {

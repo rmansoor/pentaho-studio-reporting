@@ -1169,7 +1169,8 @@ and PDF.
 - **Save** (Ctrl+S) saves the report over its file, as you. If someone else saved it since you opened it, the save is
   refused; reopen the report to see their changes.
 - **A new report** is a draft until its first save, which asks for a folder and a name (**Home** and **Public** are
-  shortcuts). **If a file with that name is already in the folder, it is replaced**, so choose a new name. Drafts are
+  shortcuts). If a report with that name is already in the folder, the designer asks **Replace the report?**:
+  **Replace it**, or **Choose another name**. Drafts are
   kept in a hidden folder in your home folder; up to 20, and a draft left for 7 days is deleted.
 - **Unsaved changes** are marked by a dot on the tab. Closing the tab asks first, and so does the browser when you leave
   the page.

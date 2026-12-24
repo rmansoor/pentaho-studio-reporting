@@ -37,6 +37,10 @@ export const en = {
     chooseFields: 'Choose the fields to start with; you can add, group and sort in Quick.',
     blankNote: 'SQL queries, cubes and typed-in tables are added in Designer’s Data tab.',
     saveTitle: 'Save the new report',
+    replaceTitle: 'Replace the report?',
+    exists: 'A report named {name} is already there. Replace it?',
+    otherName: 'Choose another name',
+    replace: 'Replace it',
     query: 'Query',
   },
   wizard: {
