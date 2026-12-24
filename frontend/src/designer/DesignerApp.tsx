@@ -39,7 +39,7 @@ import { QuickFunctionDialog } from './QuickFunctionDialog';
 import { ExportMenu } from './ExportMenu';
 import { LinkDialog } from './LinkDialog';
 import { linkOf } from './links';
-import { DataDialog, EditedBanner, HandEditBanner, LimitedBanner, LostDialog, ModeSwitch, RebuildDialog } from './ModeSwitch';
+import { DataDialog, EditedBanner, HandEditBanner, LimitedBanner, LostDialog, ModeSwitch, QuickReadOnlyBanner, RebuildDialog } from './ModeSwitch';
 import { quickTexts } from '../i18n/quick';
 import { dataChanged, hasQuick, reasonText, startMode, type EditorMode } from './quickMode';
 import type { QuickAnswer, QuickEdit } from './quickChanges';
@@ -375,7 +375,7 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
     if (a.both.length) toast(quickTexts('both', { count: a.both.length, list: a.both.map((x) => reasonText(x)).join('; ') }));
     return now;
   };
-  const { changes, error: quickError, stateOf } = useQuickChanges({
+  const { changes, error: quickError, stateOf, mayChange: quickMayChange } = useQuickChanges({
     doc: d, wanted: mode === 'quick', onApplied: applied,
     onRefused: (e) => toast(quickTexts('refused', { message: e.message }), 'error'),
     confirm: (lost) => new Promise<boolean>((r) => setAsking({ lost, answer: (goOn) => { setAsking(null); r(goOn); } })),
@@ -634,6 +634,8 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
       {mode === 'quick' && quick?.mode === 'designer' && <LimitedBanner onDesigner={() => void change('designer')} onRebuild={() => void rebuild()} />}
       {mode === 'quick' && (preview !== 'off' ? <ReportPreview doc={d} full onFull={() => setPreview('off')} onClose={() => setPreview('off')} />
         : quickError ? <div className="p-6"><ErrorBox error={quickError} /></div>
+          // CWBA-903: read-only, the report as saved, as the viewer runs it
+          : !quickMayChange ? <><QuickReadOnlyBanner /><ReportPreview doc={d} full /></>
           : !changes ? <div className="flex flex-1 items-center justify-center"><Spinner label={quickTexts('loading')} /></div>
             : <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Spinner label={quickTexts('loading')} /></div>}><QuickEditor changes={changes} limited={quick?.mode === 'designer'} /></Suspense>)}
       <LostDialog lost={asking?.lost ?? null} onAnswer={(goOn) => asking?.answer(goOn)} />

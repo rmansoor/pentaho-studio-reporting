@@ -46,5 +46,7 @@ export function useQuickChanges({ doc, wanted, onApplied, onRefused, confirm }: 
     } else if (!c.saving && c.state.document !== doc) c.reset(now); // during a save, release() takes the saved state
   }, [doc, read.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { changes: changes.current, error: read.error, stateOf };
+  // CWBA-903: a user who may read the report but not change it sees it read-only (a report already holding Quick
+  // changes was changed by this user, who may)
+  return { changes: changes.current, error: read.error, stateOf, mayChange: doc.quickState ? true : read.data?.mayChange !== false };
 }

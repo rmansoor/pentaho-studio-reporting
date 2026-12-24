@@ -20,6 +20,7 @@ export const en = {
   gone: 'Quick isn’t available for this report.',
   inQuick: 'You see Quick’s own layout here; Preview shows the report as it is. For new fields or groups, use Designer.',
   limited: 'This layout was edited by hand. Here you can change fields, filters, parameters, sorting and formats. For everything else, use Designer.',
+  readOnly: 'You can read this report but not change it. It is shown as it is saved.',
   openDesigner: 'Open Designer',
   rebuild: 'Rebuild the layout…',
   nowEdited: 'The layout is now edited by hand.',

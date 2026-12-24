@@ -89,8 +89,10 @@ class QuickResourceTest {
     assertEquals( "7", a.body().path( "fileVersion" ).asText() );
     assertEquals( QuickReports.ALL.get( "grouped" ).get( "columns" ), a.body().at( "/settings/columns" ) );
     assertFalse( a.body().get( "settings" ).has( "exec" ) );
+    assertTrue( a.body().path( "mayChange" ).asBoolean( false ) );
     assertEquals( 404, QuickResource.settingsOf( "/home/suzy/None.prpt" ).status() );
     assertEquals( 400, QuickResource.settingsOf( "/home/suzy/Sales.xtable" ).status() );
+    // no access at all (this fake grants every permission or none)
     mayChange = false;
     assertEquals( 403, QuickResource.settingsOf( PATH ).status() );
   }

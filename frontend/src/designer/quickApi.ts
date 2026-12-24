@@ -11,8 +11,9 @@ export const quickApi = {
   /** New › Report, "Quick report": a new .prpt at `path`, made from the settings; nothing else is in it yet. */
   /** A path makes the file there; without one (CWBA-832) the report starts as the author's unsaved draft. */
   create: (path: string | null, settings: ReportSpec) => sendJson<{ path: string; draft?: boolean }>('POST', `${DESIGNER_API}/quick/new`, path ? { path, settings: withExec(settings) } : { settings: withExec(settings) }),
+  /** `mayChange` false (CWBA-903): the user may read the report but not change it; Quick shows it read-only. */
   settings: (path: string, signal?: AbortSignal) =>
-    sendJson<{ settings: ReportSpec; fileVersion: string | null; lastModified: number }>('GET', `${DESIGNER_API}/quick/settings?path=${encodeURIComponent(path)}`, undefined, signal),
+    sendJson<{ settings: ReportSpec; fileVersion: string | null; lastModified: number; mayChange?: boolean }>('GET', `${DESIGNER_API}/quick/settings?path=${encodeURIComponent(path)}`, undefined, signal),
   apply: ({ document: d, settings, rebuilt }: QuickState, change: ReportSpec, signal?: AbortSignal) =>
     sendJson<QuickAnswer>('POST', `${DESIGNER_API}/quick/apply`, {
       path: d.path, fileVersion: d.fileVersion, lastModified: d.lastModified, document: sendable(d), ...quickPart({ settings, rebuilt }), change: withExec(change),
