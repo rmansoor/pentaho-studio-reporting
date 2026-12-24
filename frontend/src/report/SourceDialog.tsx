@@ -123,7 +123,7 @@ export function SourcesAdminDialog({ open, onClose }: { open: boolean; onClose: 
       </div>
       {info.data?.candidates && (['sql', 'olap'] as const).map((type) => (
         <div key={type} className="mb-3">
-          <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-soft">{type === 'sql' ? t('sources.sql') : t('sources.olap')}</span>
+          <span className="mb-1 block text-xs font-medium text-ink-soft">{type === 'sql' ? t('sources.sql') : t('sources.olap')}</span>
           {info.data!.candidates![type].map((n) => (
             <label key={n} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={list[type].some((x) => x.name === n)} onChange={() => toggle(type, n)} />{n}</label>
           ))}

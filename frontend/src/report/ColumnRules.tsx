@@ -28,7 +28,7 @@ export function ColumnRules({ col, spec, lines, onChange }: { col: ReportColumn;
   const sample = useMemo(() => (open ? columnSample(spec, lines, col) : null), [open, spec, lines, col]);
   return (
     <div className="my-3">
-      <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-soft">{t('rules.heading')}</span>
+      <span className="mb-1 block text-xs font-medium text-ink-soft">{t('rules.heading')}</span>
       <p className="mb-1 text-xs text-ink-soft">{rulesSummary(col.rules)}</p>
       <Button size="sm" onClick={() => setOpen(true)}>{col.rules?.length ? t('rules.edit') : t('rules.add')}</Button>
       <RulesDialog open={open} title={t('rules.title', { column: col.caption })} rules={col.rules ?? []} scopes={[{ value: '', label: scope }]} scope="" sample={sample}
