@@ -112,7 +112,7 @@ export function PropertySheet({ md, report, selected, edit, locked, path, fileVe
       <div role="tablist" aria-label={t('sheet.tabs')} className="flex gap-1">
         {(['style', 'attributes', 'expressions'] as const).map((k) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={cx('border-b-2 px-1.5 py-1 text-xs font-semibold uppercase tracking-wide', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
+            className={cx('border-b-2 px-1.5 py-1 text-xs font-semibold', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
             {k === 'style' ? t('sheet.style', { count: all.styles.length }) : k === 'attributes' ? t('sheet.attributes', { count: all.attributes.length }) : t('sheet.formulas', { count: formulas.length })}
           </button>
         ))}

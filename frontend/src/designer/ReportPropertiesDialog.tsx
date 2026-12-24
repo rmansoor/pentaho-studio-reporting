@@ -79,7 +79,7 @@ export function ReportPropertiesDialog({ open, doc, edit, onClose }: {
       <div role="tablist" aria-label={t('report.title')} className="mb-3 flex gap-1 border-b border-line">
         {(['general', 'output', 'page'] as const).map((k) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={cx('-mb-px border-b-2 px-2 py-1 text-xs font-semibold uppercase tracking-wide', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
+            className={cx('-mb-px border-b-2 px-2 py-1 text-xs font-semibold', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
             {t(`report.${k}`)}
           </button>
         ))}

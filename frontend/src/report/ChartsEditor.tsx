@@ -23,7 +23,7 @@ export function ChartsEditor({ spec, onChange }: { spec: ReportSpec; onChange: (
   const set = (list: ReportChart[]) => onChange(list.length ? list : undefined);
   return (
     <div className="mt-3">
-      <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-soft">{t('charts.heading')}</span>
+      <span className="mb-1 block text-xs font-medium text-ink-soft">{t('charts.heading')}</span>
       {charts.map((c) => (
         <div key={c.id} className="mb-1 flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs" data-testid="chart-item">
           <BarChart3 size={13} className="shrink-0 text-ink-soft" />

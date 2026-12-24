@@ -69,7 +69,7 @@ export function StructurePanel({ doc, stored, selection, onSelect, edit, actions
       <div role="tablist" aria-label={t('editor.structure')} className="flex gap-1 px-3 pb-1">
         {tabs.map((k) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={cx('flex items-center gap-1 border-b-2 px-1.5 py-1 text-xs font-semibold uppercase tracking-wide', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
+            className={cx('flex items-center gap-1 border-b-2 px-1.5 py-1 text-xs font-semibold', tab === k ? 'border-accent text-ink' : 'border-transparent text-ink-soft hover:text-ink')}>
             {k === 'report' ? <ListTree size={12} /> : k === 'data' ? <Database size={12} /> : <ListChecks size={12} />} {t(`structure.${k}`)}
           </button>
         ))}

@@ -32,6 +32,7 @@ import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Divider, Empty, ErrorBox, Field, IconButton, Menu, Modal, PointMenu, Pop, Select, Spinner, Toggle, cx, inputCls, toast, type MenuItem } from '@studio/common/components/ui';
 import { metaApi, pluginApi, postJson, sourcesApi } from '@studio/common/lib/api';
 import { modelFromAddress, readableModel } from './newOnModel';
+import { usefulDescription } from '@studio/common/lib/dataPicker';
 import { safeName } from '@studio/common/lib/export';
 import { ScheduleDialog } from '@studio/common/components/ScheduleDialog';
 import { uid } from '@studio/common/lib/history';
@@ -138,18 +139,29 @@ function ModelPicker({ onPick, onSource, openOnLoad }: { onPick: (m: ModelRef) =
         {models.error && <ErrorBox error={models.error} />}
         <div className="grid gap-2 sm:grid-cols-2">
           {models.data?.map((m) => (
-            <button key={`${m.domain}/${m.model}`} onClick={() => onPick(m)} className="flex items-start gap-3 rounded-xl border border-line bg-surface p-4 text-left shadow-sm transition hover:border-accent hover:shadow-md">
-              <Database size={20} className="mt-0.5 shrink-0 text-ok" />
-              <span className="min-w-0">
-                <span className="block truncate font-medium text-ink">{m.name}</span>
-                <span className="block truncate text-xs text-ink-soft">{m.description || m.domain}</span>
-              </span>
-            </button>
+            <ModelCard key={`${m.domain}/${m.model}`} model={m} onPick={() => onPick(m)} />
           ))}
         </div>
         {models.data?.length === 0 && <p className="text-ink-soft">{t('picker.none')}</p>}
       </div>
     </div>
+  );
+}
+
+/**
+ * A model to start from. An empty description stays empty: no domain file name or generated id in its place, and
+ * the full description on hover when it is too long for one line (usability review D4, R4).
+ */
+export function ModelCard({ model: m, onPick }: { model: ModelRef; onPick: () => void }) {
+  const description = usefulDescription(m.description, m.name, m.model, m.domain);
+  return (
+    <button onClick={onPick} title={description ? `${m.name}\n${description}` : m.name} className="flex items-start gap-3 rounded-xl border border-line bg-surface p-4 text-left shadow-sm transition hover:border-accent hover:shadow-md">
+      <Database size={20} className="mt-0.5 shrink-0 text-ok" />
+      <span className="min-w-0">
+        <span className="block truncate font-medium text-ink">{m.name}</span>
+        {description && <span className="block truncate text-xs text-ink-soft">{description}</span>}
+      </span>
+    </button>
   );
 }
 
@@ -172,7 +184,7 @@ function FieldItem({ col, onAdd, menu }: { col: MetaColumn; onAdd: () => void; m
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `f:${col.id}`, data: { kind: 'field', col } satisfies DragData });
   return (
     <div className={cx('group flex items-center rounded-md hover:bg-sunken', isDragging && 'opacity-40')}>
-      <div ref={setNodeRef} {...attributes} {...listeners} role="button" onDoubleClick={onAdd} title={col.description || t('field.dragHint')} className="min-w-0 flex-1 cursor-grab truncate px-2 py-1 text-[13px]">
+      <div ref={setNodeRef} {...attributes} {...listeners} role="button" onDoubleClick={onAdd} title={usefulDescription(col.description, col.name, col.id) ?? t('field.dragHint')} className="min-w-0 flex-1 cursor-grab truncate px-2 py-1 text-[13px]">
         <span className={cx('mr-1.5 inline-block w-4 text-center font-mono text-xs', isNumeric(col.dataType) ? 'text-accent' : col.dataType === 'DATE' ? 'text-[#b38600]' : 'text-ink-faint')}>
           {isNumeric(col.dataType) ? '#' : col.dataType === 'DATE' ? '◷' : 'A'}
         </span>
@@ -515,8 +527,8 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
                         {spec.groups.map((g, i) => (
                           <span key={g.id} className="chip chip-level h-7 text-xs">
                             {i + 1}. {g.caption}
-                            <button className="text-ink-soft" title={t('canvas.toggleSort')} onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, sort: x.sort === 'ASC' ? 'DESC' : 'ASC' } : x)) }))}>{g.sort === 'ASC' ? '↑' : '↓'}</button>
-                            <button className={cx('text-xs', g.showSummary ? 'text-accent' : 'text-ink-faint')} title={t('canvas.groupTotals')} onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, showSummary: !x.showSummary } : x)) }))}>Σ</button>
+                            <button className="text-ink-soft" aria-label={t(g.sort === 'ASC' ? 'canvas.sortedAsc' : 'canvas.sortedDesc', { name: g.caption })} title={t('canvas.toggleSort')} onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, sort: x.sort === 'ASC' ? 'DESC' : 'ASC' } : x)) }))}>{g.sort === 'ASC' ? '↑' : '↓'}</button>
+                            <button className={cx('text-xs', g.showSummary ? 'text-accent' : 'text-ink-faint')} aria-label={t('canvas.totalsFor', { name: g.caption })} aria-pressed={!!g.showSummary} title={t('canvas.groupTotals')} onClick={() => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, showSummary: !x.showSummary } : x)) }))}>Σ</button>
                             <GroupOptions spec={spec} group={g} onPatch={(p) => set((s) => ({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, ...p } : x)) }))} />
                             <button aria-label={t('canvas.removeGroup', { name: g.caption })} onClick={() => set((s) => {
                               // charts of this group go with it; charts of inner groups move up a level (CWBA-98)
@@ -785,7 +797,7 @@ function FormatPanel({ col, onPatch, others, spec, lines }: { lines?: ReportLine
   return (
     <div className="overflow-auto p-3">
       <Field label={t('format.header')}><input className={inputCls} value={col.caption} onChange={(e) => onPatch({ caption: e.target.value })} /></Field>
-      <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-soft">{t('format.text')}</span>
+      <span className="mb-1 block text-xs font-medium text-ink-soft">{t('format.text')}</span>
       <div className="mb-3 flex flex-wrap gap-1">
         <IconButton label={t('format.bold')} active={!!st.bold} onClick={() => style({ bold: !st.bold })}><Bold size={15} /></IconButton>
         <IconButton label={t('format.italic')} active={!!st.italic} onClick={() => style({ italic: !st.italic })}><Italic size={15} /></IconButton>
