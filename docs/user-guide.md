@@ -1,8 +1,17 @@
 # Studio Report: user guide
 
-Studio Report replaces Interactive Reports. You build table reports by dragging a reporting model's fields into
-columns, groups and filters, then save the result as a report (`.xtable` file). You can view it, print it through
-the Pentaho Reporting engine, export it, schedule it, or put it on a dashboard.
+Studio Report is Helix's reporting tool. It makes pixel-perfect reports that you can view in the browser, print, export
+to PDF, Excel and other formats, schedule, and put on a dashboard. It has two ways of working on a report:
+
+- **Quick**: choose fields, and get a finished table with groups, totals, prompts and formatting. No layout work.
+- **Designer** (the web Report Designer): place every text, field, chart and picture yourself on a banded page, as in the
+  desktop Report Designer. For forms, letters, invoices and any layout Quick can't make.
+
+Both work on the same file, a Report Designer report (`.prpt`), and you can switch between them. Older Quick reports
+(`.xtable` files) still open and run; see [Older Quick reports (.xtable)](#older-quick-reports-xtable).
+
+This page describes every screen, option and message. For a hands-on start, the
+[illustrated guide](report-designer-guide.md) builds seven reports step by step, with screenshots.
 
 The other Studio tools have their own guides:
 
@@ -10,105 +19,321 @@ The other Studio tools have their own guides:
 | --- | --- | --- |
 | Data access | Connections and datasets, which become reporting models | `data-access/docs/user-guide.md` |
 | Studio Analysis | Charts and pivot tables on a cube (`.xview`) | `pentaho-analytics-studio/docs/user-guide.md` |
-| Studio Report | Table reports on a reporting model (`.xtable`) | this page |
+| Studio Report | Reports (`.prpt`, and older `.xtable`) | this page |
 | Studio Dashboard | Dashboards built from analyses and reports (`.xboard`) | `pentaho-studio-dashboards/docs/user-guide.md` |
+
+**Contents**
+
+- [Who can do what](#who-can-do-what)
+- [Starting a report](#starting-a-report)
+- [Quick reports](#quick-reports)
+- [The web Report Designer](#the-web-report-designer)
+- [Data sources](#data-sources)
+- [Parameters](#parameters)
+- [Groups](#groups), [Functions and formulas](#functions-and-formulas)
+- [Crosstabs](#crosstabs), [Charts](#charts), [Barcodes, sparklines and survey scales](#barcodes-sparklines-and-survey-scales)
+- [Sub-reports](#sub-reports), [Tables of contents and indexes](#tables-of-contents-and-indexes)
+- [Images](#images), [Report files](#report-files), [Texts in other languages](#texts-in-other-languages), [Styles](#styles)
+- [Templates and the report wizard](#templates-and-the-report-wizard), [Checking a report](#checking-a-report)
+- [Page setup and report properties](#page-setup-and-report-properties)
+- [Previewing](#previewing), [Exporting](#exporting), [Saving](#saving)
+- [Publishing, opening and sharing](#publishing-opening-and-sharing)
+- [Scheduling](#scheduling) (and [bursting](#bursting))
+- [Reports on dashboards](#reports-on-dashboards)
+- [The example reports](#the-example-reports)
+- [Older Quick reports (.xtable)](#older-quick-reports-xtable)
+- [Messages and what to do](#messages-and-what-to-do)
+- [For administrators](#for-administrators)
+- [Limits, tips and questions](#limits-tips-and-questions)
+
+## Who can do what
+
+Everything in Studio Report runs as you: you see only the folders, files, data models and rows your permissions allow.
+On top of that, four permissions decide what you can do. Administrators give them to roles in the console, under
+**Administration › Users & Roles**; administrator roles have them all.
+
+| To do this | You need |
+| --- | --- |
+| Open and run a report, and use its prompts | **Read** on the file, and access to its data (the data model, or the approved connection or catalog) |
+| Open a report in the web Report Designer and explore it | **Read** on the file. Without the next permission the designer shows **Explore only**, and **Save** is greyed out |
+| Make, change and save reports, start from a template, run the wizard, import Interactive Reports | **Create Content**, and **Write** on the folder you save in |
+| Preview or export a report with unsaved changes | **Write** on the report (the preview follows the rules of saving) |
+| Change a report in Quick mode | **Write** on the report |
+| Write or change queries: SQL, MDX, MQL typed as text, **Run query** on a query you wrote, **Report on a query…** | **Write Report Queries**. Without it, queries are shown read-only and the report's saved queries still run |
+| Add or change a PDI (transformation) data source | Administrator |
+| Add or change a scriptable data source | Administrator, and scripting allowed on the server |
+| Approve the connections and catalogs reports may query (**Approved data sources…**) | Administrator |
+| Convert all Quick reports in a folder, and remove the originals | Administrator; also the right to change each report, its folder and its permissions |
+| Save as template | **Write** on the templates folder |
+| Schedule a report, or run it in the background | The console's schedule permission; **Allow scheduling** must be on for the file |
+| Share a report (change who has access) | **Manage** on the file |
+
+Data models list only the models you may read. A model you can't use, or a field hidden from you by its model, gives a
+message that names it and asks you to see an administrator. On a cube with roles, the roles you have decide which members
+you see; with none of its roles, the report doesn't run for you.
 
 ## Starting a report
 
-There are three ways to start:
-- In the Helix console (`/pentaho/console`), choose **New → Studio Report**.
-- In the classic user console, choose **File → New → Studio Report**.
-- Open an existing `.xtable` file from **Files**.
+In the Helix console choose **New › Report**, or the **Report** card under **Create** on the Home page. The **New report**
+dialog asks how to start. You can switch between Quick and Designer later.
 
-A new report asks which reporting model to use. Reporting models come from datasets and from Pentaho Metadata
-domains that you have permission to see.
+- **Quick report**: choose fields and get a finished table with groups and totals.
+  1. Under **Data**, choose a dataset or data model. With **Write Report Queries** you can instead choose **Report on a
+     query (approved SQL or OLAP source)…**.
+  2. Under **Fields**, tick the fields to start with (at least one). You can add, group and sort in Quick.
+  3. The report opens in Quick. This choice is greyed out when an administrator has turned Quick reports in `.prpt`
+     files off.
+- **Blank canvas**: place texts, fields, charts and images yourself. Good for forms, letters and special layouts.
+  Choose a data model, or **No data yet**. SQL queries, cubes and typed-in tables are added later in Designer's Data tab.
+- **From a template**: start from a finished look: Report Designer's four templates (Cobalt, Jade, Maple and Nickel), or
+  your organisation's (see [Templates and the report wizard](#templates-and-the-report-wizard)). The report starts with
+  the template's sample query; change the data in Designer's Data tab.
 
-![The New menu in the Helix console](images/console-new-menu.png)
+![The New report dialog](images/designer-guide/01-01-new-report.jpg)
 
-## The editor
+A new report is an unsaved draft. Its tab says **New report (not saved)** until the first **Save**, which asks for a name
+and a folder. See [Saving](#saving).
 
-![Editing a report: total and quantity by product line](images/report-edit.png)
+To change an existing report, open it from **Files** (the row's menu, **Edit**, opens it in the web designer), or use
+**Open** in the designer, which lists `.prpt` files.
 
-The left panel has three tabs:
+## Quick reports
 
-- **Data** lists the model's fields by category. Text fields are marked **A**, numbers **#** and dates with a clock.
-  **Find a field** searches them, and **Add calculated column** adds a column from a formula.
-- **Format** styles the report: fonts, colors, alignment, number and date formats, and conditional rules (for
-  example negatives in red, a color scale, or the top 10% in bold).
-- **General** sets the title and subtitle, the **Template** (Clean, Banded, Compact or Corporate), the row limit,
-  **Remove duplicate rows**, row numbers, rows per page, the grand total row, and page setup for printing (paper size,
-  orientation, page numbers).
+A Quick report is a `.prpt` that keeps Quick settings inside it. In the designer's toolbar, the **Quick | Designer**
+switch changes how you work on it; it is there only for reports that have usable Quick settings. Switching asks nothing
+and converts nothing.
 
-The report itself is the canvas on the right:
+### The Quick editor
 
-- Drag fields into the column strip to add columns, and drag the chips to reorder them. Click a column header to
-  sort by it.
-- **Groups**: drop a field here to group rows by it, with a total for each group.
-- **Filters**: drop a field here to filter it. A filter can also be a **prompt**, which asks for the value each time
-  the report is viewed. Prompts can be a drop-down, a list, radio buttons, check boxes, toggle buttons or a date
-  picker, can allow several values, and can cascade (a prompt's values depend on another prompt's choice).
+The left panel has three tabs: **Data**, **Format** and **General**. The report itself is the canvas on the right.
 
-A filter's **Filter on** choice says what it compares: **Each row's value**, or a total, average, count, distinct count,
-minimum or maximum per row of the report. A filter on a total keeps the report rows whose total matches, after the row
-filters; it is joined to the others with AND. A filter saved without a choice compares each row's value.
+![Editing a report in Quick: total and quantity by product line](images/report-edit.png)
 
-Each column's menu sets its **Aggregation** (sum, average, count, count distinct, min, max) and its **Summary** at
-group and report level. It can also add a calculation: running total, % of group or report total, rank, or the
-difference from the previous row.
+**Data tab**
 
-An averaged or distinct-counted column has no total made from the report's rows, because adding up or averaging
-averages gives a wrong figure. Set its summary to the same aggregation (**Average** for an average, **Count distinct**
-for a distinct count) to show the database's own figure over all the rows each group covers. The report asks the
-database once per group level and once for the grand total. The totals stay empty when the report's rows were cut
-short, when a filter compares an aggregated value, or for SQL and MDX sources, whose columns aren't aggregated.
-PDF, Excel, CSV and the other exports show them too. There the database is asked once per group, so only the first
-100 groups at each level get these totals and later ones stay empty; the grand total is always filled in. Exports
-also leave them empty for groups by a date.
+- The model's fields, by category: **A** for text, **#** for numbers, a clock for dates. **Find a field** searches them.
+- Drag a field onto the report, or double-click it, to add it as a column. Its **…** menu also has **Add as column**,
+  **Group by**, **Filter…** and **Add as prompt…**.
+- **Add calculated column** adds a column worked out from others (below).
+- A report built on a query has no **Filter…** or **Add as prompt…**: its prompts are the query's parameters.
 
-The status bar shows the row count and how long the query took. **View query** shows the query that runs, for
-people who know MQL.
+**The canvas**
 
-## Viewing, printing and exporting
+- **Groups**: drop a field here to group rows by it.
+- **Filters**: drop a field here to filter it.
+- **Columns**: drag fields here; drag the chips above the table to reorder them.
 
-**View** hides the editor so the report can be read. Prompts appear at the top.
+**A column's menu** (right-click its header):
 
-![Viewing a report: the latest orders, newest first](images/report-view.png)
+- **Sort ascending**, **Sort descending**.
+- **Aggregation**: **None (detail rows)**, or how rows are added up. Numbers offer Sum, Average, Count, Minimum and
+  Maximum; other fields Count and Count distinct. A model can list its own choices for a field.
+- **Summary**: the figure in the total rows: None, Sum, Average, Count, Count distinct, Minimum or Maximum. Totals that
+  would add up averages, distinct counts, minimums or maximums aren't offered, because they would give a wrong figure.
+- **Filter…**, **Prompt…**, **Group by this**.
+- **Format…** (also in the Format tab), **Move left**, **Move right**, **Remove**.
 
-**Print layout** shows the report paginated by the Pentaho Reporting engine, exactly as it will print.
+An averaged or distinct-counted column has no total made from the report's rows. Set its summary to the same aggregation
+(**Average** for an average, **Count distinct** for a distinct count) to show the database's own figure over all the
+rows each group covers. The report asks the database once per group level and once for the grand total. Those totals
+stay empty when the report's rows were cut short, when a filter compares an aggregated value, or for SQL and MDX
+sources, whose columns aren't aggregated. In exports the database is asked once per group, so only the first 100
+groups at each level get these totals; the grand total is always filled in. Exports also leave them empty for groups by
+a date.
 
-**Export** offers these formats:
-- **PDF (server)**;
-- **Excel (.xlsx)**, where page breaks also start a new sheet;
-- **Word (.rtf)**;
-- **Web page (HTML)**;
-- **CSV (data)**;
-- **Print (browser)**;
-- **Save a copy for Report Designer (.prpt)…**, a copy you can keep refining in Pentaho Report Designer.
-- **Open in Report Designer…**, which converts the report and opens it in the web Report Designer (see below).
+**Calculated columns** (**Add calculated column**; a calculated column's menu has **Edit calculation…**):
 
-**Import Interactive Reports…** turns an existing Interactive Report (`.prpti`) into a Studio Report.
+| Kind | What it gives |
+| --- | --- |
+| **Formula** | Your own formula. Fields go in square brackets and arguments are separated by `;`, for example `([Sales] - [Cost]) / [Sales]`. Choose the **Result type**: Text, Number or Date |
+| **% of total** | The row's share of the report's total |
+| **% of group** | The row's share of its group's total. Group the report first |
+| **Running total** | Adds up row by row. **Restart at**: never, or at each group |
+| **Rank** | 1 for the largest (or smallest) within the innermost group. One rank column per report |
+| **Difference from previous** | The change from the row before |
 
-## Scheduling
+Calculated columns work in every output: the editor, PDF, Excel and the Report Designer file. They can't be sorted,
+filtered or grouped. A formula with an error is marked, and left out of exports until it is fixed.
 
-The schedule button runs the report on a timetable and saves the output (PDF or CSV) to a folder. Each schedule can
-set its own prompt values. A schedule can also have an alert, which delivers the report only when a condition on its
-data is met. Scheduled runs appear in the console under **Schedules**.
+**Groups.** Each group chip is numbered, and has a sort direction (↑/↓), **Σ** for group totals (on at first), **Layout
+options**, and **×** to remove it. Removing a group removes its charts; charts of inner groups move up a level.
+**Layout options**:
 
-## Report Designer files
+- **Show as a column** (with **Hide repeated values**, on at first), instead of a heading row.
+- **Start each on a new page**. Page breaks also start a new sheet in Excel.
+- **Keep together on one page**.
+- **Repeat header on new pages**.
+- **Link…**: the group value links to another report or an address.
+- **Total row label**: for example `{value} total`, where `{value}` is the group's value.
 
-Studio Report and the web Report Designer (coming in a later release) both work with Pentaho Report Designer
-(`.prpt`) files. Files the server saves are stamped with the server's reporting version (11.1), as Report Designer stamps
-the files it saves. **Report Designer 11.0 can't open them**; use Report Designer 11.1 or later. This applies to
-**Save a copy for Report Designer** today, and to every save from the web Report Designer.
+Keeping together and repeated headers show in **Print layout** and in exports.
 
-The web Report Designer opens, previews, exports and saves reports of up to 50 MB, and up to 200 MB unpacked (a `.prpt`
-is a packed file). A larger report can't be used there, and the message says which limit it is over. Real reports are far
-below: the samples unpack to less than 1 MB, and pictures unpack to about their packed size. An administrator can change
-the limits with system properties: `helix.prpt.maxUnpackedMB` (200), `helix.prpt.maxEntries`, the most files inside a
-report (10000), and `helix.prpt.maxRatio`, how many times larger one file in a report may get unpacked (100). The same
-limits apply when the server imports a `.prpt`.
+**Filters and prompts.** **Filter on {column}** sets:
 
-### Fields on the web Report Designer's canvas
+- **Filter on**: **Each row's value**, or a total, average, count, distinct count, minimum or maximum per row of the
+  report. A filter on a total keeps the report rows whose total matches, after the other filters; filters are joined
+  with AND.
+- **Condition**: equals, does not equal, is one of, is not one of, greater than, at least, less than, at most, between,
+  contains, does not contain, begins with, ends with, is empty, is not empty (which ones depends on the field's type).
+- The value. A list shows the first 500 values; type in **Search values** to narrow it.
+- **Ask for this value when the report is viewed (prompt)** turns the filter into a prompt:
+  - **Label**, and **Control**: Automatic, Drop-down, List, Radio buttons, Toggle buttons, Check boxes (for *equals*,
+    *is one of* and *is not one of*), Text, Multi-line text (one value per line), and Date picker or Date and time for
+    dates.
+  - **Several values**, **Required**.
+  - **Default formula**, worked out at each run, for example `DATE(YEAR(TODAY());MONTH(TODAY());1)` for the first of this
+    month. The dialog shows what it gives today.
+  - **Choices depend on**: the prompt lists only values that go with another prompt's choice (cascading).
+  - **Minimum**, **Maximum**, **Pattern (regex)** for text, and **Message when invalid**.
+
+Every listed prompt has an **All** choice, and lists up to 500 values. A filter on a total can't cascade. Prompt values
+are kept in the report's address, so a link can open the report already filtered (see **Copy link**).
+
+**Format tab.** Select a column header first. **Header text**; bold, italic and alignment; **Text color**, **Fill**,
+**Font size**; **Number format** or **Date format** (Default, Currency, Currency two decimals, Percent, Percent one
+decimal, Short, Long or ISO date, or your own, up to 10 decimals); **Link…**; **Hide repeated values**; for numbers a
+**Sparkline in total rows** (bars or a line) and **Conditional formatting**; **Reset formatting**.
+
+**Conditional formatting** (numbers only, up to 10 rules a column):
+
+- **Value is** greater than, at least, less than, at most, equal to, not equal to, or between values.
+- **Top / bottom**: the top or bottom N rows, or N % of the rows.
+- **Color scale** from a low to a high colour, **Arrows** (▲ top third, ► middle, ▼ bottom third), and **Data bar**.
+- Quick starts: **Negatives in red**, **Top 10% bold**, a colour scale, arrows.
+- Each rule sets bold, italic, text colour or fill. **Compare values across** the whole report, each group, and so on.
+- If two rules set the same style, the upper one wins. **Preview with your data** shows the result.
+
+**General tab**
+
+- **Template**: Clean (the default), Banded, Compact or Corporate. **Title**, **Subtitle**, and **Insert a value**, which
+  puts a prompt value or the first row's field into them at each run.
+- **Rows per page**: 25, 50 (the default), 100, 250 or All. **Row limit**: 100, 500, 1,000 (the default), 5,000, 10,000
+  or 50,000. The status bar says when the limit cut the report.
+- **Remove duplicate rows** (on at first), **Grand total row** (on), **Row numbers** (off), **Show only total rows**.
+- **Page setup**: paper (Default, which is Letter portrait, A4, Letter or Legal), orientation and margins.
+- **Title & page bands**: the title band (title, subtitle, logo up to 2 MB), and a page header and footer with left,
+  centre and right parts. Each part can show the report title, *Page X of Y*, the run date, the date and time, the user,
+  or the filters used, and prints on every page, the first, the last, all but the first, or all but the last.
+- **Layout**: a table, or a **Crosstab** (rows, columns, a summed measure and a total column).
+- **Sub-reports**: another saved Quick report on the same data model, embedded under each row or above or below each
+  group, with its filters set from the row. For invoices and statements. Up to 5.
+- **Charts**: bar, stacked bar, line, area, pie, or bar and line, at the top or end of the report or above or below each
+  group. Up to 20. They are drawn by the reporting engine in every output and stay editable in Designer.
+
+When the layout was edited by hand in Designer, the layout, sub-report and chart parts of this tab are replaced by a note.
+
+The status bar shows the row count and how long the query took. **View query** shows the query that runs.
+
+### Quick settings, and editing by hand
+
+A Quick report saved as a `.prpt` keeps its Quick settings inside the file, also after a save in the desktop Report
+Designer. This is on by default; an administrator can turn it off (see [For administrators](#for-administrators)). New ›
+Report then no longer offers "Quick report", and reports are saved without their Quick settings. Reports that already
+have them open in Designer.
+
+- The server can then tell what was changed by hand. Fonts, colours, formats, widths and conditional formatting don't
+  count as a changed layout. Moving, adding, copying or deleting an element does, and so does changing a chart's fields or
+  type, a generated function, a parameter or the data source.
+- The settings hold no passwords and no query text. If you change the data source or query in the web Report Designer, the
+  next save removes them, because they were made for the old query.
+- A file whose settings are damaged or too large opens as an ordinary report. Settings written by a newer version are kept,
+  but not used.
+
+In the web Report Designer, such a report has a **Quick | Designer** switch in the toolbar.
+
+- It opens in Quick, or in Designer if its layout was edited by hand. A note then says what was changed.
+- Quick shows the report as it is now, with your unsaved changes, and you change it there with Quick's own panels (see
+  [The Quick editor](#the-quick-editor)). Each change goes to the server and comes back as the new report; nothing is
+  saved until you choose **Save**.
+- Other reports have no switch, and neither does a report whose data source or query was changed.
+
+While Quick reports in `.prpt` files are on, no new older-style Quick report (`.xtable`) is made. Links to a new report
+on a data model open the **New report** dialog with that model chosen, if you may read it. An older Quick report still
+opens and saves, with a note; see [Older Quick reports (.xtable)](#older-quick-reports-xtable).
+
+**What happens when you edit a Quick report in Designer**
+
+- At the first change to the layout, a banner says **The layout is now edited by hand**, with **Undo…** and **Keep it**.
+  Fonts, colours, formats, widths and conditional formatting don't count as a layout change.
+- Quick then works in a limited way: you can change fields, filters, parameters, sorting and formats; change groups,
+  totals and the layout in Designer.
+- **Rebuild the layout…** makes the whole report from its Quick settings again. It lists what you lose, and what you
+  keep: fields, groups, filters, totals and conditional formatting, and fonts, colours, column widths and alignment.
+  **Undo** brings your layout back until you close the report.
+- A Quick change that would lose edits made in Designer asks first (**Don't change** / **Change anyway**).
+- Changing the data source or query in Designer asks first: Quick can't be used afterwards, and the next save removes
+  the Quick settings.
+
+A report doesn't open in Quick when its data source or query was changed, when it wasn't made in Quick, or when its
+Quick settings can't be read or were written by a newer version. It opens in Designer, with a note that says why.
+
+## The web Report Designer
+
+The web Report Designer edits Report Designer reports (`.prpt`) in the browser. Reports made in the desktop Report
+Designer open here, and reports made here open in the desktop Report Designer 11.1 or later.
+
+### The screen
+
+- **Tabs** at the top, one per open report. A dot marks unsaved changes; closing such a tab asks **Close without
+  saving?** The page's address keeps the open tabs, so reloading or bookmarking reopens them. **New** and **Open** are
+  at the right.
+- **The toolbar**, from left to right:
+  - **Quick | Designer**, for reports with Quick settings.
+  - **Save** (Ctrl+S), **Undo** (Ctrl+Z), **Redo** (Ctrl+Shift+Z or Ctrl+Y), and the state: **Saved** or **Unsaved
+    changes**.
+  - **Zoom** (50 to 200 %).
+  - **Edit**: Cut, Copy, Paste, Duplicate, Paste format, Delete.
+  - **View**: rulers and grid (below).
+  - **Report properties…** (see [Page setup and report properties](#page-setup-and-report-properties)).
+  - **More**: **Files…**, **Texts…**, **Styles…**, **Wizard…** and **Save as template…**.
+  - **Preview**, **Export** and **Arrange**.
+- **Left**: the **Insert** palette, and below it the structure panel with three tabs: **Report** (the structure tree),
+  **Data** (fields, data sources, parameters, groups and functions) and **Checks**.
+- **Centre**: the report's bands, with rulers.
+- **Right**: the selected element's type and **Name**, its **Link…**, **Delete element**, and its properties. With the
+  report itself selected, a summary of its data sources, queries, parameters and files.
+
+![The web Report Designer: palette and structure on the left, the bands in the centre, properties on the right](images/designer-guide/01-23-drop-field.jpg)
+
+In Quick mode the toolbar has only **Save**, **Undo**, **Redo**, **Preview** and **Export**.
+
+### Bands
+
+A report is a stack of bands, printed in this order: **Page Header**, **Report Header**, **Group Header** (one per
+group), **Details Header**, **Details** (once per row), **Details Footer**, **No Data** (when the query returns no rows),
+**Group Footer**, **Report Footer**, **Page Footer**, and **Watermark** (behind every page). A **Band** element groups
+elements inside another band.
+
+- Click a band's name to select it; drag its lower edge to change its height; the arrow folds it on the canvas.
+- A band's options (page breaks, visibility, background and so on) are in its properties. A group's header and footer
+  options are in the group editor (see [Groups](#groups)).
+- **Hide in the designer** (in the structure tree's menu) hides a band or element on the canvas only. It still prints.
+
+### Adding elements
+
+Click an element in the **Insert** palette to add it to the selected band, or drag it onto a band:
+
+| Palette | What it prints |
+| --- | --- |
+| **Label** | Fixed text |
+| **Text field**, **Number field**, **Date field** | A field's value, with a number or date format |
+| **Message** | Text with fields in it, such as `Page $(PageNumber) of $(TotalPages)` |
+| **Content** | A picture: embedded, linked, or one of the report's files (see [Images](#images)) |
+| **Content field** | A picture from a field |
+| **Rectangle**, **Ellipse**, **Horizontal line**, **Vertical line** | Shapes |
+| **Band** | A band inside a band, to keep elements together |
+| **Chart** | A chart (see [Charts](#charts)) |
+| **Barcode**, **Bar sparkline**, **Line sparkline**, **Pie sparkline**, **Survey scale** | See [Barcodes, sparklines and survey scales](#barcodes-sparklines-and-survey-scales) |
+| **Resource label**, **Resource field**, **Resource message** | Texts in the reader's language (see [Texts in other languages](#texts-in-other-languages)) |
+| **Crosstab** | A crosstab (see [Crosstabs](#crosstabs)) |
+
+New elements are 100 by 20 points, as in Report Designer. Sub-reports, tables of contents and indexes are added from the
+structure tree's menu instead (see [Sub-reports](#sub-reports)).
+
+**Fields from the Data tab.** Drag a field from **Data › Fields** onto a band to place a text, number or date field. On
+the Details band a heading label is added to the Details Header too. Fields are listed as **Query columns**,
+**Functions**, **Parameters** and **System values**. A new or renamed query, or a new sub-report, needs a save before its
+fields are listed.
 
 A field on the canvas shows its column's name from the data model, such as **Total Charges**, once the Data tab has
 read the report's fields. Hover over it to see the field's id, such as `LC_ENCOUNTERS_ENCOUNTER_TOTAL_CHARGES_SUM`.
@@ -118,154 +343,95 @@ That text stays on one line and is cut off at the field's edge, so the canvas dr
 height they print with. Labels and messages wrap as they print. The saved report, the preview and the exports aren't
 affected.
 
-### Opening a Quick report in the web Report Designer
+### Selecting, moving and arranging
 
-**Export → Open in Report Designer…** makes a new Report Designer report (`.prpt`) from a saved Quick report
-(`.xtable`) and opens it. Use it when a report needs something the Quick report editor can't do.
+- **Select**: click an element; Shift-click or drag a frame on a band to select several. With several selected, the
+  properties show the last one, and **(mixed)** where values differ; a change applies to all of them as one undo step.
+- **Move and resize**: drag the element or its handles. Arrow keys move the selection by 1 point, Shift+arrow by the grid
+  size. Escape cancels a drag.
+- **Edit menu**: **Cut** (Ctrl+X), **Copy** (Ctrl+C), **Paste** (Ctrl+V), **Duplicate** (Ctrl+D, 10 points down and to
+  the right), **Paste format** (Ctrl+Shift+V, the copied element's look), **Delete** (Del or Backspace). Up to 500
+  elements and 8 MB can be copied, also into another report; an embedded image can't be copied to another report.
+- **Arrange menu**: **Align** left, centre, right, top, middle or bottom (2 or more elements); **Distribute** edges,
+  centres or gaps (3 or more); **Same size as the last selected** (width, height or both); **Bring to front**, **Bring
+  forward**, **Send backward**, **Send to back**; and **Morph into**, which turns an element into another type (label,
+  text, number or date field, message, content, content field, rectangle, ellipse or line) and keeps its place and look.
+- **Right-click** a number field for **Add a total…**, or a chart for **Edit chart…**.
+- Text is edited in the properties, not on the canvas.
 
-- **It is one-way.** A Report Designer report can't be turned back into a Quick report.
-- **The Quick report stays as it is.** Dashboards, links and schedules keep using it.
-- **Nothing is replaced.** If a file with that name is there already, choose another name.
+![The Arrange menu](images/designer-guide/03-14-align.jpg)
 
-The new report prints the same as the Quick report did when it was converted. Some things can't carry over, and the
-dialog lists the ones in your report before you convert:
+**The View menu** (remembered for you): **Rulers** and the **Ruler unit** (inches, millimetres, centimetres or points);
+**Show grid**, **Snap to grid**, **Grid size (pt)** (5 at first) and **Divisions**; **Snap to elements**; **Show guide
+lines** and **Snap to guide lines**; **Alignment hints**; **Highlight overlapping elements**; and **Reset to Report
+Designer's defaults**. Click a ruler to add a guide line; drag it to move it; drag it off the ruler, double-click it,
+or select it and press Delete to remove it.
 
-| In the Quick report | In the new report |
-|---|---|
-| A prompt's list of choices, its checks, and prompts that depend on each other | A plain box for the value |
-| A prompt whose default is a formula | The value it had when you converted |
-| A prompt without a saved value | No prompt and no filter. Save a value first to keep it |
-| A prompt on a date, or with *contains*, *between* and similar | A fixed filter with the saved value |
-| The date, the user and the filters in page headers and footers | Fixed text |
-| Top/bottom formatting, and colour scales or icons on calculated columns | Limits from the data on that day |
-| Sub-reports and the logo | Copies that don't follow the originals |
-| Studio's read-only connection, row limit and timeout for SQL | The plain connection; its database account must be read-only |
+**The structure tree** (Report tab) lists every band, group, element and sub-report. Click to select (Shift, Ctrl or Cmd
+to add), drag rows to reorder or move elements between bands, and double-click to open a sub-report, table of contents,
+index or crosstab. Its menu has the actions of the selected item: open, add or delete sub-reports, tables of contents
+and indexes, cut, copy, paste, duplicate, bring to front, send to back, hide in the designer, and delete.
 
-Two things are different to edit:
+### Properties
 
-- A **crosstab** prints as before, but the web Report Designer can't change it. It can change the rest of the report.
-- With a title or a chart at the top, the **column headings** are there twice: in the report header for page 1, and in
-  the page header for later pages. Change both.
+The properties of the selected element have three tabs:
 
-### Quick settings kept in a Report Designer file
+- **Style**: position and size, font, colours, borders, padding, and the other styles of that element.
+- **Attributes**: its field, format, value, link, style class and the other settings of that element.
+- **Formulas**: the properties worked out by a formula.
 
-This is on by default. A Quick report saved as a `.prpt` keeps its Quick settings inside the file, also after a save in
-the desktop Report Designer. For this release an administrator can still turn it off by starting the server with
-`-Dstudio.reporting.quickInPrpt=false`. New › Report then no longer offers "Quick report", and reports are saved
-without their Quick settings. Reports that already have them open in Designer.
+**Find a property** filters them. **Expert** shows the rarely used ones. A value that the element inherits from its band,
+or gets from a stylesheet rule, is shown in grey (for example `20 (rule .header1)`); the reset button clears a value so
+it inherits again. Lengths are in points, or in % of the band.
 
-- The server can then tell what was changed by hand. Fonts, colours, formats, widths and conditional formatting don't
-  count as a changed layout. Moving, adding, copying or deleting an element does, and so does changing a chart's fields or
-  type, a generated function, a parameter or the data source.
-- The settings hold no passwords and no query text. If you change the data source or query in the web Report Designer, the
-  next save removes them, because they were made for the old query.
-- The server can change such a report from its Quick settings and put the hand edits back, for a screen that comes later.
-  If the layout was edited by hand, only these changes are possible: replacing or removing a field, filters, parameters,
-  sorting and formats. Rebuilding the layout makes the others possible again, and first lists what is lost.
-- A file whose settings are damaged or too large opens as an ordinary report. Settings written by a newer version are kept,
-  but not used.
+- **ƒ** next to a property works it out with a formula for each row, for example a red text colour for negative values.
+- Number fields have **Number format…** and **Conditional formatting…**, date fields **Date format…**, and messages
+  **Edit message…**. Each format dialog shows samples.
+- **Link…** makes an element a link: **Goes to** no link, a report or other Studio content (drill-down, with parameter
+  values), a web address, or a formula; with a tooltip, and where it opens (the same window, a new one, and so on). Links
+  work in the viewer and in HTML, PDF and Excel output, not in the preview.
 
-In the web Report Designer, such a report has a **Quick | Designer** switch in the toolbar.
+![A formula on a property](images/designer-guide/02-11-style-formula.jpg)
 
-- It opens in Quick, or in Designer if its layout was edited by hand. A note then says what was changed.
-- Quick shows the report as it is now, with your unsaved changes. Changing a report there comes in a later version; until
-  then, change it in Designer.
-- Other reports have no switch, and neither does a report whose data source or query was changed.
+Some parts of a report made in the desktop Report Designer can't be edited on the web, such as raw HTML or script
+attributes and kinds of elements the web doesn't know. A banner lists them; they're shown read-only, saved exactly as
+they are, and can be deleted as a whole. **Edit in Report Designer** downloads the report for the desktop Report Designer.
 
-**New › Report** then asks how to start:
+## Data sources
 
-- **Quick report**: choose a data model, or a query on an approved SQL or OLAP source, and a name. The server makes the
-  `.prpt` from Quick settings the same way it makes a Quick change, and the report opens in Quick.
-- **Blank canvas**: an empty report for forms, letters and special layouts. Choose a data model, or no data yet; SQL
-  queries, cubes and typed-in tables are added in Designer's Data tab. The model's data source is the new report's first
-  change, so save the report to keep it.
+A report's data comes from its data sources, each with one or more queries. The report uses one query (the one with the
+selected radio button in **Data › Data sources**); parameters and sub-reports can use the others.
 
-Without the setting, New › Report opens the web Report Designer as before, and its **New report** offers only the
-blank canvas.
+**+ SQL**, **+ Metadata**, **+ Table**, **+ OLAP**, **+ XML**, **+ Sequence**, **+ CDA** and **+ External** add a data source.
+Administrators also see **+ PDI**, and **+ Script** while scripting is allowed. Each data source has an edit button,
+**Add a query** and delete; each query has **Rename**, **Preview the first rows** (the first 100) and **Delete**. A new or
+renamed query is saved before it can be previewed. A data source has at most 200 queries.
 
-With the setting on, no new Quick report (`.xtable`) is made:
+Data sources of other kinds, made in the desktop Report Designer, are kept as they are; the web designer doesn't run
+them, so such a report is previewed in Report Designer.
 
-- **New › Studio Report**, the Home page's **Studio Report** and links to a new report on a data model open the same
-  **New report** dialog. A link's model is already chosen if you may read it; otherwise a note says so.
-- An older Quick report still opens and saves as before, with a note. Its **Save as** makes a `.prpt` with its Quick
-  settings, which opens in Quick and in Designer. An administrator can convert all Quick reports at once with
-  **New › Convert Quick reports…**.
+### Metadata (business models)
 
-### Previewing a report in the web Report Designer
+A **Metadata** data source asks a business model (a data model or dataset) for rows, without SQL. It's the easiest
+source, and what the example reports use.
 
-**Preview** in the toolbar shows the report as it is now, with your unsaved changes, page by page.
-Nothing is saved. The preview opens under the canvas (split view); **Full view** gives it the whole window. It runs
-again shortly after each change, and **Run again** runs it with fresh data.
+- **Model**, then **Fields**: the columns to return, each with **Total of** to add them up.
+- **Filters**: a field, a condition and a value, or a report parameter, so the reader chooses the value.
+- **Sorts**, and **Distinct rows**.
+- **Edit as MQL…** shows the query as text, for conditions the builder can't make. Writing it needs **Write Report
+  Queries**; the server checks it before saving.
 
-![The preview under the canvas, with the report's parameters beside the page](images/designer-preview.png)
+You see only the models, fields and rows your permissions and the model's row-level security allow, and so do your
+readers.
 
-- **Pages and zoom:** the arrows, the page box and the zoom list at the top of the preview.
-- **Parameters:** a report with parameters shows them beside the page, as a viewer sees them. The report runs once
-  every parameter has a valid value.
-- **Limits:** each query returns at most 10,000 rows, and a note says when the report's main query was cut (totals and
-  charts then cover only those rows; a sub-report's cut isn't noted). A preview stops after 60 seconds or at more than
-  500 pages. You can have two previews running at once, and a newer one replaces the older one of the same report tab.
-- **Wide crosstabs:** the preview shows the first 100 columns of a crosstab, with a note that says how many there are. The
-  finished report has them all. With many empty cells it can show fewer, and an export can be refused, until the server
-  has the reporting engine that handles such crosstabs.
-- **Crosstabs with empty cells:** an older reporting engine can print values under the wrong column. On such a server the
-  preview and the export refuse a crosstab this would happen to. A query that returns a row for every combination of
-  its row and column fields, empty ones included, avoids it, also when the report runs in the viewer.
-- **Links** aren't active in the preview. It is drawn as the server's HTML output, so a **watermark**, and elements that
-  **overlap** others, may be missing from it; they print in the PDF. In a long report, a page can also end a few rows
-  earlier or later than in the PDF.
+![A Metadata query: columns, filters with a parameter, and sorts](images/designer-guide/01-07-query-filter-param-sort.jpg)
 
-The preview follows the rules of saving, so a change that can't be saved can't be previewed either, and previewing
-changes needs permission to save the report. It also leaves some reports to Report Designer, with a message that says
-why: reports that run scripts, use a type of data source the web designer doesn't run, or query a connection or
-catalog an administrator hasn't approved for report queries.
+### Table (typed-in data)
 
-Linked images are fetched by the server and follow the rules below each time, for every address the preview meets,
-including addresses that come from the data. One that isn't allowed, or can't be loaded, is left out with a note. The
-server fetches them directly, without a proxy.
+A **Table** data source holds a small table you type in: columns with a type, and rows. Up to 100 columns, 10,000 rows and
+200,000 values. Good for targets, labels and lists of choices.
 
-### Passing values to a sub-report in the web Report Designer
-
-Open the sub-report (right-click it in the structure panel, **Open sub-report**), then choose **Edit…** next to
-**Parameters** on the **Data** tab.
-
-- **Imports** give the sub-report a field or parameter of the report around it. To show only what belongs to the parent's
-  current row, import the row's field, for example `PRODUCTLINE` as `LINE`, and use it in the sub-report's query:
-  `WHERE PRODUCTLINE = ${LINE}`. The value is read once, as the sub-report starts.
-- **Exports** give a field of the sub-report to the parent, which can print it after the sub-report. It keeps its name.
-- **Every field:** a new sub-report imports every field of its parent, under the same names. Clear the checkbox to choose
-  them yourself.
-
-Names of system values, such as `env::username`, can't be used for an import or export. To pass a system value on, import
-it under another name.
-
-### Tables of contents and indexes in the web Report Designer
-
-A table of contents and an index are sub-reports that fill themselves as the report runs. A table of contents lists the
-values of the report's groups with the page each one starts on; an index lists the values of a field with the pages they
-appear on.
-
-**To add one**, right-click a band in the structure panel and choose **Add a table of contents here** or **Add an index
-here**. It opens in its own tab with a first line in its details. Put a table of contents in the report header and an
-index in the report footer, as Report Designer does.
-
-**What it lists** is set in its properties (select it in the report):
-
-- A table of contents: **group-fields**, the fields whose values it lists, separated by commas (at most ten levels).
-  Each entry's title comes from **title-field**, or from **title-formula**. Turn on **collect-details** to list the
-  details rows too; **index-separator** goes between the numbers of an entry, as in 1.2.
-- An index: **data-field**, or **data-formula**, gives the value of each entry. **index-separator** goes between the
-  page numbers, and **condensed-style** shortens runs of pages.
-
-**Its layout** is edited in its tab like any sub-report's. Its fields are the ones the report fills in:
-
-- A table of contents: `item-title`, `item-page`, `item-index` and `group-value-0` to `group-value-9`.
-- An index: `item-key`, `item-pages` and `item-data`.
-
-Its data comes from the report, so its data source and query can't be changed, and it has no parameters. The preview
-shows the entries with their page numbers.
-
-### SQL data sources in the web Report Designer
+### SQL
 
 An **SQL** data source runs SQL on a database connection. **+ SQL** in the Data tab adds one; **Edit SQL** next to it
 changes its connection and queries. Two example reports were built this way, only by clicking in the web designer, on
@@ -277,7 +443,7 @@ the sample databases. Their files are in [examples/sql-reports](examples/sql-rep
   but shows a name.
 
 **Before you start**, an administrator approves the connections reports may use. Until then the connection list is
-empty. (The approval dialog can't yet be reached from the designer; see CWBA-806.)
+empty. An administrator approves them with **Approved data sources…** in the SQL data source's connection list (see [For administrators](#for-administrators)).
 
 #### A query with parameters
 
@@ -374,7 +540,16 @@ What was checked for both reports:
 - two non-administrators (Business Analyst and Report Author roles) ran both reports;
 - Report Designer's own libraries open both files, save them again and reopen them without errors.
 
-### MDX (Mondrian) data sources in the web Report Designer
+**The SQL editor's fields**
+
+- **Connection**: **Server (JNDI)**, one of the approved connections, or **JDBC** (address, driver, user and password)
+  where the server allows it. A saved password is shown only as *saved*, with **Replace…**.
+- **Query**: one `SELECT` (up to 20,000 characters, at most 20 parameters). `${name}` is a parameter. Backslashes aren't
+  allowed.
+- **Row limit** (up to 1,000,000; empty means none) and **Timeout (s)** (up to 3,600).
+- **Run query** runs it on the saved connection and shows the first 100 rows.
+
+### OLAP (MDX)
 
 An **OLAP** data source runs MDX on a Mondrian cube. **+ OLAP** in the Data tab adds one; the edit button next to it
 changes its queries. Three example reports were built this way, only by clicking in the web designer, on the sample
@@ -406,9 +581,6 @@ unique name as a calculated measure, `[Date].CurrentMember.UniqueName`. **Run qu
 **Step 3.** In **Parameters**, Year is a list from that query: it stores the unique name and shows the year.
 
 ![The Year parameter](images/mdx-reports/21-03-mdx-param.jpg)
-
-**After adding an OLAP data source, save and reopen the report** before changing anything else. Until then the
-designer refuses further changes with "the connection follows the catalog" (CWBA-815).
 
 #### A hierarchy as groups
 
@@ -471,7 +643,7 @@ Mondrian role of the same name. An administrator sees every region.
 
 **Step 13.** A reader with the role *Regional Manager West* sees only West, and the totals are West's. A reader with
 *Regional Manager Midwest* sees the Midwest without Ohio, as that role says. A reader with none of the cube's roles
-can't run the report (for now with an unclear message; see CWBA-816).
+can't run the report, and is told that the report's data isn't available to them.
 
 ![The report as a Regional Manager West](images/mdx-reports/21-14-mdx-role-west.jpg)
 
@@ -483,10 +655,12 @@ What was checked for the three reports:
 - the PDF, Excel and HTML exports;
 - two non-administrators (Business Analyst and Report Author) ran the reports on the Healthcare and SaaS cubes; the
   two regional managers saw only their own part of the third;
-- Report Designer's own libraries open the files, save them again and reopen them without errors. Before you use them
-  in the desktop Report Designer, remove the quotes around the JNDI name (CWBA-815).
+- Report Designer's own libraries open the files, save them again and reopen them without errors.
 
-### PDI data sources in the web Report Designer
+The OLAP editor's **Mode**: **Banded** (a column for each level), **Denormalized**, or **Legacy banded**. Parameters in
+MDX are written as `Parameter("name", STRING, "default")`, not `${name}`.
+
+### PDI
 
 A **PDI** data source reads the rows one step of a PDI transformation passes on. Only administrators add or change
 one (**+ PDI** in the Data tab); everyone else sees it read-only, and its queries run for them as for anyone.
@@ -510,7 +684,7 @@ preview):
 Transformations kept inside the report, or in a PDI repository, as Report Designer can make them, are shown read-only
 and don't run in the web designer.
 
-### XML data sources in the web Report Designer
+### XML
 
 An **XML** data source reads rows from an XML file with XPath, as in Report Designer. **+ XML** in the Data tab adds
 one; the edit button next to it changes its file and queries.
@@ -528,7 +702,7 @@ one; the edit button next to it changes its file and queries.
 The sample *XML controls JDBC* reads `customer.xml` from the folder it was published to. Point it at the repository
 path of that file (for example `/public/Steel Wheels/customer.xml`) to run it here.
 
-### Sequence, CDA, external and olap4j data sources in the web Report Designer
+### Sequence, CDA, external and olap4j
 
 - **Sequence** (**+ Sequence**) makes rows without a database: a run of numbers (a start, a step and how many, at most
   10,000), *true* and *false* with the texts you choose, or the values of a parameter that holds a list. Sequences of
@@ -544,7 +718,7 @@ path of that file (for example `/public/Steel Wheels/customer.xml`) to run it he
   settings aren't typed in. Its MDX is edited and run like a Mondrian source's. Other olap4j sources from Report
   Designer are shown read-only.
 
-### Scriptable data sources in the web Report Designer
+### Scriptable
 
 A **scriptable** data source makes its rows with a script. Scripts run inside the server, so they are off by default:
 
@@ -557,65 +731,100 @@ A **scriptable** data source makes its rows with a script. Scripts run inside th
   (JavaScript or Groovy), each query's script, and the start and end scripts.
 - The web designer never runs a script, not even while scripting is allowed: preview such a report in Report Designer.
 
-### Charts in the web Report Designer
+## Parameters
 
-**To add a chart**, select a band and click **Chart** in the palette, or drag it onto a band. The report header or footer,
-or a group's, is the usual place: in the details band a chart is drawn for every row. A new chart is a bar chart of the
-report's first text and number fields, so it shows something at once, and its dialog opens. Choose another **chart
-type** there: all of the server's types are offered, each with fields it can draw. The fields come from the saved
-report, so save a new query first.
+Parameters ask the reader for values, such as a year or a region, and pass them to queries, formulas and sub-reports.
+**Data › Parameters › Edit…** opens the parameter editor; **Preview** in it shows the questions as a reader sees them.
 
-![A new chart: a bar chart of the report's fields, in its dialog](images/designer-chart-new.png)
+- **+ Plain** adds a parameter whose value is typed or picked; **+ List** one whose choices come from a query. Other kinds
+  of parameters, made in the desktop Report Designer, are kept and edited there.
+- **Name** (used in queries as `${name}` and in formulas as `[name]`), and **Value type**: Text, Whole number (and its
+  long and short kinds), Decimal, Float, Exact decimal, Number, True/false, Date, Date (SQL), Timestamp, or Any.
+- **Label**, and **Control**: Automatic, Drop-down, List, Radio buttons, Check boxes, Toggle buttons, Text, Multi-line
+  text or Date picker.
+- **Several values**, **Required**, **Hidden**.
+- **Default value** (one per line when there are several; dates as `yyyy-MM-dd`), or **Default formula**, worked out at
+  each run (for example `=TODAY()`).
+- **Data format**, a **Post-processing formula** that changes the value after the reader chose it, and for dates a
+  **Time zone**: the default, the server's, the viewer's, or UTC.
+- For a list: **Values from query**, **Value column** and **Label column** (store an id, show a name), **Visible items**,
+  **Strict values** (only values from the list), **Re-evaluate on failed values** (work out the default again when the
+  chosen value is no longer a choice) and **Auto-fill selection**.
 
-**To edit a chart**, double-click it, or select it and choose **Edit chart…**. The dialog has two sides, with a preview of the report
-beside them that follows your changes. A change that can't be saved shows its reason there. **Apply** puts the
-changes in the report as one step you can undo; they are saved when you save the report.
+![The parameter editor](images/designer-guide/01-13-parameter-list.jpg)
 
-- **Data:** where the chart's values come from: the collector, and the fields it reads for values, categories or
-  series. A chart that draws bars and lines, or areas and lines, has data for two plots.
-- **Look:** the chart's properties, such as its title, legend, colors, fonts and axes. **Find a property** searches
-  them. A cleared property goes back to its default.
+A list whose query uses another parameter changes its choices when that parameter changes (cascading). The editor's
+preview shows the first 500 values of a list. A report has at most 200 parameters.
 
-Changing the **chart type** keeps the settings both types have. If the new type needs another kind of data, the dialog
-switches the collector too, so check the fields it reads.
+**System values** are fields every report has: `env::username` (the reader), `env::roles`, `env::locale` (and its
+language and short forms), `env::serverBaseURL`, `env::pentahoBaseURL`, `env::hostColonPort`, `env::requestURL` and
+`env::solutionRoot`. They are under **Data › Fields › System values**. Names starting with `env::` are reserved.
 
-A chart's script is kept but can't be edited on the web, and a report with one can't be previewed.
+### Passing values to a sub-report
 
-A property under **Look** can be worked out by a formula for each chart, such as a title that names the region:
-click **ƒ Add formula** under the property and write it. The formula is shown under the property; click it to change
-or remove it. Text, numbers, yes/no, colours and fonts can have a formula. A script, an image, or a property that is
-itself a formula can't, because the server would have to run or fetch a value it can't check first. Formulas follow
-the same rules as other formulas on the web, so one that runs a query is refused, on save and in the preview.
+Open the sub-report (right-click it in the structure panel, **Open sub-report**), then choose **Edit…** next to
+**Parameters** on the **Data** tab.
 
-Charts can be copied, pasted and duplicated like other elements, also into another report; check the fields it reads
-there. A copy keeps the formulas on its properties, but doesn't take along the chart's script, a formula on a property
-that can't have one, or a background image that is a file inside the other report. A message says what was left out.
+- **Imports** give the sub-report a field or parameter of the report around it. To show only what belongs to the parent's
+  current row, import the row's field, for example `PRODUCTLINE` as `LINE`, and use it in the sub-report's query:
+  `WHERE PRODUCTLINE = ${LINE}`. The value is read once, as the sub-report starts.
+- **Exports** give a field of the sub-report to the parent, which can print it after the sub-report. It keeps its name.
+- **Every field:** a new sub-report imports every field of its parent, under the same names. Clear the checkbox to choose
+  them yourself.
 
-![The chart dialog: the chart's look, with the report's preview beside it](images/designer-chart.png)
+Names of system values, such as `env::username`, can't be used for an import or export. To pass a system value on, import
+it under another name.
 
-### Barcodes, sparklines and survey scales in the web Report Designer
+## Groups
 
-Add them from the palette, like any other element, and set them up under **Attributes** in the properties. Each shows the
-value of its **field**. To work the value out instead, click **ƒ** next to **value** and write a formula.
+Groups divide the rows, for example by region and then by month, each with a header and a footer for headings and
+totals. **Data › Groups › Edit…** opens the group editor.
 
-| Element | Its value | Main settings |
-|---|---|---|
-| **Barcode** | Text or digits that suit the barcode type. It can also be fixed text, typed into **value** | **type** (Code 128 at first), **checksum**; with **Expert** on, bar width and height, and whether the text shows |
-| **Bar sparkline**, **Line sparkline** | Several numbers: text such as `10,5,6,3`, or a formula that gives a list | **spacing**; the colours are under **Style** |
-| **Pie sparkline** | One number from 0 to 1, such as 0.75 for three quarters | The **low**, **medium** and **high** slices: where the colour changes; the start angle and direction |
-| **Survey scale** | One or more numbers, marked on the scale | **lowest** and **highest** (1 to 5 at first), and an optional range to shade |
+- Groups are listed outermost first: each one nests the next. Sort the query by the same fields.
+- Each group has a **Name** and its **Group fields**. A group with no fields is one group for the whole report.
+- **Header**: **Repeat on each page**, **Sticky (in sub-reports too)**, **Page break before**.
+- **Footer**: **Repeat on each page**, **Sticky**, **Page break after**.
+- **Keep the group together on one page when it fits**.
+- **Move out**, **Move in** and delete (with its header and footer) change the nesting.
 
-**If a barcode's value doesn't suit its type** (letters in an EAN-13, for example), the preview shows a message in the
-barcode's place, and a note above the page names the barcode and some of the values. The rest of the report shows as
-usual. Fix the values or choose another type before you run or schedule the report: in a finished report such
-a barcode is empty or unreadable, without a message.
+![The group editor](images/designer-guide/01-15-groups.jpg)
 
-![The preview with a message in a barcode's place and a note above the page](images/designer-barcode-message.png)
+A report keeps at least one group, and has at most 64. The groups of a crosstab report can't be changed on the web.
 
-The element's **null value** is an image shown when there is no value. Like any image, it has to be a web address the
-server may use, and a formula can't work it out.
+## Functions and formulas
 
-### Crosstabs in the web Report Designer
+**Functions** work out values as the report runs: totals, counts, running totals, percentages, page numbers, row
+banding and more. Their results are fields you can place like any other.
+
+- **Add a total…** (right-click a number field) is the quick way: **Sum**, **Count**, **Average**, **Minimum** or
+  **Maximum**, placed in the footer you choose, or **Percent of total** or **Running total**, placed next to the field;
+  **For** and **Starting again with** a group or the whole report. Name the group first.
+- **Data › Functions › Edit…** lists every function the reporting engine offers, by kind. Choose the **Function type**,
+  **Add the function**, then give it a **Name** and fill in its properties (the required ones first; **Show expert
+  properties** for the rest). Functions can be moved up and down and deleted. Up to 50 new functions per save, and 1,000
+  in a report.
+- Functions that run scripts or transformations are marked *restricted* and are read-only on the web.
+
+![The function editor](images/designer-guide/01-26-function-formula.jpg)
+
+Useful functions: **Sum**, **Count**, **Average** and friends for groups; **Sum Quotient** to divide sums (a percentage
+that is never an average of percentages); **Percent of Total**; **Sum (Running)**; **Page of Pages**; **Row Banding**
+(alternating row colours); **Hide Repeating**; and **Open Formula** for anything else.
+
+**Formulas** use the reporting engine's formula language (OpenFormula, as in spreadsheets): fields in square brackets,
+arguments separated by `;`, for example `=IF([Margin] < 0; "#b71c1c"; "#000000")`. The formula editor has:
+
+- the fields (query columns, parameters, system values), with **Find a field** when there are many;
+- the functions by **Category**, with **Find a function** and **Insert**;
+- a live check (**The formula is valid; uses…; reads…**). **Save formula** works only when it is valid;
+- **Evaluate against the report's first row**, which shows the result and the row used;
+- **Remove formula**.
+
+A formula has at most 10,000 characters. `SINGLEVALUEQUERY` and `MULTIVALUEQUERY` aren't allowed on the web. There is no
+`ROUND`; use `INT`, or a number format. To use an MDX column, put its name in quotes inside the brackets:
+`["[Measures].[Margin]"]`.
+
+## Crosstabs
 
 A crosstab adds up values where its rows and columns meet, such as sales by product line and year.
 
@@ -659,20 +868,119 @@ Good to know:
 - A crosstab made in Report Designer can be changed here too, unless its cells are laid out in a special way. It is then
   shown as read-only, with the reason.
 
-### Images in the web Report Designer
+## Charts
+
+**To add a chart**, select a band and click **Chart** in the palette, or drag it onto a band. The report header or footer,
+or a group's, is the usual place: in the details band a chart is drawn for every row. A new chart is a bar chart of the
+report's first text and number fields, so it shows something at once, and its dialog opens. Choose another **chart
+type** there: all of the server's types are offered, each with fields it can draw. The fields come from the saved
+report, so save a new query first.
+
+![A new chart: a bar chart of the report's fields, in its dialog](images/designer-chart-new.png)
+
+**To edit a chart**, double-click it, or select it and choose **Edit chart…**. The dialog has two sides, with a preview of the report
+beside them that follows your changes. A change that can't be saved shows its reason there. **Apply** puts the
+changes in the report as one step you can undo; they are saved when you save the report.
+
+- **Data:** where the chart's values come from: the collector, and the fields it reads for values, categories or
+  series. A chart that draws bars and lines, or areas and lines, has data for two plots.
+- **Look:** the chart's properties, such as its title, legend, colors, fonts and axes. **Find a property** searches
+  them. A cleared property goes back to its default.
+
+Changing the **chart type** keeps the settings both types have. If the new type needs another kind of data, the dialog
+switches the collector too, so check the fields it reads.
+
+A chart's script is kept but can't be edited on the web, and a report with one can't be previewed.
+
+A property under **Look** can be worked out by a formula for each chart, such as a title that names the region:
+click **ƒ Add formula** under the property and write it. The formula is shown under the property; click it to change
+or remove it. Text, numbers, yes/no, colours and fonts can have a formula. A script, an image, or a property that is
+itself a formula can't, because the server would have to run or fetch a value it can't check first. Formulas follow
+the same rules as other formulas on the web, so one that runs a query is refused, on save and in the preview.
+
+Charts can be copied, pasted and duplicated like other elements, also into another report; check the fields it reads
+there. A copy keeps the formulas on its properties, but doesn't take along the chart's script, a formula on a property
+that can't have one, or a background image that is a file inside the other report. A message says what was left out.
+
+![The chart dialog: the chart's look, with the report's preview beside it](images/designer-chart.png)
+
+## Barcodes, sparklines and survey scales
+
+Add them from the palette, like any other element, and set them up under **Attributes** in the properties. Each shows the
+value of its **field**. To work the value out instead, click **ƒ** next to **value** and write a formula.
+
+| Element | Its value | Main settings |
+|---|---|---|
+| **Barcode** | Text or digits that suit the barcode type. It can also be fixed text, typed into **value** | **type** (Code 128 at first), **checksum**; with **Expert** on, bar width and height, and whether the text shows |
+| **Bar sparkline**, **Line sparkline** | Several numbers: text such as `10,5,6,3`, or a formula that gives a list | **spacing**; the colours are under **Style** |
+| **Pie sparkline** | One number from 0 to 1, such as 0.75 for three quarters | The **low**, **medium** and **high** slices: where the colour changes; the start angle and direction |
+| **Survey scale** | One or more numbers, marked on the scale | **lowest** and **highest** (1 to 5 at first), and an optional range to shade |
+
+**If a barcode's value doesn't suit its type** (letters in an EAN-13, for example), the preview shows a message in the
+barcode's place, and a note above the page names the barcode and some of the values. The rest of the report shows as
+usual. Fix the values or choose another type before you run or schedule the report: in a finished report such
+a barcode is empty or unreadable, without a message.
+
+![The preview with a message in a barcode's place and a note above the page](images/designer-barcode-message.png)
+
+The element's **null value** is an image shown when there is no value. Like any image, it has to be a web address the
+server may use, and a formula can't work it out.
+
+## Sub-reports
+
+A sub-report is a report inside the report, with its own data, groups and layout: for example the order lines under
+each order, or a second table on the same page.
+
+- **To add one**, right-click a band in the structure tree and choose **Add a sub-report here**, or **Add a banded
+  sub-report** (which runs after the band). Banded sub-reports go in the report or a group header or footer, the details
+  header, details or footer, or No Data.
+- **To open one**, double-click it, or right-click it and choose **Open sub-report**. It opens in its own tab, with a
+  path back to the report. Saving saves the whole report.
+![A sub-report open in its own tab](images/designer-guide/09-02-sub-report-open.jpg)
+
+- It has its own data sources, groups and functions in its Data tab. Its parameters are the values it imports from the
+  report around it (below).
+- A sub-report can't be moved to another band yet; delete it and add it again there.
+
+## Tables of contents and indexes
+
+A table of contents and an index are sub-reports that fill themselves as the report runs. A table of contents lists the
+values of the report's groups with the page each one starts on; an index lists the values of a field with the pages they
+appear on.
+
+**To add one**, right-click a band in the structure panel and choose **Add a table of contents here** or **Add an index
+here**. It opens in its own tab with a first line in its details. Put a table of contents in the report header and an
+index in the report footer, as Report Designer does.
+
+**What it lists** is set in its properties (select it in the report):
+
+- A table of contents: **group-fields**, the fields whose values it lists, separated by commas (at most ten levels).
+  Each entry's title comes from **title-field**, or from **title-formula**. Turn on **collect-details** to list the
+  details rows too; **index-separator** goes between the numbers of an entry, as in 1.2.
+- An index: **data-field**, or **data-formula**, gives the value of each entry. **index-separator** goes between the
+  page numbers, and **condensed-style** shortens runs of pages.
+
+**Its layout** is edited in its tab like any sub-report's. Its fields are the ones the report fills in:
+
+- A table of contents: `item-title`, `item-page`, `item-index` and `group-value-0` to `group-value-9`.
+- An index: `item-key`, `item-pages` and `item-data`.
+
+Its data comes from the report, so its data source and query can't be changed, and it has no parameters. The preview
+shows the entries with their page numbers.
+
+## Images
 
 An image is either **embedded** (a PNG, JPEG or GIF of up to 5 MB and 40 megapixels, saved inside the report) or
 **linked** to a web address that the server fetches each time the report runs. Linked images must be on the public
 internet. Addresses on the server itself or on a private network (localhost, 10.x, 192.168.x, cloud metadata
 addresses and the like) are refused, as are addresses with a user name or password. To use images from an internal
-server, embed them. Alternatively, an administrator can list the hosts images may be linked from with the system
-property `studio.reporting.designer.imageHosts`, for example `-Dstudio.reporting.designer.imageHosts=*.corp.example,cdn.example.com`.
-Only the listed hosts are then accepted, and they're trusted even on a private network.
+server, embed them, or ask an administrator to list the hosts images may be linked from (see
+[For administrators](#for-administrators)).
 
 An image can also be one of the **report's files** (below), which several elements can share. To replace an image
 embedded in an element, open **Files…** and choose **Replace** next to the element.
 
-### Report files in the web Report Designer
+## Report files
 
 **Files…** in the toolbar lists the files saved inside the report, as Report Designer keeps them: images and resource
 bundles (`.properties` files, which resource labels read their texts from).
@@ -689,7 +997,7 @@ bundles (`.properties` files, which resource labels read their texts from).
 Changes are saved with the report, and each one can be undone. Other kinds of files in a report made with Report
 Designer are kept as they are and can be deleted, but not replaced, on the web.
 
-### Texts in other languages in the web Report Designer
+## Texts in other languages
 
 A report can show its titles and labels in the reader's language, as in Report Designer. The texts are kept in
 resource bundles inside the report: a default file (`Inventory.properties`) and one file for each language
@@ -709,22 +1017,7 @@ its key from the data.
 The texts are saved with the report. A file that was written on the web keeps its texts, but loses the comments it
 had. Files you don't change are kept exactly as they were.
 
-### Checking a report in the web Report Designer
-
-The **Checks** tab, next to **Report** and **Data**, lists what will go wrong when the report runs, or what is likely a
-mistake. Click an entry to select its element. The list updates as you edit.
-
-- **Missing fields**: an element shows a field the report doesn't have, a group is by one, or a formula reads one.
-  Fields are compared with the saved report's fields. When some data source's columns can't be listed, fields aren't
-  checked, and the tab says so.
-- **Formulas**: a formula that can't run, with the reason.
-- **Overlapping elements**: elements drawn over another element in the same band.
-- **Deprecated**: element types, settings and functions the engine keeps only for older reports.
-- **Missing files**: an image or other file the report refers to but doesn't hold.
-
-Only the report in the tab is checked. Open a sub-report to check it.
-
-### Styles in the web Report Designer
+## Styles
 
 A report's stylesheet gives many elements the same look at once, as in Report Designer. A **rule** has a selector, which
 says which elements it applies to, and the styles it gives them:
@@ -756,7 +1049,7 @@ says which elements it applies to, and the styles it gives them:
 
 The rules are saved with the report. A style file can't be deleted under **Files…** while the report uses it.
 
-### Templates in the web Report Designer
+## Templates and the report wizard
 
 **New › Report › From a template** starts a report from a finished look: Report Designer's four templates (Cobalt,
 Jade, Maple and Nickel), and the reports in the repository's templates folder (`/public/Templates`). The new report is
@@ -768,10 +1061,9 @@ choose, so that others can start from it. Unsaved changes have to be saved first
 replaced only after you confirm.
 
 Who can see and add templates depends on the folder's permissions. The folder isn't made automatically: an
-administrator creates it, and can choose another folder with the system property
-`studio.reporting.designer.templateFolder`, for example `-Dstudio.reporting.designer.templateFolder=/public/Shared/Templates`.
+administrator creates it, and can choose another folder (see [For administrators](#for-administrators)).
 
-### The report wizard in the web Report Designer
+### The report wizard
 
 **Wizard…** in the designer's toolbar makes a report's layout from four answers, as Report Designer's report wizard
 does:
@@ -788,8 +1080,349 @@ keeps its data sources and parameters. The wizard works on the saved report, so 
 doesn't take a wizard run back; where the repository keeps versions, the earlier one is there. The made report is ordinary
 elements, groups and functions, so you can go on editing it in the designer.
 
-## What to expect
+## Checking a report
 
-- You only see models, and rows within them, that your permissions and the model's row-level security allow.
-- Reports open in Studio Dashboards as table widgets, and dashboard filters apply to them there.
-- Screenshots were taken on a Pentaho Server 11.1 test server with the SteelWheels sample data.
+The **Checks** tab, next to **Report** and **Data**, lists what will go wrong when the report runs, or what is likely a
+mistake. Click an entry to select its element. The list updates as you edit.
+
+- **Missing fields**: an element shows a field the report doesn't have, a group is by one, or a formula reads one.
+  Fields are compared with the saved report's fields. When some data source's columns can't be listed, fields aren't
+  checked, and the tab says so.
+- **Formulas**: a formula that can't run, with the reason.
+- **Overlapping elements**: elements drawn over another element in the same band.
+- **Deprecated**: element types, settings and functions the engine keeps only for older reports.
+- **Missing files**: an image or other file the report refers to but doesn't hold.
+
+Only the report in the tab is checked. Open a sub-report to check it.
+
+## Page setup and report properties
+
+**Report properties…** in the toolbar has three tabs:
+
+![Report properties: the Page tab](images/designer-guide/01-18-properties-page.jpg)
+
+- **General**: title, author, description, subject and keywords.
+- **Page**: paper (Letter, Legal, Tabloid, Executive, A3, A4, A5, B5 or a custom size), orientation (portrait, landscape
+  or reverse landscape), the unit (inches, millimetres or points), and the four margins. A side of the paper is at most
+  200 inches, margins can't be negative, and at least half an inch must be left to print on. A report with several page
+  formats has its page setup changed in the desktop Report Designer.
+- **Output**: **Preferred output** (ask when run, PDF, HTML on pages or on one page, Excel, CSV, rich text or text), and
+  **Lock it**, so readers get that format; and the HTML and CSV character encodings.
+
+## Previewing
+
+**Preview** in the toolbar shows the report as it is now, with your unsaved changes, page by page.
+Nothing is saved. The preview opens under the canvas (split view); **Full view** gives it the whole window. It runs
+again shortly after each change, and **Run again** runs it with fresh data.
+
+![The preview under the canvas, with the report's parameters beside the page](images/designer-preview.png)
+
+- **Pages and zoom:** the arrows, the page box and the zoom list at the top of the preview.
+- **Parameters:** a report with parameters shows them beside the page, as a viewer sees them. The report runs once
+  every parameter has a valid value.
+- **Limits:** each query returns at most 10,000 rows, and a note says when the report's main query was cut (totals and
+  charts then cover only those rows; a sub-report's cut isn't noted). A preview stops after 60 seconds or at more than
+  500 pages. You can have two previews running at once, and a newer one replaces the older one of the same report tab.
+- **Wide crosstabs:** the preview shows the first 100 columns of a crosstab, with a note that says how many there are. The
+  finished report has them all. With many empty cells it can show fewer, and an export can be refused, until the server
+  has the reporting engine that handles such crosstabs.
+- **Crosstabs with empty cells:** an older reporting engine can print values under the wrong column. On such a server the
+  preview and the export refuse a crosstab this would happen to. A query that returns a row for every combination of
+  its row and column fields, empty ones included, avoids it, also when the report runs in the viewer.
+- **Links** aren't active in the preview. It is drawn as the server's HTML output, so a **watermark**, and elements that
+  **overlap** others, may be missing from it; they print in the PDF. In a long report, a page can also end a few rows
+  earlier or later than in the PDF.
+
+The preview follows the rules of saving, so a change that can't be saved can't be previewed either, and previewing
+changes needs permission to save the report. It also leaves some reports to Report Designer, with a message that says
+why: reports that run scripts, use a type of data source the web designer doesn't run, or query a connection or
+catalog an administrator hasn't approved for report queries.
+
+Linked images are fetched by the server and follow the rules below each time, for every address the preview meets,
+including addresses that come from the data. One that isn't allowed, or can't be loaded, is left out with a note. The
+server fetches them directly, without a proxy.
+
+## Exporting
+
+**Export** in the designer's toolbar makes a file from the report as it is now, with your unsaved changes and the
+preview's parameter values. Nothing is saved.
+
+| Format | Notes |
+| --- | --- |
+| **PDF** | As it prints. Only the columns of a wide crosstab that fit on the page |
+| **Excel (XLSX)**, **Excel 97–2003 (XLS)** | A page break starts a new sheet. Crosstabs have every column |
+| **CSV** | The rows, without layout |
+| **Rich text (RTF)** | For Word. No charts, barcodes or PNG images |
+| **HTML** | A web page with charts and pictures |
+| **Plain text**, **XML** | Text, and the report's content as XML |
+
+![The Export menu](images/designer-guide/01-41-export-menu.jpg)
+
+Each query of an export returns at most 50,000 rows; when one was cut, the file's name says so. An export is at most
+64 MB, and stops after 60 seconds. Run the saved report from the console for a larger one.
+
+In the console's viewer, **Download** offers the formats the report allows, and **View as** switches between the web page
+and PDF.
+
+## Saving
+
+- **Save** (Ctrl+S) saves the report over its file, as you. If someone else saved it since you opened it, the save is
+  refused; reopen the report to see their changes.
+- **A new report** is a draft until its first save, which asks for a folder and a name (**Home** and **Public** are
+  shortcuts). **If a file with that name is already in the folder, it is replaced**, so choose a new name. Drafts are
+  kept in a hidden folder in your home folder; up to 20, and a draft left for 7 days is deleted.
+- **Unsaved changes** are marked by a dot on the tab. Closing the tab asks first, and so does the browser when you leave
+  the page.
+- **Undo** and **Redo** cover every change since the report was opened, including changes in dialogs (each **Apply** is
+  one step). A wizard run can't be undone; where the repository keeps versions, the earlier one is there.
+- There is no **Save as** in the designer. To copy a report, use **Duplicate** or **Copy** in **Files**.
+- **Sizes**: a report can be up to 50 MB (200 MB unpacked); up to 100 files inside it, with images up to 5 MB and
+  resource bundles up to 1 MB, and up to 20 MB of new files per save.
+
+Files the web designer saves are stamped with the server's reporting version (11.1), as Report Designer stamps the files
+it saves. **Report Designer 11.0 can't open them**; use Report Designer 11.1 or later.
+
+## Publishing, opening and sharing
+
+A saved report is published: everyone who may read its folder can open it in the console.
+
+- **Files** lists reports with the other content. A row's menu has **Open**, **Open in new window**, **Edit** (the web
+  designer), **Run in background**, **Schedule…**, **Add favorite**, **Download**, **Share…**, **Cut**, **Copy**,
+  **Paste**, **Move…**, **Duplicate**, **Rename**, **Info** and **Send to trash**. Which ones you see depends on your
+  permissions on the file.
+- **Opening a report** shows it in the console's viewer. Its parameters are on the left (**Show parameters** / **Hide
+  parameters**); the report runs as soon as every required parameter has a value, or when you click **View report** if
+  the report asks for that. The toolbar has **View as** (web page or PDF), page buttons, **Copy link** (a link that opens
+  the report with these parameter values), **Refresh** (fresh data), **Print** and **Download**. A long run shows its
+  progress and can be cancelled. **More › Classic viewer** opens the reporting engine's own viewer, for features this
+  viewer doesn't have.
+![A report in the console's viewer](images/designer-guide/09-06-console-viewer.jpg)
+
+- **Sharing**: **Share…** or **Info › Sharing** sets who may read, write, delete or manage the file: users, roles, or
+  everyone who can sign in. **Use the folder's permissions** makes the file follow its folder.
+- **The desktop Report Designer**: **Download** the `.prpt`, or use **Edit in Report Designer** in the web designer's
+  banner. Upload a changed file again in **Files**.
+
+## Scheduling
+
+A schedule runs a report on the server on a timetable and saves the output to a folder, and can email it. In **Files**,
+choose **Schedule…** in the report's menu, or in the viewer. The schedule starts with the viewer's current parameter
+values.
+
+- **Output file name**, with **Append a timestamp to the name** and its format.
+- **Save output to**: a **Helix folder** (**Overwrite files with the same name**, otherwise a number is added), **Cloud
+  storage**, or for a `.prpt` a **Database table** (the rows are added, or replace the table's rows).
+- **Repeat**: once, every few seconds, minutes or hours, daily, weekly (or weekdays), monthly (a day, or the first …
+  last weekday), yearly, or a cron expression; **Starting**, **At**, **Ending (optional)**, **Time zone**, and a preview
+  of the next runs.
+- **Report parameters**: the report's own parameters, as in the viewer. The **output format** is chosen here too. The
+  schedule can't be saved until every required parameter has a value.
+- **Email the output**: To, Cc, Bcc, Subject, Message and the attachment's name. This needs the server's mail settings.
+- **Schedule owner** (administrators): the user the schedule runs as.
+
+![Scheduling a report](images/designer-guide/09-05-schedule.jpg)
+
+The console's **Schedules** page lists every schedule with its next and last run, owner and state (Active, Paused,
+Finished, Error, Blocked). Each has **Run now**, **Pause** / **Resume**, **Edit**, **Delete** (output already made stays)
+and **History**. **Run in background** runs a report once, now, and saves its output.
+
+Older Quick reports (`.xtable`) are scheduled from their own **Schedule…** button too, which can also make an **alert**:
+see [Older Quick reports (.xtable)](#older-quick-reports-xtable).
+
+### Bursting
+
+Helix has no bursting: a schedule doesn't make one output per value (per customer, per manager) with a recipient list
+read from the data. What comes closest:
+
+- **One schedule per value**: give each schedule its own parameter values (for example one region), its own output name
+  or folder, and its own email recipients.
+- **A report per reader**: readers who open the report see only their own rows when the data model's row-level
+  security, or the cube's roles, limit them.
+- **Alerts** on older Quick reports deliver only when a condition on the data holds.
+
+## Reports on dashboards
+
+Studio Dashboard shows reports as table widgets, and dashboard filters apply to them there. A `.prpt` made in Quick shows
+as its Quick table to every dashboard reader who may read the report; a report made only in Designer has no table view
+for dashboards. A dashboard can link to a report with prompt values filled in, and the report then shows **← Back to**
+the dashboard. Converting a Quick report leaves dashboards on the old file.
+
+## The example reports
+
+A new server comes with example reports, made only in the web designer, in the console under **Files › Public**. They
+are also in this repository, under [samples/](../samples/) and [examples/](examples/).
+
+**On business models (Metadata)**, built step by step in the [illustrated guide](report-designer-guide.md):
+
+| Report | Folder | Shows | Main features |
+| --- | --- | --- | --- |
+| Encounter Summary | Meridian Health › Reports | Visits, days of stay and charges by region, facility and department | Parameter, groups, totals, page setup |
+| Lab Results Review | Meridian Health › Reports | Lab results that need attention | Cascading parameters, formulas, conditional formatting |
+| Patient Sheet | Meridian Health › Reports | One page about one patient | Image, barcode, shapes, bands |
+| MRR Review | Flowboard SaaS › Reports | Monthly recurring revenue for a year | Charts, sparklines, summary figures |
+| Support Tickets | Flowboard SaaS › Reports | One customer's tickets by priority | Survey scale, target of a link |
+| Customer Health | Flowboard SaaS › Reports | Survey scores per customer | Filter on a total, arrows, links |
+| Chart Gallery | Flowboard SaaS › Reports | Product usage by region | All 17 chart types |
+
+**On SQL**, in [examples/sql-reports](examples/sql-reports): *Support SLA by Priority* and *Encounters and Charges by
+Department* (see [SQL](#sql)). **On MDX**, in [examples/mdx-reports](examples/mdx-reports): *Procedure Charges by
+Category*, *MRR Movement by Month* and *Allowed Amount by Region* (see [OLAP (MDX)](#olap-mdx)).
+
+To use a file on a server that doesn't have it, upload it in **Files**. The Metadata reports need the healthcare and saas
+sample models.
+
+## Older Quick reports (.xtable)
+
+Before Quick reports were `.prpt` files, Studio Report saved them as `.xtable` files. They still open, run, save and
+schedule, in their own page, which has the Quick editor described above and these extras:
+
+- A note says it is an older Quick report. **Save as** makes a `.prpt` with its Quick settings, which opens in Quick and
+  in Designer.
+- **Copy link** copies a link with the current prompt values. **Print layout** shows the report paginated, as it will
+  print. **View** hides the editor so the report can be read.
+- **Export**: PDF, Excel (.xlsx), Word (.rtf), CSV and Web page (HTML); **Save a copy for Report Designer (.prpt)…**; and
+  **Open in Report Designer…** (below).
+- **Schedule…** runs it on a timetable: **Repeat** once, daily, weekly or monthly; a folder; a format (PDF, Excel, Word,
+  CSV or HTML); **Values for this schedule** for each prompt; and **Also email the result**. It can also be an **alert**:
+  **Only deliver when a condition is met**: any row, every row, the grand total or the number of rows, compared with a
+  value. When the condition isn't met, nothing is saved or emailed; when it is, the email starts with the rows that
+  matched.
+- **Import Interactive Reports…** turns Interactive Reports (`.prpti`) from your computer or the repository into
+  `.xtable` reports, without replacing anything, and lists for each file what was carried over exactly, approximately or
+  not at all. Up to 200 files of 10 MB at a time.
+
+### Opening an older Quick report in the web Report Designer
+
+**Export → Open in Report Designer…** makes a new Report Designer report (`.prpt`) from a saved Quick report
+(`.xtable`) and opens it. Use it when a report needs something the Quick report editor can't do.
+
+- **It is one-way.** A Report Designer report can't be turned back into a Quick report.
+- **The Quick report stays as it is.** Dashboards, links and schedules keep using it.
+- **Nothing is replaced.** If a file with that name is there already, choose another name.
+
+The new report prints the same as the Quick report did when it was converted. Some things can't carry over, and the
+dialog lists the ones in your report before you convert:
+
+| In the Quick report | In the new report |
+|---|---|
+| A prompt's list of choices, its checks, and prompts that depend on each other | A plain box for the value |
+| A prompt whose default is a formula | The value it had when you converted |
+| A prompt without a saved value | No prompt and no filter. Save a value first to keep it |
+| A prompt on a date, or with *contains*, *between* and similar | A fixed filter with the saved value |
+| The date, the user and the filters in page headers and footers | Fixed text |
+| Top/bottom formatting, and colour scales or icons on calculated columns | Limits from the data on that day |
+| Sub-reports and the logo | Copies that don't follow the originals |
+| Studio's read-only connection, row limit and timeout for SQL | The plain connection; its database account must be read-only |
+
+Two things are different to edit:
+
+- A **crosstab** prints as before, but the web Report Designer can't change it. It can change the rest of the report.
+- With a title or a chart at the top, the **column headings** are there twice: in the report header for page 1, and in
+  the page header for later pages. Change both.
+
+**Converting all Quick reports** (administrators): **New › Convert Quick reports…** gives each `.xtable` in a folder and
+its sub-folders a `.prpt` next to it, with the same name, owner and permissions, which opens in Quick and in Designer.
+**Check** shows what would happen; **Convert** does it, up to 5,000 files per run. Links, favourites and schedules lead
+to the new report, unless the old one is edited later. The `.xtable` files stay until **Remove originals…** moves them
+to the trash, where they can be restored. Schedules of a Quick report in the trash stop running; schedule its converted
+report instead.
+
+## Messages and what to do
+
+| Message | What it means | What to do |
+| --- | --- | --- |
+| **Explore only** / *Making and saving reports needs the Create Content permission* | You may look, not save | Ask an administrator for Create Content |
+| *…needs the Write Report Queries permission* | You changed or ran a query you wrote | Ask an administrator for the permission, or use the report's saved queries |
+| *…isn't approved for reports; an administrator approves connections* (or catalogs) | The connection or catalog isn't on the approved list | Ask an administrator to approve it, or choose an approved one |
+| *This data can't be opened. Its data model … doesn't exist, or you don't have access to it* | The model was removed, or you may not read it | Ask an administrator |
+| *This report uses a field you can't see, or that was removed from its data model* | A field is hidden from you | Ask an administrator, or remove the field |
+| *The report was changed since you opened it; reopen it to see the changes* | Someone else saved it | Reopen it, and make your change again |
+| *You can't save changes to this report, so they can't be previewed* (or exported) | You have no Write on the file | Save a copy you may change, or ask for Write |
+| *You are already opening 2 reports; try again in a moment* | Two reports are opening, saving or being read for you at once | Wait; the designer tries again by itself for a few seconds |
+| *You already have 2 previews running; try again in a moment* | Two previews or exports are running for you | Wait for one to finish |
+| *The preview took longer than 60 seconds and was stopped* | The report is slow or large | Filter its data, or set a row limit |
+| *The report has more than 500 pages, more than the preview shows* | It's too long to preview | Filter its data, or export it |
+| *The preview stops at the first 10,000 rows of the report's query; totals and charts cover only those* | The query returned more | Filter, or run the saved report for all rows |
+| *The export is larger than 64 MB; run the saved report to export it in full* | The export was too large | Run it from the console |
+| *Give the marked parameters a valid value to run the report* | A required parameter is empty or wrong | Fill it in beside the preview |
+| *… part(s) of this report can't be edited on the web yet* | The report has parts the web doesn't edit | Leave them, or edit them in the desktop Report Designer |
+| *The web designer doesn't run this type of data source*, *…has a script, which the web designer doesn't run* | The data source runs only in the desktop Report Designer or the viewer | Preview it in Report Designer; it still runs in the viewer |
+| *The report is larger than N MB unpacked*, *…holds more than N files* | The report is over a size limit | Remove pictures or files from it |
+| *Quick isn't available for this report* | No usable Quick settings | Work in Designer |
+| *This change loses edits made in Designer* | A Quick change would replace hand edits | **Don't change**, or **Change anyway** |
+| *Save the file first: schedules run the saved version* | The report has unsaved changes | Save, then schedule |
+| *Your session has ended* | You were signed out | Sign in again to keep working |
+
+Messages that end in *(error …)* mean something failed on the server. Give the number to an administrator: it is in the
+server's log.
+
+## For administrators
+
+**Permissions.** Give **Create Content** to people who make reports, and **Write Report Queries** only to people you
+trust to query the databases directly (with it they write SQL and MDX on the approved connections and catalogs). Both are
+under **Administration › Users & Roles**. See [Who can do what](#who-can-do-what).
+
+**Approved data sources.** Reports may query only the connections and Mondrian catalogs an administrator approved. Open
+an SQL or OLAP data source's connection list and choose **Approved data sources…**, tick the ones reports may use, and
+save. Until then the lists are empty. A connection's database account should be read-only. The list is kept in
+`pentaho-solutions/system/studio-reporting-settings/sources.json`, next to the server; edit it only through the dialog.
+Only the server's JNDI connections, and JDBC addresses for the usual databases (PostgreSQL, MySQL, MariaDB, SQL Server,
+Oracle, Db2, HSQLDB, H2, Snowflake, Redshift and Vertica), are accepted, and connection options that can run code or read
+files on the server are refused.
+
+**Scripting.** Scriptable data sources are off. To allow administrators to edit them on the web, put a file
+`scripting.json` holding `{"enabled": true}` in `pentaho-solutions/system/studio-reporting-settings`. Any other content,
+or no file, means off. The web designer never runs scripts.
+
+**Transformations for PDI data sources** follow the data sources' transformation settings (the folder, by default
+`/public/datasets/transformations`, and whether steps that run code are allowed), set in the data access settings.
+
+**System properties** (add them to the server's Java options, for example `-Dname=value` in `CATALINA_OPTS`):
+
+| Property | Default | What it does |
+| --- | --- | --- |
+| `studio.reporting.quickInPrpt` | `true` | `false` turns Quick reports in `.prpt` files off: New › Report offers no Quick report, reports are saved without Quick settings, and reports that have them open in Designer. The switch stays for this release only |
+| `studio.reporting.designer.templateFolder` | `/public/Templates` | The repository folder of your organisation's templates. Must start with `/`. Create the folder, and set who may read it and add to it |
+| `studio.reporting.designer.imageHosts` | empty (any public address) | A comma-separated list of hosts images may be linked from, such as `*.corp.example,cdn.example.com`. Only those hosts are then accepted, and they're trusted even on a private network |
+| `helix.prpt.maxUnpackedMB` | `200` | The most a report may unpack to, in MB |
+| `helix.prpt.maxEntries` | `10000` | The most files inside a report |
+| `helix.prpt.maxRatio` | `100` | How many times larger than its packed size one file in a report may unpack |
+
+The three `helix.prpt` limits also apply when the server imports a `.prpt`, and take effect without a restart.
+
+**Fixed limits** (not settings): 2 reports opening or saving at once per user, 2 previews or exports at once per user,
+60 seconds per preview or export, 10,000 rows per query in a preview and 50,000 in an export, 500 preview pages, 64 MB per
+export, 100,000 rows and 120 seconds for an older Quick report's query, and 20 drafts per user, kept 7 days.
+
+**Mail** for emailed schedules is set in **Administration › Mail server**.
+
+## Limits, tips and questions
+
+**Why can't I save?** You need **Create Content**, and **Write** on the folder. The designer shows **Explore only**
+without the first.
+
+**Why is the connection list empty?** No connection is approved for reports yet. Ask an administrator.
+
+**Why does my preview stop or show fewer rows than the report?** The preview reads at most 10,000 rows of each query and
+stops at 60 seconds or 500 pages. The saved report, run from the console, has no such limits.
+
+**Why are my changes gone after I opened the report in Quick?** They aren't: switching modes changes nothing. If Quick
+rebuilt the layout, **Undo** brings it back until you close the report.
+
+**Can I make one output per customer?** Not in one schedule: see [Bursting](#bursting).
+
+**Why does a field show `..`?** Its value doesn't fit. Make the field wider, the font smaller, or the number format
+shorter.
+
+**Why does my watermark not show in the preview?** The preview is drawn as a web page; the watermark prints in the PDF.
+
+**Why do arrows from conditional formatting print as ^ > v in a PDF?** The PDF's standard fonts have no arrows.
+
+**Why are the report's fonts different on another server?** A report prints with the fonts installed on the server. A
+font the server doesn't have is replaced; use common fonts, or ask an administrator to install yours.
+
+**What can't the web designer do yet?** Edit raw HTML or script attributes, community charts, and data sources that run
+code; move a sub-report to another band; and run scripts. Such parts are kept, and the desktop Report Designer edits
+them.
+
+Screenshots on this page were taken on test servers with the Steel Wheels, healthcare and saas sample data.
