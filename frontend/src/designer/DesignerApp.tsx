@@ -576,20 +576,7 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
           <Button size="sm" variant="ghost" className="ml-4" aria-pressed={preview !== 'off'} onClick={() => setPreview((p) => (p === 'off' ? 'full' : 'off'))}><Eye size={15} /> {t('editor.preview')}</Button>
           {!updating && <ExportMenu doc={d} />}
         </>}
-        {mode === 'designer' && <>
-        {adding && <span role="status" className="ml-2 text-xs text-ink-soft">{t('editor.addingChart')}</span>}
-        <label className="ml-4 flex items-center gap-1 text-xs text-ink-soft">{t('editor.zoom')}
-          <select aria-label={t('editor.zoom')} className="h-7 rounded-md border border-line bg-surface px-1 text-xs text-ink" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
-            {[0.5, 0.75, 1, 1.25, 1.5, 2].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
-          </select>
-        </label>
-        <EditMenu actions={clip} has={copyable(v.report, selection).length > 0} />
-        <ViewSettings settings={settings} onChange={setSettings} />
-        <Button size="sm" variant="ghost" onClick={() => setReportProps(true)} disabled={!!v.report.readOnly}><Settings2 size={15} /> {t('editor.reportProperties')}</Button>
-        <ReportPropertiesDialog open={reportProps} doc={d} edit={edit} onClose={() => setReportProps(false)} />
-        <ResourcesDialog open={filesOpen} doc={d} edit={edit} onClose={() => setFilesOpen(false)} />
-        <TextsDialog open={textsOpen} doc={d} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setTextsOpen(false)} />
-        <StylesDialog open={stylesOpen} doc={d} md={md.data} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setStylesOpen(false)} />
+        {/* CWBA-897: the first Save's dialogs serve both modes; inside the Designer-only tools Quick's Save showed nothing */}
         {initial.draft && (
         <FileDialog open={naming} onOpenChange={setNaming} mode="save" extensions={['prpt']} title={elementsTexts('newReport.saveTitle')}
           initialPath={savePlace} defaultName={savePlace?.split('/').pop() ?? `${safeFileName(d.report.name ?? '') || elementsTexts('newReport.title')}.prpt`}
@@ -606,6 +593,20 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
         </>}>
         <p className="text-sm">{elementsTexts('newReport.exists', { name: replacing?.split('/').pop() ?? '' })}</p>
       </Modal>
+        {mode === 'designer' && <>
+        {adding && <span role="status" className="ml-2 text-xs text-ink-soft">{t('editor.addingChart')}</span>}
+        <label className="ml-4 flex items-center gap-1 text-xs text-ink-soft">{t('editor.zoom')}
+          <select aria-label={t('editor.zoom')} className="h-7 rounded-md border border-line bg-surface px-1 text-xs text-ink" value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
+            {[0.5, 0.75, 1, 1.25, 1.5, 2].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
+          </select>
+        </label>
+        <EditMenu actions={clip} has={copyable(v.report, selection).length > 0} />
+        <ViewSettings settings={settings} onChange={setSettings} />
+        <Button size="sm" variant="ghost" onClick={() => setReportProps(true)} disabled={!!v.report.readOnly}><Settings2 size={15} /> {t('editor.reportProperties')}</Button>
+        <ReportPropertiesDialog open={reportProps} doc={d} edit={edit} onClose={() => setReportProps(false)} />
+        <ResourcesDialog open={filesOpen} doc={d} edit={edit} onClose={() => setFilesOpen(false)} />
+        <TextsDialog open={textsOpen} doc={d} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setTextsOpen(false)} />
+        <StylesDialog open={stylesOpen} doc={d} md={md.data} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setStylesOpen(false)} />
       <SaveTemplateDialog open={asTemplate} path={d.path} dirty={dirty} onClose={() => setAsTemplate(false)} />
         {/* Used less often: in More, so the bar fits one line at 1440 px (CWBA-785 R2). */}
         <Menu trigger={<Button size="sm" variant="ghost" aria-label={t('editor.more')}><MoreHorizontal size={15} /> {t('editor.more')}</Button>} items={[
