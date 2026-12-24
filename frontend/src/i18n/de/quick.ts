@@ -15,6 +15,7 @@ export const quick: Shape<typeof en> = {
   gone: 'Der Schnellmodus ist für diesen Bericht nicht verfügbar.',
   inQuick: 'Hier sehen Sie das Layout des Schnellmodus; die Vorschau zeigt den Bericht, wie er ist. Neue Felder oder Gruppen fügen Sie im Entwurfsmodus hinzu.',
   limited: 'Dieses Layout wurde von Hand bearbeitet. Hier können Sie Felder, Filter, Parameter, Sortierung und Formate ändern. Für alles andere verwenden Sie den Entwurfsmodus.',
+  readOnly: 'Sie können diesen Bericht lesen, aber nicht ändern. Er wird so gezeigt, wie er gespeichert ist.',
   openDesigner: 'Im Entwurfsmodus öffnen',
   rebuild: 'Layout neu erstellen…',
   nowEdited: 'Das Layout ist jetzt von Hand bearbeitet.',

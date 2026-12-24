@@ -1,4 +1,4 @@
-import { PencilRuler, X } from 'lucide-react';
+import { Lock, PencilRuler, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Modal, Spinner, cx } from '@studio/common/components/ui';
 import type { QuickEdit } from './quickChanges';
@@ -72,6 +72,16 @@ export function LimitedBanner({ onDesigner, onRebuild }: { onDesigner: () => voi
       <span className="min-w-0 flex-1">{t('limited')}</span>
       <Button size="sm" variant="ghost" onClick={onDesigner}>{t('openDesigner')}</Button>
       <Button size="sm" variant="ghost" onClick={onRebuild}>{t('rebuild')}</Button>
+    </div>
+  );
+}
+
+/** CWBA-903: Quick for a user who may read the report but not change it. */
+export function QuickReadOnlyBanner() {
+  return (
+    <div role="status" className="flex items-center gap-3 border-b border-line bg-accent-soft/40 px-4 py-1.5 text-[13px]">
+      <Lock size={16} className="shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">{t('readOnly')}</span>
     </div>
   );
 }

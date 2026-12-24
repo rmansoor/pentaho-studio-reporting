@@ -12,9 +12,10 @@ const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 /**
  * The preview panel (RD-7.1, CWBA-259): the report as it is being edited, page by page, with its parameters. It runs
- * on the server shortly after each edit; nothing is saved.
+ * on the server shortly after each edit; nothing is saved. Without `onFull` and `onClose` (read-only Quick, CWBA-903)
+ * it fills its place and can't be split or closed.
  */
-export function ReportPreview({ doc, full, onFull, onClose }: { doc: DesignerDocument; full: boolean; onFull: (full: boolean) => void; onClose: () => void }) {
+export function ReportPreview({ doc, full, onFull, onClose }: { doc: DesignerDocument; full: boolean; onFull?: (full: boolean) => void; onClose?: () => void }) {
   const [view] = useState(() => newView('main'));
   const [values, setValues] = useState<PreviewValues>({});
   // RD-7.2: exports use the parameter values shown here
@@ -69,8 +70,8 @@ export function ReportPreview({ doc, full, onFull, onClose }: { doc: DesignerDoc
         {q.isFetching && <Spinner label={t('preview.running')} />}
         <span className="ml-auto flex items-center gap-1">
           <IconButton label={t('preview.runAgain')} onClick={() => setRun((n) => n + 1)}><RefreshCw size={14} /></IconButton>
-          <IconButton label={full ? t('preview.split') : t('preview.full')} onClick={() => onFull(!full)}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</IconButton>
-          <IconButton label={t('preview.close')} onClick={onClose}><X size={15} /></IconButton>
+          {onFull && <IconButton label={full ? t('preview.split') : t('preview.full')} onClick={() => onFull(!full)}>{full ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</IconButton>}
+          {onClose && <IconButton label={t('preview.close')} onClick={onClose}><X size={15} /></IconButton>}
         </span>
       </header>
       {data && data.notes.length > 0 && (

@@ -15,6 +15,7 @@ export const quick: Shape<typeof en> = {
   gone: 'Quick n’est pas disponible pour ce rapport.',
   inQuick: 'Vous voyez ici la mise en page propre à Quick ; l’aperçu montre le rapport tel qu’il est. Pour de nouveaux champs ou groupes, utilisez Designer.',
   limited: 'Cette mise en page a été modifiée à la main. Ici, vous pouvez modifier les champs, filtres, paramètres, tris et formats. Pour tout le reste, utilisez Designer.',
+  readOnly: 'Vous pouvez lire ce rapport, mais pas le modifier. Il est affiché tel qu’il est enregistré.',
   openDesigner: 'Ouvrir Designer',
   rebuild: 'Refaire la mise en page…',
   nowEdited: 'La mise en page est désormais modifiée à la main.',

@@ -125,15 +125,22 @@ public class QuickResource {
       title -> QuickBase.fresh( req.get( "settings" ) ) );
   }
 
+  /**
+   * The editor's settings call. Whoever may read the report gets them (CWBA-903), with {@code mayChange} saying whether
+   * they may save changes; a reader gets them as {@link #tableOf} gives them, without the query text, and Quick shows the
+   * report read-only.
+   */
   static Answer settingsOf( String path ) {
-    return with( path, null, RepositoryFilePermission.WRITE, ( stored, f ) -> {
+    return with( path, null, RepositoryFilePermission.READ, ( stored, f ) -> {
       MasterReport report = DocumentIO.parse( stored );
       QuickSettings.Opened o = QuickSettings.open( report );
       if ( o.settings == null || o.edits.dataChanged() ) {
         return Answer.error( 404, "This report has no Quick settings that can be used" );
       }
+      boolean mayChange = repository.get().hasAccess( path, EnumSet.of( RepositoryFilePermission.WRITE ) );
       ObjectNode out = Json.MAPPER.createObjectNode();
-      out.set( "settings", QuickSettings.full( report, o.settings ) );
+      out.set( "settings", mayChange ? QuickSettings.full( report, o.settings ) : o.settings.deepCopy() );
+      out.put( "mayChange", mayChange );
       out.put( "fileVersion", f.getVersionId() == null ? null : String.valueOf( f.getVersionId() ) );
       out.put( "lastModified", f.getLastModifiedDate() == null ? 0L : f.getLastModifiedDate().getTime() );
       return new Answer( 200, out );

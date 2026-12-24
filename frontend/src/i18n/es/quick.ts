@@ -15,6 +15,7 @@ export const quick: Shape<typeof en> = {
   gone: 'Quick no está disponible para este informe.',
   inQuick: 'Aquí ve el diseño propio de Quick; la vista previa muestra el informe tal como es. Para campos o grupos nuevos, use Designer.',
   limited: 'Este diseño se editó a mano. Aquí puede cambiar campos, filtros, parámetros, orden y formatos. Para todo lo demás, use Designer.',
+  readOnly: 'Puede leer este informe, pero no cambiarlo. Se muestra tal como está guardado.',
   openDesigner: 'Abrir Designer',
   rebuild: 'Rehacer el diseño…',
   nowEdited: 'El diseño ahora está editado a mano.',

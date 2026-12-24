@@ -141,8 +141,13 @@ class QuickTableTest {
     assertTrue( a.body().at( "/settings/source/query" ).asText( "" ).isEmpty(), a.body().toString() );
     assertFalse( a.body().toString().contains( "SALES" ), a.body().toString() );
     assertFalse( a.body().toString().toLowerCase().contains( "jdbc" ), a.body().toString() );
-    // the editor's own settings call still needs the right to save
-    assertEquals( 403, QuickResource.settingsOf( PATH ).status() );
+    // CWBA-903: the editor's own settings call answers a reader too, read-only and without the query text
+    Answer editor = QuickResource.settingsOf( PATH );
+    assertEquals( 200, editor.status(), editor.body().toString() );
+    assertFalse( editor.body().path( "mayChange" ).asBoolean( true ) );
+    assertTrue( editor.body().at( "/settings/source/query" ).asText( "" ).isEmpty(), editor.body().toString() );
+    assertFalse( editor.body().toString().contains( "SALES" ), editor.body().toString() );
+    assertFalse( editor.body().toString().toLowerCase().contains( "jdbc" ), editor.body().toString() );
   }
 
   /** Security: without read access, or with the setting off, nothing of the report comes back. */

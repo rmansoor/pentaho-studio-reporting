@@ -15,6 +15,7 @@ export const quick: Shape<typeof en> = {
   gone: '此报表无法使用 Quick。',
   inQuick: '此处显示 Quick 自己的布局；预览显示报表的实际样子。要添加新字段或分组，请使用 Designer。',
   limited: '此布局已手动编辑。在此可以更改字段、筛选、参数、排序和格式。其他内容请使用 Designer。',
+  readOnly: '您可以查看此报表，但不能更改。此处显示的是已保存的报表。',
   openDesigner: '打开 Designer',
   rebuild: '重建布局…',
   nowEdited: '布局现已手动编辑。',
