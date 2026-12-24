@@ -629,7 +629,6 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
         path={file.dirty ? null : file.path}
         title={spec.title}
         format={spec.options.scheduleFormat ?? 'pdf'}
-        onFormat={(fmt) => set((s) => ({ ...s, options: { ...s.options, scheduleFormat: fmt } }))}
         formats={SCHEDULE_FORMATS}
         params={promptFilters
           .filter((f) => f.op !== 'IS_NULL' && f.op !== 'NOT_NULL')
