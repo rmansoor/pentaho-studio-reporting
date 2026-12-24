@@ -802,8 +802,11 @@ public class ReportCompiler {
     }
     for ( JsonNode c : columns ) {
       String caption = Json.text( c, "caption", Json.required( c, "column" ) );
-      row.addElement( cell( label( t.upperCaseHeaders ? caption.toUpperCase( Locale.ROOT ) : caption ), widths[ i++ ], t,
-        alignment( c ) ) );
+      Element head = label( t.upperCaseHeaders ? caption.toUpperCase( Locale.ROOT ) : caption );
+      if ( ModelHeadings.follows( c ) ) {
+        modelLabel( head, Json.required( c, "column" ) );
+      }
+      row.addElement( cell( head, widths[ i++ ], t, alignment( c ) ) );
     }
     return row;
   }
@@ -902,13 +905,21 @@ public class ReportCompiler {
   }
 
   static Element groupHeader( JsonNode g, int depth, Template t ) {
-    Element e = new Element();
-    e.setName( "studio-group-header-" + depth );
-    e.setElementType( new MessageType() );
     String caption = Json.text( g, "caption", Json.required( g, "column" ) );
-    e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.VALUE,
-      escapeMessage( caption ) + ": " + groupValue( g ) );
-    e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.MESSAGE_NULL_VALUE, "(empty)" );
+    Element e;
+    if ( ModelHeadings.follows( g ) ) {
+      // CWBA-518: the model's name in the reader's language, then ": value", as one line of text
+      Band line = new Band();
+      line.getStyle().setStyleProperty( BandStyleKeys.LAYOUT, BandStyleKeys.LAYOUT_INLINE );
+      Element name = label( caption );
+      modelLabel( name, Json.required( g, "column" ) );
+      line.addElement( name );
+      line.addElement( message( ": " + groupValue( g ) ) );
+      e = line;
+    } else {
+      e = message( escapeMessage( caption ) + ": " + groupValue( g ) );
+    }
+    e.setName( "studio-group-header-" + depth );
     ElementStyleSheet s = e.getStyle();
     s.setStyleProperty( ElementStyleKeys.MIN_WIDTH, -100f );
     s.setStyleProperty( ElementStyleKeys.DYNAMIC_HEIGHT, Boolean.TRUE );
@@ -918,6 +929,23 @@ public class ReportCompiler {
     s.setStyleProperty( TextStyleKeys.FONTSIZE, t.fontSize );
     padding( s, t.padV + 1, t.padH + depth * 12f );
     return e;
+  }
+
+  private static Element message( String pattern ) {
+    Element e = new Element();
+    e.setElementType( new MessageType() );
+    e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.VALUE, pattern );
+    e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.MESSAGE_NULL_VALUE, "(empty)" );
+    return e;
+  }
+
+  /**
+   * CWBA-518: a label the engine fills, on each run, with the field's name from the model in the reader's language
+   * (MetaDataStyleEvaluator); its own text is what shows where the data has no such name.
+   */
+  static void modelLabel( Element label, String field ) {
+    label.setAttribute( AttributeNames.Wizard.NAMESPACE, AttributeNames.Wizard.LABEL_FOR, field );
+    label.setAttribute( AttributeNames.Wizard.NAMESPACE, AttributeNames.Wizard.ALLOW_METADATA_ATTRIBUTES, Boolean.TRUE );
   }
 
   /** A message pattern treats "$(" as a field reference; captions are plain text. */

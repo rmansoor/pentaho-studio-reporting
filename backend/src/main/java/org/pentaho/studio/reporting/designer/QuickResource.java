@@ -12,6 +12,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.pentaho.metadata.model.LogicalModel;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.api.repository2.unified.RepositoryFilePermission;
@@ -21,6 +22,8 @@ import org.pentaho.platform.util.messages.LocaleHelper;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.studio.reporting.designer.DesignerPreviewResource.Answer;
 import org.pentaho.studio.util.Json;
+import org.pentaho.studio.reporting.meta.MetadataResource;
+import org.pentaho.studio.reporting.prd.ModelHeadings;
 
 import java.io.InputStream;
 import java.util.EnumSet;
@@ -141,10 +144,38 @@ public class QuickResource {
       ObjectNode out = Json.MAPPER.createObjectNode();
       out.set( "settings", mayChange ? QuickSettings.full( report, o.settings ) : o.settings.deepCopy() );
       out.put( "mayChange", mayChange );
+      if ( mayChange ) {
+        keptHeadings( o.settings, out );
+      }
       out.put( "fileVersion", f.getVersionId() == null ? null : String.valueOf( f.getVersionId() ) );
       out.put( "lastModified", f.getLastModifiedDate() == null ? 0L : f.getLastModifiedDate().getTime() );
       return new Answer( 200, out );
     } );
+  }
+
+  /** The model of a Quick report, as the user may read it (CWBA-518); tests replace it. */
+  static java.util.function.BiFunction<String, String, LogicalModel> models =
+    ( domain, model ) -> new MetadataResource().readableDomain( domain, model ).findLogicalModel( model );
+
+  /**
+   * CWBA-518: for the author of a report saved before headings followed the reader's language, the headings that stay
+   * as stored because they aren't the model's names; Quick offers to use the model's names instead. Left out when
+   * there are none, or the model can't be read (the report says so when it runs).
+   */
+  static void keptHeadings( JsonNode settings, ObjectNode out ) {
+    String domain = Json.text( settings, "domain", "" );
+    String model = Json.text( settings, "model", "" );
+    if ( domain.isEmpty() || model.isEmpty() || settings.hasNonNull( "source" ) ) {
+      return;
+    }
+    try {
+      java.util.List<ObjectNode> kept = ModelHeadings.kept( settings, models.apply( domain, model ) );
+      if ( !kept.isEmpty() ) {
+        out.putArray( "keptHeadings" ).addAll( kept );
+      }
+    } catch ( RuntimeException e ) {
+      LOG.debug( "No model for the headings of " + domain + "/" + model, e );
+    }
   }
 
   /**

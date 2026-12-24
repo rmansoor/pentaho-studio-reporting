@@ -3,6 +3,7 @@ import { sendable } from './crosstab';
 import { DESIGNER_API, sendJson } from './designerApi';
 import type { QuickAnswer, QuickState } from './quickChanges';
 import { quickPart, withExec } from './quickState';
+import type { KeptHeading } from './KeptHeadings';
 
 /** Quick in a .prpt (CWBA-384). Nothing is saved here: the Designer's save writes the report. */
 export const quickApi = {
@@ -13,7 +14,7 @@ export const quickApi = {
   create: (path: string | null, settings: ReportSpec) => sendJson<{ path: string; draft?: boolean }>('POST', `${DESIGNER_API}/quick/new`, path ? { path, settings: withExec(settings) } : { settings: withExec(settings) }),
   /** `mayChange` false (CWBA-903): the user may read the report but not change it; Quick shows it read-only. */
   settings: (path: string, signal?: AbortSignal) =>
-    sendJson<{ settings: ReportSpec; fileVersion: string | null; lastModified: number; mayChange?: boolean }>('GET', `${DESIGNER_API}/quick/settings?path=${encodeURIComponent(path)}`, undefined, signal),
+    sendJson<{ settings: ReportSpec; fileVersion: string | null; lastModified: number; mayChange?: boolean; keptHeadings?: KeptHeading[] }>('GET', `${DESIGNER_API}/quick/settings?path=${encodeURIComponent(path)}`, undefined, signal),
   apply: ({ document: d, settings, rebuilt }: QuickState, change: ReportSpec, signal?: AbortSignal) =>
     sendJson<QuickAnswer>('POST', `${DESIGNER_API}/quick/apply`, {
       path: d.path, fileVersion: d.fileVersion, lastModified: d.lastModified, document: sendable(d), ...quickPart({ settings, rebuilt }), change: withExec(change),

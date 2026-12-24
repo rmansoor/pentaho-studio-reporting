@@ -83,6 +83,35 @@ class QuickResourceTest {
   }
 
   @Test
+  void theAuthorIsToldWhichSavedHeadingsStayAsTheyAre() {
+    // CWBA-518: a report saved before headings followed the reader's language
+    java.util.function.BiFunction<String, String, org.pentaho.metadata.model.LogicalModel> models = QuickResource.models;
+    try {
+      QuickResource.models = ( d, m ) -> org.pentaho.studio.reporting.prd.ModelHeadingsTest.model();
+      ObjectNode settings = (ObjectNode) Json.parse( "{\"domain\":\"meridian.xmi\",\"model\":\"MODEL_1\",\"columns\":["
+        + "{\"id\":\"a\",\"column\":\"LC_CATEGORY\",\"caption\":\"Laborbereich\"},"
+        + "{\"id\":\"c\",\"column\":\"LC_ABNORMAL\",\"caption\":\"Out of range\"}],\"groups\":[]}" );
+      ObjectNode out = Json.MAPPER.createObjectNode();
+      QuickResource.keptHeadings( settings, out );
+      assertEquals( "[{\"part\":\"columns\",\"id\":\"c\",\"column\":\"LC_ABNORMAL\",\"caption\":\"Out of range\"}]", out.path( "keptHeadings" ).toString() );
+
+      // nothing to say once the author has chosen, or when the model can't be read
+      ((ObjectNode) settings.at( "/columns/1" )).put( "modelLabel", false );
+      out = Json.MAPPER.createObjectNode();
+      QuickResource.keptHeadings( settings, out );
+      assertFalse( out.has( "keptHeadings" ) );
+      QuickResource.models = ( d, m ) -> {
+        throw new IllegalStateException( "no access" );
+      };
+      ((ObjectNode) settings.at( "/columns/1" )).remove( "modelLabel" );
+      QuickResource.keptHeadings( settings, out );
+      assertFalse( out.has( "keptHeadings" ) );
+    } finally {
+      QuickResource.models = models;
+    }
+  }
+
+  @Test
   void theSettingsComeWithTheVersionTheyAreFrom() {
     Answer a = QuickResource.settingsOf( PATH );
     assertEquals( 200, a.status(), a.body().toString() );
