@@ -332,6 +332,23 @@ class DraftsTest {
     }
   }
 
+  /** CWBA-785, F3: Files lists a saved report by its title, so the first Save stores one: the name given, without .prpt. */
+  @Test
+  void theFirstSaveStoresTheNameGivenAsTheTitle() throws Exception {
+    folder( FOLDER );
+    file( DRAFT, NOW, blank );
+    assertEquals( 200, DesignerResource.saveAs( () -> repo, SUZY, saveAs( "/home/suzy/Reports/Claims by region.prpt" ) ).status() );
+    RepositoryFile made = files.get( "/home/suzy/Reports/Claims by region.prpt" );
+    assertEquals( "Claims by region", made.getLocalePropertiesMap().get( RepositoryFile.DEFAULT_LOCALE ).getProperty( RepositoryFile.FILE_TITLE ) );
+  }
+
+  @Test
+  void aNewReportStoresItsTitle() throws Exception {
+    Answer made = DesignerResource.createReport( () -> repo, "/home/suzy/Reports/Sales.prpt", "Created", BlankReport::create );
+    assertEquals( 200, made.status() );
+    assertEquals( "Sales", files.get( "/home/suzy/Reports/Sales.prpt" ).getLocalePropertiesMap().get( RepositoryFile.DEFAULT_LOCALE ).getProperty( RepositoryFile.FILE_TITLE ) );
+  }
+
   @Test
   void anEditedDraftIsSavedWithItsEdits() throws Exception {
     folder( FOLDER );

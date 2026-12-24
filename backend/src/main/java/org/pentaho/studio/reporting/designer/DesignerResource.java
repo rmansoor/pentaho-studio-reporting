@@ -379,6 +379,15 @@ public class DesignerResource {
     byte[] bytes( String title ) throws Exception;
   }
 
+  /**
+   * A new file with its title stored (CWBA-785, F3). {@code Builder.title(String)} alone only sets the field of the object
+   * passed in; the repository keeps a title as the default locale's {@code file.title}, so without it Files listed a saved
+   * report by its file name, extension included.
+   */
+  static RepositoryFile.Builder newFile( String name, String title ) {
+    return new RepositoryFile.Builder( name ).title( title ).title( RepositoryFile.DEFAULT_LOCALE, title );
+  }
+
   /** Creates the report at {path}, or says why not; {@code content} is made only once nothing else stands in the way. */
   static DesignerPreviewResource.Answer createReport( java.util.function.Supplier<IUnifiedRepository> repository, String path, String comment, NewReport content ) {
     int slash = path == null ? -1 : path.lastIndexOf( '/' );
@@ -408,7 +417,7 @@ public class DesignerResource {
         return DesignerPreviewResource.Answer.error( 400, "A report name can't contain " + bad );
       }
       String title = name.substring( 0, name.length() - ".prpt".length() );
-      RepositoryFile created = repo.createFile( folder.getId(), new RepositoryFile.Builder( name ).title( title ).build(),
+      RepositoryFile created = repo.createFile( folder.getId(), newFile( name, title ).build(),
         new SimpleRepositoryFileData( new ByteArrayInputStream( content.bytes( title ) ), "UTF-8", "application/zip" ), comment );
       ObjectNode out = Json.MAPPER.createObjectNode();
       out.put( "path", created.getPath() );
@@ -455,7 +464,7 @@ public class DesignerResource {
       String path = DraftStore.newDraft( repo, user, clock.getAsLong() );
       int slash = path.lastIndexOf( '/' );
       RepositoryFile folder = repo.getFile( path.substring( 0, slash ) );
-      RepositoryFile created = repo.createFile( folder.getId(), new RepositoryFile.Builder( path.substring( slash + 1 ) ).title( shown ).hidden( true ).build(),
+      RepositoryFile created = repo.createFile( folder.getId(), newFile( path.substring( slash + 1 ), shown ).hidden( true ).build(),
         new SimpleRepositoryFileData( new ByteArrayInputStream( content.bytes( shown ) ), "UTF-8", "application/zip" ), comment );
       ObjectNode out = Json.MAPPER.createObjectNode();
       out.put( "path", created.getPath() );
@@ -559,7 +568,7 @@ public class DesignerResource {
       SimpleRepositoryFileData data = new SimpleRepositoryFileData( new ByteArrayInputStream( bytes ), "UTF-8", "application/zip" );
       // the draft isn't changed until the report is safely where the author wants it
       RepositoryFile saved = existing != null ? repo.updateFile( existing, data, "Saved in the web Report Designer" )
-        : repo.createFile( folder.getId(), new RepositoryFile.Builder( name ).title( name.substring( 0, name.length() - ".prpt".length() ) ).build(),
+        : repo.createFile( folder.getId(), newFile( name, name.substring( 0, name.length() - ".prpt".length() ) ).build(),
           data, "Saved in the web Report Designer" );
       DraftStore.delete( repo, draft, "Saved as " + saved.getPath() );
       ObjectNode out = Json.MAPPER.createObjectNode();
