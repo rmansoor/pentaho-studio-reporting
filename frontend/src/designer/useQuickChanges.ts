@@ -48,5 +48,6 @@ export function useQuickChanges({ doc, wanted, onApplied, onRefused, confirm }: 
 
   // CWBA-903: a user who may read the report but not change it sees it read-only (a report already holding Quick
   // changes was changed by this user, who may)
-  return { changes: changes.current, error: read.error, stateOf, mayChange: doc.quickState ? true : read.data?.mayChange !== false };
+  // CWBA-518: the author's saved headings that don't follow the reader's language (until the author chooses)
+  return { changes: changes.current, error: read.error, stateOf, mayChange: doc.quickState ? true : read.data?.mayChange !== false, keptHeadings: read.data?.keptHeadings ?? [] };
 }

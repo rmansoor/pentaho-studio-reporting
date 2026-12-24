@@ -61,7 +61,7 @@ import { SourceDialog, SourcesAdminDialog } from './SourceDialog';
 import { ReportTable, useReportResult } from '@studio/common/report/ReportView';
 import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, summaryAllowed, describeReportFilter, isNumeric, newReport, paginate, reportExec, sourcePrompts, type ReportLine } from '@studio/common/report/reportModel';
 import { quickApi } from '../designer/quickApi';
-import { columnOf, sourceModel } from './columns';
+import { columnOf, modelLabel, sourceModel } from './columns';
 import { reportTexts as t } from '../i18n/report';
 
 export { sourceModel };
@@ -304,7 +304,7 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
   const noPlace = () => toast(limitedNote(), 'error');
   const replaceField = (id: string, c: MetaColumn) => set((s) => ({ ...s, columns: s.columns.map((x) => (x.id === id ? { ...toColumn(c), id: x.id, style: x.style, rules: x.rules, sort: x.sort } : x)) }));
   const addColumn = (c: MetaColumn, at?: number) => (limited ? noPlace() : set((s) => { const list = [...s.columns]; list.splice(at ?? list.length, 0, toColumn(c)); return { ...s, columns: list }; }));
-  const addGroup = (c: MetaColumn) => (limited ? noPlace() : set((s) => (s.groups.some((g) => g.column === c.id) ? s : { ...s, groups: [...s.groups, { id: uid('g'), column: c.id, category: c.category, caption: c.name, dataType: c.dataType, sort: 'ASC', showSummary: true }], columns: s.columns.filter((x) => x.column !== c.id) })));
+  const addGroup = (c: MetaColumn) => (limited ? noPlace() : set((s) => (s.groups.some((g) => g.column === c.id) ? s : { ...s, groups: [...s.groups, { id: uid('g'), column: c.id, category: c.category, caption: c.name, ...modelLabel, dataType: c.dataType, sort: 'ASC', showSummary: true }], columns: s.columns.filter((x) => x.column !== c.id) })));
   const patchCol = (id: string, p: Partial<ReportColumn>) => set((s) => ({ ...s, columns: s.columns.map((c) => (c.id === id ? { ...c, ...p } : c)) }));
   const moveCol = (id: string, d: -1 | 1) => (limited ? noPlace() : set((s) => { const i = s.columns.findIndex((c) => c.id === id); const j = i + d; if (j < 0 || j >= s.columns.length) return s; const list = [...s.columns]; [list[i], list[j]] = [list[j], list[i]]; return { ...s, columns: list }; }));
   const upsertFilter = (f: ReportFilter) => set((s) => ({ ...s, filters: s.filters.some((x) => x.id === f.id) ? s.filters.map((x) => (x.id === f.id ? f : x)) : [...s.filters, f] }));
@@ -795,7 +795,7 @@ function FormatPanel({ col, onPatch, others, spec, lines }: { lines?: ReportLine
   const style = (p: Partial<NonNullable<ReportColumn['style']>>) => onPatch({ style: { ...st, ...p } });
   return (
     <div className="overflow-auto p-3">
-      <Field label={t('format.header')}><input className={inputCls} value={col.caption} onChange={(e) => onPatch({ caption: e.target.value })} /></Field>
+      <Field label={t('format.header')}><input className={inputCls} value={col.caption} onChange={(e) => onPatch({ caption: e.target.value, modelLabel: false } as Partial<ReportColumn>)} /></Field>
       <span className="mb-1 block text-xs font-medium text-ink-soft">{t('format.text')}</span>
       <div className="mb-3 flex flex-wrap gap-1">
         <IconButton label={t('format.bold')} active={!!st.bold} onClick={() => style({ bold: !st.bold })}><Bold size={15} /></IconButton>

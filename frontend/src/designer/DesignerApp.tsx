@@ -375,7 +375,7 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
     if (a.both.length) toast(quickTexts('both', { count: a.both.length, list: a.both.map((x) => reasonText(x)).join('; ') }));
     return now;
   };
-  const { changes, error: quickError, stateOf, mayChange: quickMayChange } = useQuickChanges({
+  const { changes, error: quickError, stateOf, mayChange: quickMayChange, keptHeadings } = useQuickChanges({
     doc: d, wanted: mode === 'quick', onApplied: applied,
     onRefused: (e) => toast(quickTexts('refused', { message: e.message }), 'error'),
     confirm: (lost) => new Promise<boolean>((r) => setAsking({ lost, answer: (goOn) => { setAsking(null); r(goOn); } })),
@@ -637,7 +637,7 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
           // CWBA-903: read-only, the report as saved, as the viewer runs it
           : !quickMayChange ? <><QuickReadOnlyBanner /><ReportPreview doc={d} full /></>
           : !changes ? <div className="flex flex-1 items-center justify-center"><Spinner label={quickTexts('loading')} /></div>
-            : <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Spinner label={quickTexts('loading')} /></div>}><QuickEditor changes={changes} limited={quick?.mode === 'designer'} /></Suspense>)}
+            : <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Spinner label={quickTexts('loading')} /></div>}><QuickEditor changes={changes} limited={quick?.mode === 'designer'} keptHeadings={keptHeadings} /></Suspense>)}
       <LostDialog lost={asking?.lost ?? null} onAnswer={(goOn) => asking?.answer(goOn)} />
       <RebuildDialog lost={rebuilding?.lost ?? null} onAnswer={(goOn) => rebuilding?.answer(goOn)} />
       <DataDialog open={!!askingData} onAnswer={(goOn) => askingData?.(goOn)} />

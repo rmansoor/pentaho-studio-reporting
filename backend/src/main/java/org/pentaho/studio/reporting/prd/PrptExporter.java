@@ -66,15 +66,28 @@ public class PrptExporter {
   }
 
   public Bundle export( JsonNode file, Map<String, java.util.List<String>> params ) throws Exception {
-    MasterReport report = compiler.compile( file, params );
     if ( org.pentaho.studio.reporting.sources.SourceQuery.has( file ) ) {
-      // CWBA-104: the query's own data source (JNDI connection or Mondrian catalog), no metadata to embed
-      report.setDataFactory( org.pentaho.studio.reporting.sources.SourceQuery.forExport( report.getDataFactory() ) );
-      return new Bundle( write( report, null, null, kept( file ) ), false, note( null, file ) );
+      return exportSource( file, params );
     }
     JsonNode query = file.path( "exec" ).path( "query" );
     String domainId = Json.required( query, "domain" );
     Domain domain = metadata.readableDomain( domainId, Json.required( query, "model" ) );
+    // CWBA-518: headings that are the model's names follow the reader's language. Only the compiled report gets the
+    // marks worked out for a report saved before; the settings kept in the file stay as the author saved them.
+    JsonNode marked = ModelHeadings.mark( file, domain.findLogicalModel( Json.required( query, "model" ) ) );
+    MasterReport report = compiler.compile( marked, params );
+    return exportMetadata( file, report, domainId, domain );
+  }
+
+  private Bundle exportSource( JsonNode file, Map<String, java.util.List<String>> params ) throws Exception {
+    MasterReport report = compiler.compile( file, params );
+    // CWBA-104: the query's own data source (JNDI connection or Mondrian catalog), no metadata to embed
+    report.setDataFactory( org.pentaho.studio.reporting.sources.SourceQuery.forExport( report.getDataFactory() ) );
+    return new Bundle( write( report, null, null, kept( file ) ), false, note( null, file ) );
+  }
+
+  private Bundle exportMetadata( JsonNode file, MasterReport report, String domainId, Domain domain ) throws Exception {
+    JsonNode query = file.path( "exec" ).path( "query" );
     String reason = jndiOnly( domain );
     String xmi = null;
     PmdDataFactory df = (PmdDataFactory) report.getDataFactory();

@@ -23,7 +23,8 @@ export function maskFormat(mask?: string): NumberFormat | undefined {
 }
 
 /** A field added to the report as a column, with its default total and format. */
-export const columnOf = (c: MetaColumn): ReportColumn => ({ id: uid('c'), column: c.id, category: c.category, caption: c.name, dataType: c.dataType, aggregation: c.defaultAggregation || 'NONE', summary: defaultSummary(c), format: maskFormat(c.mask) });
+// CWBA-518: modelLabel: the heading is the model's name, in each reader's language when the report runs
+export const columnOf = (c: MetaColumn): ReportColumn => ({ id: uid('c'), column: c.id, category: c.category, caption: c.name, ...modelLabel, dataType: c.dataType, aggregation: c.defaultAggregation || 'NONE', summary: defaultSummary(c), format: maskFormat(c.mask) });
 
 /** The fields of a query source as a one-category model, so the editor works the same (CWBA-104). */
 export function sourceModel(source: ReportSource): MetaModel {
@@ -32,3 +33,6 @@ export function sourceModel(source: ReportSource): MetaModel {
     categories: [{ id: 'query', name: t('picker.queryCategory'), columns: source.columns.map((c) => ({ id: c.name, name: c.name, category: 'query', dataType: c.dataType, aggregations: [], defaultAggregation: 'NONE' })) }],
   } as unknown as MetaModel;
 }
+
+/** CWBA-518: marks a column or group whose heading is the model's name for its field (studio-common's types don't list it). */
+export const modelLabel = { modelLabel: true } as unknown as Record<string, never>;
