@@ -32,6 +32,10 @@ export const elements: Shape<typeof en> = {
     chooseFields: 'Wählen Sie die Startfelder; Hinzufügen, Gruppieren und Sortieren geht im Schnellmodus.',
     blankNote: 'SQL-Abfragen, Cubes und eingegebene Tabellen fügen Sie im Entwurfsmodus auf der Registerkarte „Daten“ hinzu.',
     saveTitle: 'Neuen Bericht speichern',
+    replaceTitle: 'Bericht ersetzen?',
+    exists: 'Ein Bericht namens {name} ist schon da. Ersetzen?',
+    otherName: 'Anderen Namen wählen',
+    replace: 'Ersetzen',
     query: 'Abfrage',
   },
   wizard: {

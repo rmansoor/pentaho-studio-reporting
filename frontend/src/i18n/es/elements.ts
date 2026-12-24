@@ -32,6 +32,10 @@ export const elements: Shape<typeof en> = {
     chooseFields: 'Elija los campos iniciales; podrá añadir, agrupar y ordenar en Quick.',
     blankNote: 'Las consultas SQL, los cubos y las tablas escritas se añaden en la pestaña Datos de Designer.',
     saveTitle: 'Guardar el nuevo informe',
+    replaceTitle: '¿Reemplazar el informe?',
+    exists: 'Ya hay un informe llamado {name}. ¿Reemplazarlo?',
+    otherName: 'Elegir otro nombre',
+    replace: 'Reemplazarlo',
     query: 'Consulta',
   },
   wizard: {

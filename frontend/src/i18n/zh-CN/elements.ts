@@ -32,6 +32,10 @@ export const elements: Shape<typeof en> = {
     chooseFields: '选择起始字段；可在 Quick 中添加、分组和排序。',
     blankNote: 'SQL 查询、多维数据集和手动输入的表在 Designer 的“数据”选项卡中添加。',
     saveTitle: '保存新报表',
+    replaceTitle: '替换报表？',
+    exists: '已有名为 {name} 的报表。要替换它吗？',
+    otherName: '选择其他名称',
+    replace: '替换',
     query: '查询',
   },
   wizard: {

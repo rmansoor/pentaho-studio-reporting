@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { metaApi, sourcesApi } from '@studio/common/lib/api';
+import { ApiError, metaApi, sourcesApi } from '@studio/common/lib/api';
 import { md } from './charts.fixture';
 import { DesignerApp } from './DesignerApp';
 import { designerApi, fieldsApi, layoutApi, metadataApi, type DesignerDocument, type DesignerElement } from './designerApi';
@@ -99,7 +99,7 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     await click('Save');
     await click('Save here');
     await until(() => saveAs.mock.calls.length === 1);
-    expect(saveAs.mock.calls[0].slice(1)).toEqual(['/home/suzy/Claims.prpt', true]);
+    expect(saveAs.mock.calls[0].slice(1)).toEqual(['/home/suzy/Claims.prpt', false]); // never replaces without asking (CWBA-856)
     expect(save).not.toHaveBeenCalled();
     await until(() => opened('/home/suzy/Claims.prpt'));
     await until(() => !!button('Claims'));
@@ -124,6 +124,35 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     expect(sent.attributes[START_NS]?.[START_MODEL]).toBe('claims.xmi/BV_CLAIMS');
     expect(startModel(sent, 'claims.xmi')).toBe('BV_CLAIMS');
     expect(startModel(sent, 'other.xmi')).toBeNull();
+  });
+
+  it('a file of that name is replaced only after asking (CWBA-856)', async () => {
+    const there = new ApiError(409, 'A file with that name is already there');
+    saveAs.mockReset()
+      .mockRejectedValueOnce(there)
+      .mockRejectedValueOnce(there)
+      .mockResolvedValue({ saved: true, path: '/home/suzy/Claims.prpt', fileVersion: '2', lastModified: 2 });
+    await click('Blank canvas');
+    await choose('Claims');
+    await click('Create report');
+    await until(() => !!button('Save') && !button('Save').disabled);
+    await click('Save');
+    await click('Save here');
+    // the server refused without replace; the designer asks, and nothing was written
+    await until(() => !!document.querySelector('[role=dialog][aria-label="Replace the report?"]'));
+    expect(document.querySelector('[role=dialog][aria-label="Replace the report?"]')!.textContent).toContain('A report named Claims.prpt is already there');
+    expect(saveAs.mock.calls.map((c) => c[2])).toEqual([false]);
+    // another name: back to the save dialog
+    await click('Choose another name');
+    expect(document.querySelector('[role=dialog][aria-label="Replace the report?"]')).toBeNull();
+    await click('Save here');
+    await until(() => !!document.querySelector('[role=dialog][aria-label="Replace the report?"]'));
+    // replace: sent again, now with replace, and the tab opens the saved file
+    await click('Replace it');
+    await until(() => saveAs.mock.calls.length === 3);
+    expect(saveAs.mock.calls.map((c) => c[2])).toEqual([false, false, true]);
+    await until(() => opened('/home/suzy/Claims.prpt'));
+    expect(button('New report (not saved)')).toBeUndefined();
   });
 
   it('from a template (RD-12.1): the report is made from the chosen template and opens', async () => {

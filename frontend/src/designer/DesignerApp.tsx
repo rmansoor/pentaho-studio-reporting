@@ -55,6 +55,9 @@ import { SavedIds } from './savedIds';
 import { pathTo, subReportLabel, viewOf } from './subreports';
 import { designerTexts as t } from '../i18n/designer';
 import { elementsTexts } from '../i18n/elements';
+
+/** The server's answer when a draft's first Save names a file that is there (DesignerResource save-as, CWBA-856). */
+const ALREADY_THERE = /already there/i;
 import { currentLanguage } from '@studio/common/lib/i18n';
 
 const QuickEditor = lazy(() => import('./QuickEditor'));
@@ -208,6 +211,9 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
   const [saving, setSaving] = useState(false);
   /** CWBA-832: the first Save of a draft asks for a name and a folder. */
   const [naming, setNaming] = useState(false);
+  // CWBA-856: the place chosen for a draft's first Save, when a file of that name is there; replaced only after asking
+  const [replacing, setReplacing] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | undefined>();
   /** RD-2.6: the Report properties dialog. */
   const [reportProps, setReportProps] = useState(false);
   /** RD-10.2: the report's files. */
@@ -409,7 +415,7 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
   // Without Create Content the designer is for exploring, as in the other Studio tools: Save is off, with the reason
   // (CWBA-783, studio-common #89); the server refuses the save as well
   const exploreOnly = useCanCreateContent() === false;
-  const save = useCallback(async (target?: string) => {
+  const save = useCallback(async (target?: string, replace = false) => {
     if (savingNow.current) return;
     // CWBA-832: a draft has no place yet: its first Save asks where it goes
     if (initial.draft && target === undefined) {
@@ -428,7 +434,7 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
       const sent = history.current.doc;
       if (target !== undefined) {
         // the report is written where the author chose, then the draft goes; the tab opens the saved file
-        const saved = await designerApi.saveAs(sent, target, true);
+        const saved = await designerApi.saveAs(sent, target, replace);
         history.current.saved(saved.fileVersion, saved.lastModified);
         onDirty(initial.path, false);
         toast(t('editor.saved'));
@@ -457,6 +463,13 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
       }
       toast(r.saved ? t('editor.saved') : t('editor.nothingToSave'));
     } catch (e) {
+      // CWBA-856: a file of that name is there: ask before replacing it (the server refuses without replace)
+      if (target !== undefined && !replace && e instanceof ApiError && e.status === 409 && ALREADY_THERE.test(e.message)) {
+        setChosen(target);
+        setNaming(false);
+        setReplacing(target);
+        return;
+      }
       // the Save dialog shows a refused first Save and keeps the name
       if (target !== undefined) throw e;
       toast((e as Error).message, 'error');
@@ -579,8 +592,20 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
         <StylesDialog open={stylesOpen} doc={d} md={md.data} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setStylesOpen(false)} />
         {initial.draft && (
         <FileDialog open={naming} onOpenChange={setNaming} mode="save" extensions={['prpt']} title={elementsTexts('newReport.saveTitle')}
-          defaultName={`${safeFileName(d.report.name ?? '') || elementsTexts('newReport.title')}.prpt`} onChoose={(p) => save(p)} />
+          initialPath={chosen} defaultName={chosen?.split('/').pop() ?? `${safeFileName(d.report.name ?? '') || elementsTexts('newReport.title')}.prpt`}
+          onChoose={(p) => save(p)} />
       )}
+      <Modal open={!!replacing} onOpenChange={(o) => { if (!o) setReplacing(null); }} title={elementsTexts('newReport.replaceTitle')} width={440}
+        footer={<>
+          <Button variant="ghost" onClick={() => { setReplacing(null); setNaming(true); }}>{elementsTexts('newReport.otherName')}</Button>
+          <Button variant="primary" onClick={() => {
+            const p = replacing!;
+            setReplacing(null);
+            save(p, true).catch((e: Error) => toast(e.message, 'error'));
+          }}>{elementsTexts('newReport.replace')}</Button>
+        </>}>
+        <p className="text-sm">{elementsTexts('newReport.exists', { name: replacing?.split('/').pop() ?? '' })}</p>
+      </Modal>
       <SaveTemplateDialog open={asTemplate} path={d.path} dirty={dirty} onClose={() => setAsTemplate(false)} />
         {/* Used less often: in More, so the bar fits one line at 1440 px (CWBA-785 R2). */}
         <Menu trigger={<Button size="sm" variant="ghost" aria-label={t('editor.more')}><MoreHorizontal size={15} /> {t('editor.more')}</Button>} items={[
