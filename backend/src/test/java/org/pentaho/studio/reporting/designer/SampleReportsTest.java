@@ -145,7 +145,10 @@ class SampleReportsTest {
     // And the web designer still opens it for editing, with no part read-only.
     JsonNode doc = DocumentReader.read( DocumentIO.parse( Files.readAllBytes( f.toPath() ) ), Locale.US );
     List<String> readOnly = new ArrayList<>();
-    doc.findParents( "readOnly" ).forEach( n -> readOnly.add( n.path( "type" ).asText() + ": " + n.get( "readOnly" ) ) );
+    // (a data source always has the field, null when it can be edited)
+    doc.findParents( "readOnly" ).stream()
+      .filter( n -> !n.get( "readOnly" ).isNull() || n.path( "editable" ).isBoolean() && !n.get( "editable" ).asBoolean() )
+      .forEach( n -> readOnly.add( n.path( "type" ).asText() + ": " + n.get( "readOnly" ) ) );
     assertEquals( List.of(), readOnly );
   }
 }
