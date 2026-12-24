@@ -213,7 +213,7 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
   const [naming, setNaming] = useState(false);
   // CWBA-856: the place chosen for a draft's first Save, when a file of that name is there; replaced only after asking
   const [replacing, setReplacing] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<string | undefined>();
+  const [savePlace, setSavePlace] = useState<string | undefined>();
   /** RD-2.6: the Report properties dialog. */
   const [reportProps, setReportProps] = useState(false);
   /** RD-10.2: the report's files. */
@@ -465,7 +465,7 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
     } catch (e) {
       // CWBA-856: a file of that name is there: ask before replacing it (the server refuses without replace)
       if (target !== undefined && !replace && e instanceof ApiError && e.status === 409 && ALREADY_THERE.test(e.message)) {
-        setChosen(target);
+        setSavePlace(target);
         setNaming(false);
         setReplacing(target);
         return;
@@ -592,7 +592,7 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
         <StylesDialog open={stylesOpen} doc={d} md={md.data} edit={edit} readOnly={!!v.report.readOnly} onClose={() => setStylesOpen(false)} />
         {initial.draft && (
         <FileDialog open={naming} onOpenChange={setNaming} mode="save" extensions={['prpt']} title={elementsTexts('newReport.saveTitle')}
-          initialPath={chosen} defaultName={chosen?.split('/').pop() ?? `${safeFileName(d.report.name ?? '') || elementsTexts('newReport.title')}.prpt`}
+          initialPath={savePlace} defaultName={savePlace?.split('/').pop() ?? `${safeFileName(d.report.name ?? '') || elementsTexts('newReport.title')}.prpt`}
           onChoose={(p) => save(p)} />
       )}
       <Modal open={!!replacing} onOpenChange={(o) => { if (!o) setReplacing(null); }} title={elementsTexts('newReport.replaceTitle')} width={440}
