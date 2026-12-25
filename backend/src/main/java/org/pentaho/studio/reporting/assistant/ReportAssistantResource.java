@@ -628,7 +628,7 @@ public class ReportAssistantResource {
       String detail = "ask".equals( action ) ? Json.text( o.answer(), "question", "" )
         : "unchecked".equals( action ) ? Json.text( o.answer(), "error", "" )
         : "sql".equals( action ) ? ReportAssistant.cap( Json.text( o.answer(), "sql", "" ), 300 ) : null;
-      audit.record( who, path, asked, "sql".equals( action ) ? "sql" : action, detail, o.calls(), o.inputTokens(), o.outputTokens(), provider );
+      audit.record( who, path, asked, "unchecked".equals( action ) ? "sql-unchecked" : action, detail, o.calls(), o.inputTokens(), o.outputTokens(), provider );
       return new Reply( 200, Map.of( "answer", o.answer() ) );
     } catch ( ReportAssistant.Refused e ) {
       audit.record( who, path, asked, "refused", e.getMessage(), e.calls, e.inputTokens, e.outputTokens, provider );

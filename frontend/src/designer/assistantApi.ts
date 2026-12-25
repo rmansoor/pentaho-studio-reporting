@@ -23,6 +23,12 @@ export type FormulaAnswer =
   | { action: 'explain'; explanation: string }
   | { action: 'ask'; question: string };
 export type FormulaMode = 'write' | 'explain' | 'fix';
+/** CWBA-1010: a query written, explained or fixed; "unchecked" when it failed the read-only rules or named tables the connection doesn't show, twice. */
+export type SqlAnswer =
+  | { action: 'sql'; sql: string; explanation: string }
+  | { action: 'unchecked'; sql: string; explanation: string; error: string }
+  | { action: 'explain'; explanation: string }
+  | { action: 'ask'; question: string };
 /** CWBA-1009: one proposed parameter, as the server checked it against the stored report. */
 export interface ProposedParameter {
   name: string;
@@ -56,6 +62,11 @@ export const assistantApi = {
   /** CWBA-1009: parameters for the stored report at `path` (its fields read on the server, as the author). */
   parameters: (path: string, request: string, signal?: AbortSignal) =>
     sendJson<{ answer: ParameterAnswer }>('POST', `${API}/parameters`, { path, request: request.trim() }, signal),
+  /** CWBA-1010: the stored source `source` of the report at `path`; its tables are read on the server, as the author. `error` is the author's own test error, for fix. */
+  sql: (mode: FormulaMode, path: string, source: string, request: string, sql: string, error: string | null, signal?: AbortSignal) =>
+    sendJson<{ answer: SqlAnswer }>('POST', `${API}/sql`, {
+      mode, path, source, ...(request.trim() ? { request: request.trim() } : {}), ...(sql.trim() ? { sql } : {}), ...(error ? { error: error.slice(0, 500) } : {}),
+    }, signal),
   settings: () => sendJson<AssistantSettingsView>('GET', `${API}/settings`),
   turn: (enabled: boolean) => sendJson<AssistantSettingsView>('PUT', `${API}/settings`, { enabled }),
   audit: (offset: number, user: string) => sendJson<AuditPage>('GET', `${API}/audit?offset=${offset}${user ? `&user=${encodeURIComponent(user)}` : ''}`),

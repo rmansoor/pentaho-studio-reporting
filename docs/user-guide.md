@@ -112,11 +112,12 @@ Every draft is shown to you before anything changes.
 - In **New › Report**, choose **Describe it** (see above).
 - In the formula editor, use the **Formula assistant** (see [Functions and formulas](#functions-and-formulas)).
 - In the parameter editor, use the **Parameter assistant** (see [Parameters](#parameters)).
+- In an SQL data source's editor, use the **SQL assistant** (see [The SQL assistant](#the-sql-assistant)).
 - In Quick, choose **Assistant** in the bar, and say what should change, for example *add a subtotal per country and make
   the page landscape*. Choose **Draft**, read the summary, then **Apply**. Apply changes the report as one step:
   **Undo** puts it back. The assistant isn't offered in Quick when the layout was edited by hand in Designer.
 
-Each user may ask 20 times an hour, drafts, formulas and parameters together. Administrators turn the assistant on and see the requests (see
+Each user may ask 20 times an hour, drafts, formulas, parameters and SQL together. Administrators turn the assistant on and see the requests (see
 [For administrators](#for-administrators)).
 
 ## Quick reports
@@ -466,6 +467,21 @@ the sample databases. Their files are in [examples/sql-reports](examples/sql-rep
 
 **Before you start**, an administrator approves the connections reports may use. Until then the connection list is
 empty. An administrator approves them with **Approved data sources…** in the SQL data source's connection list (see [For administrators](#for-administrators)).
+
+#### The SQL assistant
+
+With the report assistant on, a saved SQL data source's editor has an **SQL assistant** above the query. You need the
+**Write Report Queries** permission, and the connection must be approved and saved: the assistant reads the saved one.
+
+- **Write**: say what the query should return, for example *total sales per region this year, largest first*.
+- **Explain**: what the query in the editor does, in plain words.
+- **Fix it**, after **Run query** failed: a corrected query, with what was wrong.
+
+The assistant is sent your request, your query, the error you saw, and the names and types of the connection's tables
+and columns and of the report's parameters. It never gets rows. Every query it proposes is checked before you see it:
+it must be a single SELECT that passes the same read-only rules as queries you write, and it may name only the
+connection's own tables. A proposal that fails is shown with why and can't be used. **Use this query** puts it in the
+editor; nothing runs until you choose **Run query**, and nothing is saved until **Apply** and **Save**.
 
 #### A query with parameters
 
@@ -1452,7 +1468,7 @@ export, 100,000 rows and 120 seconds for an older Quick report's query, and 20 d
 **More › Report assistant settings** and tick **Turn on the report assistant**. The same dialog lists recent requests
 (the user, the data or report, the first 300 characters of the request, the outcome, and the calls and tokens used), newest first,
 with a filter by user. Only administrators see it. The newest 1,000 requests since the server started are kept. Users
-need **Create Content**; each may ask 20 times an hour, report drafts, formulas and parameters together. The setting is kept in
+need **Create Content**; each may ask 20 times an hour, report drafts, formulas, parameters and SQL together. The setting is kept in
 `pentaho-solutions/system/studio-reporting-settings/assistant.json`.
 
 ## Limits, tips and questions
