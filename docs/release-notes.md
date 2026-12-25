@@ -2,6 +2,14 @@
 
 ## Helix 1.1
 
+### The formula editor's assistant writes, explains and fixes formulas (CWBA-1008)
+
+- With the report assistant on, the formula editor has a **Formula assistant**: **Write** a formula from a sentence,
+  **Explain** the one in the editor, or **Fix it** when it fails. Every proposal is checked by the reporting engine and
+  may use only the report's fields before it is offered; **Use this formula** puts it in the editor, and **Save formula**
+  saves it.
+- Field names and types are sent, never values. Drafts and formulas share the hourly limit of 20 requests per user.
+
 ### The report assistant drafts a Quick report from a description (CWBA-1007)
 
 - New › Report › **Describe it**: say what the report should show and read the assistant's draft before **Create

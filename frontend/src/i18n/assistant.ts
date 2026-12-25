@@ -4,7 +4,7 @@ import { assistant as es } from './es/assistant';
 import { assistant as fr } from './fr/assistant';
 import { assistant as zhCN } from './zh-CN/assistant';
 
-/** The report assistant (CWBA-1007): describing a report, the draft's summary, and its settings for administrators. */
+/** The report assistant (CWBA-1007): describing a report, the draft's summary, and its settings for administrators; formulas (CWBA-1008). */
 export const en = {
   option: 'Describe it',
   optionText: 'Say what the report should show. The assistant drafts it for you to check.',
@@ -79,6 +79,18 @@ export const en = {
   apply: 'Apply',
   applyHint: 'Apply changes the open report as one step: Undo puts it back.',
   close: 'Close',
+  formulaTitle: 'Formula assistant',
+  formulaAsk: 'What should the formula work out?',
+  formulaPlaceholder: 'For example: margin as a percentage of revenue',
+  write: 'Write',
+  explain: 'Explain',
+  fix: 'Fix it',
+  working: 'Working…',
+  proposal: 'Proposed formula',
+  explanation: 'What it does',
+  useFormula: 'Use this formula',
+  useHint: 'Use puts it in the editor. Nothing is saved until you choose Save.',
+  unfixed: 'The report engine refused this formula: {error}',
   settings: 'Report assistant settings',
   turnOn: 'Turn on the report assistant',
   turnOnHelp: 'Report authors can describe a report and get a draft to check. It uses the AI provider set for all assistants and is sent field names and descriptions, never data.',
@@ -99,6 +111,9 @@ export const en = {
   newer: 'Newer',
   older: 'Older',
   outcomes: {
+    formula: 'Formula',
+    explain: 'Explanation',
+    unfixed: 'Formula refused by the engine',
     draft: 'Draft',
     ask: 'Question',
     pick: 'Picked data',

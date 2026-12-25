@@ -16,12 +16,15 @@ import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.studio.common.ai.AiSettings;
 import org.pentaho.studio.common.ai.AiSettingsStore;
 import org.pentaho.studio.common.ai.Providers;
+import org.pentaho.studio.reporting.designer.DesignerFieldsResource;
+import org.pentaho.studio.reporting.designer.DesignerFormulas;
 import org.pentaho.studio.reporting.meta.MetadataResource;
 import org.pentaho.studio.reporting.sources.Access;
 import org.pentaho.studio.util.Json;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -29,9 +32,10 @@ import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 /**
- * The report assistant (CWBA-1007): drafts a report from a description, for authors, when an administrator has turned
- * it on and an AI provider is set for all assistants. It reads only what the author may read, sends names and
- * descriptions but never data rows, and records every request for administrators.
+ * The report assistant (CWBA-1007): drafts a report from a description, and (CWBA-1008) writes, explains and fixes
+ * formulas, for authors, when an administrator has turned it on and an AI provider is set for all assistants. It reads
+ * only what the author may read, sends names and descriptions but never data values, and records every request for
+ * administrators. Drafts and formulas share one hourly quota.
  */
 @Path( "/studio-reporting/api/designer/assistant" )
 public class ReportAssistantResource {
@@ -48,6 +52,22 @@ public class ReportAssistantResource {
 
     /** The model's fields, as Quick's {@code GET model} answers them; SecurityException when the author can't read it. */
     JsonNode describe( String domain, String model ) throws Exception;
+  }
+
+  /** A report's fields, as the designer reads them for the author from the stored file (CWBA-1008). */
+  public interface ReportFields {
+    /** {@code {fields: [{name, type, source, label}]}}; a {@link Reply} error when the author can't open the report. */
+    JsonNode of( String path ) throws Exception;
+  }
+
+  /** The report can't be opened for its fields: the status and message the fields resource gave. */
+  static final class NoReport extends Exception {
+    final int status;
+
+    NoReport( int status, String message ) {
+      super( message );
+      this.status = status;
+    }
   }
 
   /** Where the AI provider shared by all assistants comes from (tests give their own). */
@@ -81,6 +101,9 @@ public class ReportAssistantResource {
   private final Quota quota;
   private final AssistantAudit audit;
   private final LongSupplier clock;
+  private final ReportFields reportFields;
+  private final Supplier<List<String>> functions;
+  private final FormulaAssistant.Checker engine;
 
   public ReportAssistantResource() {
     this( new AssistantSettings(), new Shared() {
@@ -103,12 +126,36 @@ public class ReportAssistantResource {
       public JsonNode describe( String domain, String model ) throws Exception {
         return Json.MAPPER.valueToTree( new MetadataResource().describeModel( domain, model ) );
       }
-    }, () -> PentahoSessionHolder.getSession().getName(), Access::isAdmin, Access::isAuthor, QUOTA, AUDIT, CLOCK );
+    }, () -> PentahoSessionHolder.getSession().getName(), Access::isAdmin, Access::isAuthor, QUOTA, AUDIT, CLOCK,
+      ReportAssistantResource::storedFields, () -> FormulaAssistant.functionNames( DesignerFormulas.functions( Locale.ENGLISH ) ),
+      FormulaAssistant.ENGINE );
+  }
+
+  /** The stored report's fields, read as the signed-in user, as the formula editor lists them. */
+  static JsonNode storedFields( String path ) throws Exception {
+    Response r = new DesignerFieldsResource().fields( path, null, null );
+    Object e = r.getEntity();
+    JsonNode body = e instanceof String t ? Json.parse( t ) : Json.MAPPER.valueToTree( e );
+    if ( r.getStatus() != 200 ) {
+      throw new NoReport( r.getStatus(), Json.text( body, "error", "The report couldn't be opened" ) );
+    }
+    return body;
   }
 
   ReportAssistantResource( AssistantSettings settings, Shared shared, Function<AiSettings, ReportAssistant.Model> models, Data data,
                            Supplier<String> user, BooleanSupplier admin, BooleanSupplier author, Quota quota, AssistantAudit audit,
                            LongSupplier clock ) {
+    this( settings, shared, models, data, user, admin, author, quota, audit, clock, path -> {
+      throw new NoReport( 404, "No report" );
+    }, List::of, FormulaAssistant.ENGINE );
+  }
+
+  ReportAssistantResource( AssistantSettings settings, Shared shared, Function<AiSettings, ReportAssistant.Model> models, Data data,
+                           Supplier<String> user, BooleanSupplier admin, BooleanSupplier author, Quota quota, AssistantAudit audit,
+                           LongSupplier clock, ReportFields reportFields, Supplier<List<String>> functions, FormulaAssistant.Checker engine ) {
+    this.reportFields = reportFields;
+    this.functions = functions;
+    this.engine = engine;
     this.settings = settings;
     this.shared = shared;
     this.models = models;
@@ -253,35 +300,12 @@ public class ReportAssistantResource {
     String domain = Json.text( in.path( "data" ), "domain", "" );
     String model = Json.text( in.path( "data" ), "model", "" );
     String named = domain.isEmpty() ? null : domain + "/" + model;
-    if ( !author.getAsBoolean() ) {
-      audit.record( who, named, request, "refused", "not an author", 0, 0, 0, null );
-      return Reply.error( 403, "Only report authors can use the assistant." );
+    Gate g = gate( who, named, request, () -> ReportAssistant.checkRequest( request ) );
+    if ( g.refused() != null ) {
+      return g.refused();
     }
-    if ( !settings.read().enabled() ) {
-      audit.record( who, named, request, "off", null, 0, 0, 0, null );
-      return Reply.error( 403, "The report assistant is turned off. An administrator can turn it on." );
-    }
-    AiSettings ai;
-    try {
-      ai = shared.read();
-    } catch ( Exception e ) {
-      ai = null;
-    }
-    if ( ai == null || !ai.ready() ) {
-      audit.record( who, named, request, "off", "no AI provider", 0, 0, 0, null );
-      return Reply.error( 503, "No AI provider is set up. An administrator can set one under Administration, AI providers." );
-    }
-    String provider = ai.provider() + ( ai.model() == null ? "" : "/" + ai.model() );
-    try {
-      ReportAssistant.checkRequest( request );
-    } catch ( ReportAssistant.Unusable e ) {
-      audit.record( who, named, request, "refused", e.getMessage(), 0, 0, 0, provider );
-      return Reply.error( 422, e.getMessage() );
-    }
-    if ( !quota.take( who ) ) {
-      audit.record( who, named, request, "over-quota", null, 0, 0, 0, provider );
-      return Reply.error( 429, "You've used the assistant " + quota.limit() + " times in the last hour. Try again later." );
-    }
+    AiSettings ai = g.ai();
+    String provider = g.provider();
     int calls = 0;
     long tokensIn = 0;
     long tokensOut = 0;
@@ -333,6 +357,124 @@ public class ReportAssistantResource {
       audit.record( who, named, request, "error", e.getMessage(), calls, tokensIn, tokensOut, provider );
       AssistantAudit.LOG.warn( "Report assistant: " + who + " on " + ( named == null ? "-" : named ) + " failed: " + ReportAssistant.cap(
         String.valueOf( e.getMessage() ), 300 ) );
+      return Reply.error( 502, "The assistant couldn't answer just now" + ( admin.getAsBoolean() ? ": " + ReportAssistant.cap(
+        String.valueOf( e.getMessage() ), 300 ) : ". Try again in a moment." ) );
+    }
+  }
+
+  /** What every request passes first: the author, the switch, the provider, its own input, and the shared quota. */
+  record Gate( Reply refused, AiSettings ai, String provider ) {
+  }
+
+  interface InputCheck {
+    void run() throws ReportAssistant.Unusable;
+  }
+
+  private Gate gate( String who, String named, String request, InputCheck input ) {
+    if ( !author.getAsBoolean() ) {
+      audit.record( who, named, request, "refused", "not an author", 0, 0, 0, null );
+      return new Gate( Reply.error( 403, "Only report authors can use the assistant." ), null, null );
+    }
+    if ( !settings.read().enabled() ) {
+      audit.record( who, named, request, "off", null, 0, 0, 0, null );
+      return new Gate( Reply.error( 403, "The report assistant is turned off. An administrator can turn it on." ), null, null );
+    }
+    AiSettings ai;
+    try {
+      ai = shared.read();
+    } catch ( Exception e ) {
+      ai = null;
+    }
+    if ( ai == null || !ai.ready() ) {
+      audit.record( who, named, request, "off", "no AI provider", 0, 0, 0, null );
+      return new Gate( Reply.error( 503, "No AI provider is set up. An administrator can set one under Administration, AI providers." ), null,
+        null );
+    }
+    String provider = ai.provider() + ( ai.model() == null ? "" : "/" + ai.model() );
+    try {
+      input.run();
+    } catch ( ReportAssistant.Unusable e ) {
+      audit.record( who, named, request, "refused", e.getMessage(), 0, 0, 0, provider );
+      return new Gate( Reply.error( 422, e.getMessage() ), null, null );
+    }
+    if ( !quota.take( who ) ) {
+      audit.record( who, named, request, "over-quota", null, 0, 0, 0, provider );
+      // CWBA-1008: one quota for drafts and formulas, and the message says so
+      return new Gate( Reply.error( 429, "You've used " + quota.limit()
+        + " assistant requests this hour across report drafting and formulas. Try again later." ), null, null );
+    }
+    return new Gate( null, ai, provider );
+  }
+
+  // ------------------------------------------------------------------ formulas (CWBA-1008)
+
+  /**
+   * Writes, explains or fixes a formula: {@code {mode: write|explain|fix, request?, formula?, path}} to {@code
+   * {answer}}. The fields are the stored report's, read as the author; the proposal is checked by the engine first.
+   */
+  @POST
+  @Path( "/formula" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response formula( String body ) {
+    return formula( body, true ).response();
+  }
+
+  Reply formula( String body, boolean unused ) {
+    String who = user.get();
+    JsonNode in;
+    try {
+      in = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Reply.error( 400, "Couldn't read the request." );
+    }
+    FormulaAssistant.Mode mode;
+    try {
+      mode = FormulaAssistant.Mode.valueOf( Json.text( in, "mode", "" ).toUpperCase( Locale.ROOT ) );
+    } catch ( IllegalArgumentException e ) {
+      return Reply.error( 400, "Say whether to write, explain or fix the formula (mode)." );
+    }
+    String request = in.path( "request" ).isTextual() ? in.get( "request" ).asText() : null;
+    String formula = in.path( "formula" ).isTextual() ? in.get( "formula" ).asText() : null;
+    String path = Json.text( in, "path", "" );
+    if ( !path.startsWith( "/" ) || !path.toLowerCase( Locale.ROOT ).endsWith( ".prpt" ) ) {
+      return Reply.error( 400, "path must be a repository path to a .prpt file" );
+    }
+    // the audit keeps what was asked, or the formula when nothing was
+    String asked = "formula " + mode.name().toLowerCase( Locale.ROOT ) + ": " + ( request != null && !request.isBlank() ? request
+      : String.valueOf( formula ) );
+    Gate g = gate( who, path, asked, () -> FormulaAssistant.checkInput( mode, request, formula ) );
+    if ( g.refused() != null ) {
+      return g.refused();
+    }
+    String provider = g.provider();
+    try {
+      JsonNode fields;
+      try {
+        fields = reportFields.of( path );
+      } catch ( NoReport e ) {
+        audit.record( who, path, asked, "refused", "report not readable", 0, 0, 0, provider );
+        return Reply.error( e.status == 404 || e.status == 403 ? 403 : e.status, e.getMessage() );
+      } catch ( SecurityException e ) {
+        audit.record( who, path, asked, "refused", "report not readable", 0, 0, 0, provider );
+        return Reply.error( 403, "You can't open that report." );
+      }
+      ReportAssistant.Outcome o = FormulaAssistant.help( models.apply( g.ai() ), engine, mode, request, formula, fields, functions.get() );
+      String action = Json.text( o.answer(), "action", "" );
+      String detail = "ask".equals( action ) ? Json.text( o.answer(), "question", "" )
+        : "unfixed".equals( action ) ? Json.text( o.answer().path( "error" ), "message", "" ) : null;
+      audit.record( who, path, asked, action, detail, o.calls(), o.inputTokens(), o.outputTokens(), provider );
+      return new Reply( 200, Map.of( "answer", o.answer() ) );
+    } catch ( ReportAssistant.Refused e ) {
+      audit.record( who, path, asked, "refused", e.getMessage(), e.calls, e.inputTokens, e.outputTokens, provider );
+      return Reply.error( 422, "The assistant's answer couldn't be read. Try asking differently." );
+    } catch ( ReportAssistant.Unusable e ) {
+      audit.record( who, path, asked, "refused", e.getMessage(), 0, 0, 0, provider );
+      return Reply.error( 422, e.getMessage() );
+    } catch ( Exception e ) {
+      audit.record( who, path, asked, "error", e.getMessage(), 0, 0, 0, provider );
+      AssistantAudit.LOG.warn( "Report assistant: " + who + " on " + path + " failed: " + ReportAssistant.cap( String.valueOf( e.getMessage() ),
+        300 ) );
       return Reply.error( 502, "The assistant couldn't answer just now" + ( admin.getAsBoolean() ? ": " + ReportAssistant.cap(
         String.valueOf( e.getMessage() ), 300 ) : ". Try again in a moment." ) );
     }
