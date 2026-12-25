@@ -103,6 +103,7 @@ export const assistant: Shape<typeof en> = {
   paramNotSql: 'La requête du rapport n’est pas du SQL que le concepteur web peut modifier : les paramètres sont ajoutés sans filtres ni listes de valeurs. Ajoutez-les vous-même à la requête.',
   paramColumnQuoted: '{name} ne filtre pas la requête : la colonne {column} doit être entre guillemets en SQL. Ajoutez le filtre vous-même à la requête.',
   paramPlainInstead: '{name} est une valeur saisie, pas une liste : les valeurs de {column} ne peuvent pas être listées depuis cette requête.',
+  paramNotWired: '{name} n’est pas relié à la requête : il n’a pas passé les vérifications ici. Ajoutez le filtre vous-même à la requête.',
   paramUnchecked: 'Ces paramètres ne conviennent pas au rapport et ne peuvent pas être ajoutés : {errors}',
   paramClash: 'La liste a déjà un paramètre nommé {names}. Renommez-le ou supprimez-le d’abord.',
   paramAdd: 'Ajouter à la liste',
