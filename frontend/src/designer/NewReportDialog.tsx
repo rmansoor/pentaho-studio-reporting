@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { FileText, LayoutTemplate, Palette, Table2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DataPicker } from '@studio/common/components/DataPicker';
 import { Button, ErrorBox, Modal, Spinner, cx, toast } from '@studio/common/components/ui';
 import { metaApi, sourcesApi } from '@studio/common/lib/api';
@@ -60,6 +60,14 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
     if (m) pick({ model: m });
   }, [open, usedWanted, wanted, models.data]);
   const ready = chosen === 'blank' || (chosen === 'template' ? !!template : !!data && picked.length > 0);
+  // CWBA-963: Quick's field step sits under the data list, out of sight once there are a dozen tables; bring it into
+  // view when the data is chosen, and say next to Create what it still needs
+  const fieldsRef = useRef<HTMLDivElement>(null);
+  const hasFields = fields.length > 0;
+  useEffect(() => {
+    if (chosen === 'quick' && data && hasFields) fieldsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [chosen, data, hasFields]);
+  const needs = chosen !== 'quick' || ready ? '' : !data ? tx('newReport.needData') : tx('newReport.needField');
   const title = chosen === 'template' ? templates.data?.templates.find((t) => t.id === template)?.name ?? '' : data && 'model' in data ? data.model.name : data ? tx('newReport.query') : '';
   const done = () => { setData(null); setPicked([]); setKind(null); setTemplate(null); onClose(); };
   // CWBA-832: a new report opens straight away as the author's unsaved draft; its first Save asks for a name and a folder
@@ -97,7 +105,7 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
   return (
     <>
       <Modal open={open && !queryOpen} onOpenChange={(o) => { if (!o) done(); }} title={tx('newReport.title')} description={tx('newReport.description')} width={640}
-        footer={<><Button variant="ghost" onClick={done}>{tx('newReport.cancel')}</Button><Button variant="primary" disabled={!ready || creating} onClick={() => void create()}>{tx('newReport.create')}</Button></>}>
+        footer={<><span data-testid="create-hint" aria-live="polite" className="mr-auto text-xs text-ink-soft">{needs}</span><Button variant="ghost" onClick={done}>{tx('newReport.cancel')}</Button><Button variant="primary" disabled={!ready || creating} onClick={() => void create()}>{tx('newReport.create')}</Button></>}>
         <div role="radiogroup" aria-label={tx('newReport.howToStart')} className="flex gap-3">
           {option('quick', <Table2 size={20} />, tx('newReport.quick'), tx('newReport.quickText'), on.data === false ? tx('newReport.quickOff') : undefined)}
           {option('blank', <LayoutTemplate size={20} />, tx('newReport.blank'), tx('newReport.blankText'))}
@@ -144,7 +152,7 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
             <div className="mt-4 text-xs font-semibold uppercase tracking-wide text-ink-soft">{tx('newReport.fields')}</div>
             {model.isLoading && <Spinner label={tx('newReport.loadingFields')} />}
             {model.error && <ErrorBox error={model.error} />}
-            <div role="group" aria-label={tx('newReport.fields')} className="mt-1 grid max-h-48 gap-x-4 overflow-auto sm:grid-cols-2">
+            <div ref={fieldsRef} role="group" aria-label={tx('newReport.fields')} className="mt-1 grid max-h-48 gap-x-4 overflow-auto sm:grid-cols-2">
               {fields.map((f) => (
                 <label key={f.id} className="flex items-center gap-2 py-0.5 text-sm">
                   <input type="checkbox" checked={picked.includes(f.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, f.id] : p.filter((x) => x !== f.id)))} />

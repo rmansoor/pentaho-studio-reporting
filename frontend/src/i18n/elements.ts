@@ -35,6 +35,8 @@ export const en = {
     fields: 'Fields',
     loadingFields: 'Loading fields…',
     chooseFields: 'Choose the fields to start with; you can add, group and sort in Quick.',
+    needData: 'Choose the data first.',
+    needField: 'Choose at least one field.',
     blankNote: 'SQL queries, cubes and typed-in tables are added in Designer’s Data tab.',
     saveTitle: 'Save the new report',
     replaceTitle: 'Replace the report?',
