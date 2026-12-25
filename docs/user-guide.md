@@ -88,6 +88,12 @@ dialog asks how to start. You can switch between Quick and Designer later.
 - **From a template**: start from a finished look: Report Designer's four templates (Cobalt, Jade, Maple and Nickel), or
   your organisation's (see [Templates and the report wizard](#templates-and-the-report-wizard)). The report starts with
   the template's sample query; change the data in Designer's Data tab.
+- **Describe it** (shown only when an administrator has turned the report assistant on): say in a sentence what the
+  report should show, for example *monthly paid claims by region, subtotal per region, landscape*. Choose the data, or
+  leave it to the assistant, which picks from the data you may use. Choose **Draft**: the assistant answers with a
+  summary of the report (data, groups, columns, filters, totals, page, chart), or with a question when it needs one.
+  **Change the draft** sends a new sentence along with the draft; **Discard** drops it. Nothing is made until you choose
+  **Create report**; the report then opens in Quick like any Quick report. See [The report assistant](#the-report-assistant).
 
 ![The New report dialog](images/designer-guide/01-01-new-report.jpg)
 
@@ -96,6 +102,20 @@ and a folder. See [Saving](#saving).
 
 To change an existing report, open it from **Files** (the row's menu, **Edit**, opens it in the web designer), or use
 **Open** in the designer, which lists `.prpt` files.
+
+### The report assistant
+
+The assistant drafts a Quick report from a description. It is sent the names and descriptions of the fields in the data
+you may use, and never the data itself. It can only use fields of that data; a draft naming anything else is refused.
+Every draft is shown to you before anything changes.
+
+- In **New › Report**, choose **Describe it** (see above).
+- In Quick, choose **Assistant** in the bar, and say what should change, for example *add a subtotal per country and make
+  the page landscape*. Choose **Draft**, read the summary, then **Apply**. Apply changes the report as one step:
+  **Undo** puts it back. The assistant isn't offered in Quick when the layout was edited by hand in Designer.
+
+Each user may ask 20 times an hour. Administrators turn the assistant on and see the requests (see
+[For administrators](#for-administrators)).
 
 ## Quick reports
 
@@ -1396,6 +1416,14 @@ The three `helix.prpt` limits also apply when the server imports a `.prpt`, and 
 export, 100,000 rows and 120 seconds for an older Quick report's query, and 20 drafts per user, kept 7 days.
 
 **Mail** for emailed schedules is set in **Administration › Mail server**.
+
+**The report assistant** is off until you turn it on. It uses the AI provider set for all assistants under
+**Administration › AI providers** in the Console; with none set it isn't offered. In the web designer choose
+**More › Report assistant settings** and tick **Turn on the report assistant**. The same dialog lists recent requests
+(the user, the data, the first 300 characters of the request, the outcome, and the calls and tokens used), newest first,
+with a filter by user. Only administrators see it. The newest 1,000 requests since the server started are kept. Users
+need **Create Content**; each may ask 20 times an hour. The setting is kept in
+`pentaho-solutions/system/studio-reporting-settings/assistant.json`.
 
 ## Limits, tips and questions
 

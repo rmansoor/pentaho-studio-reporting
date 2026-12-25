@@ -7,6 +7,7 @@ import { md } from './charts.fixture';
 import { DesignerApp } from './DesignerApp';
 import { designerApi, fieldsApi, layoutApi, metadataApi, type DesignerDocument, type DesignerElement } from './designerApi';
 import { quickApi } from './quickApi';
+import { assistantApi } from './assistantApi';
 import { PMD_CLASS, START_MODEL, START_NS, TABLE_CLASS, startModel } from './dataSources';
 
 // the shared dialog brings its own copy of React under vitest; only its frame is replaced
@@ -30,6 +31,7 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
   let root: ReturnType<typeof createRoot>;
   let host: HTMLElement;
   let on = true;
+  let assistantOn = true;
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
   const until = async (ready: () => boolean) => { for (let i = 0; i < 150 && !ready(); i++) await settle(); expect(ready()).toBe(true); };
   const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((e) => e.textContent?.trim().startsWith(name) || e.getAttribute('aria-label') === name)!;
@@ -48,6 +50,7 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     Element.prototype.scrollIntoView ??= () => {};
     vi.spyOn(quickApi, 'enabled').mockImplementation(async () => ({ enabled: on }));
+    vi.spyOn(assistantApi, 'status').mockImplementation(async () => ({ available: assistantOn, enabled: assistantOn, providerReady: true, canUse: true, admin: false }));
     vi.spyOn(metaApi, 'models').mockResolvedValue([{ domain: 'claims.xmi', model: 'BV_CLAIMS', name: 'Claims', description: '' }] as never);
     vi.spyOn(metaApi, 'model').mockResolvedValue({ domain: 'claims.xmi', model: 'BV_CLAIMS', name: 'Claims', categories: [{ id: 'cat', name: 'Claims', columns: [
       { id: 'REGION', name: 'Region', category: 'cat', dataType: 'STRING', aggregations: [], defaultAggregation: 'NONE' },
@@ -73,6 +76,7 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     await act(async () => root.unmount());
     host.remove();
     on = true;
+    assistantOn = true;
   });
 
   it('a Quick report: the server makes the .prpt from its settings, and it opens', async () => {
@@ -187,6 +191,78 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     expect(blankCreate).toHaveBeenCalledWith('Jade', 'shipped:jade');
     await until(() => opened(DRAFT));
     expect(quickCreate).not.toHaveBeenCalled();
+  });
+
+  describe('Describe it: the report assistant (CWBA-1007)', () => {
+    const ask = vi.spyOn(assistantApi, 'draft');
+    const describeIt = async (v: string) => {
+      const box = document.querySelector<HTMLTextAreaElement>('[role=dialog] textarea')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, v);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    beforeEach(() => {
+      ask.mockReset().mockResolvedValue({ data: { domain: 'claims.xmi', model: 'BV_CLAIMS' }, answer: {
+        action: 'draft', title: 'Paid by region', groups: [{ category: 'cat', id: 'REGION', sort: 'ASC', totals: true }],
+        columns: [{ category: 'cat', id: 'PAID', aggregation: 'SUM' }], filters: [], grandTotal: true, detailRows: false, page: null,
+        chart: { type: 'pie', category: { category: 'cat', id: 'REGION' }, measures: [{ category: 'cat', id: 'PAID' }] }, notes: 'There is no claim date.',
+      } });
+    });
+
+    it('shows the draft to read; nothing is created until Create, then it is made as Quick makes it', async () => {
+      await click('Describe it');
+      expect(button('Create report').disabled).toBe(true);
+      expect(document.querySelector('[data-testid=create-hint]')!.textContent).toBe('Nothing is created until you choose Create.');
+      await describeIt('paid by region, as a pie, totals only');
+      await click('Draft');
+      await until(() => document.body.textContent!.includes('The draft'));
+      // the data was left to the assistant: none goes along
+      expect(ask.mock.calls[0].slice(0, 2)).toEqual(['paid by region, as a pie, totals only', null]);
+      const summary = document.querySelector('section[aria-label="The draft"]')!.textContent!;
+      for (const s of ['Claims', 'Paid by region', 'Region, with subtotals', 'Paid (sum)', 'Totals only, without detail rows', 'A grand total', 'Pie chart: Paid by Region', 'There is no claim date.']) expect(summary).toContain(s);
+      expect(quickCreate).not.toHaveBeenCalled();
+      await click('Create report');
+      await until(() => quickCreate.mock.calls.length === 1);
+      const [path, spec] = quickCreate.mock.calls[0];
+      expect(path).toBeNull();
+      expect([spec.title, spec.groups[0].column, spec.columns[0].column, spec.options.hideDetails, spec.charts?.[0].type]).toEqual(['Paid by region', 'REGION', 'PAID', true, 'pie']);
+    });
+
+    it('Change the draft sends the draft along; Discard drops it; a question is shown', async () => {
+      await click('Describe it');
+      await choose('Claims');
+      await describeIt('paid by region');
+      await click('Draft');
+      await until(() => !!button('Change the draft'));
+      expect(ask.mock.calls[0][1]).toMatchObject({ domain: 'claims.xmi', model: 'BV_CLAIMS' });
+      ask.mockResolvedValueOnce({ answer: { action: 'ask', question: 'Paid this year, or all years?' } });
+      await click('Change the draft');
+      await until(() => document.body.textContent!.includes('Paid this year, or all years?'));
+      expect(ask.mock.calls[1][2]).toMatchObject({ title: 'Paid by region', columns: [{ field: 'cat|PAID', aggregation: 'SUM' }] });
+      await click('Discard');
+      expect([document.body.textContent!.includes('The draft'), document.body.textContent!.includes('Paid this year'), button('Create report').disabled]).toEqual([false, false, true]);
+    });
+
+    it('a refusal is shown, and nothing is created', async () => {
+      ask.mockRejectedValueOnce(new ApiError(422, 'The assistant’s draft used fields that aren’t in Claims.'));
+      await click('Describe it');
+      await describeIt('salaries');
+      await click('Draft');
+      await until(() => document.body.textContent!.includes('fields that aren’t in Claims'));
+      expect(button('Create report').disabled).toBe(true);
+    });
+
+    it('not offered when the assistant is off', async () => {
+      assistantOn = false;
+      await act(async () => root.unmount());
+      window.history.replaceState(null, '', '/?type=designer&new');
+      root = createRoot(host);
+      await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DesignerApp /></QueryClientProvider>));
+      await until(() => !!dataOption('Claims'));
+      await settle();
+      expect(button('Describe it')).toBeUndefined();
+    });
   });
 
   it('a blank canvas can start without data; with the setting off there is no Quick report', async () => {

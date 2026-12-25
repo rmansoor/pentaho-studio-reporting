@@ -52,6 +52,8 @@
   <!-- Web Report Designer format editor (RD-2.4, CWBA-242) -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerFormatResource"/>
   <bean class="org.pentaho.studio.reporting.designer.QuickResource"/>
+  <!-- CWBA-1007: the report assistant (drafts a report from a description; off until an administrator turns it on) -->
+  <bean class="org.pentaho.studio.reporting.assistant.ReportAssistantResource"/>
   <!-- Web Report Designer preview of the unsaved document (RD-7.1, CWBA-259) -->
   <bean class="org.pentaho.studio.reporting.designer.DesignerPreviewResource"/>
   <!-- RD-7.2: exports of the unsaved document -->

@@ -9,6 +9,7 @@ import { reportTexts } from './report';
 import { reportEditorsTexts } from './reportEditors';
 import { sourcesTexts } from './sources';
 import { styleNamesTexts } from './styleNames';
+import { assistantTexts } from './assistant';
 
 /* CWBA-54: every Studio Reporting text in every language, with the English one's placeholders. */
 
@@ -21,6 +22,7 @@ const AREAS = {
   elements: elementsTexts,
   quick: quickTexts,
   styleNames: styleNamesTexts,
+  assistant: assistantTexts,
 };
 const LANGUAGES = ['de', 'es', 'fr', 'zh-CN'];
 // every language file, to check its review mark

@@ -13,6 +13,8 @@ import type { QuickAnswer, QuickState } from './quickChanges';
 import type { Op } from './ops';
 import { quickPart } from './quickState';
 import { toast } from '@studio/common/components/ui';
+import { assistantApi } from './assistantApi';
+import type { ReportDraft } from './assistantDraft';
 
 // the shared dialog brings its own copy of React under vitest; only its frame is replaced
 vi.mock('@studio/common/components/ui', async (original) => ({
@@ -65,6 +67,7 @@ describe('a .prpt changed in Quick (CWBA-383)', () => {
     vi.spyOn(fieldsApi, 'get').mockResolvedValue({ fields: [], notes: [] });
     vi.spyOn(metaApi, 'model').mockResolvedValue({ domain: 'd', model: 'm', name: 'Model', description: '', categories: [] } as never);
     vi.spyOn(quickApi, 'settings').mockResolvedValue({ settings: settings('old'), fileVersion: '1', lastModified: 1 });
+    vi.spyOn(assistantApi, 'status').mockResolvedValue({ available: true, enabled: true, providerReady: true, canUse: true, admin: false });
     apply.mockReset().mockImplementation(async (s: QuickState, change: ReportSpec) => {
       if (refuse) throw new Error(refuse);
       return { document: doc(change.title, true), settings: change, quick: MODE, kept: [], both: [], lost, ...(s.document.quickState ? {} : { before: { document: doc(s.settings.title, true), settings: s.settings } }) };
@@ -246,6 +249,43 @@ describe('a .prpt changed in Quick (CWBA-383)', () => {
         expect([limited(), button('Undo').hasAttribute('disabled')]).toEqual([true, true]);
       });
     });
+  });
+
+  it('the assistant’s draft is applied as one change: one undo step (CWBA-1007)', async () => {
+    const draft: ReportDraft = { action: 'draft', title: 'Sales by region', columns: [], groups: [], filters: [], grandTotal: false, detailRows: false,
+      page: { size: 'A4', orientation: 'landscape' }, chart: null, notes: null };
+    const ask = vi.spyOn(assistantApi, 'draft').mockResolvedValue({ answer: draft });
+    await click('Assistant');
+    const box = document.querySelector<HTMLTextAreaElement>('[role=dialog][aria-label="Report assistant"] textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'landscape, totals only, call it Sales by region');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(button('Apply').disabled).toBe(true); // nothing to apply before a draft
+    await click('Draft');
+    await until(() => text().includes('Totals only, without detail rows'));
+    // the open report goes along, so the assistant changes it; never any rows
+    expect(ask.mock.calls[0][1]).toEqual({ domain: 'd', model: 'm' });
+    expect(ask.mock.calls[0][2]).toMatchObject({ title: 'old', detailRows: true });
+    expect(apply).not.toHaveBeenCalled(); // nothing changes before Apply
+    await click('Apply');
+    await updated(1);
+    const change = apply.mock.calls[0][1];
+    expect([change.title, change.options.page?.orientation, change.options.hideDetails, change.options.showGrandTotal]).toEqual(['Sales by region', 'landscape', true, false]);
+    expect(title().value).toBe('Sales by region');
+    await click('Undo');
+    expect([title().value, button('Undo').hasAttribute('disabled')]).toEqual(['old', true]);
+  });
+
+  it('no assistant when it is off', async () => {
+    expect(button('Assistant')).toBeDefined();
+    await act(async () => root.unmount());
+    vi.spyOn(assistantApi, 'status').mockResolvedValue({ available: false, enabled: false, providerReady: true, canUse: true, admin: false });
+    root = createRoot(host);
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><DesignerApp /></QueryClientProvider>));
+    await until(() => !!title());
+    await settle();
+    expect(button('Assistant')).toBeUndefined();
   });
 
   it('switching to Designer takes the last change along', async () => {

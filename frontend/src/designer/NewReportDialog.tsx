@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { FileText, LayoutTemplate, Palette, Table2 } from 'lucide-react';
+import { FileText, LayoutTemplate, Palette, Sparkles, Table2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { DataPicker } from '@studio/common/components/DataPicker';
 import { Button, ErrorBox, Modal, Spinner, cx, toast } from '@studio/common/components/ui';
@@ -14,15 +14,18 @@ import { designerApi, type DataSource } from './designerApi';
 import { startMqlSource } from './dataSources';
 import { quickApi } from './quickApi';
 import { elementsTexts as tx } from '../i18n/elements';
+import { assistantTexts as ta } from '../i18n/assistant';
+import { AssistantComposer, useAssistantStatus, type Drafted } from './ReportAssistant';
 
-type Kind = 'quick' | 'blank' | 'template';
+type Kind = 'quick' | 'blank' | 'template' | 'describe';
 type Data = { model: ModelRef } | { source: ReportSource } | null;
 
 /**
  * New › Report (CWBA-383, screen 1b): how to start, and on which data. "Quick report" makes the .prpt from Quick's
  * settings on the server, so it opens in Quick; "Blank canvas" is today's new report, with a Metadata source when a
  * model is chosen. Either can switch modes later. "From a template" (RD-12.1) starts from one of Report Designer's
- * templates or a template in the repository's templates folder.
+ * templates or a template in the repository's templates folder. "Describe it" (CWBA-1007) asks the report assistant for a
+ * Quick report from a description, shown as a summary; Create makes it, as Quick report would.
  */
 export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
   open: boolean; onClose: () => void; onCreated: (path: string, data?: { source: DataSource; model: string }) => void;
@@ -32,6 +35,8 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
   const on = useQuery({ queryKey: ['quickEnabled'], queryFn: () => quickApi.enabled().then((r) => r.enabled, () => false), enabled: open, staleTime: Infinity });
   const models = useQuery({ queryKey: ['metaModels'], queryFn: metaApi.models, enabled: open });
   const sources = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, enabled: open });
+  const assistant = useAssistantStatus(open);
+  const [drafted, setDrafted] = useState<Drafted | null>(null);
   const [kind, setKind] = useState<Kind | null>(null);
   const [template, setTemplate] = useState<string | null>(null);
   const templates = useQuery({ queryKey: ['designerTemplates'], queryFn: designerApi.templates, enabled: open && kind === 'template' });
@@ -59,7 +64,7 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
     const m = readableModel(wanted, models.data);
     if (m) pick({ model: m });
   }, [open, usedWanted, wanted, models.data]);
-  const ready = chosen === 'blank' || (chosen === 'template' ? !!template : !!data && picked.length > 0);
+  const ready = chosen === 'blank' || (chosen === 'template' ? !!template : chosen === 'describe' ? !!drafted : !!data && picked.length > 0);
   // CWBA-963: Quick's field step sits under the data list, out of sight once there are a dozen tables; bring it into
   // view when the data is chosen, and say next to Create what it still needs
   const fieldsRef = useRef<HTMLDivElement>(null);
@@ -67,16 +72,20 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
   useEffect(() => {
     if (chosen === 'quick' && data && hasFields) fieldsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [chosen, data, hasFields]);
-  const needs = chosen !== 'quick' || ready ? '' : !data ? tx('newReport.needData') : tx('newReport.needField');
+  const needs = chosen === 'describe' ? (drafted ? '' : ta('createHint')) : chosen !== 'quick' || ready ? '' : !data ? tx('newReport.needData') : tx('newReport.needField');
   const title = chosen === 'template' ? templates.data?.templates.find((t) => t.id === template)?.name ?? '' : data && 'model' in data ? data.model.name : data ? tx('newReport.query') : '';
-  const done = () => { setData(null); setPicked([]); setKind(null); setTemplate(null); onClose(); };
+  const done = () => { setData(null); setPicked([]); setKind(null); setTemplate(null); setDrafted(null); onClose(); };
   // CWBA-832: a new report opens straight away as the author's unsaved draft; its first Save asks for a name and a folder
   const [creating, setCreating] = useState(false);
   const create = async () => {
     const name = title || tx('newReport.title');
     setCreating(true);
     try {
-      if (chosen === 'template' && template) {
+      if (chosen === 'describe' && drafted) {
+        // the draft the author read, made as Quick makes a report: nothing was created before this
+        const r = await quickApi.create(null, drafted.spec);
+        onCreated(r.path);
+      } else if (chosen === 'template' && template) {
         const r = await designerApi.draft(name, template);
         onCreated(r.path);
       } else if (chosen === 'quick' && data) {
@@ -110,6 +119,7 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
           {option('quick', <Table2 size={20} />, tx('newReport.quick'), tx('newReport.quickText'), on.data === false ? tx('newReport.quickOff') : undefined)}
           {option('blank', <LayoutTemplate size={20} />, tx('newReport.blank'), tx('newReport.blankText'))}
           {option('template', <Palette size={20} />, tx('newReport.template'), tx('newReport.templateText'))}
+          {assistant.data?.available && option('describe', <Sparkles size={20} />, ta('option'), ta('optionText'))}
         </div>
         {chosen === 'template' ? (
           <>
@@ -164,6 +174,12 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
           </>
         )}
         {chosen === 'blank' && <p className="mt-2 text-xs text-ink-soft">{tx('newReport.blankNote')}</p>}
+        {chosen === 'describe' && (
+          <div className="mt-4">
+            <p className="mb-2 text-xs text-ink-soft">{ta('dataOptional')}</p>
+            <AssistantComposer data={data && 'model' in data ? data.model : null} label={ta('describe')} placeholder={ta('placeholder')} onDraft={setDrafted} />
+          </div>
+        )}
         </>}
       </Modal>
       <SourceDialog open={queryOpen} onClose={() => setQueryOpen(false)} source={null} onSave={(source) => { setQueryOpen(false); pick({ source }); }} />
