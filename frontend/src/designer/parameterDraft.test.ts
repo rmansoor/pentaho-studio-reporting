@@ -55,6 +55,21 @@ describe('parameters from the assistant (CWBA-1009)', () => {
     expect(d.notes).toEqual([{ kind: 'plainInstead', name: 'Rep', column: 'Sales Rep' }, { kind: 'column', column: 'Sales Rep', name: 'Rep' }]);
   });
 
+  it('writes no SQL from a name or operator the server would have refused', () => {
+    for (const bad of [
+      p({ name: 'x) OR 1=1 --', filter: { column: 'REGION', op: '=' } }),
+      p({ name: 'Rep', filter: { column: 'REGION', op: '; DROP' as never } }),
+      p({ name: 'Bad Name', values: 'REGION' }),
+    ]) {
+      const d = draftFor(doc(), [bad]);
+      expect(d.dataSources).toBeNull();
+      expect(d.notes).toEqual([{ kind: 'notWired', name: bad.name }]);
+      expect(d.parameters[0].class).toBe(PLAIN);
+    }
+    // the good ones in the same proposal are still wired
+    expect(draftFor(doc(), [p({ name: '1x', filter: { column: 'REGION', op: '=' } }), start]).dataSources![0].sql!.texts.Main).toContain('${StartDate}');
+  });
+
   it('Apply wires only the assistant’s parameters still in the list, as one batch', () => {
     const d = doc();
     const listed = draftFor(d, [start, regions]).parameters.filter((x) => x.name === 'StartDate');

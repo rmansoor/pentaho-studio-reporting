@@ -103,6 +103,7 @@ export const assistant: Shape<typeof en> = {
   paramNotSql: 'La consulta del informe no es SQL que el diseñador web pueda cambiar, así que los parámetros se añaden sin filtros ni listas de valores. Añádalos usted a la consulta.',
   paramColumnQuoted: '{name} no filtra la consulta: la columna {column} necesita comillas en SQL. Añada el filtro usted a la consulta.',
   paramPlainInstead: '{name} es un valor escrito, no una lista: los valores de {column} no se pueden listar desde esta consulta.',
+  paramNotWired: '{name} no se conecta a la consulta: no pasó las comprobaciones aquí. Añada el filtro usted a la consulta.',
   paramUnchecked: 'Estos parámetros no encajan con el informe y no se pueden añadir: {errors}',
   paramClash: 'La lista ya tiene un parámetro llamado {names}. Cámbiele el nombre o elimínelo primero.',
   paramAdd: 'Añadir a la lista',
