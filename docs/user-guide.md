@@ -110,11 +110,12 @@ you may use, and never the data itself. It can only use fields of that data; a d
 Every draft is shown to you before anything changes.
 
 - In **New › Report**, choose **Describe it** (see above).
+- In the formula editor, use the **Formula assistant** (see [Functions and formulas](#functions-and-formulas)).
 - In Quick, choose **Assistant** in the bar, and say what should change, for example *add a subtotal per country and make
   the page landscape*. Choose **Draft**, read the summary, then **Apply**. Apply changes the report as one step:
   **Undo** puts it back. The assistant isn't offered in Quick when the layout was edited by hand in Designer.
 
-Each user may ask 20 times an hour. Administrators turn the assistant on and see the requests (see
+Each user may ask 20 times an hour, drafts and formulas together. Administrators turn the assistant on and see the requests (see
 [For administrators](#for-administrators)).
 
 ## Quick reports
@@ -838,7 +839,13 @@ arguments separated by `;`, for example `=IF([Margin] < 0; "#b71c1c"; "#000000")
 - the functions by **Category**, with **Find a function** and **Insert**;
 - a live check (**The formula is valid; uses…; reads…**). **Save formula** works only when it is valid;
 - **Evaluate against the report's first row**, which shows the result and the row used;
-- **Remove formula**.
+- **Remove formula**;
+- the **Formula assistant**, when an administrator has turned the report assistant on: say what the formula should work
+  out (for example *margin as a percentage of revenue*) and choose **Write**; **Explain** says what the formula in the
+  editor does; **Fix it**, shown when the formula fails, proposes a corrected one. Every proposal is checked by the
+  reporting engine first, and may use only this report's fields. **Use this formula** puts it in the editor; nothing is
+  saved until **Save formula**. When the engine refuses the assistant's formula twice, it is shown with the engine's
+  error and can't be used. The assistant is sent the fields' names and types, never their values.
 
 A formula has at most 10,000 characters. `SINGLEVALUEQUERY` and `MULTIVALUEQUERY` aren't allowed on the web. There is no
 `ROUND`; use `INT`, or a number format. To use an MDX column, put its name in quotes inside the brackets:
@@ -1420,9 +1427,9 @@ export, 100,000 rows and 120 seconds for an older Quick report's query, and 20 d
 **The report assistant** is off until you turn it on. It uses the AI provider set for all assistants under
 **Administration › AI providers** in the Console; with none set it isn't offered. In the web designer choose
 **More › Report assistant settings** and tick **Turn on the report assistant**. The same dialog lists recent requests
-(the user, the data, the first 300 characters of the request, the outcome, and the calls and tokens used), newest first,
+(the user, the data or report, the first 300 characters of the request, the outcome, and the calls and tokens used), newest first,
 with a filter by user. Only administrators see it. The newest 1,000 requests since the server started are kept. Users
-need **Create Content**; each may ask 20 times an hour. The setting is kept in
+need **Create Content**; each may ask 20 times an hour, report drafts and formulas together. The setting is kept in
 `pentaho-solutions/system/studio-reporting-settings/assistant.json`.
 
 ## Limits, tips and questions

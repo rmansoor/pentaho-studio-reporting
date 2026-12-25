@@ -4,6 +4,7 @@ import { Button, Modal } from '@studio/common/components/ui';
 import { FormulaPanel, useFormulaCheck, type FormulaField } from '@studio/common/report/FormulaPanel';
 import { fieldsApi, formulaApi, type ReportField } from './designerApi';
 import { propertiesTexts as t } from '../i18n/properties';
+import { FormulaAssistant } from './FormulaAssistant';
 
 const SOURCE: Record<string, { group: 'formula.queryColumn' | 'formula.parameter' | 'formula.systemValue'; look?: FormulaField['look'] }> = {
   table: { group: 'formula.queryColumn' }, parameter: { group: 'formula.parameter', look: 'parameter' }, environment: { group: 'formula.systemValue', look: 'system' },
@@ -17,7 +18,8 @@ const toField = (f: ReportField): FormulaField => {
 
 /**
  * The formula editor (RD-2.2, CWBA-240): the formula panel both report editors share (CWBA-382), with the report's
- * fields, functions and parameters, and evaluation against the first row of the report's data.
+ * fields, functions and parameters, and evaluation against the first row of the report's data. CWBA-1008: the
+ * report assistant, when it is on, writes, explains and fixes the formula; its proposal only replaces the text here.
  */
 export function FormulaEditor({ open, title, formula, path, fileVersion, onCancel, onSave, onRemove }: {
   open: boolean;
@@ -46,6 +48,7 @@ export function FormulaEditor({ open, title, formula, path, fileVersion, onCance
         <Button variant="ghost" onClick={onCancel}>{t('common.cancel')}</Button>
         <Button disabled={!state.check?.ok} onClick={() => onSave(text)}>{t('formula.save')}</Button>
       </>}>
+      {open && <FormulaAssistant path={path} formula={text} failing={!!state.check && !state.check.ok} onUse={setText} />}
       <FormulaPanel text={text} onChange={setText} state={state} catalog={catalog.data} fields={list} fieldsError={fields.data?.error ?? fields.error?.message}
         evaluate={(f) => formulaApi.evaluate(f, path)} leadingEquals />
     </Modal>

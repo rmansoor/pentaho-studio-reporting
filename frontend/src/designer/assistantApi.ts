@@ -16,6 +16,13 @@ export interface AuditEntry {
   calls: number; inputTokens: number; outputTokens: number; provider: string | null;
 }
 export interface AuditPage { entries: AuditEntry[]; matching: number; kept: number }
+/** CWBA-1008: a formula written, explained or fixed; "unfixed" when the report engine refused it twice (not offered). */
+export type FormulaAnswer =
+  | { action: 'formula'; formula: string; explanation: string }
+  | { action: 'unfixed'; formula: string; explanation: string; error: { message: string; start?: number; end?: number } }
+  | { action: 'explain'; explanation: string }
+  | { action: 'ask'; question: string };
+export type FormulaMode = 'write' | 'explain' | 'fix';
 export interface DraftReply { answer: AssistantAnswer; data?: { domain: string; model: string } }
 
 const API = `${DESIGNER_API}/assistant`;
@@ -25,6 +32,9 @@ export const assistantApi = {
   /** A draft on `data`, or on data the assistant picks from what the author may read; `previous` to change one. */
   draft: (request: string, data: Pick<ModelRef, 'domain' | 'model'> | null, previous?: unknown, signal?: AbortSignal) =>
     sendJson<DraftReply>('POST', `${API}/draft`, { request, ...(data ? { data: { domain: data.domain, model: data.model } } : {}), ...(previous ? { previous } : {}) }, signal),
+  /** The fields are the stored report's at `path`, read on the server as the author; never sent from here. */
+  formula: (mode: FormulaMode, path: string, request: string, formula: string, signal?: AbortSignal) =>
+    sendJson<{ answer: FormulaAnswer }>('POST', `${API}/formula`, { mode, path, ...(request.trim() ? { request: request.trim() } : {}), ...(formula.trim() ? { formula } : {}) }, signal),
   settings: () => sendJson<AssistantSettingsView>('GET', `${API}/settings`),
   turn: (enabled: boolean) => sendJson<AssistantSettingsView>('PUT', `${API}/settings`, { enabled }),
   audit: (offset: number, user: string) => sendJson<AuditPage>('GET', `${API}/audit?offset=${offset}${user ? `&user=${encodeURIComponent(user)}` : ''}`),
