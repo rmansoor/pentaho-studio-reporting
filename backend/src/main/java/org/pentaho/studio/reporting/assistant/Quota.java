@@ -1,0 +1,40 @@
+/* Copyright (c) 2026 CrossWalk Data. All rights reserved. */
+
+package org.pentaho.studio.reporting.assistant;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.LongSupplier;
+
+/** Requests one user may make in an hour (CWBA-1007), so one person can't run up the AI provider's bill. */
+final class Quota {
+  private static final long HOUR = 3_600_000L;
+  private final int limit;
+  private final LongSupplier clock;
+  private final Map<String, Deque<Long>> used = new HashMap<>();
+
+  Quota( int limit, LongSupplier clock ) {
+    this.limit = limit;
+    this.clock = clock;
+  }
+
+  int limit() {
+    return limit;
+  }
+
+  /** Counts a request; false when the user made {@link #limit} in the last hour. */
+  synchronized boolean take( String user ) {
+    long now = clock.getAsLong();
+    Deque<Long> times = used.computeIfAbsent( user, k -> new ArrayDeque<>() );
+    while ( !times.isEmpty() && times.peekFirst() <= now - HOUR ) {
+      times.removeFirst();
+    }
+    if ( times.size() >= limit ) {
+      return false;
+    }
+    times.addLast( now );
+    return true;
+  }
+}

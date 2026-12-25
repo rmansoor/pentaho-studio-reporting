@@ -2,6 +2,15 @@
 
 ## Helix 1.1
 
+### The report assistant drafts a Quick report from a description (CWBA-1007)
+
+- New › Report › **Describe it**: say what the report should show and read the assistant's draft before **Create
+  report** makes it. In Quick, **Assistant** changes the open report from a sentence, as one undo step.
+- It uses the shared AI provider and is sent field names and descriptions, never data. Only fields of the data the user
+  may read are accepted.
+- **For administrators:** off by default. Turn it on in the web designer, **More › Report assistant settings**, which
+  also lists recent requests. See "For administrators" in the [user guide](user-guide.md).
+
 ### One report editor: Quick settings in .prpt files are on by default (CWBA-707)
 
 - New › Report offers **Quick report** on every server. A Quick report is saved as a Report Designer file (`.prpt`) that

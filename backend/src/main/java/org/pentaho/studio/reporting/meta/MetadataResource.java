@@ -67,37 +67,45 @@ public class MetadataResource {
   @Produces( MediaType.APPLICATION_JSON )
   public Response models() {
     try {
-      IMetadataDomainRepository r = repo();
-      String loc = locale();
-      List<Map<String, Object>> out = new ArrayList<>();
-      for ( String domainId : r.getDomainIds() ) {
-        Domain d;
-        try {
-          d = r.getDomain( domainId );
-        } catch ( Exception e ) {
-          continue;
-        }
-        if ( d == null ) {
-          continue;
-        }
-        for ( LogicalModel m : d.getLogicalModels() ) {
-          if ( !r.hasAccess( IMetadataDomainRepository.ACCESS_TYPE_READ, m ) || isHidden( m ) ) {
-            continue;
-          }
-          Map<String, Object> mm = new LinkedHashMap<>();
-          mm.put( "domain", domainId );
-          mm.put( "model", m.getId() );
-          mm.put( "name", m.getName( loc ) );
-          mm.put( "description", m.getDescription( loc ) );
-          out.add( mm );
-        }
-      }
-      out.sort( ( a, b ) -> String.valueOf( a.get( "name" ) ).compareToIgnoreCase( String.valueOf( b.get( "name" ) ) ) );
-      return Json.ok( out );
+      return Json.ok( readableModels() );
     } catch ( Exception e ) {
       LOG.error( "models failed", e );
       return Json.error( 500, e.getMessage() );
     }
+  }
+
+  /**
+   * The reporting models the current user may read, sorted by name: {@code [{domain, model, name, description}]}.
+   * Also what the report assistant picks from (CWBA-1007).
+   */
+  public List<Map<String, Object>> readableModels() {
+    IMetadataDomainRepository r = repo();
+    String loc = locale();
+    List<Map<String, Object>> out = new ArrayList<>();
+    for ( String domainId : r.getDomainIds() ) {
+      Domain d;
+      try {
+        d = r.getDomain( domainId );
+      } catch ( Exception e ) {
+        continue;
+      }
+      if ( d == null ) {
+        continue;
+      }
+      for ( LogicalModel m : d.getLogicalModels() ) {
+        if ( !r.hasAccess( IMetadataDomainRepository.ACCESS_TYPE_READ, m ) || isHidden( m ) ) {
+          continue;
+        }
+        Map<String, Object> mm = new LinkedHashMap<>();
+        mm.put( "domain", domainId );
+        mm.put( "model", m.getId() );
+        mm.put( "name", m.getName( loc ) );
+        mm.put( "description", m.getDescription( loc ) );
+        out.add( mm );
+      }
+    }
+    out.sort( ( a, b ) -> String.valueOf( a.get( "name" ) ).compareToIgnoreCase( String.valueOf( b.get( "name" ) ) ) );
+    return out;
   }
 
   private static boolean isHidden( LogicalModel m ) {
@@ -123,9 +131,9 @@ public class MetadataResource {
 
   /**
    * The model's categories and columns as {@code GET model} answers them, for the current user. Also answers
-   * {@code xtable.query}'s describe requests (CWBA-151).
+   * {@code xtable.query}'s describe requests (CWBA-151) and the report assistant (CWBA-1007).
    */
-  Map<String, Object> describeModel( String domainId, String modelId ) throws Exception {
+  public Map<String, Object> describeModel( String domainId, String modelId ) throws Exception {
     Resolved rm = resolve( domainId, modelId );
     String loc = locale();
     Map<String, Object> out = new LinkedHashMap<>();

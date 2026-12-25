@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookmarkPlus, Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, Lock, MoreHorizontal, Paintbrush, Paperclip, Redo2, Save, Settings2, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
+import { BookmarkPlus, Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, Lock, MoreHorizontal, Paintbrush, Paperclip, Redo2, Save, Settings2, Sparkles, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
 import { Activity, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, ErrorBox, Menu, Modal, PointMenu, Spinner, cx, toast } from '@studio/common/components/ui';
@@ -55,6 +55,8 @@ import { SavedIds } from './savedIds';
 import { pathTo, subReportLabel, viewOf } from './subreports';
 import { designerTexts as t } from '../i18n/designer';
 import { elementsTexts } from '../i18n/elements';
+import { assistantTexts } from '../i18n/assistant';
+import { AssistantQuickDialog, AssistantSettingsDialog, useAssistantStatus } from './ReportAssistant';
 
 /** The server's answer when a draft's first Save names a file that is there (DesignerResource save-as, CWBA-856). */
 const ALREADY_THERE = /already there/i;
@@ -225,6 +227,10 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
   const [ruled, setRuled] = useState<Ruled | undefined>(undefined);
   /** RD-12.1: Save as template. */
   const [asTemplate, setAsTemplate] = useState(false);
+  // CWBA-1007: the report assistant, in Quick; its settings for administrators, in More
+  const assistant = useAssistantStatus();
+  const [assisting, setAssisting] = useState(false);
+  const [assistantSettings, setAssistantSettings] = useState(false);
   /** RD-12.2: the report wizard. */
   const [wizard, setWizard] = useState(false);
   /** RD-7.1: the preview of the unsaved document, under the canvas or instead of it. */
@@ -575,6 +581,11 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
         {mode === 'quick' && <>
           <Button size="sm" variant="ghost" className="ml-4" aria-pressed={preview !== 'off'} onClick={() => setPreview((p) => (p === 'off' ? 'full' : 'off'))}><Eye size={15} /> {t('editor.preview')}</Button>
           {!updating && <ExportMenu doc={d} />}
+          {assistant.data?.available && changes && quickMayChange && quick?.mode !== 'designer' && preview === 'off' && (
+            <Button size="sm" variant="ghost" onClick={() => setAssisting(true)}><Sparkles size={15} /> {assistantTexts('quickButton')}</Button>
+          )}
+          {/* one change to Quick's settings: one undo step */}
+          {changes && <AssistantQuickDialog open={assisting} spec={changes.wanted} onClose={() => setAssisting(false)} onApply={(next) => changes.change(next)} />}
         </>}
         {/* CWBA-897: the first Save's dialogs serve both modes; inside the Designer-only tools Quick's Save showed nothing */}
         {initial.draft && (
@@ -616,7 +627,9 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
           { label: t('editor.wizard'), icon: <WandSparkles size={14} />, disabled: !!v.report.readOnly, onSelect: () => setWizard(true) },
           { separator: true },
           { label: t('editor.saveTemplate'), icon: <BookmarkPlus size={14} />, onSelect: () => setAsTemplate(true) },
+          ...(assistant.data?.admin ? [{ label: assistantTexts('settings'), icon: <Sparkles size={14} />, onSelect: () => setAssistantSettings(true) }] : []),
         ]} />
+        <AssistantSettingsDialog open={assistantSettings} onClose={() => setAssistantSettings(false)} />
         <WizardDialog open={wizard} doc={d} dirty={dirty} onClose={() => setWizard(false)} onDone={() => {
           setWizard(false);
           for (const k of ['designerFields', 'designerPreview', 'parameterPreview', 'designerLayout']) void queries.invalidateQueries({ queryKey: [k, d.path] });
