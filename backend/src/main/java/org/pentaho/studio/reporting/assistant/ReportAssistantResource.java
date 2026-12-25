@@ -401,7 +401,7 @@ public class ReportAssistantResource {
       audit.record( who, named, request, "over-quota", null, 0, 0, 0, provider );
       // CWBA-1008: one quota for drafts and formulas, and the message says so
       return new Gate( Reply.error( 429, "You've used " + quota.limit()
-        + " assistant requests this hour across report drafting and formulas. Try again later." ), null, null );
+        + " assistant requests this hour across report drafting, formulas and parameters. Try again later." ), null, null );
     }
     return new Gate( null, ai, provider );
   }
@@ -463,6 +463,73 @@ public class ReportAssistantResource {
       String action = Json.text( o.answer(), "action", "" );
       String detail = "ask".equals( action ) ? Json.text( o.answer(), "question", "" )
         : "unfixed".equals( action ) ? Json.text( o.answer().path( "error" ), "message", "" ) : null;
+      audit.record( who, path, asked, action, detail, o.calls(), o.inputTokens(), o.outputTokens(), provider );
+      return new Reply( 200, Map.of( "answer", o.answer() ) );
+    } catch ( ReportAssistant.Refused e ) {
+      audit.record( who, path, asked, "refused", e.getMessage(), e.calls, e.inputTokens, e.outputTokens, provider );
+      return Reply.error( 422, "The assistant's answer couldn't be read. Try asking differently." );
+    } catch ( ReportAssistant.Unusable e ) {
+      audit.record( who, path, asked, "refused", e.getMessage(), 0, 0, 0, provider );
+      return Reply.error( 422, e.getMessage() );
+    } catch ( Exception e ) {
+      audit.record( who, path, asked, "error", e.getMessage(), 0, 0, 0, provider );
+      AssistantAudit.LOG.warn( "Report assistant: " + who + " on " + path + " failed: " + ReportAssistant.cap( String.valueOf( e.getMessage() ),
+        300 ) );
+      return Reply.error( 502, "The assistant couldn't answer just now" + ( admin.getAsBoolean() ? ": " + ReportAssistant.cap(
+        String.valueOf( e.getMessage() ), 300 ) : ". Try again in a moment." ) );
+    }
+  }
+
+  // ------------------------------------------------------------------ parameters (CWBA-1009)
+
+  /**
+   * Proposes parameters: {@code {request, path}} to {@code {answer}}. The fields are the stored report's, read as the
+   * author; every proposed parameter is checked first. Nothing is changed here: the designer applies what the author
+   * accepts.
+   */
+  @POST
+  @Path( "/parameters" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response parameters( String body ) {
+    return parameters( body, true ).response();
+  }
+
+  Reply parameters( String body, boolean unused ) {
+    String who = user.get();
+    JsonNode in;
+    try {
+      in = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Reply.error( 400, "Couldn't read the request." );
+    }
+    String request = in.path( "request" ).isTextual() ? in.get( "request" ).asText() : null;
+    String path = Json.text( in, "path", "" );
+    if ( !path.startsWith( "/" ) || !path.toLowerCase( Locale.ROOT ).endsWith( ".prpt" ) ) {
+      return Reply.error( 400, "path must be a repository path to a .prpt file" );
+    }
+    String asked = "parameters: " + request;
+    Gate g = gate( who, path, asked, () -> ParameterAssistant.checkInput( request ) );
+    if ( g.refused() != null ) {
+      return g.refused();
+    }
+    String provider = g.provider();
+    try {
+      JsonNode fields;
+      try {
+        fields = reportFields.of( path );
+      } catch ( NoReport e ) {
+        audit.record( who, path, asked, "refused", "report not readable", 0, 0, 0, provider );
+        return Reply.error( e.status == 404 || e.status == 403 ? 403 : e.status, e.getMessage() );
+      } catch ( SecurityException e ) {
+        audit.record( who, path, asked, "refused", "report not readable", 0, 0, 0, provider );
+        return Reply.error( 403, "You can't open that report." );
+      }
+      ReportAssistant.Outcome o = ParameterAssistant.help( models.apply( g.ai() ), engine, request, fields, functions.get() );
+      String action = Json.text( o.answer(), "action", "" );
+      String detail = "ask".equals( action ) ? Json.text( o.answer(), "question", "" )
+        : "unchecked".equals( action ) ? String.join( "; ", Json.MAPPER.convertValue( o.answer().path( "errors" ), String[].class ) )
+        : ParameterAssistant.names( o.answer() );
       audit.record( who, path, asked, action, detail, o.calls(), o.inputTokens(), o.outputTokens(), provider );
       return new Reply( 200, Map.of( "answer", o.answer() ) );
     } catch ( ReportAssistant.Refused e ) {

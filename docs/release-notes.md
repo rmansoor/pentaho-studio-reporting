@@ -2,6 +2,17 @@
 
 ## Helix 1.1
 
+### The parameter editor's assistant proposes parameters (CWBA-1009)
+
+- With the report assistant on, the parameter editor has a **Parameter assistant**: say which parameters the report
+  should ask for and **Propose**. The server checks each proposed parameter against the saved report (its columns, names,
+  types, defaults and default formulas) before it is shown; **Add to the list** puts them in the editor to review.
+- **Apply** adds them as one undo step. On a report whose query is SQL the web designer can change, it also filters the
+  query with them and adds a query for each list of choices; elsewhere the parameters are added and the filters left to
+  the author.
+- Field names and types are sent, never the query or data. Drafts, formulas and parameters share the hourly limit of 20
+  requests per user.
+
 ### The formula editor's assistant writes, explains and fixes formulas (CWBA-1008)
 
 - With the report assistant on, the formula editor has a **Formula assistant**: **Write** a formula from a sentence,
