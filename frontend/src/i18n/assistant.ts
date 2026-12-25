@@ -113,6 +113,7 @@ export const en = {
   paramNotSql: 'The report\'s query isn\'t SQL the web designer can change, so the parameters are added without filters or lists of values. Add them to the query yourself.',
   paramColumnQuoted: '{name} doesn\'t filter the query: the column {column} needs quotes in SQL. Add the filter to the query yourself.',
   paramPlainInstead: '{name} is a typed value, not a list: the values of {column} can\'t be listed from this query.',
+  paramNotWired: '{name} isn’t wired into the query: it didn’t pass the checks here. Add its filter to the query yourself.',
   paramUnchecked: 'These parameters don\'t fit the report, so they can\'t be added: {errors}',
   paramClash: 'The list already has a parameter named {names}. Rename or delete it first.',
   paramAdd: 'Add to the list',

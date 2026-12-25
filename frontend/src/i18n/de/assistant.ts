@@ -111,6 +111,7 @@ export const assistant: Shape<typeof en> = {
   paramNotSql: 'Die Abfrage des Berichts ist kein SQL, das der Web-Designer ändern kann. Die Parameter werden daher ohne Filter und Wertelisten hinzugefügt. Ergänzen Sie diese selbst in der Abfrage.',
   paramColumnQuoted: '{name} filtert die Abfrage nicht: Die Spalte {column} braucht in SQL Anführungszeichen. Ergänzen Sie den Filter selbst in der Abfrage.',
   paramPlainInstead: '{name} ist ein eingegebener Wert, keine Liste: Die Werte von {column} können aus dieser Abfrage nicht aufgelistet werden.',
+  paramNotWired: '{name} wird nicht mit der Abfrage verbunden: Der Parameter hat die Prüfung hier nicht bestanden. Ergänzen Sie den Filter selbst in der Abfrage.',
   paramUnchecked: 'Diese Parameter passen nicht zum Bericht und können nicht hinzugefügt werden: {errors}',
   paramClash: 'Die Liste hat bereits einen Parameter namens {names}. Benennen Sie ihn zuerst um oder löschen Sie ihn.',
   paramAdd: 'Zur Liste hinzufügen',

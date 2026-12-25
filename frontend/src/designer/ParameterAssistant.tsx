@@ -20,7 +20,8 @@ function describe(p: ProposedParameter): string {
   return parts.join(' · ');
 }
 
-const noteText = (n: DraftNote) => (n.kind === 'notSql' ? t('paramNotSql') : n.kind === 'column' ? t('paramColumnQuoted', n) : t('paramPlainInstead', n));
+const noteText = (n: DraftNote) => (n.kind === 'notSql' ? t('paramNotSql') : n.kind === 'column' ? t('paramColumnQuoted', n)
+  : n.kind === 'notWired' ? t('paramNotWired', n) : t('paramPlainInstead', n));
 
 /**
  * The parameter editor's assistant (CWBA-1009): proposes parameters from a description. The server checks each one

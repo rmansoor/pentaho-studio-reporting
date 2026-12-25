@@ -111,6 +111,7 @@ export const assistant: Shape<typeof en> = {
   paramNotSql: '报表的查询不是 Web 设计器可以修改的 SQL，因此添加的参数不带筛选和值列表。请自行将其加入查询。',
   paramColumnQuoted: '{name} 不筛选查询：列 {column} 在 SQL 中需要加引号。请自行将筛选加入查询。',
   paramPlainInstead: '{name} 是输入的值，不是列表：无法从此查询列出 {column} 的值。',
+  paramNotWired: '{name} 未接入查询：它未通过此处的检查。请自行将筛选加入查询。',
   paramUnchecked: '这些参数与报表不符，无法添加：{errors}',
   paramClash: '列表中已有名为 {names} 的参数。请先重命名或删除它。',
   paramAdd: '添加到列表',

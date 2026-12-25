@@ -14,7 +14,8 @@ import { CORE, LIST, PLAIN, arrayType } from './parameters';
 export type DraftNote =
   | { kind: 'notSql' }
   | { kind: 'column'; column: string; name: string }
-  | { kind: 'plainInstead'; name: string; column: string };
+  | { kind: 'plainInstead'; name: string; column: string }
+  | { kind: 'notWired'; name: string };
 
 export interface ParameterDraft {
   /** The new parameters, as the editor lists them. */
@@ -28,6 +29,10 @@ const JAVA: Record<ProposedParameter['type'], string> = { text: 'java.lang.Strin
 
 /** A column the query can name without quotes (quoting differs between databases). */
 const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+/** The server's checks again (ParameterAssistant.NAME and OPS): SQL is only written from what passes them here too. */
+const PARAMETER_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+const OPS: ReadonlySet<string> = new Set(['=', '>=', '<=', 'in']);
+const safe = (p: ProposedParameter) => PARAMETER_NAME.test(p.name) && (!p.filter || OPS.has(p.filter.op));
 
 /** The name of the query that lists a parameter's values. */
 export const valuesQuery = (name: string) => `${name}Values`;
@@ -85,6 +90,11 @@ export function draftFor(doc: DesignerDocument, proposed: ProposedParameter[]): 
   if (!sql && proposed.some((p) => p.filter || p.values)) notes.push({ kind: 'notSql' });
   for (const p of proposed) {
     let values: string | null = null;
+    if (sql && (p.values || p.filter) && !safe(p)) {
+      notes.push({ kind: 'notWired', name: p.name });
+      parameters.push(toParameter(p, null));
+      continue;
+    }
     if (p.values) {
       const name = valuesQuery(p.name);
       if (sql && PLAIN_NAME.test(p.values) && !taken.has(name)) {
