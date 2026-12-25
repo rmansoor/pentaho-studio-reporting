@@ -9,6 +9,7 @@ import { fieldsApi, type DataSource, type DesignerDocument, type QueryPreview, t
 import type { Op, Edited } from './ops';
 import { sourcesTexts as t } from '../i18n/sources';
 import { SourcesAdminDialog } from '../report/SourceDialog';
+import { SqlAssistant } from './SqlAssistant';
 import { DRIVERS, MAX_TEXT, connectionReason, nameReason, newSqlSource, schemeOf, sqlEditOp } from './dataSources';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink disabled:bg-sunken disabled:text-ink-soft';
@@ -171,6 +172,10 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
           {scripted && (
             <p role="note" className="flex gap-1 text-xs text-[#7a5300]"><Lock size={12} className="mt-0.5 shrink-0" />
               {sql.globalScript ? t('sql.sourceScript', { language: sql.globalScript }) : t('sql.queryScript', { language: scripted })}</p>
+          )}
+          {mayWrite && !readOnly && !scripted && !connectionChanged && src.id.startsWith('d') && (
+            <SqlAssistant path={doc.path} source={src.id} sql={sql.texts[active] ?? ''} failure={result?.query === active ? result.error ?? null : null}
+              onUse={(text) => { setText(active, text); setResult(null); }} />
           )}
           <QueryPanel language="SQL" text={sql.texts[active] ?? ''} onChange={(t) => setText(active, t)} readOnly={readOnly} parameters={params.map((name) => ({ name, insert: sqlParameter(name) }))}
             onRun={() => void test()} running={testing} canRun={mayWrite && !scripted && !connectionChanged && src.id.startsWith('d')} result={result}
