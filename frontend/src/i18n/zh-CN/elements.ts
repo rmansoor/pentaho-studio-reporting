@@ -30,6 +30,8 @@ export const elements: Shape<typeof en> = {
     fields: '字段',
     loadingFields: '正在加载字段…',
     chooseFields: '选择起始字段；可在 Quick 中添加、分组和排序。',
+    needData: '请先选择数据。',
+    needField: '请至少选择一个字段。',
     blankNote: 'SQL 查询、多维数据集和手动输入的表在 Designer 的“数据”选项卡中添加。',
     saveTitle: '保存新报表',
     replaceTitle: '替换报表？',

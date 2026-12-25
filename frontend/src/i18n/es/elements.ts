@@ -30,6 +30,8 @@ export const elements: Shape<typeof en> = {
     fields: 'Campos',
     loadingFields: 'Cargando campos…',
     chooseFields: 'Elija los campos iniciales; podrá añadir, agrupar y ordenar en Quick.',
+    needData: 'Elija primero los datos.',
+    needField: 'Elija al menos un campo.',
     blankNote: 'Las consultas SQL, los cubos y las tablas escritas se añaden en la pestaña Datos de Designer.',
     saveTitle: 'Guardar el nuevo informe',
     replaceTitle: '¿Reemplazar el informe?',

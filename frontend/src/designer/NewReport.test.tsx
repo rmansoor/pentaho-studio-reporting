@@ -106,6 +106,23 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     expect(button('New report (not saved)')).toBeUndefined();
   });
 
+  it('CWBA-963: picking the data brings the field step into view, and Create says what it still needs', async () => {
+    // the field step sits under a long data list; nothing showed it, so Create looked broken
+    const shown: string[] = [];
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { shown.push(this.getAttribute('aria-label') ?? this.textContent ?? ''); });
+    const hint = () => document.querySelector('[role=dialog] [data-testid=create-hint]')?.textContent ?? '';
+    expect(hint()).toBe('Choose the data first.');
+    await choose('Claims');
+    await until(() => !!document.querySelector('[role=group][aria-label=Fields] input'));
+    expect(shown).toContain('Fields');
+    expect(hint()).toBe('Choose at least one field.');
+    const paid = [...document.querySelectorAll<HTMLLabelElement>('[role=group][aria-label=Fields] label')].find((l) => l.textContent === 'Paid')!.querySelector('input')!;
+    await act(async () => paid.click());
+    await settle();
+    expect(hint()).toBe('');
+    expect(button('Create report').disabled).toBe(false);
+    spy.mockRestore();
+  });
   it('a blank canvas on a model starts with the model\'s data source and no empty query, still to be saved', async () => {
     await click('Blank canvas');
     await choose('Claims');

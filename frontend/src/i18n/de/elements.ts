@@ -30,6 +30,8 @@ export const elements: Shape<typeof en> = {
     fields: 'Felder',
     loadingFields: 'Felder werden geladen…',
     chooseFields: 'Wählen Sie die Startfelder; Hinzufügen, Gruppieren und Sortieren geht im Schnellmodus.',
+    needData: 'Wählen Sie zuerst die Daten.',
+    needField: 'Wählen Sie mindestens ein Feld.',
     blankNote: 'SQL-Abfragen, Cubes und eingegebene Tabellen fügen Sie im Entwurfsmodus auf der Registerkarte „Daten“ hinzu.',
     saveTitle: 'Neuen Bericht speichern',
     replaceTitle: 'Bericht ersetzen?',
