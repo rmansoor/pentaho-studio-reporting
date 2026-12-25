@@ -1471,6 +1471,11 @@ with a filter by user. Only administrators see it. The newest 1,000 requests sin
 need **Create Content**; each may ask 20 times an hour, report drafts, formulas, parameters and SQL together. The setting is kept in
 `pentaho-solutions/system/studio-reporting-settings/assistant.json`.
 
+The SQL assistant reads a connection's table and column names as the author, and refuses a proposed query that isn't
+read-only or names a table the connection didn't list. That check is a helpful filter, not the security boundary: what
+a query can read is decided by the connection's own database account, as for any query an author writes. Give report
+connections accounts that may only read what reports should show.
+
 ## Limits, tips and questions
 
 **Why can't I save?** You need **Create Content**, and **Write** on the folder. The designer shows **Explore only**
