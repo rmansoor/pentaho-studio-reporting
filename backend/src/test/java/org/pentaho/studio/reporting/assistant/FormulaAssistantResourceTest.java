@@ -110,7 +110,7 @@ class FormulaAssistantResourceTest {
     assertEquals( 200, r.formula( body( "write", "margin %", null ), true ).status() );
     ReportAssistantResource.Reply over = r.draft( "{\"request\":\"sales\",\"data\":{\"domain\":\"sales.xmi\",\"model\":\"BV_SALES\"}}", true );
     assertEquals( 429, over.status() );
-    assertEquals( "You've used 2 assistant requests this hour across report drafting and formulas. Try again later.",
+    assertEquals( "You've used 2 assistant requests this hour across report drafting, formulas and parameters. Try again later.",
       ( (Map<?, ?>) over.body() ).get( "error" ) );
   }
 }
