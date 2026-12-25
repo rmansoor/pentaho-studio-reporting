@@ -111,11 +111,12 @@ Every draft is shown to you before anything changes.
 
 - In **New › Report**, choose **Describe it** (see above).
 - In the formula editor, use the **Formula assistant** (see [Functions and formulas](#functions-and-formulas)).
+- In the parameter editor, use the **Parameter assistant** (see [Parameters](#parameters)).
 - In Quick, choose **Assistant** in the bar, and say what should change, for example *add a subtotal per country and make
   the page landscape*. Choose **Draft**, read the summary, then **Apply**. Apply changes the report as one step:
   **Undo** puts it back. The assistant isn't offered in Quick when the layout was edited by hand in Designer.
 
-Each user may ask 20 times an hour, drafts and formulas together. Administrators turn the assistant on and see the requests (see
+Each user may ask 20 times an hour, drafts, formulas and parameters together. Administrators turn the assistant on and see the requests (see
 [For administrators](#for-administrators)).
 
 ## Quick reports
@@ -774,6 +775,28 @@ Parameters ask the reader for values, such as a year or a region, and pass them 
 
 ![The parameter editor](images/designer-guide/01-13-parameter-list.jpg)
 
+### The parameter assistant
+
+With the report assistant on, the parameter editor starts with the **Parameter assistant**. Say which parameters the
+report should ask for, for example *a date range on the order date and a region filter*, and choose **Propose**. It works
+on the saved report: save first if you changed its query.
+
+- Each proposal lists the parameters with their type, where their choices come from, their default and the filter they
+  put on the report's query. The server checks every one against the report before it is shown: columns must be columns of
+  the report's query, names must be new, defaults must fit the type, and default formulas must pass the reporting engine.
+  A proposal that fails is shown with what's wrong and can't be added.
+- **Add to the list** puts the parameters in the editor, to review and change like any other. Nothing changes in the
+  report yet.
+- **Apply** adds them, as one step that **Undo** puts back. When the report's query is SQL the web designer can change, it
+  also wraps the query with the filters (`SELECT * FROM (your query) q WHERE q.REGION IN (${Regions})`), and adds a query
+  for each list of choices (`SELECT DISTINCT q.REGION FROM (your query) q ORDER BY 1`, named `RegionsValues`). A parameter
+  you delete before Apply leaves no filter or query behind.
+- Otherwise the parameters are added without filters or lists of choices, and the assistant says so: add them to the query
+  yourself. The same goes for a column whose name needs quotes in SQL.
+
+The assistant is sent your request and the names and types of the report's fields, parameters and system values, never
+the query or the data.
+
 A list whose query uses another parameter changes its choices when that parameter changes (cascading). The editor's
 preview shows the first 500 values of a list. A report has at most 200 parameters.
 
@@ -1429,7 +1452,7 @@ export, 100,000 rows and 120 seconds for an older Quick report's query, and 20 d
 **More › Report assistant settings** and tick **Turn on the report assistant**. The same dialog lists recent requests
 (the user, the data or report, the first 300 characters of the request, the outcome, and the calls and tokens used), newest first,
 with a filter by user. Only administrators see it. The newest 1,000 requests since the server started are kept. Users
-need **Create Content**; each may ask 20 times an hour, report drafts and formulas together. The setting is kept in
+need **Create Content**; each may ask 20 times an hour, report drafts, formulas and parameters together. The setting is kept in
 `pentaho-solutions/system/studio-reporting-settings/assistant.json`.
 
 ## Limits, tips and questions

@@ -6,6 +6,9 @@ import { ParameterFields } from '@studio/common/report/ParameterFields';
 import { fieldsApi, formulaApi, type DesignerDocument, type ReportParameter } from './designerApi';
 import type { Op, Edited } from './ops';
 import { ParameterPreview } from './ParameterPreview';
+import { ParameterAssistant } from './ParameterAssistant';
+import type { ProposedParameter } from './assistantApi';
+import { applyOp, draftFor } from './parameterDraft';
 import { elementsTexts as t } from '../i18n/elements';
 import { LIST, PLAIN, RENDER_TYPES, VALUE_TYPES, arrayType, attr, defaultFrom, defaultText, defaultValues, defaultsFrom, elementType, newParameter, parametersReason, withAttr } from './parameters';
 
@@ -38,12 +41,15 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
   const [sel, setSel] = useState(0);
   const [opened, setOpened] = useState(0);
   const [previewing, setPreviewing] = useState(false);
+  // CWBA-1009: the assistant's parameters in the list, wired into the query on Apply
+  const [assisted, setAssisted] = useState<ProposedParameter[]>([]);
   useEffect(() => {
     if (open) {
       setPs(structuredClone(doc.parameters));
       setSel(0);
       setOpened((n) => n + 1);
       setPreviewing(false);
+      setAssisted([]);
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   // CWBA-432: the columns of a list's query, offered for its value and label (a query not saved yet has none to offer)
@@ -53,7 +59,9 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
     queryKey: ['designerFields', doc.path, doc.fileVersion, listQuery, ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, listQuery), staleTime: Infinity, retry: false, enabled: !!listQuery,
   });
   if (!open) return null;
-  const queries = (doc.report.dataSources ?? []).flatMap((s) => s.queries);
+  // with the assistant's parameters, their lists' queries are part of the report from Apply on
+  const pending = assisted.length ? draftFor(doc, assisted.filter((a) => ps.some((x) => x.name === a.name))).dataSources : null;
+  const queries = (pending ?? doc.report.dataSources ?? []).flatMap((s) => s.queries);
   const p = ps[sel];
   const set = (next: ReportParameter) => setPs(ps.map((x, i) => (i === sel ? next : x)));
   const editable = !!p && [PLAIN, LIST].includes(p.class);
@@ -75,7 +83,7 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
     const why = parametersReason(ps, queries);
     if (why) return toast(why, 'error');
     if (JSON.stringify(ps) === JSON.stringify(doc.parameters)) return onClose();
-    if (edit({ kind: 'parameters', parameters: ps }) !== false) onClose();
+    if (edit(applyOp(doc, ps, assisted)) !== false) onClose();
   };
   const preview = () => {
     if (previewing) return setPreviewing(false);
@@ -91,7 +99,15 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
         <Button variant="ghost" className="mr-auto" onClick={preview}>{previewing ? <><Pencil size={13} /> {t('parameters.edit')}</> : <><Eye size={13} /> {t('parameters.preview')}</>}</Button>
         <Button variant="ghost" onClick={onClose}>{t('parameters.cancel')}</Button><Button onClick={apply}>{t('parameters.apply')}</Button>
       </>}>
-      {previewing ? <ParameterPreview path={doc.path} fileVersion={doc.fileVersion} parameters={ps} /> : (
+      {previewing ? <ParameterPreview path={doc.path} fileVersion={doc.fileVersion} parameters={ps} /> : (<>
+      <ParameterAssistant doc={doc} taken={ps.map((x) => x.name)} onAdd={(proposed) => {
+        const all = [...assisted.filter((a) => !proposed.some((p) => p.name === a.name)), ...proposed];
+        const added = draftFor(doc, all).parameters.filter((p) => proposed.some((x) => x.name === p.name));
+        setAssisted(all);
+        setPs([...ps, ...added]);
+        setSel(ps.length);
+        toast(t('parameters.assistantAdded', { count: added.length }), 'ok');
+      }} />
       <div className="grid grid-cols-[230px_minmax(0,1fr)] gap-4">
         <section aria-label={t('parameters.list')} className="flex flex-col gap-1">
           <div className="flex gap-1">
@@ -181,7 +197,7 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
           </section>
         )}
       </div>
-      )}
+      </>)}
     </Modal>
   );
 }

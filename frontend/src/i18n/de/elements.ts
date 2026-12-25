@@ -155,6 +155,7 @@ export const elements: Shape<typeof en> = {
     zoneServer: 'Server',
     zoneViewer: 'Des Betrachters',
     noQueries: 'Formeln können keine Datenquellenabfragen ausführen (SINGLEVALUEQUERY, MULTIVALUEQUERY); der Server prüft sie beim Speichern.',
+    assistantAdded: '{count} Parameter vom Assistenten wurden hinzugefügt. Prüfen Sie sie und wählen Sie dann Übernehmen.',
     reasons: {
       name: 'Parameter {n} braucht einen Namen',
       twice: 'Zwei Parameter heißen {name}',

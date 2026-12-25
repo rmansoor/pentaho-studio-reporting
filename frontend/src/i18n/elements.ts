@@ -160,6 +160,7 @@ export const en = {
     zoneServer: 'Server',
     zoneViewer: "Viewer's",
     noQueries: "Formulas can't run data source queries (SINGLEVALUEQUERY, MULTIVALUEQUERY); the server checks them on save.",
+    assistantAdded: '{count} parameters from the assistant were added. Review them, then choose Apply.',
     reasons: {
       name: 'Parameter {n} needs a name',
       twice: 'Two parameters are named {name}',

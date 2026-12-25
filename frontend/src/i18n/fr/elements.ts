@@ -155,6 +155,7 @@ export const elements: Shape<typeof en> = {
     zoneServer: 'Serveur',
     zoneViewer: 'De l’utilisateur',
     noQueries: 'Les formules ne peuvent pas exécuter de requêtes de source de données (SINGLEVALUEQUERY, MULTIVALUEQUERY) ; le serveur les vérifie à l’enregistrement.',
+    assistantAdded: '{count} paramètres de l’assistant ont été ajoutés. Vérifiez-les, puis choisissez Appliquer.',
     reasons: {
       name: 'Le paramètre {n} doit avoir un nom',
       twice: 'Deux paramètres s’appellent {name}',

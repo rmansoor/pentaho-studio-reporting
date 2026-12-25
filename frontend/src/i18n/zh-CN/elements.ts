@@ -155,6 +155,7 @@ export const elements: Shape<typeof en> = {
     zoneServer: '服务器',
     zoneViewer: '查看者的',
     noQueries: '公式不能运行数据源查询（SINGLEVALUEQUERY、MULTIVALUEQUERY）；服务器会在保存时检查。',
+    assistantAdded: '已添加助手的 {count} 个参数。请检查后选择“应用”。',
     reasons: {
       name: '参数 {n} 需要名称',
       twice: '有两个参数都名为 {name}',

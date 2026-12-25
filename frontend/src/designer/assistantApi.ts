@@ -23,6 +23,24 @@ export type FormulaAnswer =
   | { action: 'explain'; explanation: string }
   | { action: 'ask'; question: string };
 export type FormulaMode = 'write' | 'explain' | 'fix';
+/** CWBA-1009: one proposed parameter, as the server checked it against the stored report. */
+export interface ProposedParameter {
+  name: string;
+  label: string;
+  type: 'text' | 'number' | 'date';
+  multi: boolean;
+  mandatory: boolean;
+  /** The query column whose values the viewer chooses from; null for a typed value. */
+  values: string | null;
+  default: string | null;
+  defaultFormula: string | null;
+  filter: { column: string; op: '=' | '>=' | '<=' | 'in' } | null;
+}
+/** "unchecked": the proposal failed the server's checks twice; it is shown with what's wrong and not offered. */
+export type ParameterAnswer =
+  | { action: 'parameters'; parameters: ProposedParameter[]; explanation: string }
+  | { action: 'unchecked'; parameters: ProposedParameter[]; explanation: string; errors: string[] }
+  | { action: 'ask'; question: string };
 export interface DraftReply { answer: AssistantAnswer; data?: { domain: string; model: string } }
 
 const API = `${DESIGNER_API}/assistant`;
@@ -35,6 +53,9 @@ export const assistantApi = {
   /** The fields are the stored report's at `path`, read on the server as the author; never sent from here. */
   formula: (mode: FormulaMode, path: string, request: string, formula: string, signal?: AbortSignal) =>
     sendJson<{ answer: FormulaAnswer }>('POST', `${API}/formula`, { mode, path, ...(request.trim() ? { request: request.trim() } : {}), ...(formula.trim() ? { formula } : {}) }, signal),
+  /** CWBA-1009: parameters for the stored report at `path` (its fields read on the server, as the author). */
+  parameters: (path: string, request: string, signal?: AbortSignal) =>
+    sendJson<{ answer: ParameterAnswer }>('POST', `${API}/parameters`, { path, request: request.trim() }, signal),
   settings: () => sendJson<AssistantSettingsView>('GET', `${API}/settings`),
   turn: (enabled: boolean) => sendJson<AssistantSettingsView>('PUT', `${API}/settings`, { enabled }),
   audit: (offset: number, user: string) => sendJson<AuditPage>('GET', `${API}/audit?offset=${offset}${user ? `&user=${encodeURIComponent(user)}` : ''}`),
