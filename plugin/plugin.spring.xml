@@ -75,6 +75,8 @@
 
   <!-- Scheduler / Run in background: the scheduler looks up "<extension>.backgroundExecution" -->
   <bean id="xtable.backgroundExecution" class="org.pentaho.studio.reporting.ReportBackgroundAction" scope="prototype"/>
+  <!-- CWBA-1017: the reporting plugin's .prpt schedules ask this bean, by this name and only in this plugin, for a summary line -->
+  <bean id="studio-reporting.scheduledSummary" class="org.pentaho.studio.reporting.assistant.PrptSummary"/>
 
   <!-- Cross-plugin table contract (studio-common PluginTables): dashboards run reports through this. -->
   <bean id="xtable.tableData" class="org.pentaho.studio.reporting.ReportTableProvider" scope="singleton"/>

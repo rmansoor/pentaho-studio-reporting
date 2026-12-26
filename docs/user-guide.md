@@ -1476,15 +1476,19 @@ read-only or names a table the connection didn't list. That check is a helpful f
 a query can read is decided by the connection's own database account, as for any query an author writes. Give report
 connections accounts that may only read what reports should show.
 
-**Scheduled summaries** add a short paragraph, written by the assistant, at the top of a scheduled report and in its email.
+**Scheduled summaries** add a short paragraph, written by the assistant, to a scheduled report's email and, for Quick
+reports, at the top of the report.
 They are off for every schedule until you tick it under **Scheduled summaries** in the same dialog. This is the one part
 of the assistant that sends report figures to the AI provider: the report's grand totals and the same totals from the
 schedule's previous run. With **Group names** also ticked, it sends the names and totals of the report's ten largest
 groups too. Group names are values from the data, such as customer names. No rows are ever sent.
 
-- Only schedules of older Quick reports (`.xtable` files) are listed. Schedules of `.prpt` reports, including Quick
-  reports saved as `.prpt`, don't have summaries yet.
-- In the report, the paragraph goes above the title when the report header stacks its content, as Studio's own Quick
+- Schedules of Quick reports (`.xtable`) and of Report Designer reports (`.prpt`, Quick reports saved as `.prpt`
+  included) are listed. For a `.prpt`, the summary goes in the email only and the report file is unchanged. Its
+  figures are the numbers printed in the report footer and, with **Group names**, in the first grouping's footer. A
+  report with no numbers in its report footer gets "Summary skipped: the report shows no totals". A schedule with no
+  email keeps its summary in the request list only.
+- For a Quick report, the paragraph goes above the title when the report header stacks its content, as Studio's own Quick
   reports do. A Quick report converted to `.prpt` whose header was laid out freely (elements placed by position) gets
   the paragraph in the email only, so it never covers the title.
 - Each run checks again that the assistant is on, that a provider is set, and that the schedule's owner still has

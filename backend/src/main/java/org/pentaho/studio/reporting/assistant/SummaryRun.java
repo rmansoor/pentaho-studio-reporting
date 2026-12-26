@@ -74,6 +74,14 @@ public final class SummaryRun {
    * schedule isn't opted in (or no longer is, for this owner and report).
    */
   public Paragraph run( String lineage, String owner, String path, TableData t ) {
+    return run( lineage, owner, path, groupNames -> ScheduledSummary.figures( t, groupNames ) );
+  }
+
+  /**
+   * The same for a run whose figures come from elsewhere (CWBA-1017: a .prpt's footers): {@code figures} gets whether
+   * group names may be sent, and answers null when the report prints no totals.
+   */
+  public Paragraph run( String lineage, String owner, String path, java.util.function.Function<Boolean, JsonNode> figuresOf ) {
     SummaryStore.Entry e = store.find( lineage );
     if ( e == null ) {
       return null;
@@ -108,7 +116,11 @@ public final class SummaryRun {
       audit.record( owner, path, request, "refused", "not an author", 0, 0, 0, provider );
       return skipped( ScheduledSummary.Skip.OWNER );
     }
-    JsonNode figures = ScheduledSummary.figures( t, e.groupNames() );
+    JsonNode figures = figuresOf.apply( e.groupNames() );
+    if ( figures == null || figures.path( "totals" ).isEmpty() ) {
+      audit.record( owner, path, request, "refused", "no totals in the report", 0, 0, 0, provider );
+      return skipped( ScheduledSummary.Skip.NO_TOTALS );
+    }
     JsonNode previous = store.previous( lineage );
     try {
       store.remember( lineage, figures );
