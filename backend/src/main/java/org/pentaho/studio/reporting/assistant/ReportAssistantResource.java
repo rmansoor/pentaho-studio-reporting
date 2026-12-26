@@ -272,6 +272,154 @@ public class ReportAssistantResource {
     }
   }
 
+  // ------------------------------------------------------------------ scheduled summaries (CWBA-1011)
+
+  /** A Quick report's schedule as the scheduler has it now. */
+  public record QuickSchedule( String lineage, String name, String owner, String path ) {
+  }
+
+  /** The schedules that run Studio Reporting's Quick reports. */
+  public interface QuickSchedules {
+    List<QuickSchedule> list() throws Exception;
+  }
+
+  SummaryStore summaryStore = SummaryRun.STORE;
+  QuickSchedules quickSchedules = () -> {
+    org.pentaho.platform.api.scheduler2.IScheduler s = org.pentaho.platform.engine.core.system.PentahoSystem.get(
+      org.pentaho.platform.api.scheduler2.IScheduler.class, "IScheduler2", null );
+    if ( s == null ) {
+      throw new IllegalStateException( "the scheduler isn't available" );
+    }
+    List<QuickSchedule> out = new java.util.ArrayList<>();
+    for ( org.pentaho.platform.api.scheduler2.IJob j : s.getJobs( job -> true ) ) {
+      Map<String, Object> p = j.getJobParams();
+      Object in = p == null ? null : p.get( "ActionAdapterQuartzJob-StreamProvider-InputFile" );
+      Object lineage = p == null ? null : p.get( "lineage-id" );
+      if ( in != null && lineage != null && String.valueOf( in ).toLowerCase( Locale.ROOT ).endsWith( ".xtable" ) ) {
+        out.add( new QuickSchedule( String.valueOf( lineage ), j.getJobName(), j.getUserName(), String.valueOf( in ) ) );
+      }
+    }
+    return out;
+  };
+  LongSupplier summaryDay = () -> java.time.LocalDate.now().toEpochDay();
+
+  /**
+   * Administrators: the Quick report schedules, which of them get a summary, and the daily cap. A schedule whose owner
+   * or report changed since it was opted in is taken off the list here too, so consent never carries over.
+   */
+  @GET
+  @Path( "/summaries" )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response getSummaries() {
+    return getSummaries( true ).response();
+  }
+
+  Reply getSummaries( boolean unused ) {
+    if ( !admin.getAsBoolean() ) {
+      return Reply.error( 403, "Only administrators can see the scheduled summaries." );
+    }
+    List<QuickSchedule> jobs;
+    try {
+      jobs = quickSchedules.list();
+    } catch ( Exception e ) {
+      return Reply.error( 503, "The schedules couldn't be read." );
+    }
+    Map<String, QuickSchedule> byLineage = new LinkedHashMap<>();
+    jobs.forEach( j -> byLineage.put( j.lineage(), j ) );
+    List<String> dropped = new java.util.ArrayList<>();
+    for ( SummaryStore.Entry e : summaryStore.entries() ) {
+      QuickSchedule j = byLineage.get( e.lineage() );
+      if ( j == null || !j.owner().equals( e.owner() ) || !j.path().equals( e.path() ) ) {
+        dropped.add( e.lineage() );
+      }
+    }
+    for ( String l : dropped ) {
+      try {
+        summaryStore.drop( l );
+        AssistantAudit.LOG.info( "Report assistant: scheduled summary " + l + " taken off the list (schedule removed, or its owner or report changed)" );
+      } catch ( Exception e ) {
+        return Reply.error( 500, "The scheduled summaries couldn't be updated." );
+      }
+    }
+    Map<String, SummaryStore.Entry> on = new LinkedHashMap<>();
+    summaryStore.entries().forEach( e -> on.put( e.lineage(), e ) );
+    List<Map<String, Object>> list = new java.util.ArrayList<>();
+    for ( QuickSchedule j : jobs ) {
+      SummaryStore.Entry e = on.get( j.lineage() );
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put( "lineage", j.lineage() );
+      m.put( "name", j.name() );
+      m.put( "owner", j.owner() );
+      m.put( "path", j.path() );
+      m.put( "summary", e != null );
+      m.put( "groupNames", e != null && e.groupNames() );
+      list.add( m );
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put( "dailyCap", summaryStore.dailyCap() );
+    out.put( "usedToday", summaryStore.usedOn( java.time.LocalDate.ofEpochDay( summaryDay.getAsLong() ).toString() ) );
+    out.put( "schedules", list );
+    return new Reply( 200, out );
+  }
+
+  /** Administrators: {@code {dailyCap, schedules: [{lineage, groupNames}]}}, the schedules that get a summary. */
+  @PUT
+  @Path( "/summaries" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response putSummaries( String body ) {
+    return putSummaries( body, true ).response();
+  }
+
+  Reply putSummaries( String body, boolean unused ) {
+    if ( !admin.getAsBoolean() ) {
+      return Reply.error( 403, "Only administrators can choose the scheduled summaries." );
+    }
+    JsonNode in;
+    try {
+      in = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Reply.error( 400, "Couldn't read the scheduled summaries." );
+    }
+    JsonNode cap = in.path( "dailyCap" );
+    if ( !cap.isInt() || cap.asInt() < 0 || cap.asInt() > SummaryStore.MAX_DAILY_CAP ) {
+      return Reply.error( 400, "The daily limit must be a whole number from 0 to " + SummaryStore.MAX_DAILY_CAP + "." );
+    }
+    if ( !in.path( "schedules" ).isArray() || in.path( "schedules" ).size() > 1000 ) {
+      return Reply.error( 400, "List the schedules that get a summary." );
+    }
+    Map<String, QuickSchedule> byLineage = new LinkedHashMap<>();
+    try {
+      quickSchedules.list().forEach( j -> byLineage.put( j.lineage(), j ) );
+    } catch ( Exception e ) {
+      return Reply.error( 503, "The schedules couldn't be read." );
+    }
+    Map<String, SummaryStore.Entry> before = new LinkedHashMap<>();
+    summaryStore.entries().forEach( e -> before.put( e.lineage(), e ) );
+    List<SummaryStore.Entry> entries = new java.util.ArrayList<>();
+    String who = user.get();
+    long at = clock.getAsLong();
+    for ( JsonNode n : in.path( "schedules" ) ) {
+      String lineage = Json.text( n, "lineage", "" );
+      QuickSchedule j = byLineage.get( lineage );
+      if ( j == null ) {
+        return Reply.error( 400, "One of the schedules isn't a Quick report schedule, or was removed. Reload and try again." );
+      }
+      boolean names = n.path( "groupNames" ).asBoolean( false );
+      SummaryStore.Entry old = before.get( lineage );
+      boolean same = old != null && old.groupNames() == names && old.owner().equals( j.owner() ) && old.path().equals( j.path() );
+      // owner and report come from the scheduler, never from the request
+      entries.add( same ? old : new SummaryStore.Entry( lineage, j.owner(), j.path(), names, who, at ) );
+    }
+    try {
+      summaryStore.write( entries, cap.asInt() );
+    } catch ( Exception e ) {
+      return Reply.error( 500, "The scheduled summaries couldn't be saved." );
+    }
+    AssistantAudit.LOG.info( "Report assistant: " + who + " set scheduled summaries for " + entries.size() + " schedule(s), daily limit " + cap.asInt() );
+    return getSummaries( true );
+  }
+
   /** Administrators: the newest requests first, 50 at a time. */
   @GET
   @Path( "/audit" )

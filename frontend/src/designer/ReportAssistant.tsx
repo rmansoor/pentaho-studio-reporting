@@ -5,7 +5,7 @@ import { Button, ErrorBox, Modal, Spinner, Toggle, cx, inputCls, toast } from '@
 import { metaApi } from '@studio/common/lib/api';
 import type { MetaModel, ModelRef, ReportSpec } from '@studio/common/lib/types';
 import { assistantTexts as t, en } from '../i18n/assistant';
-import { assistantApi } from './assistantApi';
+import { assistantApi, type ScheduledSummaries } from './assistantApi';
 import { fieldOf, previousOfDraft, previousOfSpec, specFromDraft, type DraftRef, type ReportDraft } from './assistantDraft';
 
 /**
@@ -194,6 +194,7 @@ export function AssistantSettingsDialog({ open, onClose }: { open: boolean; onCl
           <p className="mt-2 text-sm">{s.provider?.ready ? t('provider', { name: [s.provider.label ?? s.provider.provider, s.provider.model].filter(Boolean).join(', ') }) : t('noProvider')}</p>
         </>
       )}
+      <ScheduledSummariesSection open={open} />
       <h3 className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('audit')}</h3>
       <input className={cx(inputCls, 'mb-2 max-w-xs')} aria-label={t('auditFilter')} placeholder={t('auditFilter')} value={user} maxLength={200} onChange={(e) => setUser(e.target.value)} />
       {audit.error != null && <ErrorBox error={audit.error} />}
@@ -227,5 +228,93 @@ export function AssistantSettingsDialog({ open, onClose }: { open: boolean; onCl
         </div>
       )}
     </Modal>
+  );
+}
+
+/**
+ * CWBA-1011: administrators tick the Quick report schedules that get a summary of their totals, and the server's daily
+ * limit. Owner and report come from the scheduler on the server; a changed schedule drops off the list there.
+ */
+function ScheduledSummariesSection({ open }: { open: boolean }) {
+  const queries = useQueryClient();
+  const loaded = useQuery({ queryKey: ['assistantSummaries'], queryFn: assistantApi.summaries, enabled: open });
+  const [draft, setDraft] = useState<ScheduledSummaries | null>(null);
+  const [cap, setCap] = useState('');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (loaded.data) {
+      setDraft(loaded.data);
+      setCap(String(loaded.data.dailyCap));
+    }
+  }, [loaded.data]);
+  const set = (lineage: string, change: { summary?: boolean; groupNames?: boolean }) =>
+    setDraft((d) => d && {
+      ...d,
+      schedules: d.schedules.map((r) => {
+        if (r.lineage !== lineage) return r;
+        const next = { ...r, ...change };
+        return next.summary ? next : { ...next, groupNames: false };
+      }),
+    });
+  const capValue = /^\d{1,5}$/.test(cap.trim()) ? Number(cap.trim()) : NaN;
+  const save = async () => {
+    if (!draft || Number.isNaN(capValue)) return;
+    setSaving(true);
+    try {
+      const saved = await assistantApi.saveSummaries(capValue, draft.schedules.filter((r) => r.summary).map((r) => ({ lineage: r.lineage, groupNames: r.groupNames })));
+      queries.setQueryData(['assistantSummaries'], saved);
+      toast(t('summariesSaved'));
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <section aria-labelledby="assistant-summaries">
+      <h3 id="assistant-summaries" className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('summaries')}</h3>
+      <p className="mb-2 text-xs text-ink-soft">{t('summariesHelp')}</p>
+      {loaded.isLoading && <Spinner />}
+      {loaded.error != null && <ErrorBox error={loaded.error} />}
+      {draft && (
+        <>
+          <label className="mb-2 flex items-center gap-2 text-sm">
+            {t('summariesCap')}
+            <input className={cx(inputCls, 'w-24')} inputMode="numeric" value={cap} maxLength={5} aria-invalid={Number.isNaN(capValue)}
+              onChange={(e) => setCap(e.target.value)} />
+            <span className="text-xs text-ink-soft">{t('summariesUsed', { count: draft.usedToday })}</span>
+          </label>
+          {draft.schedules.length === 0 ? <p className="text-sm text-ink-soft">{t('summariesEmpty')}</p> : (
+            <div className="max-h-56 overflow-auto">
+              <table className="w-full text-left text-xs">
+                <thead><tr className="text-ink-soft">
+                  <th className="py-1 pr-2 font-medium">{t('summarySchedule')}</th><th className="pr-2 font-medium">{t('summaryOwner')}</th>
+                  <th className="pr-2 font-medium">{t('summaryReport')}</th><th className="pr-2 font-medium">{t('summaryOn')}</th>
+                  <th className="font-medium" title={t('summaryGroupsHint')}>{t('summaryGroups')}</th>
+                </tr></thead>
+                <tbody>
+                  {draft.schedules.map((r) => (
+                    <tr key={r.lineage} className="border-t border-line align-top">
+                      <td className="py-1 pr-2">{r.name}</td>
+                      <td className="pr-2">{r.owner}</td>
+                      <td className="break-all pr-2">{r.path}</td>
+                      <td className="pr-2">
+                        <input type="checkbox" checked={r.summary} aria-label={`${t('summaryOn')}: ${r.name}`} onChange={(e) => set(r.lineage, { summary: e.target.checked })} />
+                      </td>
+                      <td>
+                        <input type="checkbox" checked={r.groupNames} disabled={!r.summary} title={t('summaryGroupsHint')}
+                          aria-label={`${t('summaryGroups')}: ${r.name}`} onChange={(e) => set(r.lineage, { groupNames: e.target.checked })} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="mt-1 text-xs text-ink-soft">{t('summaryGroupsHint')}</p>
+          <div className="mt-2"><Button size="sm" disabled={saving || Number.isNaN(capValue)} onClick={() => void save()}>{t('summariesSave')}</Button></div>
+        </>
+      )}
+    </section>
   );
 }

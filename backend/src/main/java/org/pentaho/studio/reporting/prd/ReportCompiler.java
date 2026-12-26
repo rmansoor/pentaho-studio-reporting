@@ -1121,6 +1121,11 @@ public class ReportCompiler {
    * segments isn't the sum of their averages, nor their average. Reports saved before this kept such a summary.
    * Same rule as {@code shownSummary} in pentaho-studio-common's reportModel.ts.
    */
+  /** CWBA-1011: puts a scheduled run's summary paragraph at the top of page 1; false when the header can't take it. */
+  public static boolean addSummary( MasterReport report, String label, String text ) {
+    return ReportBands.addSummary( report, label, text );
+  }
+
   public static String shownSummary( JsonNode c ) {
     if ( exactTotal( c ) ) {
       // the database's figure (CWBA-522): the engine's own functions would count or average the rows' values

@@ -31,6 +31,16 @@
   saves it.
 - Field names and types are sent, never values. Drafts and formulas share the hourly limit of 20 requests per user.
 
+### Scheduled reports can open with a short summary (CWBA-1011)
+
+- An administrator can tick schedules of older Quick reports (`.xtable`) under **More › Report assistant settings ›
+  Scheduled summaries**. Each run then opens with two or three sentences from the assistant on its totals and what
+  changed since the last run, in the report and in the email, labelled as written by the AI assistant.
+- This sends the report's totals to the AI provider (and, only with a second tick, the names of its largest groups).
+  No rows are sent. A summary that names a figure the report doesn't show is replaced by a "Summary skipped" note.
+- **For administrators:** off for every schedule; a server-wide limit of 50 summaries a day. See "For administrators"
+  in the [user guide](user-guide.md).
+
 ### The report assistant drafts a Quick report from a description (CWBA-1007)
 
 - New › Report › **Describe it**: say what the report should show and read the assistant's draft before **Create

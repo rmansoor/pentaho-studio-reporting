@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** CWBA-90: how a schedule's values reach the engine. */
@@ -55,6 +56,79 @@ class ReportBackgroundActionTest {
     assertTrue( out.toString( java.nio.charset.StandardCharsets.UTF_8 ).contains( "Printed from the prpt" ) );
     assertEquals( org.pentaho.studio.reporting.designer.QuickRedirectTest.XTABLE, ReportBackgroundAction.inputPath( a.varArgs() ) );
     assertEquals( null, ReportBackgroundAction.inputPath( Map.of() ) );
+  }
+
+  /**
+   * CWBA-1011: an opted-in schedule's paragraph goes into the email; a failure only skips it. This converted report's
+   * header is free-form (the engine's default), where the paragraph would overlap the title, so it isn't put in the file.
+   */
+  @Test
+  void anOptedInSchedulesSummaryGoesInTheEmail() throws Exception {
+    org.pentaho.reporting.engine.classic.core.ClassicEngineBoot.getInstance().start();
+    Map<String, byte[]> files = new java.util.HashMap<>();
+    Map<String, Map<String, java.io.Serializable>> meta = new java.util.HashMap<>();
+    files.put( org.pentaho.studio.reporting.designer.QuickRedirectTest.XTABLE, "{}".getBytes() );
+    files.put( org.pentaho.studio.reporting.designer.QuickRedirectTest.PRPT, org.pentaho.studio.reporting.designer.QuickRedirectTest.converted( "Printed from the prpt" ) );
+    org.pentaho.studio.reporting.designer.QuickRedirectTest.link( files, meta );
+    List<String> seen = new java.util.ArrayList<>();
+    ReportBackgroundAction a = new ReportBackgroundAction();
+    a.repository = () -> org.pentaho.studio.reporting.designer.QuickRedirectTest.repository( files, meta );
+    a.owner = () -> "suzy";
+    a.summaries = ( day, lineage, who, path, t ) -> {
+      seen.add( lineage + " " + who + " " + path );
+      return new org.pentaho.studio.reporting.assistant.SummaryRun.Paragraph( "Summary written by the AI assistant (Dec 25, 2026)", "Sales <b>rose</b> by $5." );
+    };
+    a.setVarArgs( new java.util.HashMap<>( Map.of( "ActionAdapterQuartzJob-StreamProvider-InputFile", org.pentaho.studio.reporting.designer.QuickRedirectTest.XTABLE,
+      "lineage-id", "L1", "_SCH_EMAIL_MESSAGE", "Here is the report." ) ) );
+    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+    a.render( FILE, null, StudioParams.parse( "{\"f_year\":[\"2025\"]}" ), "html", out );
+    String html = out.toString( java.nio.charset.StandardCharsets.UTF_8 );
+    assertEquals( List.of( "L1 suzy " + org.pentaho.studio.reporting.designer.QuickRedirectTest.XTABLE ), seen );
+    assertTrue( html.contains( "Printed from the prpt" ) );
+    assertFalse( html.contains( "Summary written" ), "not over a free-form header" );
+    assertEquals( "Here is the report.\n\nSummary written by the AI assistant (Dec 25, 2026): Sales <b>rose</b> by $5.", a.varArgs().get( "_SCH_EMAIL_MESSAGE" ) );
+
+    a.summaries = ( day, lineage, who, path, t ) -> {
+      throw new IllegalStateException( "boom" );
+    };
+    out.reset();
+    a.render( FILE, null, StudioParams.parse( "{\"f_year\":[\"2025\"]}" ), "html", out );
+    assertTrue( out.toString( java.nio.charset.StandardCharsets.UTF_8 ).contains( "Printed from the prpt" ), "still delivered" );
+
+    a.summaries = ( day, lineage, who, path, t ) -> {
+      throw new AssertionError( "not asked without a lineage" );
+    };
+    a.varArgs().remove( "lineage-id" );
+    out.reset();
+    a.render( FILE, null, StudioParams.parse( "{\"f_year\":[\"2025\"]}" ), "csv", out );
+  }
+
+  /** CWBA-1011: in a header that stacks its content, the paragraph is first on page 1, as plain text, and not in CSV. */
+  @Test
+  void theSummaryIsAboveTheTitleInAStackedHeaderAndNotInCsv() throws Exception {
+    org.pentaho.reporting.engine.classic.core.ClassicEngineBoot.getInstance().start();
+    org.pentaho.reporting.engine.classic.core.MasterReport r = new org.pentaho.reporting.engine.classic.core.MasterReport();
+    r.getReportHeader().getStyle().setStyleProperty( org.pentaho.reporting.engine.classic.core.style.BandStyleKeys.LAYOUT,
+      org.pentaho.reporting.engine.classic.core.style.BandStyleKeys.LAYOUT_BLOCK );
+    org.pentaho.reporting.engine.classic.core.elementfactory.LabelElementFactory title = new org.pentaho.reporting.engine.classic.core.elementfactory.LabelElementFactory();
+    title.setText( "Weekly sales" );
+    r.getReportHeader().addElement( title.createElement() );
+    assertTrue( org.pentaho.studio.reporting.prd.ReportCompiler.addSummary( r, "Summary written by the AI assistant (Dec 25, 2026)", "Sales <b>rose</b> by $5." ) );
+    java.io.ByteArrayOutputStream html = new java.io.ByteArrayOutputStream();
+    org.pentaho.studio.reporting.prd.ReportOutput.write( r, "html", html );
+    String h = html.toString( java.nio.charset.StandardCharsets.UTF_8 );
+    assertTrue( h.contains( "Summary written by the AI assistant" ), h );
+    assertTrue( h.contains( "Sales &lt;b&gt;rose&lt;/b&gt; by $5." ), "plain text, never markup" );
+    assertTrue( h.indexOf( "Summary written" ) < h.indexOf( "Weekly sales" ) );
+    java.io.ByteArrayOutputStream csv = new java.io.ByteArrayOutputStream();
+    org.pentaho.studio.reporting.prd.ReportOutput.write( r, "csv", csv );
+    assertFalse( csv.toString( java.nio.charset.StandardCharsets.UTF_8 ).contains( "Summary written" ) );
+
+    // a free-form header with content is left alone
+    org.pentaho.reporting.engine.classic.core.MasterReport canvas = new org.pentaho.reporting.engine.classic.core.MasterReport();
+    canvas.getReportHeader().addElement( title.createElement() );
+    assertFalse( org.pentaho.studio.reporting.prd.ReportCompiler.addSummary( canvas, "label", "text" ) );
+    assertEquals( 1, canvas.getReportHeader().getElementCount() );
   }
 
   @Test

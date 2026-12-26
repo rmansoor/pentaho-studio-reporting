@@ -25,6 +25,7 @@ describe('the report assistant’s settings, for administrators (CWBA-1007)', ()
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     state = { enabled: false, updatedBy: null, updatedAt: 0, provider: { provider: 'claude', label: 'Claude', model: 'claude-sonnet-5-5', ready: true }, problem: null };
     vi.spyOn(assistantApi, 'settings').mockImplementation(async () => state);
+    vi.spyOn(assistantApi, 'summaries').mockImplementation(async () => ({ dailyCap: 50, usedToday: 0, schedules: [] }));
     turn.mockReset().mockImplementation(async (on) => (state = { ...state, enabled: on }));
     audit.mockReset().mockImplementation(async (_offset, user) => ({
       entries: user === 'nobody' ? [] : [{ at: 1, user: 'suzy', data: 'claims.xmi/BV_CLAIMS', request: 'paid by region', outcome: 'draft', detail: null, calls: 2, inputTokens: 900, outputTokens: 120, provider: 'claude' }],
