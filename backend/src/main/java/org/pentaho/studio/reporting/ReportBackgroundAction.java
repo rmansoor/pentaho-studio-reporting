@@ -53,11 +53,44 @@ public class ReportBackgroundAction extends TableBackgroundAction {
     // RD-14.5 (CWBA-385): a converted Quick report's schedule prints its .prpt, as its owner, with the same values
     org.pentaho.reporting.engine.classic.core.MasterReport converted = org.pentaho.studio.reporting.designer.QuickRedirect.scheduled(
       repository.get(), inputPath( varArgs() ), values( file, params ) );
-    if ( converted != null ) {
-      ReportOutput.write( converted, format, out );
+    org.pentaho.reporting.engine.classic.core.MasterReport report = converted != null ? converted
+      : new ReportCompiler().compile( withValues( file, params ), values( file, params ), alert( t ) );
+    summarize( report, t );
+    ReportOutput.write( report, format, out );
+  }
+
+  /** CWBA-1011: one run's summary, decided as the schedule's owner; swapped in tests. */
+  interface Summaries {
+    org.pentaho.studio.reporting.assistant.SummaryRun.Paragraph run( java.time.LocalDate day, String lineage, String owner, String path, TableData t );
+  }
+
+  Summaries summaries = ( day, lineage, who, path, t ) -> org.pentaho.studio.reporting.assistant.SummaryRun.server( day ).run( lineage, who, path, t );
+  java.util.function.Supplier<String> owner = () -> {
+    org.pentaho.platform.api.engine.IPentahoSession s = org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession();
+    return s == null ? null : s.getName();
+  };
+
+  /**
+   * CWBA-1011: when an administrator opted this schedule in, a short summary of the run's totals at the top of the
+   * report and in the email, or a one-line note why there is none. Never stops the report from being delivered.
+   */
+  void summarize( org.pentaho.reporting.engine.classic.core.MasterReport report, TableData t ) {
+    String lineage = org.pentaho.studio.reporting.assistant.SummaryRun.lineage( varArgs() );
+    String who = owner.get();
+    if ( lineage == null || who == null ) {
       return;
     }
-    ReportOutput.write( new ReportCompiler().compile( withValues( file, params ), values( file, params ), alert( t ) ), format, out );
+    try {
+      org.pentaho.studio.reporting.assistant.SummaryRun.Paragraph p = summaries.run( today(), lineage, who, inputPath( varArgs() ), t );
+      if ( p == null ) {
+        return;
+      }
+      ReportCompiler.addSummary( report, p.label(), p.text() );
+      addToEmail( varArgs(), p.label() == null ? p.text() : p.label() + ": " + p.text() );
+    } catch ( RuntimeException | LinkageError e ) {
+      org.apache.commons.logging.LogFactory.getLog( ReportBackgroundAction.class ).warn(
+        "Studio Reporting: the scheduled summary for " + inputPath( varArgs() ) + " was skipped: " + e.getMessage() );
+    }
   }
 
   /** The repository, as the schedule's owner. */

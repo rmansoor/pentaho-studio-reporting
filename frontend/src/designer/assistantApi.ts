@@ -4,6 +4,21 @@ import type { AssistantAnswer } from './assistantDraft';
 
 /** The report assistant (CWBA-1007): off until an administrator turns it on, and only with an AI provider set. */
 export interface AssistantStatus { available: boolean; enabled: boolean; providerReady: boolean; canUse: boolean; admin: boolean }
+export interface ScheduledSummaryRow {
+  lineage: string;
+  name: string;
+  owner: string;
+  path: string;
+  summary: boolean;
+  groupNames: boolean;
+}
+
+export interface ScheduledSummaries {
+  dailyCap: number;
+  usedToday: number;
+  schedules: ScheduledSummaryRow[];
+}
+
 export interface AssistantSettingsView {
   enabled: boolean;
   updatedBy: string | null;
@@ -58,5 +73,8 @@ export const assistantApi = {
     sendJson<{ answer: ParameterAnswer }>('POST', `${API}/parameters`, { path, request: request.trim() }, signal),
   settings: () => sendJson<AssistantSettingsView>('GET', `${API}/settings`),
   turn: (enabled: boolean) => sendJson<AssistantSettingsView>('PUT', `${API}/settings`, { enabled }),
+  summaries: () => sendJson<ScheduledSummaries>('GET', `${API}/summaries`),
+  saveSummaries: (dailyCap: number, schedules: { lineage: string; groupNames: boolean }[]) =>
+    sendJson<ScheduledSummaries>('PUT', `${API}/summaries`, { dailyCap, schedules }),
   audit: (offset: number, user: string) => sendJson<AuditPage>('GET', `${API}/audit?offset=${offset}${user ? `&user=${encodeURIComponent(user)}` : ''}`),
 };

@@ -100,6 +100,37 @@ final class ReportBands {
   }
 
   /**
+   * CWBA-1011: a scheduled run's summary paragraph (or its "skipped" note) as the first thing on page 1, above the
+   * title. Plain labels, so nothing in it is read as a formula or markup; kept out of CSV, which carries data rows only.
+   * Only for report headers that stack their content (Studio's own and most converted ones): in a free-form header it
+   * would overlap what is there, so it isn't added and the caller puts it in the email only.
+   *
+   * @return whether it was added
+   */
+  public static boolean addSummary( MasterReport report, String label, String text ) {
+    Band header = report.getReportHeader();
+    Object layout = header.getStyle().getStyleProperty( BandStyleKeys.LAYOUT );
+    if ( header.getElementCount() > 0 && !BandStyleKeys.LAYOUT_BLOCK.equals( layout ) ) {
+      return false;
+    }
+    header.getStyle().setStyleProperty( BandStyleKeys.LAYOUT, BandStyleKeys.LAYOUT_BLOCK );
+    Band b = new Band();
+    b.setName( "studio-summary" );
+    b.getStyle().setStyleProperty( BandStyleKeys.LAYOUT, BandStyleKeys.LAYOUT_BLOCK );
+    b.getStyle().setStyleProperty( ElementStyleKeys.MIN_WIDTH, -100f );
+    b.getStyle().setStyleProperty( ElementStyleKeys.PADDING_BOTTOM, 8f );
+    if ( label != null ) {
+      b.addElement( textElement( "studio-summary-label", label, 8, true, new Color( 0x5B, 0x61, 0x6B ), ElementAlignment.LEFT ) );
+    }
+    b.addElement( textElement( "studio-summary-text", text, 10, false, new Color( 0x1F, 0x23, 0x28 ), ElementAlignment.LEFT ) );
+    FormulaExpression notCsv = new FormulaExpression();
+    notCsv.setFormula( "=NOT(ISEXPORTTYPE(\"table/csv\"))" );
+    b.setStyleExpression( ElementStyleKeys.VISIBLE, notCsv );
+    header.addElement( 0, b );
+    return true;
+  }
+
+  /**
    * Puts report-level content (charts, CWBA-98) at the top of page 1 above the column header row: before the
    * report header's copy of that row, creating the copy (and hiding the page header's row on page 1) if needed.
    */

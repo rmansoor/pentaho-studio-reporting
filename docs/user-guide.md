@@ -1455,6 +1455,28 @@ with a filter by user. Only administrators see it. The newest 1,000 requests sin
 need **Create Content**; each may ask 20 times an hour, report drafts, formulas and parameters together. The setting is kept in
 `pentaho-solutions/system/studio-reporting-settings/assistant.json`.
 
+**Scheduled summaries** add a short paragraph, written by the assistant, at the top of a scheduled report and in its email.
+They are off for every schedule until you tick it under **Scheduled summaries** in the same dialog. This is the one part
+of the assistant that sends report figures to the AI provider: the report's grand totals and the same totals from the
+schedule's previous run. With **Group names** also ticked, it sends the names and totals of the report's ten largest
+groups too. Group names are values from the data, such as customer names. No rows are ever sent.
+
+- Only schedules of older Quick reports (`.xtable` files) are listed. Schedules of `.prpt` reports, including Quick
+  reports saved as `.prpt`, don't have summaries yet.
+- Each run checks again that the assistant is on, that a provider is set, and that the schedule's owner still has
+  **Create Content**. The summary is written as the owner, from figures the run has already computed; no extra query is run.
+- A schedule drops off the list when its owner or its report changes, so a new owner or report has to be ticked again.
+- The summary is kept only if every number in it is a figure the report shows (as printed, such as `$1,234.50` or `12.5%`,
+  or rounded), a difference from the previous run, or a percentage change. Otherwise, and whenever the assistant is
+  off, over the limit or doesn't answer, the report carries a one-line "Summary skipped" note instead. The report itself
+  is always delivered.
+- The label ("Summary written by the AI assistant", with the date) is in the server's language: English, German,
+  Spanish, French or Chinese. Other languages get English.
+- **Summaries per day** limits the whole server (50 by default; with 0, ticked schedules get the "Summary skipped" note). Each summary and each refusal is
+  in the request list, with its calls and tokens.
+- The list, the limit and each schedule's previous figures are kept in
+  `pentaho-solutions/system/studio-reporting-settings/scheduled-summaries.json`.
+
 ## Limits, tips and questions
 
 **Why can't I save?** You need **Create Content**, and **Write** on the folder. The designer shows **Explore only**
