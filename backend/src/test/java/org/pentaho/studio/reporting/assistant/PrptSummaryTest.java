@@ -78,9 +78,14 @@ class PrptSummaryTest {
       asked.add( user );
       return new ReportAssistant.Completion( answer, 10, 5 );
     };
-    return new PrptSummary( store, day -> new SummaryRun( store, settings, () -> ai, s -> model, () -> true, audit, () -> LocalDate.of( 2026, 12, 25 ), Locale.US ),
+    PrptSummary s = new PrptSummary( store, day -> new SummaryRun( store, settings, () -> ai, x -> model, () -> true, audit, () -> LocalDate.of( 2026, 12, 25 ), Locale.US ),
       Locale.US );
+    s.notes = ( params, label, text ) -> kept.add( params.get( "lineage-id" ) + "|" + label + "|" + text );
+    return s;
   }
+
+  /** CWBA-1028: what went to the Schedules page note, as lineage|label|text. */
+  final List<String> kept = new java.util.ArrayList<>();
 
   static Element number( String field, String format ) {
     Element e = new Element();
@@ -157,6 +162,7 @@ class PrptSummaryTest {
     assertFalse( sent.contains( "1000" ) || sent.contains( "Acme" ), "detail rows are never read" );
     assertEquals( "summary", audit.all().get( 0 ).outcome() );
     assertEquals( PATH, audit.all().get( 0 ).data() );
+    assertEquals( List.of( "L1|Summary written by the AI assistant (Dec 25, 2026)|Sales were $3,234.50." ), kept, "kept for the Schedules page" );
   }
 
   @Test
@@ -180,6 +186,7 @@ class PrptSummaryTest {
     assertEquals( "refused", audit.all().get( 0 ).outcome() );
     assertEquals( "no totals in the report", audit.all().get( 0 ).detail() );
     assertEquals( 0, store.usedOn( "2026-12-25" ), "nothing counted against the cap" );
+    assertEquals( List.of( "L1|null|Summary skipped: the report shows no totals" ), kept );
   }
 
   @Test
@@ -194,6 +201,7 @@ class PrptSummaryTest {
     assertNull( summary().apply( Map.of( "phase", "before", "report", r, "params", byHand ) ) );
     assertEquals( expressions, r.getExpressions().size() );
     assertTrue( audit.all().isEmpty() );
+    assertEquals( List.of( "L2|null|null" ), kept, "a schedule no longer opted in loses its old note; a run by hand writes none" );
   }
 
   @Test
@@ -210,6 +218,7 @@ class PrptSummaryTest {
     assertNull( s.apply( in ) );
     assertEquals( expressions, r.getExpressions().size() );
     assertTrue( asked.isEmpty() );
+    assertEquals( List.of( "L1|null|null" ), kept, "an old summary doesn't stay over a failed run" );
   }
 
   @Test
@@ -220,6 +229,7 @@ class PrptSummaryTest {
     assertNull( out );
     assertNull( store.find( "L1" ) );
     assertTrue( asked.isEmpty() );
+    assertEquals( List.of( "L1|null|null" ), kept );
   }
 
   @Test

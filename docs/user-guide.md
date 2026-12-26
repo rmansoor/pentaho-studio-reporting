@@ -1486,8 +1486,10 @@ groups too. Group names are values from the data, such as customer names. No row
 - Schedules of Quick reports (`.xtable`) and of Report Designer reports (`.prpt`, Quick reports saved as `.prpt`
   included) are listed. For a `.prpt`, the summary goes in the email only and the report file is unchanged. Its
   figures are the numbers printed in the report footer and, with **Group names**, in the first grouping's footer. A
-  report with no numbers in its report footer gets "Summary skipped: the report shows no totals". A schedule with no
-  email keeps its summary in the request list only.
+  report with no numbers in its report footer gets "Summary skipped: the report shows no totals".
+- The schedule's owner also sees the last run's summary, or its "Summary skipped" line, as a note on the schedule's row
+  on the **Schedules** page, so a schedule that only saves to a folder still shows it. The note goes when the schedule
+  is no longer ticked or a run fails.
 - For a Quick report, the paragraph goes above the title when the report header stacks its content, as Studio's own Quick
   reports do. A Quick report converted to `.prpt` whose header was laid out freely (elements placed by position) gets
   the paragraph in the email only, so it never covers the title.

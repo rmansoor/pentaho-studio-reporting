@@ -157,6 +157,9 @@ public class PrptSummary implements Function<Map<String, Object>, Map<String, Ob
     this( SummaryRun.STORE, SummaryRun::server, Locale.getDefault() );
   }
 
+  /** The Schedules page note (CWBA-1028). */
+  org.pentaho.studio.reporting.ReportBackgroundAction.SummaryNotes notes = org.pentaho.studio.common.ScheduleNotes::summary;
+
   PrptSummary( SummaryStore store, Function<java.time.LocalDate, SummaryRun> runs, Locale locale ) {
     this.store = store;
     this.runs = runs;
@@ -174,6 +177,9 @@ public class PrptSummary implements Function<Map<String, Object>, Map<String, Ob
   /** Adds the function when this schedule is opted in; null otherwise (nothing to do, nothing recorded). */
   Map<String, Object> before( Object reportObject, Map<String, Object> params ) {
     String lineage = SummaryRun.lineage( params );
+    if ( lineage != null && store.find( lineage ) == null ) {
+      notes.keep( params, null, null ); // no summary any more: take the last one off the Schedules page
+    }
     if ( !( reportObject instanceof MasterReport report ) || lineage == null || store.find( lineage ) == null ) {
       return null;
     }
@@ -205,7 +211,8 @@ public class PrptSummary implements Function<Map<String, Object>, Map<String, Ob
       LOG.warn( "Scheduled summary: couldn't take the collecting function off the report: " + e );
     }
     if ( !ok ) {
-      return null; // the run failed: its own message says so
+      notes.keep( params, null, null ); // the run failed: its own message says so, and the last summary is old
+      return null;
     }
     IPentahoSession session = PentahoSessionHolder.getSession();
     String owner = session == null ? null : session.getName();
@@ -216,6 +223,7 @@ public class PrptSummary implements Function<Map<String, Object>, Map<String, Ob
     String title = run.report.getTitle() != null && !run.report.getTitle().isBlank() ? run.report.getTitle() : run.report.getName();
     SummaryRun.Paragraph p = runs.apply( ScheduleClock.today( params ) ).run( SummaryRun.lineage( params ), owner, String.valueOf( path ),
       groupNames -> figures( title, run, groupNames, locale ) );
+    notes.keep( params, p == null ? null : p.label(), p == null ? null : p.text() );
     if ( p == null ) {
       return null;
     }
