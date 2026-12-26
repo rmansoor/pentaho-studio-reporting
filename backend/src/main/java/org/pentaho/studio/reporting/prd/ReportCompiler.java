@@ -1264,7 +1264,9 @@ public class ReportCompiler {
       return null;
     }
     int dec = Math.max( 0, Math.min( 10, fmt.path( "decimals" ).asInt( 0 ) ) );
-    String num = "#,##0" + ( dec > 0 ? "." + "0".repeat( dec ) : "" );
+    // CWBA-1051: grouping false (a whole-number mask without a separator: an id, code or year) prints without one
+    boolean grouped = !( fmt.path( "grouping" ).isBoolean() && !fmt.path( "grouping" ).asBoolean() );
+    String num = ( grouped ? "#,##0" : "0" ) + ( dec > 0 ? "." + "0".repeat( dec ) : "" );
     switch ( cat ) {
       case "percent":
         return num + "%";

@@ -2,6 +2,16 @@
 
 ## Helix 1.1
 
+### Ids, codes and years show without thousands separators (CWBA-1051)
+
+- A number field whose dataset format is a whole number **without a thousands separator** ("0", "#", "#0") now shows
+  without one on screen too, as it already printed: 25722 and 2024 instead of 25,722 and 2,024. That covers Quick's
+  canvas, dashboards, analyses' tables and Excel exports.
+- Decimal formats without a separator (such as "0.00") keep their on-screen grouping. Formats with a separator are
+  unchanged.
+- New dataset models give key, id and year columns the format "0", so they show this way without extra work. Existing
+  models are not changed: give such a field the format "0" in Datasets to get it.
+
 ### Numbers without a format follow the dataset's format (CWBA-1040)
 
 - A number column with no format of its own shows as its dataset (model) field's format says, the same in Quick and on

@@ -9,7 +9,8 @@ describe('maskFormat (CWBA-785 R3, CWBA-1040: shared with every tool)', () => {
   });
   it('keeps decimals the mask asks for', () => {
     expect(maskFormat('#,##0.00')).toEqual({ category: 'number', decimals: 2 });
-    expect(maskFormat('#')).toEqual({ category: 'number', decimals: 0 });
+    // CWBA-1051: a whole-number mask without a separator shows the number as it is
+    expect(maskFormat('#')).toEqual({ category: 'number', decimals: 0, grouping: false });
     expect(maskFormat('#,##0')).toEqual({ category: 'number', decimals: 0 });
   });
   it('reads currencies and percentages as before', () => {
