@@ -29,7 +29,7 @@ test('New report chooses its data in the shared data picker', async ({ page }) =
     on('GET', '/pentaho/plugin/studio-reporting/api/sources', (route) => json(route, { approved: { sql: [], olap: [] }, author: false, admin: false })),
     on('GET', '/pentaho/plugin/data-access/api/v2/datasets', (route) => json(route, { datasets: [
       { id: 'd1', name: 'Paid claims', published: { domainId: 'claims.xmi' }, certification: { by: 'pat', at: '2026-12-01' } },
-      // cube-only data isn't offered to a report
+      // cube-only data isn't offered to a report (it shows apart, CWBA-1039)
       { id: 'd2', name: 'Sales cube', published: { catalogName: 'Lake' } },
     ] })),
   );
@@ -37,7 +37,11 @@ test('New report chooses its data in the shared data picker', async ({ page }) =
   const dialog = page.getByRole('dialog', { name: 'New report' });
   const picker = dialog.getByRole('region', { name: 'Data' });
   await expect(picker.getByRole('option', { name: /Paid claims/ })).toBeVisible();
-  await expect(picker).not.toContainText('Sales cube');
+  // CWBA-1039 (studio-common 0.7): data a report can't use isn't offered, but is listed apart with the reason
+  await expect(picker.getByRole('option', { name: /Sales cube/ })).toHaveCount(0);
+  const apart = picker.getByTestId('unusable-dataset');
+  await expect(apart).toContainText('Sales cube');
+  await expect(apart).toContainText('What it publishes can’t be read here.');
   await expect(dialog.getByRole('button', { name: 'Create report' })).toBeDisabled();
 
   await picker.getByRole('tab', { name: 'All data' }).click();
