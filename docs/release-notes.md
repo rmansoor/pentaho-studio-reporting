@@ -31,6 +31,11 @@
   saves it.
 - Field names and types are sent, never values. Drafts and formulas share the hourly limit of 20 requests per user.
 
+### The last summary on the Schedules page (CWBA-1028)
+
+- The owner of a ticked schedule sees its last summary, or the "Summary skipped" line, as a note on the schedule's row
+  on the Schedules page, also when the schedule sends no email.
+
 ### Scheduled summaries for Report Designer reports (CWBA-1017)
 
 - Schedules of `.prpt` reports, including Quick reports saved as `.prpt`, can have the summary too, under the same

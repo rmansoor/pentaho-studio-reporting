@@ -74,6 +74,8 @@ class ReportBackgroundActionTest {
     ReportBackgroundAction a = new ReportBackgroundAction();
     a.repository = () -> org.pentaho.studio.reporting.designer.QuickRedirectTest.repository( files, meta );
     a.owner = () -> "suzy";
+    List<String> kept = new java.util.ArrayList<>();
+    a.notes = ( params, label, text ) -> kept.add( params.get( "lineage-id" ) + "|" + label + "|" + text );
     a.summaries = ( day, lineage, who, path, t ) -> {
       seen.add( lineage + " " + who + " " + path );
       return new org.pentaho.studio.reporting.assistant.SummaryRun.Paragraph( "Summary written by the AI assistant (Dec 25, 2026)", "Sales <b>rose</b> by $5." );
@@ -87,6 +89,12 @@ class ReportBackgroundActionTest {
     assertTrue( html.contains( "Printed from the prpt" ) );
     assertFalse( html.contains( "Summary written" ), "not over a free-form header" );
     assertEquals( "Here is the report.\n\nSummary written by the AI assistant (Dec 25, 2026): Sales <b>rose</b> by $5.", a.varArgs().get( "_SCH_EMAIL_MESSAGE" ) );
+    assertEquals( List.of( "L1|Summary written by the AI assistant (Dec 25, 2026)|Sales <b>rose</b> by $5." ), kept, "CWBA-1028: for the Schedules page" );
+    kept.clear();
+    a.summaries = ( day, lineage, who, path, t ) -> null;
+    a.render( FILE, null, StudioParams.parse( "{\"f_year\":[\"2025\"]}" ), "html", new java.io.ByteArrayOutputStream() );
+    assertEquals( List.of( "L1|null|null" ), kept, "no summary any more: the old note goes" );
+    kept.clear();
 
     a.summaries = ( day, lineage, who, path, t ) -> {
       throw new IllegalStateException( "boom" );

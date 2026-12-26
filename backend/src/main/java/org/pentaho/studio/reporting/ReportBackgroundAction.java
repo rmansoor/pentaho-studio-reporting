@@ -74,6 +74,13 @@ public class ReportBackgroundAction extends TableBackgroundAction {
    * CWBA-1011: when an administrator opted this schedule in, a short summary of the run's totals at the top of the
    * report and in the email, or a one-line note why there is none. Never stops the report from being delivered.
    */
+  /** Where the owner sees the last summary on the Schedules page (CWBA-1028); never fails. */
+  public interface SummaryNotes {
+    void keep( java.util.Map<String, Object> params, String label, String text );
+  }
+
+  SummaryNotes notes = org.pentaho.studio.common.ScheduleNotes::summary;
+
   void summarize( org.pentaho.reporting.engine.classic.core.MasterReport report, TableData t ) {
     String lineage = org.pentaho.studio.reporting.assistant.SummaryRun.lineage( varArgs() );
     String who = owner.get();
@@ -83,10 +90,12 @@ public class ReportBackgroundAction extends TableBackgroundAction {
     try {
       org.pentaho.studio.reporting.assistant.SummaryRun.Paragraph p = summaries.run( today(), lineage, who, inputPath( varArgs() ), t );
       if ( p == null ) {
+        notes.keep( varArgs(), null, null ); // no summary any more: take the last one off the Schedules page
         return;
       }
       ReportCompiler.addSummary( report, p.label(), p.text() );
       addToEmail( varArgs(), p.label() == null ? p.text() : p.label() + ": " + p.text() );
+      notes.keep( varArgs(), p.label(), p.text() );
     } catch ( RuntimeException | LinkageError e ) {
       org.apache.commons.logging.LogFactory.getLog( ReportBackgroundAction.class ).warn(
         "Studio Reporting: the scheduled summary for " + inputPath( varArgs() ) + " was skipped: " + e.getMessage() );
