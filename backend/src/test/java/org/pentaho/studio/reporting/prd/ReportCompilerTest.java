@@ -379,6 +379,9 @@ class ReportCompilerTest {
   void formats() {
     assertEquals( "#,##0.0%", ReportCompiler.dataFormat( Json.parse( "{\"category\":\"percent\",\"decimals\":1}" ), "NUMERIC" ) );
     assertEquals( "#,##0", ReportCompiler.dataFormat( Json.parse( "{\"category\":\"number\",\"decimals\":0}" ), "NUMERIC" ) );
+    // CWBA-1051: an id, code or year shown as it is
+    assertEquals( "0", ReportCompiler.dataFormat( Json.parse( "{\"category\":\"number\",\"decimals\":0,\"grouping\":false}" ), "NUMERIC" ) );
+    assertEquals( "#,##0", ReportCompiler.dataFormat( Json.parse( "{\"category\":\"number\",\"decimals\":0,\"grouping\":true}" ), "NUMERIC" ) );
     assertNull( ReportCompiler.dataFormat( Json.parse( "{\"category\":\"default\"}" ), "NUMERIC" ) );
     assertNull( ReportCompiler.dataFormat( Json.parse( "{\"category\":\"number\"}" ), "STRING" ) );
     assertEquals( "yyyy-MM-dd", ReportCompiler.dataFormat( Json.parse( "{\"date\":\"iso\"}" ), "DATE" ) );
