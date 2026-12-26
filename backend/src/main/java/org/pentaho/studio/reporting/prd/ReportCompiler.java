@@ -131,7 +131,7 @@ public class ReportCompiler {
     ctx.values = TitleTokens.runValues( file, paramValues );
     ctx.params = prompts.keySet();
     ctx.firstRow = field -> firstRowValue( ctx, query, plan, field );
-    layout( report, file, ctx );
+    layout( report, withModelFormats( file, modelMasks( file ) ), ctx );
     // sub-reports (CWBA-102): each child's query goes into this report's metadata data source
     ReportSubreports.attach( report, file, ( def, queryName ) -> child( file, def, queryName, paramValues ),
       ( name, q ) -> ( (PmdDataFactory) report.getDataFactory() ).setQuery( name, q, null, null ) );
@@ -504,6 +504,9 @@ public class ReportCompiler {
       String fmt = dataFormat( c.path( "format" ), type );
       if ( fmt == null && CalcColumns.isCalc( c ) ) {
         fmt = calcFormat( c );
+      }
+      if ( fmt == null ) {
+        fmt = Json.text( c, "modelFormat", null ); // CWBA-1040
       }
       if ( fmt != null ) {
         e.setAttribute( AttributeNames.Core.NAMESPACE, AttributeNames.Core.FORMAT_STRING, fmt );
@@ -1082,6 +1085,69 @@ public class ReportCompiler {
     return fn;
   }
 
+  /** A number summary's format when neither the column nor its model field has one. */
+  static final String NUMBER_DEFAULT = "#,##0.##";
+
+  /** The model's masks by field id; empty when the model can't be read (the run goes on with the default). */
+  Map<String, String> modelMasks( JsonNode file ) {
+    Map<String, String> out = new java.util.HashMap<>();
+    String domain = Json.text( file, "domain", "" );
+    String model = Json.text( file, "model", "" );
+    if ( domain.isEmpty() || model.isEmpty() || metadata == null ) {
+      return out;
+    }
+    try {
+      Map<String, Object> m = metadata.describeModel( domain, model );
+      Object cats = m == null ? null : m.get( "categories" );
+      if ( cats instanceof List ) {
+        for ( Object c : (List<?>) cats ) {
+          Object cols = c instanceof Map ? ( (Map<?, ?>) c ).get( "columns" ) : null;
+          if ( cols instanceof List ) {
+            for ( Object col : (List<?>) cols ) {
+              if ( col instanceof Map && ( (Map<?, ?>) col ).get( "mask" ) != null ) {
+                out.put( String.valueOf( ( (Map<?, ?>) col ).get( "id" ) ), String.valueOf( ( (Map<?, ?>) col ).get( "mask" ) ) );
+              }
+            }
+          }
+        }
+      }
+    } catch ( Exception | LinkageError e ) {
+      // no model here (tests, or a model that went away): the default applies
+    }
+    return out;
+  }
+
+  /** A mask that is a number pattern (not a date's), else null. */
+  static String numberMask( String mask ) {
+    if ( mask == null || mask.isBlank() || !mask.matches( ".*[#0].*" ) || mask.replaceAll( "'[^']*'", "" ).matches( ".*[yMdHhmsa].*" ) ) {
+      return null;
+    }
+    return mask.trim();
+  }
+
+  /**
+   * CWBA-1040: the report as laid out: each number column without a format of its own (and not calculated) whose model
+   * field has a number mask gets it as {@code modelFormat}, for its cells and its totals alike (totals used to fall back
+   * to {@link #NUMBER_DEFAULT} while the cells showed the mask). Without a mask the engine's own default stays: it keeps
+   * whole numbers such as ids and years ungrouped (25722, 2024). The report itself is not changed.
+   */
+  static JsonNode withModelFormats( JsonNode file, Map<String, String> masks ) {
+    JsonNode cols = file.path( "columns" );
+    if ( !cols.isArray() ) {
+      return file;
+    }
+    com.fasterxml.jackson.databind.node.ObjectNode copy = file.deepCopy();
+    for ( JsonNode c : copy.path( "columns" ) ) {
+      if ( "NUMERIC".equals( Json.text( c, "dataType", "" ) ) && dataFormat( c.path( "format" ), "NUMERIC" ) == null && !CalcColumns.isCalc( c ) ) {
+        String mask = numberMask( masks.get( Json.text( c, "column", "" ) ) );
+        if ( mask != null ) {
+          ( (com.fasterxml.jackson.databind.node.ObjectNode) c ).put( "modelFormat", mask );
+        }
+      }
+    }
+    return copy;
+  }
+
   /** Counts are whole numbers; other summaries reuse the column's number format. */
   static String summaryFormat( JsonNode c, Class<?> fnClass ) {
     if ( fnClass == ItemCountFunction.class || fnClass == CountDistinctFunction.class ) {
@@ -1091,7 +1157,10 @@ public class ReportCompiler {
     if ( fmt == null && CalcColumns.isCalc( c ) ) {
       fmt = calcFormat( c );
     }
-    return fmt != null ? fmt : "#,##0.##";
+    if ( fmt == null ) {
+      fmt = Json.text( c, "modelFormat", null );
+    }
+    return fmt != null ? fmt : NUMBER_DEFAULT;
   }
 
   static void padding( ElementStyleSheet s, float v, float h ) {
