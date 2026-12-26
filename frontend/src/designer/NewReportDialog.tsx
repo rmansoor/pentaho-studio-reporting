@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { FileText, LayoutTemplate, Palette, Sparkles, Table2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { DataPicker } from '@studio/common/components/DataPicker';
-import { Button, ErrorBox, Modal, Spinner, cx, toast } from '@studio/common/components/ui';
+import { Button, ErrorBox, Modal, Spinner, cx } from '@studio/common/components/ui';
 import { metaApi, sourcesApi } from '@studio/common/lib/api';
+import { useCanCreateContent } from '@studio/common/lib/permissions';
 import type { DataChoice } from '@studio/common/lib/dataPicker';
 import type { MetaColumn, ModelRef, ReportSource } from '@studio/common/lib/types';
 import { newReport } from '@studio/common/report/reportModel';
@@ -57,6 +58,11 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
   const dataChoice: DataChoice | null = !data || !('model' in data) ? null
     : choice && (choice.kind === 'model' ? choice.model : choice.kind === 'dataset' ? choice.model : undefined) === data.model ? choice : { kind: 'model', model: data.model };
   const [usedWanted, setUsedWanted] = useState(false);
+  // CWBA-961: without Create Content no report can be made (even a blank one is a draft file): say so before anything is
+  // chosen, and show a refused Create in the dialog, as a refused first Save is, until the next change
+  const noCreate = useCanCreateContent() === false;
+  const [refused, setRefused] = useState<string | null>(null);
+  useEffect(() => setRefused(null), [kind, data, picked, template, drafted]);
   const unavailable = !!wanted && !!models.data && !readableModel(wanted, models.data);
   useEffect(() => {
     if (!open || usedWanted || !wanted || !models.data) return;
@@ -74,7 +80,7 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
   }, [chosen, data, hasFields]);
   const needs = chosen === 'describe' ? (drafted ? '' : ta('createHint')) : chosen !== 'quick' || ready ? '' : !data ? tx('newReport.needData') : tx('newReport.needField');
   const title = chosen === 'template' ? templates.data?.templates.find((t) => t.id === template)?.name ?? '' : data && 'model' in data ? data.model.name : data ? tx('newReport.query') : '';
-  const done = () => { setData(null); setPicked([]); setKind(null); setTemplate(null); setDrafted(null); onClose(); };
+  const done = () => { setRefused(null); setData(null); setPicked([]); setKind(null); setTemplate(null); setDrafted(null); onClose(); };
   // CWBA-832: a new report opens straight away as the author's unsaved draft; its first Save asks for a name and a folder
   const [creating, setCreating] = useState(false);
   const create = async () => {
@@ -99,7 +105,7 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
       }
       done();
     } catch (e) {
-      toast((e as Error).message, 'error');
+      setRefused((e as Error).message || tx('newReport.notCreated'));
     } finally {
       setCreating(false);
     }
@@ -114,7 +120,11 @@ export function NewReportDialog({ open, onClose, onCreated, wanted = null }: {
   return (
     <>
       <Modal open={open && !queryOpen} onOpenChange={(o) => { if (!o) done(); }} title={tx('newReport.title')} description={tx('newReport.description')} width={640}
-        footer={<><span data-testid="create-hint" aria-live="polite" className="mr-auto text-xs text-ink-soft">{needs}</span><Button variant="ghost" onClick={done}>{tx('newReport.cancel')}</Button><Button variant="primary" disabled={!ready || creating} onClick={() => void create()}>{tx('newReport.create')}</Button></>}>
+        footer={<>{refused
+          ? <span role="alert" className="mr-auto text-xs text-danger">{refused}</span>
+          : <span data-testid="create-hint" aria-live="polite" className="mr-auto text-xs text-ink-soft">{noCreate ? tx('newReport.needsCreate') : needs}</span>}
+          <Button variant="ghost" onClick={done}>{tx('newReport.cancel')}</Button><Button variant="primary" disabled={!ready || creating || noCreate} title={noCreate ? tx('newReport.needsCreate') : undefined} onClick={() => void create()}>{tx('newReport.create')}</Button></>}>
+        {noCreate && <p role="note" className="mb-3 rounded-md border border-line bg-accent-soft/40 px-3 py-2 text-sm text-fg">{tx('newReport.needsCreate')}</p>}
         <div role="radiogroup" aria-label={tx('newReport.howToStart')} className="flex gap-3">
           {option('quick', <Table2 size={20} />, tx('newReport.quick'), tx('newReport.quickText'), on.data === false ? tx('newReport.quickOff') : undefined)}
           {option('blank', <LayoutTemplate size={20} />, tx('newReport.blank'), tx('newReport.blankText'))}

@@ -5,6 +5,8 @@ import type { en } from '../elements';
 /** Français. */
 export const elements: Shape<typeof en> = {
   newReport: {
+    needsCreate: 'Pour créer des rapports, il faut l’autorisation Créer du contenu. Un administrateur peut vous la donner, à vous ou à votre rôle.',
+    notCreated: 'Le rapport n’a pas pu être créé. Réessayez.',
     title: 'Nouveau rapport',
     description: 'Vous pourrez passer de Quick à Designer plus tard.',
     cancel: 'Annuler',
