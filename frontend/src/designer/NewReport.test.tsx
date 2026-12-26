@@ -95,7 +95,8 @@ describe('New › Report (CWBA-383, screen 1b)', () => {
     expect(quickCreate).toHaveBeenCalledTimes(1);
     const [path, settings] = quickCreate.mock.calls[0];
     expect([path, settings.domain, settings.model, settings.title]).toEqual([null, 'claims.xmi', 'BV_CLAIMS', 'Claims']);
-    expect(settings.columns.map((c) => [c.column, c.summary, c.format?.category])).toEqual([['PAID', 'SUM', 'currency']]);
+    // CWBA-1040: no format stored: the column shows as its model field's mask says, here and in every tool
+    expect(settings.columns.map((c) => [c.column, c.summary, c.format?.category])).toEqual([['PAID', 'SUM', undefined]]);
     expect(blankCreate).not.toHaveBeenCalled();
     expect(button('New report (not saved)')).toBeTruthy();
     // its first Save asks for a name and a folder; the tab then opens the saved file

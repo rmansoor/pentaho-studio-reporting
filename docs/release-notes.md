@@ -2,6 +2,17 @@
 
 ## Helix 1.1
 
+### Numbers without a format follow the dataset's format (CWBA-1040)
+
+- A number column with no format of its own shows as its dataset (model) field's format says, the same in Quick and on
+  dashboards: a dataset field formatted "#,##0.00" shows 100.50 in both. A format with optional decimals ("#,###.##")
+  now means up to two decimals, shown only when a value has them.
+- In printed and scheduled output, **totals now use the column's format from the dataset**, as its cells already did
+  (they used up to two decimals). Set a format on the column to keep the old look.
+- A new Quick column no longer copies the field's format into the report, so a later change to the dataset's format
+  reaches reports that didn't set their own. Columns saved with a format keep it.
+- Fields without a format print as before.
+
 ### The SQL editor's assistant writes, explains and fixes queries (CWBA-1010)
 
 - With the report assistant on, a saved SQL data source's editor has an **SQL assistant**: **Write** a query from a
