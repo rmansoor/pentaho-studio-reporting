@@ -18,6 +18,7 @@ import org.pentaho.studio.common.ai.AiSettingsStore;
 import org.pentaho.studio.common.ai.Providers;
 import org.pentaho.studio.reporting.designer.DesignerFieldsResource;
 import org.pentaho.studio.reporting.designer.DesignerFormulas;
+import org.pentaho.studio.reporting.designer.DesignerSqlSchema;
 import org.pentaho.studio.reporting.meta.MetadataResource;
 import org.pentaho.studio.reporting.sources.Access;
 import org.pentaho.studio.util.Json;
@@ -104,6 +105,23 @@ public class ReportAssistantResource {
   private final ReportFields reportFields;
   private final Supplier<List<String>> functions;
   private final FormulaAssistant.Checker engine;
+  /** CWBA-1010: a stored report's SQL source as the author may see it (tests give their own). */
+  SqlSource sqlSource = ( path, source ) -> {
+    try {
+      DesignerSqlSchema.Opened o = DesignerSqlSchema.open( path, source );
+      return new SqlOpened( o.tables(), o.parameters(), o.checker()::apply );
+    } catch ( DesignerSqlSchema.Unavailable e ) {
+      throw new NoReport( e.status, e.getMessage() );
+    }
+  };
+
+  /** A report's SQL source: its tables and columns (no rows), the report's parameters, and the checks for a query. */
+  interface SqlSource {
+    SqlOpened open( String path, String source ) throws Exception;
+  }
+
+  record SqlOpened( JsonNode tables, List<String> parameters, SqlAssistant.Checker checker ) {
+  }
 
   public ReportAssistantResource() {
     this( new AssistantSettings(), new Shared() {
@@ -549,7 +567,7 @@ public class ReportAssistantResource {
       audit.record( who, named, request, "over-quota", null, 0, 0, 0, provider );
       // CWBA-1008: one quota for drafts and formulas, and the message says so
       return new Gate( Reply.error( 429, "You've used " + quota.limit()
-        + " assistant requests this hour across report drafting, formulas and parameters. Try again later." ), null, null );
+        + " assistant requests this hour across report drafting, formulas, parameters and SQL. Try again later." ), null, null );
     }
     return new Gate( null, ai, provider );
   }
@@ -679,6 +697,86 @@ public class ReportAssistantResource {
         : "unchecked".equals( action ) ? String.join( "; ", Json.MAPPER.convertValue( o.answer().path( "errors" ), String[].class ) )
         : ParameterAssistant.names( o.answer() );
       audit.record( who, path, asked, action, detail, o.calls(), o.inputTokens(), o.outputTokens(), provider );
+      return new Reply( 200, Map.of( "answer", o.answer() ) );
+    } catch ( ReportAssistant.Refused e ) {
+      audit.record( who, path, asked, "refused", e.getMessage(), e.calls, e.inputTokens, e.outputTokens, provider );
+      return Reply.error( 422, "The assistant's answer couldn't be read. Try asking differently." );
+    } catch ( ReportAssistant.Unusable e ) {
+      audit.record( who, path, asked, "refused", e.getMessage(), 0, 0, 0, provider );
+      return Reply.error( 422, e.getMessage() );
+    } catch ( Exception e ) {
+      audit.record( who, path, asked, "error", e.getMessage(), 0, 0, 0, provider );
+      AssistantAudit.LOG.warn( "Report assistant: " + who + " on " + path + " failed: " + ReportAssistant.cap( String.valueOf( e.getMessage() ),
+        300 ) );
+      return Reply.error( 502, "The assistant couldn't answer just now" + ( admin.getAsBoolean() ? ": " + ReportAssistant.cap(
+        String.valueOf( e.getMessage() ), 300 ) : ". Try again in a moment." ) );
+    }
+  }
+
+  // ------------------------------------------------------------------ SQL (CWBA-1010)
+
+  /**
+   * Writes, explains or fixes a SQL data source's query: {@code {mode, path, source, request, sql, error}} to {@code
+   * {answer}}. The tables are the stored source's connection's, read as the author on a read-only connection; a proposal
+   * must pass the shared read-only rules and name only those tables. Nothing runs and nothing is saved here.
+   */
+  @POST
+  @Path( "/sql" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response sql( String body ) {
+    return sql( body, true ).response();
+  }
+
+  Reply sql( String body, boolean unused ) {
+    String who = user.get();
+    JsonNode in;
+    try {
+      in = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Reply.error( 400, "Couldn't read the request." );
+    }
+    SqlAssistant.Mode mode;
+    try {
+      mode = SqlAssistant.Mode.valueOf( Json.text( in, "mode", "write" ).toUpperCase( Locale.ROOT ) );
+    } catch ( IllegalArgumentException e ) {
+      return Reply.error( 400, "mode must be write, explain or fix" );
+    }
+    String request = in.path( "request" ).isTextual() ? in.get( "request" ).asText() : null;
+    String sql = in.path( "sql" ).isTextual() ? in.get( "sql" ).asText() : null;
+    String error = in.path( "error" ).isTextual() ? in.get( "error" ).asText() : null;
+    String path = Json.text( in, "path", "" );
+    String source = Json.text( in, "source", "" );
+    if ( !path.startsWith( "/" ) || !path.toLowerCase( Locale.ROOT ).endsWith( ".prpt" ) ) {
+      return Reply.error( 400, "path must be a repository path to a .prpt file" );
+    }
+    if ( !source.matches( "d[0-9]{1,4}" ) ) {
+      return Reply.error( 400, "source must name one of the report's data sources" );
+    }
+    String asked = "sql " + mode.name().toLowerCase( Locale.ROOT ) + ": " + ( request == null || request.isBlank() ? "" : request );
+    Gate g = gate( who, path, asked, () -> SqlAssistant.checkInput( mode, request, sql, error ) );
+    if ( g.refused() != null ) {
+      return g.refused();
+    }
+    String provider = g.provider();
+    try {
+      SqlOpened opened;
+      try {
+        opened = sqlSource.open( path, source );
+      } catch ( NoReport e ) {
+        audit.record( who, path, asked, "refused", e.getMessage(), 0, 0, 0, provider );
+        return Reply.error( e.status == 404 ? 403 : e.status, e.getMessage() );
+      } catch ( SecurityException e ) {
+        audit.record( who, path, asked, "refused", "report not readable", 0, 0, 0, provider );
+        return Reply.error( 403, "You can't open that report." );
+      }
+      ReportAssistant.Outcome o = SqlAssistant.help( models.apply( g.ai() ), opened.checker(), mode, request, sql, error, opened.tables(),
+        opened.parameters() );
+      String action = Json.text( o.answer(), "action", "" );
+      String detail = "ask".equals( action ) ? Json.text( o.answer(), "question", "" )
+        : "unchecked".equals( action ) ? Json.text( o.answer(), "error", "" )
+        : "sql".equals( action ) ? ReportAssistant.cap( Json.text( o.answer(), "sql", "" ), 300 ) : null;
+      audit.record( who, path, asked, "unchecked".equals( action ) ? "sql-unchecked" : action, detail, o.calls(), o.inputTokens(), o.outputTokens(), provider );
       return new Reply( 200, Map.of( "answer", o.answer() ) );
     } catch ( ReportAssistant.Refused e ) {
       audit.record( who, path, asked, "refused", e.getMessage(), e.calls, e.inputTokens, e.outputTokens, provider );

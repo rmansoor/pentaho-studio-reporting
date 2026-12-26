@@ -2,6 +2,16 @@
 
 ## Helix 1.1
 
+### The SQL editor's assistant writes, explains and fixes queries (CWBA-1010)
+
+- With the report assistant on, a saved SQL data source's editor has an **SQL assistant**: **Write** a query from a
+  sentence, **Explain** the one in the editor, or **Fix it** after **Run query** failed. **Use this query** only puts the
+  proposal in the editor; nothing runs until **Run query**.
+- The server reads the saved connection's tables and columns (names and types, never rows) on a read-only connection,
+  as the author: it needs Write Report Queries and an approved connection. A proposal must pass the shared read-only SQL
+  rules and name only those tables before it is offered.
+- Drafts, formulas, parameters and SQL share the hourly limit of 20 requests per user.
+
 ### The parameter editor's assistant proposes parameters (CWBA-1009)
 
 - With the report assistant on, the parameter editor has a **Parameter assistant**: say which parameters the report
