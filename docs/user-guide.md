@@ -1484,6 +1484,9 @@ groups too. Group names are values from the data, such as customer names. No row
 
 - Only schedules of older Quick reports (`.xtable` files) are listed. Schedules of `.prpt` reports, including Quick
   reports saved as `.prpt`, don't have summaries yet.
+- In the report, the paragraph goes above the title when the report header stacks its content, as Studio's own Quick
+  reports do. A Quick report converted to `.prpt` whose header was laid out freely (elements placed by position) gets
+  the paragraph in the email only, so it never covers the title.
 - Each run checks again that the assistant is on, that a provider is set, and that the schedule's owner still has
   **Create Content**. The summary is written as the owner, from figures the run has already computed; no extra query is run.
 - A schedule drops off the list when its owner or its report changes, so a new owner or report has to be ticked again.
