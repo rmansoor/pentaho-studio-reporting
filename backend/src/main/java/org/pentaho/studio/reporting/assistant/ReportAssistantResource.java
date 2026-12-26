@@ -283,6 +283,12 @@ public class ReportAssistantResource {
     List<QuickSchedule> list() throws Exception;
   }
 
+  /** Quick reports (CWBA-1011) and .prpt reports, whose schedules the reporting plugin runs (CWBA-1017). */
+  static boolean summarized( String path ) {
+    String p = path.toLowerCase( Locale.ROOT );
+    return p.endsWith( ".xtable" ) || p.endsWith( ".prpt" );
+  }
+
   SummaryStore summaryStore = SummaryRun.STORE;
   QuickSchedules quickSchedules = () -> {
     org.pentaho.platform.api.scheduler2.IScheduler s = org.pentaho.platform.engine.core.system.PentahoSystem.get(
@@ -295,7 +301,7 @@ public class ReportAssistantResource {
       Map<String, Object> p = j.getJobParams();
       Object in = p == null ? null : p.get( "ActionAdapterQuartzJob-StreamProvider-InputFile" );
       Object lineage = p == null ? null : p.get( "lineage-id" );
-      if ( in != null && lineage != null && String.valueOf( in ).toLowerCase( Locale.ROOT ).endsWith( ".xtable" ) ) {
+      if ( in != null && lineage != null && summarized( String.valueOf( in ) ) ) {
         out.add( new QuickSchedule( String.valueOf( lineage ), j.getJobName(), j.getUserName(), String.valueOf( in ) ) );
       }
     }
@@ -403,7 +409,7 @@ public class ReportAssistantResource {
       String lineage = Json.text( n, "lineage", "" );
       QuickSchedule j = byLineage.get( lineage );
       if ( j == null ) {
-        return Reply.error( 400, "One of the schedules isn't a Quick report schedule, or was removed. Reload and try again." );
+        return Reply.error( 400, "One of the schedules isn't a report schedule, or was removed. Reload and try again." );
       }
       boolean names = n.path( "groupNames" ).asBoolean( false );
       SummaryStore.Entry old = before.get( lineage );

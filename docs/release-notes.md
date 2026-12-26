@@ -31,6 +31,12 @@
   saves it.
 - Field names and types are sent, never values. Drafts and formulas share the hourly limit of 20 requests per user.
 
+### Scheduled summaries for Report Designer reports (CWBA-1017)
+
+- Schedules of `.prpt` reports, including Quick reports saved as `.prpt`, can have the summary too, under the same
+  settings, daily limit and checks. It goes in the email only; the report file is unchanged. Its figures are the
+  numbers printed in the report footer (and, with the group names tick, the first grouping's footer).
+
 ### Scheduled reports can open with a short summary (CWBA-1011)
 
 - An administrator can tick schedules of older Quick reports (`.xtable`) under **More › Report assistant settings ›

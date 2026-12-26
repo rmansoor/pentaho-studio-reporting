@@ -328,22 +328,22 @@ public final class ScheduledSummary {
   private static final Map<String, String[]> TEXTS = Map.of(
     "en", new String[] { "Summary written by the AI assistant ({date})", "Summary skipped: {reason}",
       "today's limit of summaries is reached", "the assistant couldn't answer", "it named a figure the report doesn't show",
-      "the report assistant is off or has no AI provider", "the schedule's owner can't use the assistant" },
+      "the report assistant is off or has no AI provider", "the schedule's owner can't use the assistant", "the report shows no totals" },
     "de", new String[] { "Zusammenfassung vom KI-Assistenten ({date})", "Zusammenfassung ausgelassen: {reason}",
       "das Tageslimit für Zusammenfassungen ist erreicht", "der Assistent konnte nicht antworten", "sie nannte eine Zahl, die der Bericht nicht zeigt",
-      "der Berichtsassistent ist ausgeschaltet oder hat keinen KI-Anbieter", "der Besitzer des Zeitplans kann den Assistenten nicht verwenden" },
+      "der Berichtsassistent ist ausgeschaltet oder hat keinen KI-Anbieter", "der Besitzer des Zeitplans kann den Assistenten nicht verwenden", "der Bericht zeigt keine Summen" },
     "es", new String[] { "Resumen escrito por el asistente de IA ({date})", "Resumen omitido: {reason}",
       "se alcanzó el límite diario de resúmenes", "el asistente no pudo responder", "mencionó una cifra que el informe no muestra",
-      "el asistente de informes está desactivado o no tiene proveedor de IA", "el propietario de la programación no puede usar el asistente" },
+      "el asistente de informes está desactivado o no tiene proveedor de IA", "el propietario de la programación no puede usar el asistente", "el informe no muestra totales" },
     "fr", new String[] { "Résumé rédigé par l’assistant IA ({date})", "Résumé omis : {reason}",
       "la limite quotidienne de résumés est atteinte", "l’assistant n’a pas pu répondre", "il citait un chiffre que le rapport n’affiche pas",
-      "l’assistant de rapports est désactivé ou n’a pas de fournisseur d’IA", "le propriétaire de la planification ne peut pas utiliser l’assistant" },
+      "l’assistant de rapports est désactivé ou n’a pas de fournisseur d’IA", "le propriétaire de la planification ne peut pas utiliser l’assistant", "le rapport n’affiche aucun total" },
     "zh", new String[] { "由 AI 助手撰写的摘要（{date}）", "已跳过摘要：{reason}",
       "已达到今日摘要上限", "助手无法回答", "其中提到了报表未显示的数字",
-      "报表助手已关闭或未设置 AI 提供方", "计划的所有者无法使用助手" } );
+      "报表助手已关闭或未设置 AI 提供方", "计划的所有者无法使用助手", "报表未显示任何合计" } );
 
   /** Why a run has no paragraph. */
-  public enum Skip { CAP, FAILED, NUMBER, OFF, OWNER }
+  public enum Skip { CAP, FAILED, NUMBER, OFF, OWNER, NO_TOTALS }
 
   private static String[] texts( Locale locale ) {
     return TEXTS.getOrDefault( locale.getLanguage(), TEXTS.get( "en" ) );
