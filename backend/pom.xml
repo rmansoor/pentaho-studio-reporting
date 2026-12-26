@@ -23,7 +23,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <pentaho.version>11.0.0.1-259</pentaho.version>
     <!-- build.sh passes the sibling pentaho-studio-common checkout's VERSION -->
-    <studio-common.version>0.1.0</studio-common.version>
+    <studio-common.version>0.5.0</studio-common.version>
     <jackson.version>2.17.2</jackson.version>
     <!-- the server's Guava and its failureaccess; build.sh reads them from the server's jars, as it does Jackson's -->
     <guava.version>33.7.2-jre</guava.version>
