@@ -5,6 +5,8 @@ import type { en } from '../elements';
 /** 简体中文. */
 export const elements: Shape<typeof en> = {
   newReport: {
+    needsCreate: '创建报表需要“创建内容”权限。管理员可以将其授予您或您的角色。',
+    notCreated: '无法创建报表。请重试。',
     title: '新建报表',
     description: '以后可以在 Quick 和 Designer 之间切换。',
     cancel: '取消',

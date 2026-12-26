@@ -10,6 +10,8 @@ import { elements as zhCN } from './zh-CN/elements';
  */
 export const en = {
   newReport: {
+    needsCreate: 'Making reports needs the Create Content permission. An administrator can give it to you or your role.',
+    notCreated: 'The report couldn’t be made. Try again.',
     title: 'New report',
     description: 'You can switch between Quick and Designer later.',
     cancel: 'Cancel',

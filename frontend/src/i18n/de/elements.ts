@@ -5,6 +5,8 @@ import type { en } from '../elements';
 /** Deutsch. */
 export const elements: Shape<typeof en> = {
   newReport: {
+    needsCreate: 'Zum Erstellen von Berichten brauchen Sie die Berechtigung „Inhalte erstellen“. Ein Administrator kann sie Ihnen oder Ihrer Rolle geben.',
+    notCreated: 'Der Bericht konnte nicht erstellt werden. Versuchen Sie es erneut.',
     title: 'Neuer Bericht',
     description: 'Sie können später zwischen den Modi Schnell und Entwurf wechseln.',
     cancel: 'Abbrechen',
