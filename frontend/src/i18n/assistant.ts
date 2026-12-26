@@ -90,6 +90,7 @@ export const en = {
   explanation: 'What it does',
   useFormula: 'Use this formula',
   useHint: 'Use puts it in the editor. Nothing is saved until you choose Save.',
+  useHintQuick: 'Use puts it in the formula box. Nothing changes until you add or save the column, and Undo takes it back.',
   unfixed: 'The report engine refused this formula: {error}',
   sqlTitle: 'SQL assistant',
   sqlAsk: 'What should the query return?',

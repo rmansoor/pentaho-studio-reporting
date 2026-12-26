@@ -7,6 +7,8 @@ import { FormulaPanel, useFormulaCheck, type FormulaField } from '@studio/common
 import { quickFormulas } from './formulaService';
 import { CALC_KINDS, calcFieldName, defaultCaption, hiddenRefs, knownFields } from './calc';
 import { reportEditorsTexts as t } from '../i18n/reportEditors';
+import { FormulaAssistant } from '../designer/FormulaAssistant';
+import type { QuickFormulaField } from '../designer/assistantApi';
 
 /**
  * CWBA-96: add or edit a calculated column — a formula (in the formula panel both report editors share)
@@ -60,6 +62,17 @@ export function CalcDialog({
     const report: FormulaField[] = [...spec.groups.map((g) => ({ name: g.column, label: g.caption, group: t('calc.fieldGroups.report') })), ...spec.columns.filter((c) => c.column !== existing?.column).map((c) => ({ name: c.column, label: c.caption, group: c.calc ? t('calc.fieldGroups.calculated') : t('calc.fieldGroups.report'), ...(c.calc ? { look: 'calculated' as const } : {}) }))];
     const inReport = new Set(report.map((r) => r.name));
     return [...report, ...[...model.values()].filter((m) => !inReport.has(m.id)).map((m) => ({ name: m.id, label: m.name, group: t('calc.fieldGroups.model'), look: 'system' as const }))];
+  }, [spec, model, existing]);
+
+  // CWBA-1015: what the formula assistant may name: the same fields, as names and words only
+  const quickFields = useMemo((): QuickFormulaField[] => {
+    const out: QuickFormulaField[] = [];
+    const seen = new Set<string>();
+    const add = (f: QuickFormulaField) => { if (!seen.has(f.name)) { seen.add(f.name); out.push(f); } };
+    spec.groups.forEach((g) => add({ name: g.column, label: g.caption.slice(0, 300), from: 'report', ...(model.get(g.column)?.dataType ? { type: model.get(g.column)!.dataType } : {}) }));
+    spec.columns.filter((c) => c.column !== existing?.column).forEach((c) => add({ name: c.column, label: c.caption.slice(0, 300), from: c.calc ? 'calculated' : 'report', ...(c.dataType ? { type: c.dataType } : {}) }));
+    [...model.values()].forEach((m) => add({ name: m.id, label: m.name.slice(0, 300), from: 'model', type: m.dataType, ...(m.description ? { description: m.description.slice(0, 300) } : {}) }));
+    return out.slice(0, 400);
   }, [spec, model, existing]);
 
   const groupOpts = spec.groups.map((g, i) => ({ value: String(i), label: g.caption }));
@@ -139,6 +152,7 @@ export function CalcDialog({
 
       {kind === 'formula' && (
         <>
+          <FormulaAssistant quickFields={quickFields} formula={formula} failing={!!state.check && !state.check.ok} onUse={setFormula} />
           <p className="mb-1 text-xs text-ink-faint">{t('calc.formulaHint')}</p>
           <FormulaPanel text={formula} onChange={setFormula} state={state} catalog={catalog.data} fields={fields} />
           <div className="mt-2 w-48">

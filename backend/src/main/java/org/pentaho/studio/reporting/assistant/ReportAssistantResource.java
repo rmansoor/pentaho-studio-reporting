@@ -18,6 +18,7 @@ import org.pentaho.studio.common.ai.AiSettingsStore;
 import org.pentaho.studio.common.ai.Providers;
 import org.pentaho.studio.reporting.designer.DesignerFieldsResource;
 import org.pentaho.studio.reporting.designer.DesignerFormulas;
+import org.pentaho.studio.reporting.prd.CalcColumns;
 import org.pentaho.studio.reporting.designer.DesignerSqlSchema;
 import org.pentaho.studio.reporting.meta.MetadataResource;
 import org.pentaho.studio.reporting.sources.Access;
@@ -27,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
@@ -114,6 +116,10 @@ public class ReportAssistantResource {
       throw new NoReport( e.status, e.getMessage() );
     }
   };
+
+  /** CWBA-1015: Quick's formula check for a set of field names, and Quick's function names (tests give their own). */
+  Function<Set<String>, FormulaAssistant.Checker> quickEngine = names -> f -> CalcColumns.assistantCheck( f, names );
+  Supplier<List<String>> quickFunctions = CalcColumns::functionNames;
 
   /** A report's SQL source: its tables and columns (no rows), the report's parameters, and the checks for a query. */
   interface SqlSource {
@@ -647,6 +653,75 @@ public class ReportAssistantResource {
       audit.record( who, path, asked, "error", e.getMessage(), 0, 0, 0, provider );
       AssistantAudit.LOG.warn( "Report assistant: " + who + " on " + path + " failed: " + ReportAssistant.cap( String.valueOf( e.getMessage() ),
         300 ) );
+      return Reply.error( 502, "The assistant couldn't answer just now" + ( admin.getAsBoolean() ? ": " + ReportAssistant.cap(
+        String.valueOf( e.getMessage() ), 300 ) : ". Try again in a moment." ) );
+    }
+  }
+
+  /**
+   * CWBA-1015: the formula assistant for a quick report's calculated column: {@code {mode, request, formula, fields:
+   * [{name, label, type, from, description}]}} to {@code {answer}}. A quick report may not be saved yet, so its fields
+   * come from the dialog: names and words only, the ones the author already sees. Every proposal is checked by Quick's
+   * own formula check and may name only those fields. Same switch, quota and audit as the other assistants; nothing
+   * is changed here.
+   */
+  @POST
+  @Path( "/quick-formula" )
+  @Consumes( MediaType.APPLICATION_JSON )
+  @Produces( MediaType.APPLICATION_JSON )
+  public Response quickFormula( String body ) {
+    return quickFormula( body, true ).response();
+  }
+
+  /** What the audit names for a quick report, which may have no path yet. */
+  static final String QUICK = "(quick report)";
+
+  Reply quickFormula( String body, boolean unused ) {
+    String who = user.get();
+    JsonNode in;
+    try {
+      in = Json.parse( body );
+    } catch ( RuntimeException e ) {
+      return Reply.error( 400, "Couldn't read the request." );
+    }
+    FormulaAssistant.Mode mode;
+    try {
+      mode = FormulaAssistant.Mode.valueOf( Json.text( in, "mode", "" ).toUpperCase( Locale.ROOT ) );
+    } catch ( IllegalArgumentException e ) {
+      return Reply.error( 400, "Say whether to write, explain or fix the formula (mode)." );
+    }
+    String request = in.path( "request" ).isTextual() ? in.get( "request" ).asText() : null;
+    String formula = in.path( "formula" ).isTextual() ? in.get( "formula" ).asText() : null;
+    String asked = "formula " + mode.name().toLowerCase( Locale.ROOT ) + ": " + ( request != null && !request.isBlank() ? request
+      : String.valueOf( formula ) );
+    JsonNode[] fields = new JsonNode[1];
+    Gate g = gate( who, QUICK, asked, () -> {
+      FormulaAssistant.checkInput( mode, request, formula );
+      fields[0] = FormulaAssistant.quickFields( in.path( "fields" ) );
+    } );
+    if ( g.refused() != null ) {
+      return g.refused();
+    }
+    String provider = g.provider();
+    try {
+      FormulaAssistant.Checker check = quickEngine.apply( FormulaAssistant.names( fields[0] ) );
+      ReportAssistant.Outcome o = FormulaAssistant.help( FormulaAssistant.Editor.QUICK, models.apply( g.ai() ), check, mode, request,
+        formula, fields[0], quickFunctions.get() );
+      String action = Json.text( o.answer(), "action", "" );
+      String detail = "ask".equals( action ) ? Json.text( o.answer(), "question", "" )
+        : "unfixed".equals( action ) ? Json.text( o.answer().path( "error" ), "message", "" ) : null;
+      audit.record( who, QUICK, asked, action, detail, o.calls(), o.inputTokens(), o.outputTokens(), provider );
+      return new Reply( 200, Map.of( "answer", o.answer() ) );
+    } catch ( ReportAssistant.Refused e ) {
+      audit.record( who, QUICK, asked, "refused", e.getMessage(), e.calls, e.inputTokens, e.outputTokens, provider );
+      return Reply.error( 422, "The assistant's answer couldn't be read. Try asking differently." );
+    } catch ( ReportAssistant.Unusable e ) {
+      audit.record( who, QUICK, asked, "refused", e.getMessage(), 0, 0, 0, provider );
+      return Reply.error( 422, e.getMessage() );
+    } catch ( Exception e ) {
+      audit.record( who, QUICK, asked, "error", e.getMessage(), 0, 0, 0, provider );
+      AssistantAudit.LOG.warn( "Report assistant: " + who + " on a quick report failed: " + ReportAssistant.cap( String.valueOf(
+        e.getMessage() ), 300 ) );
       return Reply.error( 502, "The assistant couldn't answer just now" + ( admin.getAsBoolean() ? ": " + ReportAssistant.cap(
         String.valueOf( e.getMessage() ), 300 ) : ". Try again in a moment." ) );
     }

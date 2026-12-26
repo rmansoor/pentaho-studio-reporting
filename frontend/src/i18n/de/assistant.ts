@@ -88,6 +88,7 @@ export const assistant: Shape<typeof en> = {
   explanation: 'Was sie tut',
   useFormula: 'Diese Formel verwenden',
   useHint: '„Verwenden“ setzt sie in den Editor. Gespeichert wird erst mit „Speichern“.',
+  useHintQuick: '„Verwenden“ setzt sie in das Formelfeld. Nichts ändert sich, bevor Sie die Spalte hinzufügen oder speichern, und „Rückgängig“ nimmt es zurück.',
   unfixed: 'Die Berichts-Engine hat diese Formel abgelehnt: {error}',
   sqlTitle: 'SQL-Assistent',
   sqlAsk: 'Was soll die Abfrage liefern?',

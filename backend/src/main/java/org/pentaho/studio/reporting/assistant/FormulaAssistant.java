@@ -38,6 +38,34 @@ public final class FormulaAssistant {
   /** What the author asks for. */
   public enum Mode { WRITE, EXPLAIN, FIX }
 
+  /**
+   * Which editor asks (CWBA-1015): the report designer's (formulas start with "=") or a quick report's calculated
+   * column (no "=", checked by Quick's own formula check against the quick report's and its model's fields).
+   */
+  public enum Editor {
+    DESIGNER( DesignerFormulas.MAX_LENGTH, "" ),
+    QUICK( org.pentaho.studio.reporting.prd.CalcColumns.MAX_FORMULA, String.join( "\n",
+      "",
+      "This formula is a calculated column of a quick report: write it WITHOUT a leading \"=\". Name fields by their",
+      "<catalog> name in square brackets, [name], even when they have a label; separate function arguments with \";\"." ) );
+
+    final int longest;
+    final String note;
+
+    Editor( int longest, String note ) {
+      this.longest = longest;
+      this.note = note;
+    }
+
+    String formula( String proposed ) {
+      if ( this == DESIGNER ) {
+        return withEquals( proposed );
+      }
+      String t = proposed == null ? "" : proposed.trim();
+      return t.startsWith( "=" ) ? t.substring( 1 ).trim() : t;
+    }
+  }
+
   /** More fields than this and only the first are described. */
   static final int MAX_FIELDS = 400;
 
@@ -109,6 +137,11 @@ public final class FormulaAssistant {
       if ( !label.isBlank() ) {
         c.put( "label", label );
       }
+      // CWBA-1015: a model field's description, when it has one
+      String description = Json.text( f, "description", "" );
+      if ( !description.isBlank() ) {
+        c.put( "description", cap( description, QUICK_TEXT ) );
+      }
       fs.add( c );
     }
     Map<String, Object> out = new LinkedHashMap<>();
@@ -125,6 +158,42 @@ public final class FormulaAssistant {
         if ( !f.has( "restricted" ) ) {
           out.add( Json.text( f, "name", "" ) );
         }
+      }
+    }
+    return out;
+  }
+
+  /** The longest field name, label or description a quick report may send (CWBA-1015). */
+  static final int QUICK_TEXT = 300;
+
+  /**
+   * A quick report's fields as its calculated-column dialog sends them ({@code [{name, label, type, from,
+   * description}]}), in the designer's field-list shape. Names and words only: anything else is refused, not dropped.
+   */
+  public static JsonNode quickFields( JsonNode sent ) throws Unusable {
+    if ( !sent.isArray() || sent.isEmpty() ) {
+      throw new Unusable( "The report has no fields to write a formula with." );
+    }
+    if ( sent.size() > MAX_FIELDS ) {
+      throw new Unusable( "The report has too many fields for the assistant (at most " + MAX_FIELDS + ")." );
+    }
+    ObjectNode out = Json.MAPPER.createObjectNode();
+    com.fasterxml.jackson.databind.node.ArrayNode list = out.putArray( "fields" );
+    for ( JsonNode f : sent ) {
+      String name = Json.text( f, "name", "" );
+      if ( !f.isObject() || name.isBlank() ) {
+        throw new Unusable( "Each field needs a name." );
+      }
+      ObjectNode c = list.addObject();
+      for ( String k : new String[] { "name", "label", "type", "from", "description" } ) {
+        JsonNode v = f.path( k );
+        if ( v.isMissingNode() || v.isNull() ) {
+          continue;
+        }
+        if ( !v.isTextual() || v.asText().length() > QUICK_TEXT ) {
+          throw new Unusable( "A field's " + k + " can't be read (text of at most " + QUICK_TEXT + " characters)." );
+        }
+        c.put( "from".equals( k ) ? "source" : k, v.asText() );
       }
     }
     return out;
@@ -152,6 +221,12 @@ public final class FormulaAssistant {
    */
   public static Outcome help( Model model, Checker engine, Mode mode, String request, String formula, JsonNode fields, List<String> functions )
     throws Exception {
+    return help( Editor.DESIGNER, model, engine, mode, request, formula, fields, functions );
+  }
+
+  /** {@link #help(Model, Checker, Mode, String, String, JsonNode, List)} for either editor (CWBA-1015). */
+  public static Outcome help( Editor editor, Model model, Checker engine, Mode mode, String request, String formula, JsonNode fields,
+                              List<String> functions ) throws Exception {
     checkInput( mode, request, formula );
     Set<String> names = names( fields );
     StringBuilder base = new StringBuilder();
@@ -178,7 +253,7 @@ public final class FormulaAssistant {
     JsonNode lastError = null;
     for ( int attempt = 0; attempt < 2; attempt++ ) {
       String user = error == null ? base.toString() : base + "Your previous answer:\n" + answer + "\nIt was refused: " + error + "\n";
-      Completion c = model.complete( INSTRUCTIONS, user, schema() );
+      Completion c = model.complete( INSTRUCTIONS + editor.note, user, schema() );
       calls++;
       in += c.inputTokens();
       out += c.outputTokens();
@@ -204,11 +279,11 @@ public final class FormulaAssistant {
         o.put( "action", "explain" ).put( "explanation", cap( why, 2000 ) );
         return new Outcome( o, calls, in, out );
       }
-      String proposed = withEquals( Json.text( answer, "formula", "" ) );
+      String proposed = editor.formula( Json.text( answer, "formula", "" ) );
       String why = cap( Json.text( answer, "explanation", "" ), 1000 );
       ObjectNode o = Json.MAPPER.createObjectNode();
       o.put( "formula", proposed ).put( "explanation", why );
-      JsonNode checked = check( engine, proposed, names );
+      JsonNode checked = check( engine, proposed, names, editor.longest );
       if ( checked == null ) {
         o.put( "action", "formula" );
         return new Outcome( o, calls, in, out );
@@ -227,10 +302,14 @@ public final class FormulaAssistant {
 
   /** The engine's error for a proposal, as {message, start, end}; null when it may be offered. */
   static JsonNode check( Checker engine, String formula, Set<String> names ) {
-    if ( formula.length() <= 1 ) {
+    return check( engine, formula, names, DesignerFormulas.MAX_LENGTH );
+  }
+
+  static JsonNode check( Checker engine, String formula, Set<String> names, int longest ) {
+    if ( formula.replace( "=", "" ).isBlank() ) {
       return Json.MAPPER.createObjectNode().put( "message", "The formula is empty" ).put( "start", 0 ).put( "end", 0 );
     }
-    if ( formula.length() > DesignerFormulas.MAX_LENGTH ) {
+    if ( formula.length() > longest ) {
       return Json.MAPPER.createObjectNode().put( "message", "The formula is too long" ).put( "start", 0 ).put( "end", 0 );
     }
     JsonNode c = engine.apply( formula );

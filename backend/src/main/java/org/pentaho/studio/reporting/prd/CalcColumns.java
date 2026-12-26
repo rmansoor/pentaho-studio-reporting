@@ -64,7 +64,7 @@ public final class CalcColumns {
   static final List<String> KINDS = List.of( "formula", "pctTotal", "pctGroup", "running", "rank", "diffPrev" );
   static final String ROW = "studio_calc_row";
   static final int MAX_CALCS = 50;
-  static final int MAX_FORMULA = 4000;
+  public static final int MAX_FORMULA = 4000;
 
   private CalcColumns() {
   }
@@ -321,6 +321,36 @@ public final class CalcColumns {
       context = new DefaultFormulaContext();
     }
     return context;
+  }
+
+  /**
+   * CWBA-1015: a quick report formula checked for the assistant, as {@code {ok}} or {@code {ok: false, error: {message,
+   * start, end}}} (positions from 0 in the formula as given, with its '=' if any). Only {@code fields} may be named.
+   */
+  public static JsonNode assistantCheck( String formula, Set<String> fields ) {
+    com.fasterxml.jackson.databind.node.ObjectNode out = Json.MAPPER.createObjectNode();
+    String f = formula == null ? "" : formula.trim();
+    int lead = f.startsWith( "=" ) ? 1 : 0;
+    Map<String, Object> err = check( f.substring( lead ), fields::contains, new HashSet<>() );
+    out.put( "ok", err == null );
+    if ( err != null ) {
+      com.fasterxml.jackson.databind.node.ObjectNode e = out.putObject( "error" );
+      e.put( "message", String.valueOf( err.get( "message" ) ) );
+      if ( err.get( "column" ) instanceof Integer ) {
+        int at = (Integer) err.get( "column" ) - 1 + lead;
+        e.put( "start", at ).put( "end", at + 1 );
+      }
+    }
+    return out;
+  }
+
+  /** CWBA-1015: the function names a quick report's formula may use, for the assistant. */
+  public static List<String> functionNames() {
+    List<String> out = new ArrayList<>();
+    for ( Map<String, Object> f : functions( Locale.ENGLISH ) ) {
+      out.add( String.valueOf( f.get( "name" ) ) );
+    }
+    return out;
   }
 
   /** The functions for the formula editor's picker: name, category, description and parameters. */
