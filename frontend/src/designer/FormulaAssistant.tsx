@@ -2,7 +2,7 @@ import { Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button, ErrorBox, Spinner, cx, inputCls } from '@studio/common/components/ui';
 import { assistantTexts as t } from '../i18n/assistant';
-import { assistantApi, type FormulaAnswer, type FormulaMode } from './assistantApi';
+import { assistantApi, type FormulaAnswer, type FormulaMode, type QuickFormulaField } from './assistantApi';
 import { useAssistantStatus } from './ReportAssistant';
 
 /**
@@ -10,9 +10,11 @@ import { useAssistantStatus } from './ReportAssistant';
  * fixes it when it fails. The server checks every proposal with the report engine before it is offered; "Use this
  * formula" only puts it in the editor, and nothing is saved until the editor's Save.
  */
-export function FormulaAssistant({ path, formula, failing, onUse }: {
+export function FormulaAssistant({ path, quickFields, formula, failing, onUse }: {
   /** The stored report: its fields are read on the server, as the author. */
-  path: string;
+  path?: string;
+  /** CWBA-1015: instead, a quick report's fields (its calculated-column dialog). */
+  quickFields?: QuickFormulaField[];
   formula: string;
   /** The editor's own check fails: offer Fix. */
   failing: boolean;
@@ -36,7 +38,9 @@ export function FormulaAssistant({ path, formula, failing, onUse }: {
     setError(null);
     setAnswer(null);
     try {
-      const r = await assistantApi.formula(mode, path, request, formula, ctl.signal);
+      const r = quickFields
+        ? await assistantApi.quickFormula(mode, quickFields, request, formula, ctl.signal)
+        : await assistantApi.formula(mode, path ?? '', request, formula, ctl.signal);
       if (!ctl.signal.aborted) setAnswer(r.answer);
     } catch (e) {
       if (!ctl.signal.aborted) setError(e);
@@ -75,7 +79,7 @@ export function FormulaAssistant({ path, formula, failing, onUse }: {
             ? <p role="alert" className="mb-0 mt-1 text-danger">{t('unfixed', { error: answer.error.message })}</p>
             : <div className="mt-2 flex items-center gap-2">
                 <Button size="sm" variant="primary" onClick={() => { onUse(answer.formula); setAnswer(null); }}>{t('useFormula')}</Button>
-                <span className="text-xs text-ink-soft">{t('useHint')}</span>
+                <span className="text-xs text-ink-soft">{t(quickFields ? 'useHintQuick' : 'useHint')}</span>
               </div>}
         </div>
       )}

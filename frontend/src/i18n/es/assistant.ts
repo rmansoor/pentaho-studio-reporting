@@ -88,6 +88,7 @@ export const assistant: Shape<typeof en> = {
   explanation: 'Qué hace',
   useFormula: 'Usar esta fórmula',
   useHint: 'Usar la pone en el editor. No se guarda nada hasta que elija Guardar.',
+  useHintQuick: 'Usar la pone en el cuadro de fórmula. Nada cambia hasta que agregue o guarde la columna, y Deshacer lo revierte.',
   unfixed: 'El motor de informes rechazó esta fórmula: {error}',
   sqlTitle: 'Asistente de SQL',
   sqlAsk: '¿Qué debe devolver la consulta?',

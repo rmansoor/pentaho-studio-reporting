@@ -88,6 +88,7 @@ export const assistant: Shape<typeof en> = {
   explanation: 'Ce qu’elle fait',
   useFormula: 'Utiliser cette formule',
   useHint: 'Utiliser la place dans l’éditeur. Rien n’est enregistré avant que vous choisissiez Enregistrer.',
+  useHintQuick: 'Utiliser la place dans la zone de formule. Rien ne change avant que vous ajoutiez ou enregistriez la colonne, et Annuler revient en arrière.',
   unfixed: 'Le moteur de rapports a refusé cette formule : {error}',
   sqlTitle: 'Assistant SQL',
   sqlAsk: 'Que doit renvoyer la requête ?',

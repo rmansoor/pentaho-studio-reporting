@@ -62,6 +62,14 @@ export type ParameterAnswer =
   | { action: 'parameters'; parameters: ProposedParameter[]; explanation: string }
   | { action: 'unchecked'; parameters: ProposedParameter[]; explanation: string; errors: string[] }
   | { action: 'ask'; question: string };
+/** CWBA-1015: a field a quick report's formula may name: its name in brackets, and words the author sees. */
+export interface QuickFormulaField {
+  name: string;
+  label?: string;
+  type?: string;
+  from: 'report' | 'calculated' | 'model';
+  description?: string;
+}
 export interface DraftReply { answer: AssistantAnswer; data?: { domain: string; model: string } }
 
 const API = `${DESIGNER_API}/assistant`;
@@ -74,6 +82,12 @@ export const assistantApi = {
   /** The fields are the stored report's at `path`, read on the server as the author; never sent from here. */
   formula: (mode: FormulaMode, path: string, request: string, formula: string, signal?: AbortSignal) =>
     sendJson<{ answer: FormulaAnswer }>('POST', `${API}/formula`, { mode, path, ...(request.trim() ? { request: request.trim() } : {}), ...(formula.trim() ? { formula } : {}) }, signal),
+  /**
+   * CWBA-1015: for a quick report's calculated column. A quick report may not be saved yet, so its fields are sent:
+   * names and words only (no values), the ones the author already sees in the dialog.
+   */
+  quickFormula: (mode: FormulaMode, fields: QuickFormulaField[], request: string, formula: string, signal?: AbortSignal) =>
+    sendJson<{ answer: FormulaAnswer }>('POST', `${API}/quick-formula`, { mode, fields, ...(request.trim() ? { request: request.trim() } : {}), ...(formula.trim() ? { formula } : {}) }, signal),
   /** CWBA-1009: parameters for the stored report at `path` (its fields read on the server, as the author). */
   parameters: (path: string, request: string, signal?: AbortSignal) =>
     sendJson<{ answer: ParameterAnswer }>('POST', `${API}/parameters`, { path, request: request.trim() }, signal),

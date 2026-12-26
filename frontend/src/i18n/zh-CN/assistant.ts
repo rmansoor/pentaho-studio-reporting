@@ -88,6 +88,7 @@ export const assistant: Shape<typeof en> = {
   explanation: '作用',
   useFormula: '使用此公式',
   useHint: '“使用”会将其放入编辑器。在您选择“保存”之前不会保存任何内容。',
+  useHintQuick: '“使用”会将其放入公式框。在您添加或保存该列之前不会有任何更改，“撤销”可将其恢复。',
   unfixed: '报表引擎拒绝了此公式：{error}',
   sqlTitle: 'SQL 助手',
   sqlAsk: '查询应返回什么？',
