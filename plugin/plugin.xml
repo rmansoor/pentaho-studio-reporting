@@ -5,6 +5,11 @@
 -->
 <plugin title="Studio Reporting" loader="DEFAULT" name="studio-reporting">
 
+  <!-- CWBA-877: the Reporting engine moves out of WEB-INF/lib into the Reporting runtime plugin ("reporting"). This
+       designer uses its classes, so it loads after that plugin and gets its class loader as parent (CWBA-988). A server
+       without the Reporting runtime plugin does not load this one. Servers older than CWBA-988 ignore the element. -->
+  <requires-plugin id="reporting"/>
+
   <lifecycle-listener class="org.pentaho.studio.reporting.ReportingLifecycleListener"/>
 
   <static-paths>
