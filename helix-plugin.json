@@ -23,17 +23,81 @@
         "name": "pentaho-metadata",
         "version": ">=11.1.0.0"
       }
+    ],
+    "plugins": [
+      {
+        "id": "reporting",
+        "version": ">=11.1.0",
+        "permissions": [
+          "reporting.use",
+          "reporting.design"
+        ]
+      }
     ]
   },
   "provides": {
     "contentTypes": [
-      "xtable"
+      {
+        "id": "xtable",
+        "guards": {
+          "view": "reporting.use",
+          "run": "reporting.use",
+          "edit": "reporting.design"
+        }
+      }
     ],
     "menus": [
-      "startup.studioReporting"
+      {
+        "id": "startup.studioReporting",
+        "guards": {
+          "view": "reporting.design"
+        }
+      }
+    ],
+    "newItems": [
+      {
+        "id": "studio-new-report",
+        "guards": {
+          "edit": "reporting.design"
+        }
+      },
+      {
+        "id": "studio-new-designer-report",
+        "guards": {
+          "edit": "reporting.design"
+        }
+      }
     ],
     "restPaths": [
-      "/plugin/studio-reporting/api"
+      {
+        "path": "/plugin/studio-reporting/api",
+        "guards": {
+          "view": "reporting.use",
+          "edit": "reporting.design"
+        }
+      },
+      {
+        "path": "/plugin/studio-reporting/api/report/render",
+        "guards": {
+          "view": "reporting.use",
+          "run": "reporting.use",
+          "edit": "reporting.design"
+        },
+        "methods": {
+          "POST": "run"
+        }
+      },
+      {
+        "path": "/plugin/studio-reporting/api/report/table",
+        "guards": {
+          "view": "reporting.use",
+          "run": "reporting.use",
+          "edit": "reporting.design"
+        },
+        "methods": {
+          "POST": "run"
+        }
+      }
     ],
     "bundles": [
       {
