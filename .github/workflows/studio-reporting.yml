@@ -130,9 +130,16 @@ jobs:
         run: |
           gh release download helix-rebrand-latest --repo rmansoor/pentaho-platform --pattern 'pentaho-server-ce-*.zip' --dir server-zip \
             || { echo "::error::No helix-rebrand-latest release on rmansoor/pentaho-platform yet. Run its pentaho-server-ce workflow on helix-rebrand first."; exit 1; }
-          unzip -q server-zip/*.zip '*/tomcat/webapps/pentaho/WEB-INF/lib/*' -d server
+          unzip -q server-zip/*.zip '*/tomcat/webapps/pentaho/WEB-INF/lib/*' '*/pentaho-solutions/system/reporting/lib/*' -d server
           rm -rf server-zip
           lib=$(dirname "$(ls server/*/tomcat/webapps/pentaho/WEB-INF/lib/pentaho-platform-core-*.jar | head -1)")
+          # CWBA-877: the Reporting engine (classic-core, classic-extensions-*, legacy-*, ...) is the reporting plugin's,
+          # in system/reporting/lib, no longer in WEB-INF/lib. The backend compiles against both, so its jars join the
+          # same folder; a jar both have keeps the web application's copy.
+          engine=$(ls -d server/*/pentaho-solutions/system/reporting/lib | head -1)
+          [ -f "$(ls "$engine"/classic-core-*.jar 2>/dev/null | head -1)" ] \
+            || { echo "::error::The server zip has no classic-core in pentaho-solutions/system/reporting/lib"; exit 1; }
+          cp -n "$engine"/*.jar "$lib"/
           echo "lib=$GITHUB_WORKSPACE/$lib" >> "$GITHUB_OUTPUT"
           echo "version=$(ls "$lib" | sed -n 's/^pentaho-platform-core-\(.*\)\.jar$/\1/p' | head -1)" >> "$GITHUB_OUTPUT"
           echo "jackson=$(ls "$lib" | sed -n 's/^jackson-databind-\(.*\)\.jar$/\1/p' | head -1)" >> "$GITHUB_OUTPUT"
