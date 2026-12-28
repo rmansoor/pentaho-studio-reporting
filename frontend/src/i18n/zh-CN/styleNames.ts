@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 // Machine translation, 2026-12-23. Not reviewed (CWBA-54).
 import type { Shape } from '@studio/common/lib/i18n';
 import type { en } from '../styleNames';

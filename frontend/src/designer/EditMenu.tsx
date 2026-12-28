@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { ClipboardPaste, Copy, CopyPlus, Paintbrush, Pencil, Scissors, Trash2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Button, Menu, toast } from '@studio/common/components/ui';

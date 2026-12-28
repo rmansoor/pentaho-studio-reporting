@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { PSEUDO, currentLanguage, format, pseudo, type Catalog, type Language } from '@studio/common/lib/i18n';
 import { en, quickTexts } from '../i18n/quick';
 

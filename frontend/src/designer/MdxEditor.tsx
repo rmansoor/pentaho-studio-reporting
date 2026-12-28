@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { Lock, Plus } from 'lucide-react';
 import { afterEdit } from './dataChange';
 import { useQuery } from '@tanstack/react-query';

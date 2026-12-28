@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { FormulaCheck } from '@studio/common/report/FormulaPanel';
 import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
 import { designerTexts as tx } from '../i18n/designer';

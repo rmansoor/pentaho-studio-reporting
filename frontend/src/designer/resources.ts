@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { DesignerDocument, DesignerElement, DocValue } from './designerApi';
 import { CORE, IMAGE_TYPES, MAX_IMAGE_BYTES } from './paletteModel';
 import { label } from './StructurePanel';

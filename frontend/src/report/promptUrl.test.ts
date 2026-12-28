@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import type { ReportFilter } from '@studio/common/lib/types';
 import { MAX_VALUES, backLink, checkChoices, findPrompt, ignoredNote, plainValue, promptKey, readPromptHash, reportUrl, slug, writePromptHash } from './promptUrl';

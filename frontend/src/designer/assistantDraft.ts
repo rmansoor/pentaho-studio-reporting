@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { uid } from '@studio/common/lib/history';
 import type { MetaColumn, MetaModel, MetaOp, ReportChart, ReportChartType, ReportColumn, ReportFilter, ReportGroup, ReportPage, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { defaultSummary, newReport } from '@studio/common/report/reportModel';

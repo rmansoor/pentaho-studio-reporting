@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 package org.pentaho.studio.reporting;
 
 import jakarta.ws.rs.Consumes;

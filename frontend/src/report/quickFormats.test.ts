@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import { PRESETS } from '@studio/common/report/formatPatterns';
 import { QUICK_PRESETS, formatName, fromPattern, previewAs, toPattern, unusable } from './quickFormats';

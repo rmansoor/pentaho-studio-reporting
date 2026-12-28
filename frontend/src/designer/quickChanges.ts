@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { ReportSpec } from '@studio/common/lib/types';
 import type { DesignerDocument } from './designerApi';
 import type { QuickMode } from './quickMode';

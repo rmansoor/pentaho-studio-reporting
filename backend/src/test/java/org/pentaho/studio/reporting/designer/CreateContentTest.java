@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 package org.pentaho.studio.reporting.designer;
 
 import org.junit.jupiter.api.AfterEach;

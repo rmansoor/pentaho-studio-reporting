@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { cx } from '@studio/common/components/ui';
 import { UNITS, ticks, type Guide, type Unit } from './snap';

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { Grid3x3 } from 'lucide-react';
 import { Button, Pop, Toggle, inputCls } from '@studio/common/components/ui';
 import { DEFAULT_SETTINGS, type CanvasSettings } from './canvasSettings';

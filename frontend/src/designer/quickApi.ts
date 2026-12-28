@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { ReportSpec } from '@studio/common/lib/types';
 import { sendable } from './crosstab';
 import { DESIGNER_API, sendJson } from './designerApi';

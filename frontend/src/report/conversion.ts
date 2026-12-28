@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { getJson, pluginApi, postJson } from '@studio/common/lib/api';
 import { designerUrl } from '../designer/designerApi';
 import { quickApi } from '../designer/quickApi';

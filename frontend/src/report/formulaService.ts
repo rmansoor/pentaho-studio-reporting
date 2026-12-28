@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { getJson, pluginApi, postJson } from '@studio/common/lib/api';
 import type { CalcError } from '@studio/common/lib/types';
 import type { FormulaCatalog, FormulaCheck } from '@studio/common/report/FormulaPanel';

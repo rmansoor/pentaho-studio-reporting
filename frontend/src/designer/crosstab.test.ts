@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import { COUNT, CROSSTAB, SUM, addDimension, addMeasure, addOther, columnsOf, crosstabBand, crosstabLabel, crosstabOp, crosstabQueries, crosstabReason, emptyCrosstab, kindOf, newCrosstab, sendable, swap, useOf } from './crosstab';
 import type { CrosstabDefinition, DesignerDocument, DesignerElement, ReportField } from './designerApi';

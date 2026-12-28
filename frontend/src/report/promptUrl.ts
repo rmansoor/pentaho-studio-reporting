@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { promptControl, validatePrompt } from '@studio/common/report/prompts';
 import { studioUrl } from '@studio/common/lib/route';
 import type { ReportFilter } from '@studio/common/lib/types';

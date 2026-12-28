@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useRef, useState } from 'react';
 import { FileImage, FileText, FolderOpen, Replace, Trash2, Upload } from 'lucide-react';
 import { FileDialog } from '@studio/common/components/FileDialog';

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { CROSSTAB, crosstabLabel } from './crosstab';
 import { afterEdit } from './dataChange';
 import { Calendar, ChevronDown, ChevronRight, Database, EyeOff, ListChecks, FunctionSquare, Hash, ListTree, Rows3, SlidersHorizontal, Type as TextIcon } from 'lucide-react';

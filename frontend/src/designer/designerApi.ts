@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { FormulaCatalog, FormulaCheck, FormulaResult } from '@studio/common/report/FormulaPanel';
 import type { FormatPreview, FormatPreviewRequest } from '@studio/common/report/FormatEditor';
 import { sendable } from './crosstab';

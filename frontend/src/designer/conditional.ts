@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { CompiledRules, ConditionalRule, DesignerElement, RuleStyle } from './designerApi';
 import type { Op } from './ops';
 import { pathTo } from './structure';

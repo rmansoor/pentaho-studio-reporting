@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { Button, PointMenu, toast } from '@studio/common/components/ui';

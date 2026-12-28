@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 CrossWalk Data
+# SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary
 """Offline tests for scripts/parity.py (python3 -m unittest discover -s scripts)."""
 import unittest
 

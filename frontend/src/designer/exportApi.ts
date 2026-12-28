@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { sendable } from './crosstab';
 import { ApiError, send } from '@studio/common/lib/api';
 import { quickPart } from './quickState';

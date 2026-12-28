@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { Field, Select, Toggle, cx } from '@studio/common/components/ui';
 import type { ReportCrosstab, ReportSpec } from '@studio/common/lib/types';
 import { reportEditorsTexts as t } from '../i18n/reportEditors';

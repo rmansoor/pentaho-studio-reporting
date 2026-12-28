@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { Languages } from 'lucide-react';
 import { Button } from '@studio/common/components/ui';
 import type { MetaModel, ReportSpec } from '@studio/common/lib/types';

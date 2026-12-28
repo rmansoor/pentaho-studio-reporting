@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import { CHARTING, KIND, changeChart, changeCollector, changeData, chartFields, chartFormulas, chartOf, chartOp, collectorTypes, firstType, fontOf, fontText, formulaAllowed, leftBehind, newChart, partRows, withChart, withChartFormula } from './charts';
 import { chart as P, chartElement, md } from './charts.fixture';

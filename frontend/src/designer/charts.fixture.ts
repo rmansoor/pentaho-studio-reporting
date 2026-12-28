@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { DesignerElement, DesignerMetadata, ExpressionInfo, ExpressionPropertyInfo } from './designerApi';
 
 /** A small part of the engine's chart metadata, for the chart dialog's tests. */

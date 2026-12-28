@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { Barcode, Calendar, ChartColumn, ChartLine, ChartNoAxesColumn, ChartPie, Circle, Gauge, Hash, Image, ImagePlus, Link, MessageSquareText, Minus, Paperclip, Rows3, SeparatorVertical, Shapes, Square, Table2, TextCursorInput, Type, Upload } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Button, Field, Modal, inputCls } from '@studio/common/components/ui';

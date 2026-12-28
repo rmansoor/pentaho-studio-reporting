@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { DesignerDocument } from './designerApi';
 import { currentLocale } from '@studio/common/lib/i18n';
 import { bundleBase, cleanName, isBundle, type BundleFile } from './resources';

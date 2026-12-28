@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import type { MetaModel, ReportSpec } from '@studio/common/lib/types';
 import { previousOfDraft, previousOfSpec, specFromDraft, type ReportDraft } from './assistantDraft';
