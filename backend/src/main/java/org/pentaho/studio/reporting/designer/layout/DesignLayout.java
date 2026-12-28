@@ -1,5 +1,9 @@
 package org.pentaho.studio.reporting.designer.layout;
 
+import com.crosswalkdata.studio.reporting.designer.layout.DesignerOutputProcessor;
+import com.crosswalkdata.studio.reporting.designer.layout.DesignerOutputProcessorMetaData;
+import com.crosswalkdata.studio.reporting.designer.layout.DesignerRenderComponentFactory;
+import com.crosswalkdata.studio.reporting.designer.layout.DesignerReportProcessor;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.pentaho.reporting.engine.classic.core.Element;
