@@ -229,7 +229,7 @@ jobs:
           dependency-snapshot: false
       - name: Plugin package (.hpk)
         id: hpk
-        uses: rmansoor/helix-plugin-core/.github/actions/build-hpk@009872db0b126a567a789e9b86fa83f09667df39
+        uses: rmansoor/helix-plugin-core/.github/actions/build-hpk@2cbcd681047ada1eaeeb9c2363baafdf5ba37869 # hpc main with requires.plugins[].permissions (CWBA-1116)
         with:
           manifest: ${{ runner.temp }}/helix-plugin.json
           version: ${{ steps.version.outputs.version }}

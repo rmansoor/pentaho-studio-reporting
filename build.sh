@@ -31,6 +31,18 @@ cp "$ROOT/plugin/plugin.xml" "$ROOT/plugin/plugin.spring.xml" "$OUT/"
 cp "$ROOT"/plugin/resources/messages*.properties "$OUT/resources/"
 cp "$ROOT/backend/target/studio-reporting-backend.jar" "$COMMON_JAR" "$OUT/lib/"
 cp -R "$ROOT/frontend/dist/." "$OUT/resources/web/"
+# The plugin's manifest, so the server reads the permissions its items need (CWBA-1116: the reporting runtime's), with
+# this build's version and the studio-common version it carries.
+python3 - "$ROOT/helix-plugin.json" "$OUT/helix-plugin.json" "$(tr -d ' \t\r\n' < "$ROOT/VERSION")" "${COMMON_VERSION:-}" <<'PY'
+import json, sys
+src, out, version, common = sys.argv[1:5]
+m = json.load(open(src, encoding="utf-8"))
+m["version"] = version
+for b in m.get("provides", {}).get("bundles", []):
+    if b.get("id") == "studio-common" and common:
+        b["version"] = common
+open(out, "w", encoding="utf-8").write(json.dumps(m, indent=2, ensure_ascii=False) + "\n")
+PY
 # version.xml (the Pentaho plugin convention) says which build is installed: VERSION, branch and commit.
 VERSION="$(tr -d ' \t\r\n' < "$ROOT/VERSION")"
 BUILD_BRANCH="${BUILD_BRANCH:-$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo local)}"

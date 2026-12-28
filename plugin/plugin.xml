@@ -20,9 +20,9 @@
   <overlays>
     <overlay id="startup.studioReporting" priority="3" resourcebundle="content/studio-reporting/resources/messages">
       <menubar id="newmenu">
-        <menuitem id="studio-new-report" label="${newReport}" type="MENU_ITEM" how="LAST_CHILD"
+        <menuitem id="studio-new-report" helix-item="studio-new-report" label="${newReport}" type="MENU_ITEM" how="LAST_CHILD"
                   command="mantleXulHandler.openUrl('${newReport}','${newReport}','api/repos/studio-reporting/reporting.new?type=report')"/>
-        <menuitem id="studio-new-designer-report" label="${newDesignerReport}" type="MENU_ITEM" how="LAST_CHILD"
+        <menuitem id="studio-new-designer-report" helix-item="studio-new-designer-report" label="${newDesignerReport}" type="MENU_ITEM" how="LAST_CHILD"
                   command="mantleXulHandler.openUrl('${reportDesigner}','${reportDesigner}','api/repos/studio-reporting/reporting.new?type=designer&amp;new')"/>
       </menubar>
     </overlay>
