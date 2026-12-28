@@ -1,0 +1,78 @@
+{
+  "layout" : {
+    "bands" : {
+      "r.5" : {
+        "y" : 0.0,
+        "height" : 576.0
+      },
+      "r.4" : {
+        "height" : 0.0,
+        "fromStyle" : true
+      },
+      "r.2.1.1" : {
+        "height" : 0.0,
+        "fromStyle" : true
+      },
+      "r.3" : {
+        "height" : 0.0,
+        "fromStyle" : true
+      },
+      "r.1" : {
+        "y" : 0.0,
+        "height" : 514.0
+      },
+      "r.2.1.3" : {
+        "height" : 0.0,
+        "fromStyle" : true
+      },
+      "r.2.2" : {
+        "height" : 0.0,
+        "fromStyle" : true
+      },
+      "r.0" : {
+        "height" : 0.0,
+        "fromStyle" : true
+      },
+      "r.2.0" : {
+        "height" : 0.0,
+        "fromStyle" : true
+      },
+      "r.2.1.0" : {
+        "height" : 0.0,
+        "fromStyle" : true
+      },
+      "r.2.1.2" : {
+        "height" : 0.0,
+        "fromStyle" : true
+      }
+    },
+    "elements" : {
+      "r.2" : {
+        "x" : 0.0,
+        "y" : 514.0,
+        "width" : 734.0,
+        "height" : 0.0
+      },
+      "r.2.1" : {
+        "x" : 0.0,
+        "y" : 514.0,
+        "width" : 734.0,
+        "height" : 0.0
+      },
+      "r" : {
+        "x" : 0.0,
+        "y" : 0.0,
+        "width" : 734.0,
+        "height" : 514.0
+      },
+      "r.1.0" : {
+        "band" : "r.1",
+        "x" : 0.0,
+        "y" : 0.0,
+        "width" : 734.0,
+        "height" : 514.0
+      }
+    }
+  },
+  "subreports" : { }
+}

@@ -170,6 +170,16 @@ jobs:
           echo '<settings/>' > "$RUNNER_TEMP/settings.xml"
           MVN_SETTINGS="$RUNNER_TEMP/settings.xml" "$GITHUB_WORKSPACE/pentaho-studio-reporting/.github/scripts/retry-downloads.sh" ./build.sh
 
+      # DesignerLayoutGoldenTest records the designer layout goldens here when it is asked to (or has none), so that they
+      # are made with this runner's fonts; the artifact holds them to commit to backend/src/test/resources.
+      - name: Designer layout goldens recorded by the test, if any
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: designer-layout-goldens
+          path: pentaho-studio-reporting/backend/target/designer-layout-goldens/
+          if-no-files-found: ignore
+
       # The plugins have no frontend tests yet; run them as they are added.
       - name: Frontend tests
         working-directory: pentaho-studio-reporting/frontend
