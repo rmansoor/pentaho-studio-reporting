@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { afterEach, expect, it } from 'vitest';
 import { resetLanguage } from '@studio/common/lib/i18n';
 import { styleLabel } from './styleNames';

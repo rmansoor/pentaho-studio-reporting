@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import type { DesignerDocument, DesignerElement, DesignerMetadata } from './designerApi';
 import { CLIP_KIND, MAX_CLIP_CHARS, MAX_ELEMENTS, copyClip, copyable, parseClip, pasteFormatOps, pasteOps, type Clip } from './clipboard';

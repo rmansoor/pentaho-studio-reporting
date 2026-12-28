@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { Field, Select, inputCls } from '@studio/common/components/ui';
 import type { ReportPage } from '@studio/common/lib/types';
 import { reportEditorsTexts as t } from '../i18n/reportEditors';

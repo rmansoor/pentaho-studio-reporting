@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { CONTROL_LABEL } from '@studio/common/report/ParameterFields';
 import type { ReportParameter } from './designerApi';
 import { elementsTexts as t } from '../i18n/elements';

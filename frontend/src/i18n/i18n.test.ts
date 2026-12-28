@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { afterEach, describe, expect, it } from 'vitest';
 import { missingTexts, placeholderMismatches, pseudo, resetLanguage, type Catalog } from '@studio/common/lib/i18n';
 import { reasonText } from '../designer/quickMode';

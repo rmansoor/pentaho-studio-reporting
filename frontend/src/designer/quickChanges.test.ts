@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReportSpec } from '@studio/common/lib/types';
 import { QuickChanges, type QuickAnswer, type QuickEdit, type QuickState } from './quickChanges';

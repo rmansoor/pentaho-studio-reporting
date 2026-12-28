@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { Lock, PencilRuler, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Modal, Spinner, cx } from '@studio/common/components/ui';

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { bands, points, type DesignLayout, type DesignerElement } from './designerApi';
 import { lockedBy, type Op } from './ops';
 

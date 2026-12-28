@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 CrossWalk Data
+# SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary
 import re, glob, os, html, collections, json
 D = os.path.dirname(os.path.abspath(__file__))
 def cells(path):

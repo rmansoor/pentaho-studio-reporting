@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Maximize2, Minimize2, RefreshCw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ErrorBox, IconButton, Spinner, cx } from '@studio/common/components/ui';

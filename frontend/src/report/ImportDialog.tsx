@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useRef, useState } from 'react';
 import { FileDialog } from '@studio/common/components/FileDialog';
 import { Button, Modal, Spinner } from '@studio/common/components/ui';

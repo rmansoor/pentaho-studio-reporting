@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { DataSource, DesignerDocument, ReportParameter } from './designerApi';
 import type { ProposedParameter } from './assistantApi';
 import type { Op } from './ops';

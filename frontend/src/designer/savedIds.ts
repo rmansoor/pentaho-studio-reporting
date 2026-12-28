@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import { CORE } from './canvasStyle';
 import { WIZARD, XT } from './crosstab';

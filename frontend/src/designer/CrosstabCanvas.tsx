@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { cx } from '@studio/common/components/ui';
 import { cssFor, designText, inherit, type StyleMap } from './canvasStyle';
 import { crosstabParts, partsOutdated } from './crosstab';

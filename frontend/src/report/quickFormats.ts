@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { formatValue } from '@studio/common/lib/format';
 import type { FormatPreview, FormatPreviewRequest } from '@studio/common/report/FormatEditor';
 import { PRESETS, type FormatPreset } from '@studio/common/report/formatPatterns';

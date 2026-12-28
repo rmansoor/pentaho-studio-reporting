@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { describe, expect, it } from 'vitest';
 import type { DesignLayout, DesignerDocument, DesignerElement, DesignerMetadata } from './designerApi';
 import { align, distribute, layerOps, placements, sameSize, type Box } from './arrange';

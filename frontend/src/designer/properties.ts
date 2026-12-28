@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
 import type { Op } from './ops';
 import { propertiesTexts as tx } from '../i18n/properties';

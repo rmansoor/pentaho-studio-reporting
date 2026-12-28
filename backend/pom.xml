@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 CrossWalk Data
+     SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary -->
 <!--
   Studio Reporting - server side (JAX-RS, Metadata queries, Pentaho Reporting engine) for the
   studio-reporting Pentaho Server plugin. Shared code comes from org.pentaho.studio:studio-common

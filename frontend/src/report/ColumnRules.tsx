@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useMemo, useState } from 'react';
 import { Button } from '@studio/common/components/ui';
 import { formatValue } from '@studio/common/lib/format';

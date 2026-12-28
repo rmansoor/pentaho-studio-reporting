@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { crosstabLabel } from './crosstab';
 import { find, isSubReport, subReportLabel } from './subreports';
 import { useQueries, useQuery } from '@tanstack/react-query';

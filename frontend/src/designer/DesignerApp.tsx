@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookmarkPlus, Eye, FilePlus2, FileText, FolderOpen, Languages, Link2, Lock, MoreHorizontal, Paintbrush, Paperclip, Redo2, Save, Settings2, Sparkles, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
 import { Activity, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';

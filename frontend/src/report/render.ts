@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { pluginApi, send } from '@studio/common/lib/api';
 import type { ReportSpec } from '@studio/common/lib/types';
 import { reportTexts as t } from '../i18n/report';

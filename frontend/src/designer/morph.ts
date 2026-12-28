@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { messageFields } from '@studio/common/report/formatPatterns';
 import type { DesignerElement, DesignerMetadata, DocValue } from './designerApi';
 import { MORPHABLE, type Op } from './ops';

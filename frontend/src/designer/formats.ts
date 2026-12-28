@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { FormatKind } from '@studio/common/report/formatPatterns';
 
 /** Which kind of pattern an element has, and where it is kept (RD-2.4). The editor itself is shared (CWBA-382). */

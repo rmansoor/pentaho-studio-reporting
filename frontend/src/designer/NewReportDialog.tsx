@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { useQuery } from '@tanstack/react-query';
 import { FileText, LayoutTemplate, Palette, Sparkles, Table2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';

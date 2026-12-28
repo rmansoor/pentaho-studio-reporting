@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { CHART, chartUses, pasteableChart } from './charts';
 import type { DesignerDocument, DesignerElement, DesignerMetadata, DocValue } from './designerApi';
 import { messageFields } from '@studio/common/report/formatPatterns';

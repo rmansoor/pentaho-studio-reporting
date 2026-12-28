@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import type { DesignerDocument, DesignerElement, DocValue, ReportFunction } from './designerApi';
 import { CORE } from './canvasStyle';
 import { groupChain } from './groups';

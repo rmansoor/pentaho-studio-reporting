@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 CrossWalk Data
+     SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary -->
 <!--
   Studio Reporting - ad-hoc reports on Pentaho Metadata, rendered through the Pentaho Reporting engine.
   Classic platform plugin (no OSGi): static web app + JAX-RS resources + the .xtable content type.

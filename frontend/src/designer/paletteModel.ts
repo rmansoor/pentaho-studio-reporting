@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { CROSSTAB } from './crosstab';
 import type { DesignerElement, DesignerMetadata, DocValue, ElementTypeInfo } from './designerApi';
 import { CONTAINERS, lockedBy, newElement, type Op } from './ops';

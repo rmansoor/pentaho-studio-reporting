@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 CrossWalk Data
+# SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary
 """CWBA-86 spike: prototype .prpti (Pentaho Interactive Reporting) -> .xtable (Studio report) converter.
 Reads the bundle (wizard specification, PMD/MQL query, parameter definitions, layout), maps onto the Studio spec and
 records every PIR feature it cannot map. Usage: convert(path, models, model_meta) -> (spec, report)."""

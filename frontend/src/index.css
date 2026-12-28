@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 /* Studio Reporting. Shared Studio styles (Helix tokens, report templates) come from @studio/common. */
 @import 'tailwindcss';
 @import '@studio/common/index.css';

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 CrossWalk Data
+ * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
+
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, LayoutGrid, Repeat } from 'lucide-react';
 import { Button, Menu, type MenuItem } from '@studio/common/components/ui';
 import { align, distribute, layerOps, sameSize, type Align, type Distribute, type Layer } from './arrange';
