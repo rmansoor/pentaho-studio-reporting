@@ -226,6 +226,7 @@ export const report: Shape<typeof en> = {
   render: {
     failed: 'Error al generar ({status})',
     popups: 'Permita las ventanas emergentes para abrir el informe',
+    tooWide: 'Las columnas son más anchas que la página, por lo que algunos valores sobresalen de sus celdas. Pruebe la orientación horizontal o menos columnas.',
   },
   address: {
     ignored: 'Se ignoró de la dirección: {parts}.',

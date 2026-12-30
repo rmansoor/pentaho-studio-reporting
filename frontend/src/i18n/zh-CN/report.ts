@@ -226,6 +226,7 @@ export const report: Shape<typeof en> = {
   render: {
     failed: '渲染失败（{status}）',
     popups: '请允许弹出窗口以打开报表',
+    tooWide: '列宽超过页面宽度，部分值会超出单元格。请尝试横向页面或减少列数。',
   },
   address: {
     ignored: '已忽略地址中的：{parts}。',
