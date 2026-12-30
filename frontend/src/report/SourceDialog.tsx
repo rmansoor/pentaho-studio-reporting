@@ -118,7 +118,15 @@ export function SourcesAdminDialog({ open, onClose }: { open: boolean; onClose: 
     setSaving(true);
     setError(null);
     try {
-      await sourcesApi.save(list, base?.version);
+      try {
+        await sourcesApi.save(list, base?.version);
+      } catch (e) {
+        // CWBA-1391: the save didn't name its version (428) and nobody changed the list: save once more from the one named
+        const same = e instanceof SourcesChanged && e.status === 428 && e.version && base
+          && JSON.stringify(e.approved) === JSON.stringify(base.approved);
+        if (!same) throw e;
+        await sourcesApi.save(list, (e as SourcesChanged).version);
+      }
       await info.refetch();
       onClose();
     } catch (e) {
