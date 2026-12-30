@@ -93,7 +93,7 @@ export function WizardDialog({ open, doc, dirty, onClose, onDone }: {
           : <Button variant="primary" disabled={!!why || busy || dirty} title={dirty ? tx('wizard.saveFirst') : why ?? undefined} onClick={() => void finish()}>{tx('wizard.make')}</Button>}
       </>}>
       <ol aria-label={tx('wizard.stepsLabel')} className="mb-3 flex gap-2 text-xs">
-        {STEPS.map((s, i) => <li key={s.id} aria-current={s.id === step ? 'step' : undefined} className={cx('rounded-full px-2 py-0.5', s.id === step ? 'bg-accent text-white' : i < at ? 'bg-accent-soft' : 'bg-sunken text-ink-soft')}>{i + 1}. {tx(`wizard.steps.${s.id}`)}</li>)}
+        {STEPS.map((s, i) => <li key={s.id} aria-current={s.id === step ? 'step' : undefined} className={cx('rounded-full px-2 py-0.5', s.id === step ? 'bg-accent text-accent-ink' : i < at ? 'bg-accent-soft' : 'bg-sunken text-ink-soft')}>{i + 1}. {tx(`wizard.steps.${s.id}`)}</li>)}
       </ol>
       {dirty && <p className="mb-2 text-xs text-ink-soft">{tx('wizard.dirty')}</p>}
 

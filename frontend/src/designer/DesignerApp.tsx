@@ -135,7 +135,7 @@ export function DesignerApp() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-surface px-3">
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-white" aria-hidden="true"><FileText size={15} /></span>
+        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-accent-ink" aria-hidden="true"><FileText size={15} /></span>
         <span className="mr-2 text-sm font-semibold">{t('app.title')}</span>
         <div role="tablist" aria-label={t('app.openReports')} className="flex min-w-0 flex-1 items-end gap-1 self-stretch overflow-x-auto">
           {paths.map((p) => (

@@ -549,7 +549,7 @@ function Band({ el, label, group, layout, width, collapsed, onToggle, edit, ctx,
         <div role="separator" aria-orientation="horizontal" aria-label={tx('canvas.resize', { band: label })} aria-valuenow={Math.round(shownPt)}
           className="absolute inset-x-0 -bottom-1 z-20 h-2 cursor-ns-resize hover:bg-accent/30" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} />
       )}
-      {drag != null && <span className="absolute -bottom-5 right-0 rounded bg-ink px-1 text-xs text-white">{drag} pt</span>}
+      {drag != null && <span className="absolute -bottom-5 right-0 rounded bg-ink px-1 text-xs text-surface">{drag} pt</span>}
     </section>
   );
 }
