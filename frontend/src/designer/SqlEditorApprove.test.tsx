@@ -29,14 +29,16 @@ describe('approving connections from the SQL editor (CWBA-806)', () => {
   const until = async (ready: () => boolean) => { for (let i = 0; i < 100 && !ready(); i++) await settle(); expect(ready()).toBe(true); };
   const button = (name: string) => [...document.querySelectorAll('button')].find((e) => e.textContent?.trim() === name);
   const dialog = (name: string) => document.querySelector(`[role="dialog"][aria-label="${name}"]`);
-  const options = () => [...document.querySelectorAll<HTMLOptionElement>('select[aria-label="JNDI connection"] option')].map((o) => o.value);
+  // CWBA-1280: the server connections the author can choose (approved ones; administrators also see the others, marked)
+  const options = () => [...document.querySelectorAll<HTMLElement>('[role="listbox"][aria-label="Server connections"] [role="option"]')]
+    .filter((o) => o.getAttribute('aria-disabled') !== 'true').map((o) => o.querySelector('span span')?.textContent ?? '');
 
   const open = async () => {
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
     await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <SqlEditor doc={doc} sourceId="new" stored={[]} edit={() => true} onClose={() => {}} /></QueryClientProvider>));
-    await until(() => !!document.querySelector('select[aria-label="JNDI connection"]') && !document.body.textContent!.includes('Loading'));
+    await until(() => !document.body.textContent!.includes('Loading'));
     await settle();
   };
 
@@ -50,7 +52,7 @@ describe('approving connections from the SQL editor (CWBA-806)', () => {
 
   it('an administrator opens the approved data sources, approves one, and can choose it at once', async () => {
     await open();
-    expect(options()).toEqual(['']);
+    expect(options()).toEqual([]);
     const link = button('Approved data sources…');
     expect(link, 'the administrator gets the way to approve connections').toBeTruthy();
     await act(async () => link!.click());

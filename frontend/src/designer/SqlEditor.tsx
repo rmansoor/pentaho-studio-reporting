@@ -7,12 +7,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Button, Modal, cx, toast } from '@studio/common/components/ui';
 import { sourcesApi } from '@studio/common/lib/api';
-import { ApprovedSourceSelect, CantWriteQueries, QueryPanel, sqlParameter } from '@studio/common/report/QueryPanel';
+import { CantWriteQueries, QueryPanel, sqlParameter } from '@studio/common/report/QueryPanel';
 import { fieldsApi, type DataSource, type DesignerDocument, type QueryPreview, type SqlConnection } from './designerApi';
 import type { Op, Edited } from './ops';
 import { sourcesTexts as t } from '../i18n/sources';
 import { SourcesAdminDialog } from '../report/SourceDialog';
 import { SqlAssistant } from './SqlAssistant';
+import { ServerConnections, type SourcesWithTypes } from './ServerConnections';
 import { DRIVERS, MAX_TEXT, connectionReason, nameReason, newSqlSource, schemeOf, sqlEditOp } from './dataSources';
 
 const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm text-ink disabled:bg-sunken disabled:text-ink-soft';
@@ -33,13 +34,14 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
 }) {
   const r = doc.report;
   const access = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, enabled: !!sourceId, staleTime: 60_000 });
-  const approved = access.data?.approved.sql ?? [];
   const mayWrite = !!access.data?.author;
   const [src, setSrc] = useState<DataSource | null>(null);
   const [active, setActive] = useState<string>('');
   const [limit, setLimit] = useState('');
   const [timeout, setTimeoutText] = useState('');
   const [replacing, setReplacing] = useState(false);
+  // CWBA-1280: the custom (JDBC) connection is folded away unless the source has one
+  const [customOpen, setCustomOpen] = useState(false);
   // CWBA-806: with Quick reports the model picker (and its button) isn't shown, so administrators approve connections here
   const [approving, setApproving] = useState(false);
   const [result, setResult] = useState<QueryPreview | null>(null);
@@ -53,6 +55,7 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
     setLimit(r.queryLimit !== undefined && r.queryLimit > 0 ? String(r.queryLimit) : '');
     setTimeoutText(r.queryTimeout !== undefined && r.queryTimeout > 0 ? String(r.queryTimeout) : '');
     setReplacing(false);
+    setCustomOpen(s?.sql?.connection.kind === 'jdbc');
     setResult(null);
   }, [sourceId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!sourceId || !src?.sql) return null;
@@ -122,16 +125,22 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
           <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('sql.connection')}</h3>
           {c.kind === 'other' ? <p className="text-xs text-ink-soft">{t('sql.otherConnection', { name: c.class })}</p> : (
             <>
-              <div className="flex gap-3 text-sm">
-                <label className="flex items-center gap-1"><input type="radio" name="kind" checked={c.kind === 'jndi'} disabled={readOnly} onChange={() => setSrc({ ...src, sql: { ...sql, connection: { kind: 'jndi', name: approved[0]?.name ?? '' } } })} /> {t('sql.server')}</label>
-                <label className="flex items-center gap-1"><input type="radio" name="kind" checked={c.kind === 'jdbc'} disabled={readOnly} onChange={() => setSrc({ ...src, sql: { ...sql, connection: { kind: 'jdbc', url: '', driver: null, user: '' } } })} /> JDBC</label>
-              </div>
-              {c.kind === 'jndi' && (
-                <ApprovedSourceSelect label={t('sql.jndiConnection')} what="connections" value={c.name ?? ''} approved={approved} loading={access.isLoading} disabled={readOnly} onChange={(name) => setConn({ name })} />
-              )}
-              {c.kind === 'jndi' && access.data?.admin && (
+              {/* CWBA-1280: the server's connections first; a JDBC connection of the report's own is the advanced choice */}
+              <h4 className="text-sm font-medium text-ink">{t('sql.serverConnection')}</h4>
+              <ServerConnections info={access.data as SourcesWithTypes | undefined} loading={access.isLoading} disabled={readOnly}
+                value={c.kind === 'jndi' ? c.name ?? '' : ''}
+                onPick={(name) => setSrc({ ...src, sql: { ...sql, connection: { kind: 'jndi', name } } })} />
+              {access.data?.admin && (
                 <Button size="sm" variant="ghost" className="self-start" onClick={() => setApproving(true)}>{t('sql.approveConnections')}</Button>
               )}
+              <details className="mt-1 flex flex-col gap-2 rounded-md border border-line px-2 py-1" open={customOpen}
+                onToggle={(e) => setCustomOpen((e.target as HTMLDetailsElement).open)}>
+                <summary className="cursor-pointer text-sm text-ink-soft">{t('sql.customConnection')}</summary>
+                <p className="mt-1 text-xs text-ink-faint">{t('sql.customHint')}</p>
+                {c.kind !== 'jdbc' && (
+                  <Button size="sm" variant="ghost" className="mt-1 self-start" disabled={readOnly}
+                    onClick={() => setSrc({ ...src, sql: { ...sql, connection: { kind: 'jdbc', url: '', driver: null, user: '' } } })}>{t('sql.useCustom')}</Button>
+                )}
               {c.kind === 'jdbc' && (
                 <>
                   <label className="flex flex-col gap-1 text-xs text-ink-soft">{t('sql.url')}
@@ -160,6 +169,7 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
                   <p className="text-xs text-ink-faint">{t('sql.refusedOptions')}</p>
                 </>
               )}
+              </details>
             </>
           )}
           <h3 className="mt-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('common.queries')}

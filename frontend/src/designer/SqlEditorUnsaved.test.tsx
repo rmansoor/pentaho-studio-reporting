@@ -26,7 +26,9 @@ describe('running a query before saving (CWBA-1282)', () => {
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
   const until = async (ready: () => boolean) => { for (let i = 0; i < 100 && !ready(); i++) await settle(); expect(ready()).toBe(true); };
   const run = () => [...document.querySelectorAll('button')].find((e) => e.textContent?.includes('Run query'))!;
-  const radio = (label: string) => [...document.querySelectorAll<HTMLLabelElement>('label')].find((l) => l.textContent?.trim() === label)!.querySelector('input')!;
+  // CWBA-1280: the server connections are a list; the JDBC form is behind "Use a custom connection"
+  const row = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="listbox"][aria-label="Server connections"] [role="option"]')].find((r) => r.textContent?.startsWith(name));
+  const useCustom = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Use a custom connection')!;
 
   beforeEach(async () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -36,16 +38,13 @@ describe('running a query before saving (CWBA-1282)', () => {
     root = createRoot(host);
     await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <SqlEditor doc={doc} sourceId="new" stored={[]} edit={() => true} onClose={() => {}} /></QueryClientProvider>));
-    await until(() => !!document.querySelector('select[aria-label="JNDI connection"]') && !document.body.textContent!.includes('Loading'));
+    await until(() => !!row('SampleData') && !document.body.textContent!.includes('Loading'));
     await settle();
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
   it('a new source on an approved server connection runs at once, naming the connection', async () => {
-    const select = document.querySelector<HTMLSelectElement>('select[aria-label="JNDI connection"]')!;
-    if (select.value !== 'SampleData') {
-      await act(async () => { select.value = 'SampleData'; select.dispatchEvent(new Event('change', { bubbles: true })); });
-    }
+    await act(async () => row('SampleData')!.click());
     await until(() => !run().disabled);
     expect(document.body.textContent).not.toContain('Save the report to run');
     await act(async () => run().click());
@@ -54,7 +53,7 @@ describe('running a query before saving (CWBA-1282)', () => {
   });
 
   it('a JDBC connection still runs only once the report is saved', async () => {
-    await act(async () => radio('JDBC').click());
+    await act(async () => useCustom().click());
     await until(() => run().disabled);
     expect(document.body.textContent).toContain('Save the report to run the query on a new or changed JDBC connection.');
     expect(test).not.toHaveBeenCalled();
