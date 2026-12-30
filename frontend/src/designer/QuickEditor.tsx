@@ -17,7 +17,8 @@ const nothing = () => {};
 /** Quick's own editor on a .prpt (CWBA-383). What is changed here goes to the server, which changes the report. */
 /** @param limited the layout was edited by hand: no new places (fields, groups, charts, order), as the server allows */
 /** @param keptHeadings CWBA-518: saved headings that stay as they are until the author chooses */
-export default function QuickEditor({ changes, limited = false, keptHeadings = [] }: { changes: QuickChanges; limited?: boolean; keptHeadings?: KeptHeading[] }) {
+/** fresh: a new report not saved yet (CWBA-1276: its columns are all new to it). */
+export default function QuickEditor({ changes, limited = false, keptHeadings = [], fresh = false }: { changes: QuickChanges; limited?: boolean; keptHeadings?: KeptHeading[]; fresh?: boolean }) {
   const spec = changes.wanted;
   const model = useQuery({ queryKey: ['metaModel', spec.domain, spec.model], queryFn: () => metaApi.model(spec.domain, spec.model), enabled: !spec.source, staleTime: 600_000 });
   const set = useCallback((next: ReportSpec | ((s: ReportSpec) => ReportSpec)) => {
@@ -35,7 +36,7 @@ export default function QuickEditor({ changes, limited = false, keptHeadings = [
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <KeptHeadingsNotice spec={spec} kept={keptHeadings} model={model.data} set={set} />
-      <div className="min-h-0 flex-1"><Workspace embedded limited={limited} file={file} spec={spec} model={fields} initialMode="edit" address={NO_ADDRESS} /></div>
+      <div className="min-h-0 flex-1"><Workspace embedded limited={limited} fresh={fresh} file={file} spec={spec} model={fields} initialMode="edit" address={NO_ADDRESS} /></div>
     </div>
   );
 }
