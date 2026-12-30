@@ -40,7 +40,7 @@ class SourceRegistryStorageTest {
     admin0 = SourceRegistry.administrator;
     connections0 = SourceRegistry.connections;
     // the server's connections (CWBA-1295): approvals count only for connections that exist
-    SourceRegistry.connections = () -> java.util.Map.of( "SampleData", "id-sd", "Finance", "id-fin" );
+    SourceRegistry.connections = () -> java.util.Map.of( "SampleData", "id-sd", "Finance", "id-fin", "A", "id-a" );
     SourceRegistry.file = () -> dir.resolve( "studio-reporting-settings/sources.json" );
     SourceRegistry.legacy = () -> null;
     SourceRegistry.administrator = "admin"::equals;
