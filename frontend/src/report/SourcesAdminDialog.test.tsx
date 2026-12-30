@@ -68,4 +68,28 @@ describe('Approved data sources: someone else saved meanwhile (CWBA-1283)', () =
     await until(() => closed.mock.calls.length === 1);
     expect(save.mock.calls[1]).toEqual([expect.objectContaining({ sql: [{ name: 'Finance', label: 'Finance' }] }), '"v2"']);
   });
+
+  it('saves once more, without a notice, when the save named no version (428) and nobody changed the list (CWBA-1391)', async () => {
+    save.mockReset().mockImplementationOnce(async () => {
+      throw new SourcesChanged('Say which version', structuredClone(server.approved), '"v1"', 428, 'required');
+    }).mockImplementation(async (approved) => approved);
+    await act(async () => box('Hr')!.click());
+    await act(async () => saveButton().click());
+    await until(() => closed.mock.calls.length === 1);
+    expect(save.mock.calls[1]).toEqual([expect.objectContaining({ sql: [{ name: 'Sales', label: 'Sales' }, { name: 'Hr', label: 'Hr' }] }), '"v1"']);
+    expect(document.querySelector('[data-testid="sources-changed"]')).toBeNull();
+  });
+
+  it('shows the notice when a 428 comes with a list someone else changed (CWBA-1391)', async () => {
+    save.mockReset().mockImplementationOnce(async () => {
+      server = { ...server, approved: { sql: [{ name: 'Sales', label: 'Sales' }, { name: 'Finance', label: 'Finance' }], olap: [] }, version: '"v2"' };
+      throw new SourcesChanged('Say which version', server.approved, '"v2"', 428, 'required');
+    }).mockImplementation(async (approved) => approved);
+    await act(async () => box('Hr')!.click());
+    await act(async () => saveButton().click());
+    await until(() => !!document.querySelector('[data-testid="sources-changed"]'));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(closed).not.toHaveBeenCalled();
+    expect(ticked()).toEqual(['Sales', 'Hr', 'Finance']);
+  });
 });

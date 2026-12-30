@@ -26,7 +26,7 @@ import org.pentaho.studio.common.ApprovedSources;
 
 /**
  * CWBA-1283: two administrators can't overwrite each other's changes to the report data sources. A save names the
- * version it was made from (If-Match, the ETag of the list it read); a list changed meanwhile answers 409 with the
+ * version it was made from (If-Match, the ETag of the list it read; CWBA-1391: required, else 428); a list changed meanwhile answers 409 with the
  * current list and its version, and nothing is written.
  */
 class ConditionalSaveTest {
@@ -91,7 +91,7 @@ class ConditionalSaveTest {
 
   @Test
   void aSaveFromTheCurrentVersionIsWritten() throws Exception {
-    String v1 = tag( resource.attempt( SALES, null ) );
+    String v1 = tag( resource.attempt( SALES, "*" ) );
     SourcesResource.Saved r = resource.attempt( FINANCE, v1 );
     assertEquals( 200, r.status );
     assertEquals( "Finance", body( r ).path( "sql" ).get( 0 ).path( "name" ).asText() );
@@ -117,7 +117,7 @@ class ConditionalSaveTest {
 
   @Test
   void theVersionIsComparedExactly() {
-    String v1 = tag( resource.attempt( SALES, null ) );
+    String v1 = tag( resource.attempt( SALES, "*" ) );
     assertEquals( 409, resource.attempt( FINANCE, "W/" + v1 ).status, "a weak tag isn't the same version" );
     assertEquals( 409, resource.attempt( FINANCE, v1.replace( "\"", "" ) ).status, "nor an unquoted one" );
     assertEquals( 200, resource.attempt( FINANCE, " " + v1 + " " ).status );
@@ -125,20 +125,37 @@ class ConditionalSaveTest {
 
   @Test
   void aStarSavesWhateverTheListIs() {
-    resource.attempt( SALES, null );
+    resource.attempt( SALES, "*" );
     assertEquals( 200, resource.attempt( FINANCE, "*" ).status );
   }
 
   @Test
-  void aSaveWithoutIfMatchStillWorksForOlderClients() {
-    resource.attempt( SALES, null );
-    assertEquals( 200, resource.attempt( FINANCE, null ).status );
-    assertEquals( 200, resource.attempt( SALES, "" ).status );
+  void aSaveWithoutIfMatchIsRefusedWithTheCurrentListAndNothingIsWritten() throws Exception {
+    String v1 = tag( resource.attempt( SALES, "*" ) );
+    String before = Files.readString( dir.resolve( "sources.json" ) );
+    for ( String none : new String[] { null, "", "  " } ) {
+      SourcesResource.Saved r = resource.attempt( FINANCE, none );
+      assertEquals( 428, r.status, "CWBA-1391: If-Match is required" );
+      JsonNode b = body( r );
+      assertEquals( "required", b.path( "code" ).asText() );
+      assertEquals( SourcesResource.REQUIRED, b.path( "error" ).asText() );
+      assertEquals( "Sales", b.path( "approved" ).path( "sql" ).get( 0 ).path( "name" ).asText() );
+      assertEquals( List.of( "error", "code", "approved" ), iterable( b.fieldNames() ) );
+      assertEquals( v1, tag( r ), "the 428 names the current version, for the next save" );
+    }
+    assertEquals( before, Files.readString( dir.resolve( "sources.json" ) ) );
+    assertEquals( 200, resource.attempt( FINANCE, v1 ).status, "saved from the version it names" );
+  }
+
+  @Test
+  void aNonAdministratorIsRefusedBeforeTheVersionIsAskedFor() {
+    SourcesResource.admin = () -> false;
+    assertEquals( 403, resource.attempt( SALES, null ).status );
   }
 
   @Test
   void aChangeToTheJdbcPolicyAloneMakesAnOlderVersionStale() {
-    String v1 = tag( resource.attempt( SALES, null ) );
+    String v1 = tag( resource.attempt( SALES, "*" ) );
     // another administrator changes only the JDBC policy
     String withPolicy = "{\"sql\":[{\"name\":\"Sales\",\"label\":\"Sales\"}],\"olap\":[],\"jdbc\":{\"mode\":\"OFF\"}}";
     assertEquals( 200, resource.attempt( withPolicy, v1 ).status );

@@ -58,11 +58,6 @@ public class SourcesResource {
     }
   };
 
-  /** CWBA-1283: who is saving, for the log; replaceable in tests. */
-  static java.util.function.Supplier<String> user = () -> {
-    org.pentaho.platform.api.engine.IPentahoSession s = PentahoSessionHolder.getSession();
-    return s == null ? "an unknown user" : s.getName();
-  };
   /** Whether the caller may change the list, and the server's connection and catalog names; replaceable in tests. */
   static java.util.function.BooleanSupplier admin = Access::isAdmin;
   static java.util.function.Supplier<List<String>> connectionNames = SourcesResource::connections;
@@ -154,26 +149,23 @@ public class SourcesResource {
 
   /** The answer to a stale save: what the list is now, and its version, so the client can re-apply and save again. */
   static final String CHANGED = "Another administrator changed the report data sources. Reload and try again.";
+  /** CWBA-1391: the answer to a save that doesn't say which version it was made from. */
+  static final String REQUIRED = "Say which version of the report data sources this save is from (If-Match). Reload and try again.";
 
   /**
    * CWBA-1283: saves only when the list is still the one the client read (If-Match, a strong entity tag compared
    * exactly); otherwise 409 with the current list and its ETag, and nothing is written. "*" saves whatever the list
-   * is. A save without If-Match (an older Report Designer) is still accepted for one release, with a WARN
-   * (CWBA-1391 refuses it with 428).
+   * is. CWBA-1391: a save without If-Match is refused with 428, also with the current list and its ETag.
    */
   private Saved saveIfCurrent( JsonNode req, String ifMatch ) throws Exception {
     JsonNode current = registry.read();
     String tag = SourceRegistry.etag( current );
     String match = ifMatch == null ? null : ifMatch.trim();
     if ( match == null || match.isEmpty() ) {
-      LOG.warn( "Report data sources saved without If-Match by " + user.get()
-        + " (an older client); this will be refused after the next release (CWBA-1283)" );
-    } else if ( !"*".equals( match ) && !tag.equals( match ) ) {
-      Map<String, Object> out = new LinkedHashMap<>();
-      out.put( "error", CHANGED );
-      out.put( "code", "changed" );
-      out.put( "approved", current );
-      return new Saved( 409, out, CHANGED, tag );
+      return refused( 428, REQUIRED, "required", current, tag );
+    }
+    if ( !"*".equals( match ) && !tag.equals( match ) ) {
+      return refused( 409, CHANGED, "changed", current, tag );
     }
     // CWBA-298: a request without the JDBC policy (the approved-sources dialog) keeps the stored one
     if ( !req.has( "jdbc" ) && current.has( "jdbc" ) && req.isObject() ) {
@@ -195,6 +187,15 @@ public class SourcesResource {
     registry.write( list );
     JsonNode saved = registry.read();
     return new Saved( 200, saved, null, SourceRegistry.etag( saved ) );
+  }
+
+  /** A refused save: nothing written; the list as it is now and its version, so the client can save from it. */
+  private static Saved refused( int status, String error, String code, JsonNode current, String tag ) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put( "error", error );
+    out.put( "code", code );
+    out.put( "approved", current );
+    return new Saved( status, out, error, tag );
   }
 
   private static Response withTag( Response r, String tag ) {
