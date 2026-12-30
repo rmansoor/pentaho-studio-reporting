@@ -65,6 +65,9 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
   // a test runs on the saved connection: not one that is new or changed (or has a new password)
   const { password: newPassword, ...shown } = c;
   const connectionChanged = !storedSrc || JSON.stringify(storedSrc.sql?.connection) !== JSON.stringify(shown) || !!newPassword;
+  // CWBA-1282: a server connection runs before saving (the server checks it is approved); a JDBC one once saved
+  const unsavedServer = connectionChanged && c.kind === 'jndi' && !!c.name;
+  const saveFirst = connectionChanged && !unsavedServer;
   const setConn = (next: Partial<SqlConnection>) => setSrc({ ...src, sql: { ...sql, connection: { ...c, ...next } } });
   const setText = (q: string, t: string) => setSrc({ ...src, sql: { ...sql, texts: { ...sql.texts, [q]: t } } });
   const scripted = sql.globalScript ?? sql.scripts[active];
@@ -82,7 +85,8 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
     setTesting(true);
     setResult(null);
     try {
-      setResult(await fieldsApi.test({ path: doc.path, source: src.id, query: active, text: sql.texts[active] ?? '' }));
+      setResult(await fieldsApi.test({ path: doc.path, source: src.id, query: active, text: sql.texts[active] ?? '',
+        ...(unsavedServer ? { connection: { kind: 'jndi' as const, name: c.name ?? '' } } : {}) }));
     } catch (e) {
       setResult({ query: active, notes: [], error: (e as Error).message });
     } finally {
@@ -191,8 +195,8 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
               onUse={(text) => { setText(active, text); setResult(null); }} />
           )}
           <QueryPanel language="SQL" text={sql.texts[active] ?? ''} onChange={(t) => setText(active, t)} readOnly={readOnly} parameters={params.map((name) => ({ name, insert: sqlParameter(name) }))}
-            onRun={() => void test()} running={testing} canRun={mayWrite && !scripted && !connectionChanged && src.id.startsWith('d')} result={result}
-            runHint={!src.id.startsWith('d') || connectionChanged ? t('sql.saveToRun') : t('sql.runHint')} />
+            onRun={() => void test()} running={testing} canRun={mayWrite && !scripted && !saveFirst} result={result}
+            runHint={saveFirst ? t('sql.saveToRun') : t('sql.runHint')} />
         </section>
       </div>
       <SourcesAdminDialog open={approving} onClose={() => setApproving(false)} />

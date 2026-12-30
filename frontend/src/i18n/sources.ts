@@ -135,7 +135,7 @@ export const en = {
     refusedOptions: "The server refuses options that run code or read files (for example H2 INIT, PostgreSQL socketFactory, MySQL allowLoadLocalInfile) and drivers it doesn't know.",
     sourceScript: "The data source has a {language} script, which runs on the server: it is kept as it is, can't be changed on the web, and the designer doesn't run this query. Edit it in Report Designer.",
     queryScript: "This query has a {language} script, which runs on the server: it is kept as it is, can't be changed on the web, and the designer doesn't run this query. Edit it in Report Designer.",
-    saveToRun: 'Save the report to run the query on a new or changed connection.',
+    saveToRun: 'Save the report to run the query on a new or changed JDBC connection.',
     runHint: 'Runs this text on the saved connection with the parameters’ defaults (first 100 rows).',
     tooLong: 'A query is at most {max} characters',
     badLimit: 'The row limit is a whole number up to 1,000,000 (empty: none)',

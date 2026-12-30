@@ -456,4 +456,47 @@ class ReportCompilerTest {
     }
     assertEquals( -100f, sum, 0.01f );
   }
+  /** CWBA-1273: {@code n} currency columns on a portrait Letter page. */
+  private static JsonNode currencyReport( int n ) {
+    StringBuilder cols = new StringBuilder();
+    for ( int i = 0; i < n; i++ ) {
+      cols.append( i == 0 ? "" : "," ).append( "{\"id\":\"c" ).append( i ).append( "\",\"column\":\"MRR_" ).append( i )
+        .append( "\",\"caption\":\"MRR " ).append( i ).append( "\",\"dataType\":\"NUMERIC\",\"aggregation\":\"SUM\","
+          + "\"format\":{\"category\":\"currency\",\"decimals\":2}}" );
+    }
+    return Json.parse( "{\"kind\":\"report\",\"title\":\"MRR\",\"groups\":[],\"columns\":[" + cols
+      + "],\"options\":{\"template\":\"clean\",\"showGrandTotal\":true,"
+      + "\"page\":{\"size\":\"LETTER\",\"orientation\":\"portrait\"}}}" );
+  }
+
+  @Test
+  void sevenCurrencyColumnsFitAPortraitPage() {
+    assertFalse( ReportCompiler.tooWide( layout( currencyReport( 7 ) ) ) );
+  }
+
+  @Test
+  void fourteenCurrencyColumnsAreMarkedTooWideButStillCompile() {
+    MasterReport r = layout( currencyReport( 14 ) );
+    assertTrue( ReportCompiler.tooWide( r ) );
+  }
+
+  @Test
+  void formattedTotalsPrintWholeInAPortraitPdf() throws Exception {
+    for ( int n : new int[] { 7, 14 } ) {
+      MasterReport r = layout( currencyReport( n ) );
+      String[] names = new String[ n ];
+      Object[] row = new Object[ n ];
+      for ( int i = 0; i < n; i++ ) {
+        names[ i ] = "MRR_" + i;
+        row[ i ] = new java.math.BigDecimal( "1610145.20" );
+      }
+      r.setDataFactory( new org.pentaho.reporting.engine.classic.core.TableDataFactory( "default",
+        new javax.swing.table.DefaultTableModel( new Object[][] { row }, names ) ) );
+      r.setQuery( "default" );
+      java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+      ReportOutput.write( r, "pdf", out );
+      String text = pdfText( out.toByteArray() );
+      assertEquals( n, count( text, "$1,610,145.20" ), n + " columns: " + text );
+    }
+  }
 }

@@ -129,7 +129,7 @@ export const sources: Shape<typeof en> = {
     refusedOptions: '服务器会拒绝运行代码或读取文件的选项（例如 H2 INIT、PostgreSQL socketFactory、MySQL allowLoadLocalInfile）以及它不认识的驱动程序。',
     sourceScript: '此数据源有一个 {language} 脚本，在服务器上运行：它保持原样，无法在 Web 上更改，设计器也不运行此查询。请在 Report Designer 中编辑。',
     queryScript: '此查询有一个 {language} 脚本，在服务器上运行：它保持原样，无法在 Web 上更改，设计器也不运行此查询。请在 Report Designer 中编辑。',
-    saveToRun: '请先保存报表，才能在新建或已更改的连接上运行查询。',
+    saveToRun: '请先保存报表，才能在新建或已更改的 JDBC 连接上运行查询。',
     runHint: '使用参数默认值在已保存的连接上运行此文本（前 100 行）。',
     tooLong: '查询最多 {max} 个字符',
     badLimit: '行数上限是不超过 1,000,000 的整数（留空：无）',

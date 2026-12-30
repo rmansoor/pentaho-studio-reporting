@@ -404,7 +404,20 @@ public class ReportCompiler {
     file.path( "groups" ).forEach( groups::add );
     // Groups shown as a column (CWBA-97) lead the detail rows, header and summaries like ordinary columns.
     columns.addAll( 0, groupColumns( groups ) );
-    float[] widths = widths( columns, rowNumbers, rowNumberWidth( options.path( "rowLimit" ).asInt( 0 ) ) );
+    // CWBA-1273: no column narrower than its heading's longest word or a typical value in its format; a smaller
+    // font when that doesn't fit the page, and a mark for the editor when even that doesn't
+    com.crosswalkdata.studio.reporting.prd.ColumnFit.Result fit = com.crosswalkdata.studio.reporting.prd.ColumnFit.fit(
+      columns, weights( columns, rowNumbers, rowNumberWidth( options.path( "rowLimit" ).asInt( 0 ) ) ), rowNumbers,
+      (float) report.getPageDefinition().getWidth(), t.fontSize, t.headFontSize, t.padH, ReportCompiler::printFormat );
+    float[] widths = fit.widths();
+    t.fontSize = fit.fontSize();
+    t.headFontSize = fit.headFontSize();
+    if ( fit.tooWide() ) {
+      report.setAttribute( STUDIO_NAMESPACE, TOO_WIDE, Boolean.TRUE );
+      // the user's paper and orientation, repeated across as often as the columns need
+      report.setPageDefinition( new org.pentaho.reporting.engine.classic.core.SimplePageDefinition(
+        report.getPageDefinition().getPageFormat( 0 ), fit.pagesAcross(), 1 ) );
+    }
 
     if ( rowNumbers ) {
       ItemCountFunction n = new ItemCountFunction();
@@ -708,6 +721,21 @@ public class ReportCompiler {
   }
 
   static float[] widths( List<JsonNode> columns, boolean rowNumbers, float rowNumberPx ) {
+    float[] w = weights( columns, rowNumbers, rowNumberPx );
+    int n = w.length;
+    float sum = 0;
+    for ( float x : w ) {
+      sum += x;
+    }
+    for ( int k = 0; k < n; k++ ) {
+      // three decimals, as a .prpt keeps them: Excel and CSV make a column of every different edge (CWBA-384)
+      w[ k ] = -Math.round( w[ k ] * 100_000d / sum ) / 1000f;
+    }
+    return w;
+  }
+
+  /** The editor's pixel widths: unset columns weigh 120 px, the row-number column {@code rowNumberPx}. */
+  static float[] weights( List<JsonNode> columns, boolean rowNumbers, float rowNumberPx ) {
     int n = columns.size() + ( rowNumbers ? 1 : 0 );
     float[] w = new float[ n ];
     int i = 0;
@@ -718,15 +746,25 @@ public class ReportCompiler {
       int px = c.path( "width" ).asInt( 0 );
       w[ i++ ] = px > 0 ? px : 120;
     }
-    float sum = 0;
-    for ( float x : w ) {
-      sum += x;
-    }
-    for ( int k = 0; k < n; k++ ) {
-      // three decimals, as a .prpt keeps them: Excel and CSV make a column of every different edge (CWBA-384)
-      w[ k ] = -Math.round( w[ k ] * 100_000d / sum ) / 1000f;
-    }
     return w;
+  }
+
+  /** The report's mark that its columns don't fit the page even at the smallest font (CWBA-1273). */
+  public static final String STUDIO_NAMESPACE = "http://crosswalkdata.com/namespaces/studio-reporting";
+  public static final String TOO_WIDE = "columns-too-wide";
+
+  /** Whether the compiled report's columns are wider than its page. */
+  public static boolean tooWide( MasterReport report ) {
+    return Boolean.TRUE.equals( report.getAttribute( STUDIO_NAMESPACE, TOO_WIDE ) );
+  }
+
+  /** A column's number or date pattern as its cells print it; null = the engine's default. */
+  static String printFormat( JsonNode c ) {
+    String fmt = dataFormat( c.path( "format" ), Json.text( c, "dataType", "" ) );
+    if ( fmt == null && CalcColumns.isCalc( c ) ) {
+      fmt = calcFormat( c );
+    }
+    return fmt != null ? fmt : Json.text( c, "modelFormat", null );
   }
 
   /**

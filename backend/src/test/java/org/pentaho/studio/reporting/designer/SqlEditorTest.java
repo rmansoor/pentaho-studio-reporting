@@ -323,4 +323,56 @@ class SqlEditorTest {
       assertTrue( refusal( salesSummary, doc ).contains( "whole number" ), bad[ 0 ] + "=" + bad[ 1 ] );
     }
   }
+
+  /** The error of a test run that got as far as opening its connection (none is set up here). */
+  static boolean reachedTheConnection( ObjectNode out ) {
+    String e = out.path( "error" ).asText( "" );
+    return !e.contains( "Save the report first" ) && !e.contains( "isn't approved" ) && !e.contains( "SELECT" ) && !e.contains( "Write Report Queries" );
+  }
+
+  @Test
+  void aNewSourceRunsOnAnApprovedServerConnectionBeforeSaving() throws Exception {
+    MasterReport r = DocumentIO.parse( salesSummary );
+    int before = ReportData.sources( r.getDataFactory() ).size();
+    ObjectNode out = DesignerFields.test( r, "n1", "Query 9", "SELECT 1 FROM CUSTOMER_W_TER", null, "SampleData" );
+    assertTrue( reachedTheConnection( out ), out.toString() );
+    // nothing is saved: the stored report keeps its sources and has no new query
+    assertEquals( before, ReportData.sources( r.getDataFactory() ).size() );
+    assertFalse( ReportData.queryNames( r ).contains( "Query 9" ) );
+  }
+
+  @Test
+  void aChangedServerConnectionRunsOnTheOneShown() throws Exception {
+    MasterReport r = DocumentIO.parse( salesSummary );
+    ConnectionRules.approvedJndi = Set.of( "Other" )::contains; // the stored one (SampleData) isn't approved now
+    ObjectNode out = DesignerFields.test( r, "d0", "Query 1", "SELECT 1 FROM CUSTOMER_W_TER", null, "Other" );
+    assertTrue( reachedTheConnection( out ), out.toString() );
+    Object kept = ( (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory)
+      ReportData.sources( r.getDataFactory() ).get( 0 ) ).getConnectionProvider();
+    // the stored report keeps its own connection
+    assertFalse( kept instanceof JndiConnectionProvider && "Other".equals( ( (JndiConnectionProvider) kept ).getConnectionPath() ) );
+  }
+
+  @Test
+  void anUnsavedServerConnectionPassesEveryCheckOfASavedRun() throws Exception {
+    MasterReport r = DocumentIO.parse( salesSummary );
+    // approval is checked on the server, whatever the page shows
+    assertTrue( DesignerFields.test( r, "n1", "Query 9", "SELECT 1", null, "NotApproved" ).get( "error" ).asText().contains( "isn't approved" ) );
+    assertTrue( DesignerFields.test( r, "n1", "Query 9", "SELECT 1", null, " " ).get( "error" ).asText().contains( "isn't approved" ) );
+    // statements that write are refused (the shared SQL rules)
+    for ( String write : new String[] { "DELETE FROM CUSTOMER_W_TER", "UPDATE CUSTOMER_W_TER SET X = 1", "DROP TABLE CUSTOMER_W_TER",
+      "SELECT 1; DELETE FROM CUSTOMER_W_TER" } ) {
+      String e = DesignerFields.test( r, "n1", "Query 9", write, null, "SampleData" ).path( "error" ).asText( "" );
+      // refused by the rules, before any connection is opened
+      assertFalse( e.isEmpty() || e.contains( "couldn't be run" ), write + ": " + e );
+    }
+    // the permission
+    ConnectionRules.mayWriteQueries = () -> false;
+    assertThrows( SecurityException.class, () -> DesignerFields.test( r, "n1", "Query 9", "SELECT 1", null, "SampleData" ) );
+    ConnectionRules.mayWriteQueries = () -> true;
+    // a name another source answers
+    assertTrue( DesignerFields.test( r, "n1", "Query 1", "SELECT 1", null, "SampleData" ).get( "error" ).asText().contains( "rename one" ) );
+    // without a server connection, an unsaved source still saves first
+    assertTrue( DesignerFields.test( r, "n1", "Query 9", "SELECT 1", null, null ).get( "error" ).asText().contains( "Save the report first" ) );
+  }
 }
