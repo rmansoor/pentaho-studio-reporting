@@ -58,7 +58,11 @@ test('the SQL source: pick a server connection with its type, run a query; custo
   expect(tests).toHaveLength(1);
   expect(tests[0]).toMatchObject({ source: 'd0', query: 'Main', text: 'SELECT * FROM ORDERS' });
 
+  // another server connection runs before saving (CWBA-1282), named in the request; the server checks it again
   await list.getByRole('option', { name: /Warehouse/ }).click();
   await expect(list.getByRole('option', { name: /Warehouse/ })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: 'Run query' }).click();
+  await expect.poll(() => tests.length).toBe(2);
+  expect(tests[1]).toMatchObject({ source: 'd0', connection: { kind: 'jndi', name: 'Warehouse' } });
   await page.screenshot({ path: 'test-results/cwba-1280-after.png' });
 });
