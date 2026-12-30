@@ -42,6 +42,27 @@ public class SourcesResource {
   private static final Log LOG = LogFactory.getLog( SourcesResource.class );
   private final SourceRegistry registry = new SourceRegistry();
 
+  /**
+   * CWBA-1279: whether the CDA plugin is installed, so the Add data source menu offers a CDA source only then; the
+   * server's registered plugins (the plugin's id is cda); replaceable in tests.
+   */
+  static java.util.function.BooleanSupplier cdaInstalled = () -> {
+    try {
+      org.pentaho.platform.api.engine.IPluginManager pm = PentahoSystem.get( org.pentaho.platform.api.engine.IPluginManager.class );
+      return pm != null && pm.getRegisteredPlugins() != null && pm.getRegisteredPlugins().contains( "cda" );
+    } catch ( RuntimeException | LinkageError e ) {
+      LOG.debug( "couldn't list the server's plugins", e );
+      return false;
+    }
+  };
+
+  /** The flags for the Add data source menu that don't depend on the caller (CWBA-1279). */
+  static Map<String, Object> plugins() {
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put( "cda", cdaInstalled.getAsBoolean() );
+    return out;
+  }
+
   @GET
   @Produces( MediaType.APPLICATION_JSON )
   public Response list() {
@@ -55,6 +76,7 @@ public class SourcesResource {
       out.put( "author", Access.canWriteQueries() );
       // RD-13.4: administrators add scriptable sources only while scripting is allowed on the server
       out.put( "scripting", admin && org.pentaho.studio.reporting.designer.ScriptSources.allowed() );
+      out.putAll( plugins() );
       if ( admin && SourceRegistry.ignoredLegacy() != null ) {
         out.put( "notice", SourceRegistry.ignoredLegacy() );
       }
