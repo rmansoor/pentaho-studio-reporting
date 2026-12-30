@@ -12,6 +12,7 @@ import org.pentaho.platform.engine.security.authorization.core.AbstractAuthoriza
  * everything that connection's database account can see.
  */
 public class WriteQueriesAction extends AbstractAuthorizationAction {
+  // Keeps its org.pentaho name after the package move (CWBA-1140): roles store this name, so a new one would drop the permission.
   public static final String NAME = "org.pentaho.studio.reporting.writeQueries";
 
   @Override
