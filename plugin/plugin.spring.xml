@@ -36,38 +36,38 @@
 
   <!-- REST API: /pentaho/plugin/studio-reporting/api/* -->
   <bean id="api" class="org.pentaho.platform.web.servlet.JAXRSPluginServlet"/>
-  <bean class="org.pentaho.studio.reporting.meta.MetadataResource"/>
-  <bean class="org.pentaho.studio.reporting.prd.ReportRenderResource"/>
-  <bean class="org.pentaho.studio.reporting.prd.FormulaResource"/>
-  <bean class="org.pentaho.studio.reporting.sources.SourcesResource"/>
-  <bean class="org.pentaho.studio.reporting.pir.PirImportResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.meta.MetadataResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.prd.ReportRenderResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.prd.FormulaResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.sources.SourcesResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.pir.PirImportResource"/>
   <!-- Web Report Designer metadata (RD-0.3, CWBA-225) -->
-  <bean class="org.pentaho.studio.reporting.designer.DesignerMetadataResource"/>
-  <bean class="org.pentaho.studio.reporting.SystemResource"/>
-  <bean class="org.pentaho.studio.reporting.FileResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.designer.DesignerMetadataResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.SystemResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.FileResource"/>
   <!-- Web Report Designer layout (RD-1.1, CWBA-230) -->
-  <bean class="org.pentaho.studio.reporting.designer.layout.DesignerLayoutResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.designer.layout.DesignerLayoutResource"/>
   <!-- Web Report Designer fields (RD-1.9, CWBA-238) -->
-  <bean class="org.pentaho.studio.reporting.designer.DesignerFieldsResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.designer.DesignerFieldsResource"/>
   <!-- Web Report Designer formula editor (RD-2.2, CWBA-240) -->
-  <bean class="org.pentaho.studio.reporting.designer.DesignerFormulaResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.designer.DesignerFormulaResource"/>
   <!-- Web Report Designer format editor (RD-2.4, CWBA-242) -->
-  <bean class="org.pentaho.studio.reporting.designer.DesignerFormatResource"/>
-  <bean class="org.pentaho.studio.reporting.designer.QuickResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.designer.DesignerFormatResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.designer.QuickResource"/>
   <!-- CWBA-1007: the report assistant (drafts a report from a description; off until an administrator turns it on) -->
-  <bean class="org.pentaho.studio.reporting.assistant.ReportAssistantResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.assistant.ReportAssistantResource"/>
   <!-- Web Report Designer preview of the unsaved document (RD-7.1, CWBA-259) -->
-  <bean class="org.pentaho.studio.reporting.designer.DesignerPreviewResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.designer.DesignerPreviewResource"/>
   <!-- RD-7.2: exports of the unsaved document -->
-  <bean class="org.pentaho.studio.reporting.designer.DesignerExportResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.designer.DesignerExportResource"/>
   <!-- Web Report Designer (RD-0, CWBA-209): .prpt documents as JSON -->
-  <bean class="org.pentaho.studio.reporting.designer.DesignerResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.designer.DesignerResource"/>
   <!-- A Quick report (.xtable) converted for the web Report Designer (RD-7.4, CWBA-262) -->
-  <bean class="org.pentaho.studio.reporting.designer.QuickReportResource"/>
+  <bean class="com.crosswalkdata.studio.reporting.designer.QuickReportResource"/>
 
   <!-- The "Write Report Queries" permission (CWBA-104 review): who may write SQL/MDX on approved sources.
        Administrators assign it to roles in Administration > Users & Roles. -->
-  <bean class="org.pentaho.studio.reporting.sources.WriteQueriesAction">
+  <bean class="com.crosswalkdata.studio.reporting.sources.WriteQueriesAction">
     <pen:publish as-type="INTERFACES">
       <pen:attributes>
         <pen:attr key="priority" value="70"/>
@@ -76,18 +76,18 @@
   </bean>
 
   <!-- Scheduler / Run in background: the scheduler looks up "<extension>.backgroundExecution" -->
-  <bean id="xtable.backgroundExecution" class="org.pentaho.studio.reporting.ReportBackgroundAction" scope="prototype"/>
+  <bean id="xtable.backgroundExecution" class="com.crosswalkdata.studio.reporting.ReportBackgroundAction" scope="prototype"/>
   <!-- CWBA-1017: the reporting plugin's .prpt schedules ask this bean, by this name and only in this plugin, for a summary line -->
-  <bean id="studio-reporting.scheduledSummary" class="org.pentaho.studio.reporting.assistant.PrptSummary"/>
+  <bean id="studio-reporting.scheduledSummary" class="com.crosswalkdata.studio.reporting.assistant.PrptSummary"/>
 
   <!-- Cross-plugin table contract (studio-common PluginTables): dashboards run reports through this. -->
-  <bean id="xtable.tableData" class="org.pentaho.studio.reporting.ReportTableProvider" scope="singleton"/>
+  <bean id="xtable.tableData" class="com.crosswalkdata.studio.reporting.ReportTableProvider" scope="singleton"/>
   <!-- Cross-plugin query contract (CWBA-140): one meta/query request as the endpoint runs it; studio-dashboards batches with it -->
-  <bean id="xtable.query" class="org.pentaho.studio.reporting.meta.MetaQueryProvider" scope="singleton"/>
+  <bean id="xtable.query" class="com.crosswalkdata.studio.reporting.meta.MetaQueryProvider" scope="singleton"/>
   <!-- CWBA-804: studio-dashboards' metrics on report models: their formulas checked and worked out (pure functions only) -->
-  <bean id="xtable.formula.query" class="org.pentaho.studio.reporting.prd.MetricFormulaProvider" scope="singleton"/>
+  <bean id="xtable.formula.query" class="com.crosswalkdata.studio.reporting.prd.MetricFormulaProvider" scope="singleton"/>
   <!-- CWBA-706: a .prpt's Quick settings, for studio-dashboards' server-side report widgets (read access) -->
-  <bean id="prpt.query" class="org.pentaho.studio.reporting.designer.QuickTableProvider" scope="singleton"/>
+  <bean id="prpt.query" class="com.crosswalkdata.studio.reporting.designer.QuickTableProvider" scope="singleton"/>
 
   <!-- Make .xtable importable / exportable through the repository -->
   <bean class="org.pentaho.platform.engine.core.solution.ContentInfo">
