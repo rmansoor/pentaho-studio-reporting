@@ -25,8 +25,11 @@ export const KIND_LABEL: Record<InspectionKind, string> = Object.definePropertie
   Object.fromEntries((['field', 'formula', 'overlap', 'deprecated', 'resource'] as const).map((k) => [k, { enumerable: true, get: () => tx(`checks.kind.${k}`) }])));
 
 const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
-/** The sub-report's own parts (content.xml…) are written by the engine, not chosen by the author. */
-const STRUCTURE = new Set([`${CORE}|source`]);
+/**
+ * Where the engine notes the file a report (or sub-report) was read from (content.xml…): written by the engine, not
+ * chosen by the author, and not a file of the bundle's list (CWBA-1275: a new blank report showed content.xml missing).
+ */
+const STRUCTURE = new Set([`${CORE}|source`, `${CORE}|content-base`]);
 /** Element types that hold a report of their own; their contents are inspected in their own tab. */
 const OWN_REPORT = new Set(['sub-report', 'toc', 'index']);
 
