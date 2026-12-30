@@ -67,6 +67,9 @@ public class ReportRenderResource {
   }
   private static final Log LOG = LogFactory.getLog( ReportRenderResource.class );
   static final List<String> FORMATS = ReportOutput.FORMATS;
+  /** Set when the columns don't fit the page even at the smallest font (CWBA-1273). */
+  static final String TOO_WIDE_HEADER = "X-Studio-Too-Wide";
+  static final List<String> PAGED = List.of( "pdf", "rtf", "html" );
 
   @POST
   @Path( "/render/{format}" )
@@ -103,6 +106,10 @@ public class ReportRenderResource {
         ReportOutput.write( report, format, buf );
       }
       Response r = ExportSupport.download( buf.toByteArray(), title, format, MIME.get( format ), "html".equals( format ) );
+      if ( PAGED.contains( format ) && ReportCompiler.tooWide( report ) ) {
+        // CWBA-1273: exported anyway; the editor suggests landscape or fewer columns
+        r = Response.fromResponse( r ).header( TOO_WIDE_HEADER, "1" ).build();
+      }
       return pages == null ? r : Response.fromResponse( r ).header( "X-Page-Count", pages )
         .header( "Access-Control-Expose-Headers", "X-Page-Count" ).build();
     } catch ( Json.BadRequest e ) {

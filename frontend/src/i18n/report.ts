@@ -231,6 +231,7 @@ export const en = {
   render: {
     failed: 'Rendering failed ({status})',
     popups: 'Allow pop-ups to open the report',
+    tooWide: 'The columns are wider than the page, so some values run past their cells. Try landscape or fewer columns.',
   },
   address: {
     ignored: 'Ignored from the address: {parts}.',

@@ -388,7 +388,9 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
   /** The report as shown (unsaved edits, current prompt values), for the engine: exports and print layout. */
   const run = useMemo(() => withExec({ ...spec, filters: [...spec.filters.map((f) => (validPromptValues[f.id] ? { ...f, values: validPromptValues[f.id] } : f)), ...fromUrl.extraFilters] }), [spec, validPromptValues, withExec, fromUrl]);
   const exportAs = (format: RenderFormat) => {
-    exportReport(format, run, promptValues, safeName(spec.title)).catch((e) => toast((e as Error).message, 'error'));
+    exportReport(format, run, promptValues, safeName(spec.title))
+      .then((r) => { if (r.tooWide) toast(t('render.tooWide')); })
+      .catch((e) => toast((e as Error).message, 'error'));
   };
 
   const sel = spec.columns.find((c) => c.id === selected) ?? null;
