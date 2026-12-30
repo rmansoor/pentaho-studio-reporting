@@ -16,7 +16,6 @@ export const sources: Shape<typeof en> = {
     script: 'script',
     renameHint: 'Cambie el nombre de las consultas o elimínelas en el panel de orígenes de datos.',
     queryLabel: 'Consulta {name}',
-    saveToRunNew: 'Guarde el informe para ejecutar la consulta en un origen de datos nuevo.',
     named: '{name}: {problem}',
   },
   panel: {
@@ -185,7 +184,7 @@ export const sources: Shape<typeof en> = {
     denormalized: 'Desnormalizado (filas planas)',
     legacy: 'Por bandas (antiguo)',
     script: 'Esta consulta tiene un script {language} que se ejecuta en el servidor; el diseñador no la ejecuta.',
-    runHint: 'Ejecuta este MDX en el catálogo guardado con los valores predeterminados de los parámetros (primeras 100 filas).',
+    runHint: 'Ejecuta este MDX en el catálogo elegido con los valores predeterminados de los parámetros (primeras 100 filas).',
     chooseApproved: 'Elija un catálogo aprobado',
   },
   cda: {

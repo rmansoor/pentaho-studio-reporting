@@ -120,7 +120,9 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
     setTesting(true);
     setResult(null);
     try {
-      setResult(await fieldsApi.test({ path: doc.path, source: src.id, query: active, text: m.texts[active] ?? '', ...(q ? { builder: q } : {}) }));
+      // CWBA-1346: a source not saved yet goes with the request; the server builds it as Apply would and checks it
+      setResult(await fieldsApi.test({ path: doc.path, source: src.id, query: active, text: m.texts[active] ?? '', ...(q ? { builder: q } : {}),
+        ...(src.id.startsWith('d') ? {} : { newSource: src }) }));
     } catch (e) {
       setResult({ query: active, notes: [], error: (e as Error).message });
     } finally {
@@ -265,8 +267,8 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
                 value={m.texts[active] ?? ''} onChange={(e) => setText(e.target.value)} />
             </>
           )}
-          <QueryRun onRun={() => void test()} running={testing} canRun={mayWrite && !scripted && src.id.startsWith('d')}
-            hint={src.id.startsWith('d') ? t('mql.runHint') : t('common.saveToRunNew')} />
+          <QueryRun onRun={() => void test()} running={testing} canRun={mayWrite && !scripted}
+            hint={t('mql.runHint')} />
           <QueryRows result={result} />
           {result?.mql && <details className="text-xs"><summary className="cursor-pointer text-ink-soft">{t('mql.built')}</summary><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-sunken p-2 text-xs">{result.mql}</pre></details>}
         </section>

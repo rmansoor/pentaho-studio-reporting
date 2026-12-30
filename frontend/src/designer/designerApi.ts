@@ -582,7 +582,7 @@ export const fieldsApi = {
     return sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}${query ? `&query=${encodeURIComponent(query)}` : ''}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal);
   },
   /** RD-3.2: a query being written, run on its saved SQL source's connection. */
-  test: (req: { path: string; source: string; query: string; text: string; builder?: MqlQuery; connection?: { kind: 'jndi'; name: string } }, signal?: AbortSignal) =>
+  test: (req: { path: string; source: string; query: string; text: string; builder?: MqlQuery; connection?: { kind: 'jndi'; name: string }; newSource?: DataSource }, signal?: AbortSignal) =>
     sendJson<QueryPreview & { mql?: string }>('POST', `${DESIGNER_API}/fields/test`, { ...req, ...openQuick(req.path) }, signal),
   preview: (path: string, query: string, signal?: AbortSignal, report?: string) => {
     const quick = openQuick(path);

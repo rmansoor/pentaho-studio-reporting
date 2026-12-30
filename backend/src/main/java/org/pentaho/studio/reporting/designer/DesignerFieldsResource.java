@@ -120,11 +120,13 @@ public class DesignerFieldsResource {
     // CWBA-1282: only a server connection's name; a custom JDBC connection runs once saved
     com.fasterxml.jackson.databind.JsonNode conn = req.path( "connection" );
     testJndi.set( "jndi".equals( conn.path( "kind" ).asText( "" ) ) && conn.path( "name" ).isTextual() ? conn.get( "name" ).asText() : null );
+    testNewSource.set( req.path( "newSource" ).isObject() ? req.get( "newSource" ) : null );
     try {
       return run( req.path( "path" ).asText( null ), query, true, req.get( "source" ).asText(), req.path( "text" ).asText( "" ), null, req );
     } finally {
       testBuilder.remove();
       testJndi.remove();
+      testNewSource.remove();
     }
   }
 
@@ -212,6 +214,9 @@ public class DesignerFieldsResource {
   /** CWBA-1282: the server connection named in the test request (kind jndi only), for the run on this thread. */
   private static final ThreadLocal<String> testJndi = new ThreadLocal<>();
 
+  /** CWBA-1346: a Metadata or MDX data source not saved yet, as the document has it, for the run on this thread. */
+  private static final ThreadLocal<com.fasterxml.jackson.databind.JsonNode> testNewSource = new ThreadLocal<>();
+
   /** {@code subReport}: RD-6.1, a sub-report's document id; its own fields (and queries) instead of the report's. {@code req}: the request when it
    * has a body, for the Quick settings in it. */
   private Response run( String path, String query, boolean preview, String testSource, String testText, String subReport, com.fasterxml.jackson.databind.JsonNode req ) {
@@ -261,7 +266,7 @@ public class DesignerFieldsResource {
         }
         ObjectNode out;
         try {
-          out = testText != null ? DesignerFields.test( report, testSource, query, testText, testBuilder.get(), testJndi.get() )
+          out = testText != null ? DesignerFields.test( report, testSource, query, testText, testBuilder.get(), testJndi.get(), testNewSource.get() )
             : preview ? DesignerFields.preview( report, query, DesignerFields.PREVIEW_ROWS )
             : DesignerFields.fields( report, DesignerFields.TIMEOUT_SECONDS * 1000L, query );
         } catch ( SecurityException denied ) {
