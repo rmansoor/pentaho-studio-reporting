@@ -53,6 +53,16 @@ describe('Studio Reporting texts (CWBA-54)', () => {
     }
   }
 
+  it('never shows a story id to people (CWBA-1277)', () => {
+    for (const [area, t] of Object.entries(AREAS)) {
+      for (const c of [t.en, ...LANGUAGES.map((l) => t.others[l] as Catalog | undefined)]) {
+        if (!c) continue;
+        const shown = leaves(c).filter((v) => /\b(RD|CWBA|CWDI)-\d+/.test(v));
+        expect([area, shown]).toEqual([area, []]);
+      }
+    }
+  });
+
   it('has one file per area and language, each marked as a machine translation not yet reviewed', () => {
     const expected = LANGUAGES.flatMap((l) => Object.keys(AREAS).map((a) => `./${l}/${a}.ts`)).sort();
     expect(Object.keys(FILES).sort()).toEqual(expected);
