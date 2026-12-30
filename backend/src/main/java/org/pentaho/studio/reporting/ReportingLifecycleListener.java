@@ -25,6 +25,7 @@ public class ReportingLifecycleListener implements IPluginLifecycleListener {
   public void loaded() throws PluginLifecycleException {
     // Never block server start; GET /system/status re-attempts on demand.
     LOG.warn( "Studio Reporting: " + EXTENSIONS.ensureRegistered() );
+    com.crosswalkdata.studio.reporting.EngineDefaults.ensure(); // CWBA-1331
   }
 
   @Override
