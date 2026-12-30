@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { reportExec } from '@studio/common/report/reportModel';
 import type { ReportSpec } from '@studio/common/lib/types';
-import cases from '../../../backend/src/test/resources/org/pentaho/studio/reporting/designer/quick-exec.json';
+import cases from '../../../backend/src/test/resources/com/crosswalkdata/studio/reporting/designer/quick-exec.json';
 
 /**
  * CWBA-706: the server works out a .prpt's exec (QuickExec.java) as reportExec does here, since a .prpt keeps no

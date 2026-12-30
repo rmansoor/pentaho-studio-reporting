@@ -13,10 +13,10 @@ import org.junit.jupiter.api.Test;
 import org.pentaho.reporting.engine.classic.core.ClassicEngineBoot;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.reporting.engine.classic.core.SubReport;
-import org.pentaho.studio.reporting.designer.DocumentIO;
-import org.pentaho.studio.reporting.designer.DocumentReader;
-import org.pentaho.studio.reporting.designer.SubReports;
-import org.pentaho.studio.reporting.designer.layout.DesignLayout;
+import com.crosswalkdata.studio.reporting.designer.DocumentIO;
+import com.crosswalkdata.studio.reporting.designer.DocumentReader;
+import com.crosswalkdata.studio.reporting.designer.SubReports;
+import com.crosswalkdata.studio.reporting.designer.layout.DesignLayout;
 
 import java.io.File;
 import java.io.IOException;
@@ -52,7 +52,7 @@ class DesignerLayoutGoldenTest {
   static final String[][] ROOTS = {
     { "src/test/resources/prd-corpus", "prd-corpus" },
     { "src/test/resources/crosstabs", "crosstabs" },
-    { "src/main/resources/org/pentaho/studio/reporting/designer/templates", "templates" },
+    { "src/main/resources/com/crosswalkdata/studio/reporting/designer/templates", "templates" },
     { "../samples", "samples" },
     { "../docs/examples", "docs-examples" },
   };

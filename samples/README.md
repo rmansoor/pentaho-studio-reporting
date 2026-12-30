@@ -25,7 +25,7 @@ models, with no connection details of their own.
 
 ## What the test checks
 
-`backend/src/test/java/org/pentaho/studio/reporting/designer/SampleReportsTest.java` opens each file the way the
+`backend/src/test/java/com/crosswalkdata/studio/reporting/designer/SampleReportsTest.java` opens each file the way the
 desktop Report Designer does (a default resource manager, reading the file by name), without a database, and checks:
 
 - the report's query is one of its Metadata source's queries, on that dataset's model;

@@ -37,8 +37,8 @@ import org.pentaho.reporting.engine.classic.core.style.TextWrap;
 import org.pentaho.reporting.engine.classic.core.util.InstanceID;
 import org.pentaho.reporting.engine.classic.core.util.geom.StrictGeomUtility;
 import org.pentaho.reporting.libraries.base.config.ModifiableConfiguration;
-import org.pentaho.studio.reporting.designer.DocumentIO;
-import org.pentaho.studio.reporting.designer.layout.DesignLayout;
+import com.crosswalkdata.studio.reporting.designer.DocumentIO;
+import com.crosswalkdata.studio.reporting.designer.layout.DesignLayout;
 
 import javax.swing.table.TableModel;
 import java.io.File;
