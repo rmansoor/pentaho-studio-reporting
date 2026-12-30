@@ -116,7 +116,7 @@ export const sources: Shape<typeof en> = {
     refusedOptions: 'El servidor rechaza las opciones que ejecutan código o leen archivos (por ejemplo H2 INIT, PostgreSQL socketFactory, MySQL allowLoadLocalInfile) y los controladores que no conoce.',
     sourceScript: 'El origen de datos tiene un script {language} que se ejecuta en el servidor: se conserva tal cual, no se puede cambiar en la web y el diseñador no ejecuta esta consulta. Edítelo en Report Designer.',
     queryScript: 'Esta consulta tiene un script {language} que se ejecuta en el servidor: se conserva tal cual, no se puede cambiar en la web y el diseñador no ejecuta esta consulta. Edítelo en Report Designer.',
-    saveToRun: 'Guarde el informe para ejecutar la consulta en una conexión nueva o modificada.',
+    saveToRun: 'Guarde el informe para ejecutar la consulta en una conexión JDBC nueva o modificada.',
     runHint: 'Ejecuta este texto en la conexión guardada con los valores predeterminados de los parámetros (primeras 100 filas).',
     tooLong: 'Una consulta tiene como máximo {max} caracteres',
     badLimit: 'El límite de filas es un número entero de hasta 1.000.000 (vacío: ninguno)',
