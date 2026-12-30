@@ -38,11 +38,11 @@ class SourceRegistryConnectionIdTest {
     file0 = SourceRegistry.file;
     legacy0 = SourceRegistry.legacy;
     admin0 = SourceRegistry.administrator;
-    connections0 = SourceRegistry.connections;
+    connections0 = org.pentaho.studio.common.ApprovedSources.connections;
     SourceRegistry.file = () -> dir.resolve( "studio-reporting-settings/sources.json" );
     SourceRegistry.legacy = () -> null;
     SourceRegistry.administrator = "admin"::equals;
-    SourceRegistry.connections = () -> now;
+    org.pentaho.studio.common.ApprovedSources.connections = () -> now;
     SourceRegistry.ignoredLegacy = null;
   }
 
@@ -51,7 +51,7 @@ class SourceRegistryConnectionIdTest {
     SourceRegistry.file = file0;
     SourceRegistry.legacy = legacy0;
     SourceRegistry.administrator = admin0;
-    SourceRegistry.connections = connections0;
+    org.pentaho.studio.common.ApprovedSources.connections = connections0;
   }
 
   private static JsonNode list( String sql ) {
@@ -155,7 +155,7 @@ class SourceRegistryConnectionIdTest {
     now.put( "Sales", "id-1" );
     SourceRegistry r = new SourceRegistry();
     r.write( list( "[{\"name\":\"Sales\"}]" ) );
-    SourceRegistry.connections = () -> null; // the server's connection service isn't there
+    org.pentaho.studio.common.ApprovedSources.connections = () -> null; // the server's connection service isn't there
     assertFalse( r.approved( "sql", "Sales" ) );
     // and nothing is dropped from the file because of it
     assertTrue( stored().contains( "Sales" ) );
