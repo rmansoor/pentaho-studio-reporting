@@ -12,5 +12,10 @@
  * {@link com.crosswalkdata.studio.reporting.designer.layout.DesignerReportProcessor} and read the page from the
  * output processor. Banded sub-reports appear as placeholder boxes at least 10 points high, and fields keep their
  * design text on one line.
+ * <p>
+ * The service: {@link com.crosswalkdata.studio.reporting.designer.layout.DesignLayout} lays a report out in design
+ * mode and answers each band's and element's box keyed by the designer document's ids;
+ * {@link com.crosswalkdata.studio.reporting.designer.layout.DesignerLayoutResource} serves it over REST and
+ * {@link com.crosswalkdata.studio.reporting.designer.layout.ReportCache} keeps parsed reports between requests.
  */
 package com.crosswalkdata.studio.reporting.designer.layout;

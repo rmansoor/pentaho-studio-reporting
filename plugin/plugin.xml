@@ -12,7 +12,7 @@
        without the Reporting runtime plugin does not load this one. Servers older than CWBA-988 ignore the element. -->
   <requires-plugin id="reporting"/>
 
-  <lifecycle-listener class="org.pentaho.studio.reporting.ReportingLifecycleListener"/>
+  <lifecycle-listener class="com.crosswalkdata.studio.reporting.ReportingLifecycleListener"/>
 
   <static-paths>
     <static-path url="/studio-reporting/resources" localFolder="resources"/>

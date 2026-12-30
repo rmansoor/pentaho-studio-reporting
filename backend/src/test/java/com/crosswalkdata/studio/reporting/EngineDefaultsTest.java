@@ -21,7 +21,7 @@ import org.pentaho.reporting.engine.classic.core.wizard.MetaSelectorRule;
 import org.pentaho.reporting.libraries.resourceloader.DefaultResourceManagerBackend;
 import org.pentaho.reporting.libraries.resourceloader.ResourceManager;
 import org.pentaho.reporting.libraries.resourceloader.loader.raw.RawResourceLoader;
-import org.pentaho.studio.reporting.designer.DocumentIO;
+import com.crosswalkdata.studio.reporting.designer.DocumentIO;
 
 /** CWBA-1331: a designer report that runs first no longer leaves the server without the engine's data-schema rules. */
 class EngineDefaultsTest {
