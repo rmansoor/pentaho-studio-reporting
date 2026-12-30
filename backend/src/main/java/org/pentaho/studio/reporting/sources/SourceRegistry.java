@@ -11,6 +11,7 @@ import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
 import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.engine.security.SecurityHelper;
+import org.pentaho.studio.common.ApprovedSources;
 import org.pentaho.studio.util.Json;
 
 import java.io.InputStream;
@@ -41,11 +42,6 @@ public class SourceRegistry {
   static java.util.function.Supplier<java.nio.file.Path> file = org.pentaho.studio.common.ApprovedSources::file;
   /** The repository copy kept before RD-3.6, as {json, last author}, or null; replaceable in tests. */
   static java.util.function.Supplier<String[]> legacy = SourceRegistry::legacyCopy;
-  /**
-   * The server's database connections now, as name -> repository id ("" for one without an id), or null when they
-   * can't be listed (CWBA-1295); replaceable in tests.
-   */
-  static java.util.function.Supplier<java.util.Map<String, String>> connections = SourceRegistry::currentConnections;
   /** Whether a user is an administrator (the server's administrator role); replaceable in tests. */
   static java.util.function.Predicate<String> administrator = SourceRegistry::isAdministrator;
 
@@ -137,83 +133,44 @@ public class SourceRegistry {
 
   /**
    * CWBA-1295: each approved connection is tied to the connection it was approved for. Saving gives every connection
-   * entry its connection's repository id ("" for a connection without one, such as a JNDI name only Tomcat defines);
-   * an id a client sends is not believed. A connection the server doesn't have can't be saved.
+   * entry its connection's repository id ("" for a listed connection without one); an id a client sends is not
+   * believed, and a connection the server doesn't have is left out. The rule is studio-common's (CWBA-1296), so every
+   * Studio plugin applies the same one.
    */
   private static JsonNode bind( JsonNode list ) {
-    java.util.Map<String, String> now = connections.get();
+    java.util.Map<String, String> now = ApprovedSources.connections.get();
     if ( now == null ) {
       throw new IllegalStateException( "The server's connections can't be listed, so approved connections can't be saved" );
     }
     ObjectNode out = list.deepCopy();
-    ArrayNode sql = out.putArray( "sql" );
-    for ( JsonNode s : list.path( "sql" ) ) {
-      String name = Json.text( s, "name", "" );
-      if ( now.containsKey( name ) ) {
-        sql.add( ( (ObjectNode) s.deepCopy() ).put( "id", now.get( name ) ) );
-      }
-    }
+    out.set( "sql", ApprovedSources.bind( list.path( "sql" ), now ) );
     return out;
   }
 
   /**
-   * The connection entries that still count: a connection with that name AND that id exists now. A connection deleted
-   * and made again, or renamed, gets a new id or name, so it isn't allowed until an administrator allows it again.
-   * Entries that no longer count are dropped from the file (logged at INFO), so the other Studio plugins, which read
-   * names from it, stop seeing them too. A list saved before CWBA-1295 has no ids: each name is tied once to the
-   * connection that has it now, and names without a connection are dropped, so the list never grows. Without the
-   * server's connections nothing counts, and nothing is dropped.
+   * The connection entries that still count ({@link ApprovedSources#counts}): a connection with that name AND that id
+   * exists now. Entries that no longer count are dropped from the file (logged at INFO), so the other Studio plugins
+   * stop seeing them too. A list saved before CWBA-1295 has no ids: each name is tied once to the connection that has
+   * it now, and names without a connection are dropped, so the list never grows. Without the server's connections
+   * nothing counts, and nothing is dropped.
    */
   private static JsonNode current( JsonNode list ) throws java.io.IOException {
-    java.util.Map<String, String> now = connections.get();
+    java.util.Map<String, String> now = ApprovedSources.connections.get();
     ObjectNode out = list.deepCopy();
-    ArrayNode sql = out.putArray( "sql" );
     if ( now == null ) {
       LOG.warn( "The server's connections can't be listed, so no connection counts as approved for reports" );
+      out.putArray( "sql" );
       return out;
     }
-    boolean changed = false;
-    for ( JsonNode s : list.path( "sql" ) ) {
-      String name = Json.text( s, "name", "" );
-      String id = now.get( name );
-      if ( !s.has( "id" ) ) {
-        changed = true;
-        if ( id == null ) {
-          LOG.info( "Approved report connection \"" + name + "\" was dropped: no connection has that name now" );
-        } else {
-          LOG.info( "Approved report connection \"" + name + "\" was tied to the connection that has that name now" );
-          sql.add( ( (ObjectNode) s.deepCopy() ).put( "id", id ) );
-        }
-      } else if ( id != null && id.equals( Json.text( s, "id", "" ) ) ) {
-        sql.add( s );
-      } else {
-        changed = true;
-        LOG.info( "Approved report connection \"" + name + "\" was dropped: it was deleted or renamed" );
-      }
-    }
-    if ( changed ) {
+    ApprovedSources.Current c = ApprovedSources.current( list.path( "sql" ), now );
+    c.tied.forEach( n -> LOG.info( "Approved report connection \"" + n + "\" was tied to the connection that has that name now" ) );
+    c.unknown.forEach( n -> LOG.info( "Approved report connection \"" + n + "\" was dropped: no connection has that name now" ) );
+    c.stale.forEach( n -> LOG.info( "Approved report connection \"" + n + "\" was dropped: it was deleted or renamed" ) );
+    out.set( "sql", c.entries );
+    if ( c.changed() ) {
       store( out );
     }
     return out;
-  }
-
-  /** The connections in the repository (the system's view, as any user may run a report), or null. */
-  private static java.util.Map<String, String> currentConnections() {
-    try {
-      return SecurityHelper.getInstance().runAsSystem( () -> {
-        org.pentaho.platform.api.repository.datasource.IDatasourceMgmtService ds =
-          PentahoSystem.get( org.pentaho.platform.api.repository.datasource.IDatasourceMgmtService.class, org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession() );
-        if ( ds == null ) {
-          return null;
-        }
-        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
-        ds.getDatasources().forEach( c -> out.put( c.getName(), c.getId() == null ? "" : c.getId() ) );
-        return out;
-      } );
-    } catch ( Exception e ) {
-      LOG.error( "Could not list the server's connections", e );
-      return null;
-    }
   }
 
   private static boolean isAdministrator( String user ) {
