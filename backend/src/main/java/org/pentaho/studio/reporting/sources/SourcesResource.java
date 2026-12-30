@@ -48,7 +48,8 @@ public class SourcesResource {
     try {
       Map<String, Object> out = new LinkedHashMap<>();
       boolean admin = Access.isAdmin();
-      out.put( "approved", registry.read() );
+      JsonNode approved = registry.read();
+      out.put( "approved", approved );
       out.put( "admin", admin );
       // "author": may write report queries (the Write Report Queries permission, not content creation)
       out.put( "author", Access.canWriteQueries() );
@@ -63,6 +64,9 @@ public class SourcesResource {
         candidates.put( "olap", catalogs() );
         out.put( "candidates", candidates );
       }
+      // CWBA-1280: each SQL connection's database type, for the Report Designer's list; only name and type, and only
+      // for connections the caller may already see (administrators: all; others: the approved ones)
+      out.put( "types", types( datasources(), admin ? null : approvedSql( approved ) ) );
       return Json.ok( out );
     } catch ( Exception e ) {
       LOG.error( "Listing report data sources failed", e );
@@ -179,6 +183,40 @@ public class SourcesResource {
     } catch ( Exception e ) {
       throw new IllegalStateException( "Could not list the connections", e );
     }
+  }
+
+  static List<org.pentaho.database.model.IDatabaseConnection> datasources() {
+    IDatasourceMgmtService ds = PentahoSystem.get( IDatasourceMgmtService.class, PentahoSessionHolder.getSession() );
+    try {
+      return ds == null ? List.of() : ds.getDatasources();
+    } catch ( Exception e ) {
+      LOG.debug( "Could not list the connections' types", e );
+      return List.of();
+    }
+  }
+
+  /** The names of the approved SQL connections. */
+  static java.util.Set<String> approvedSql( JsonNode approved ) {
+    java.util.Set<String> out = new java.util.HashSet<>();
+    approved.path( "sql" ).forEach( n -> out.add( n.path( "name" ).asText( "" ) ) );
+    return out;
+  }
+
+  /**
+   * CWBA-1280: {name: database type} of the connections in {@code visible} (all of them when null). Nothing else of a
+   * connection leaves the server: no host, port, database, user, password or options.
+   */
+  static Map<String, String> types( List<org.pentaho.database.model.IDatabaseConnection> all, java.util.Set<String> visible ) {
+    Map<String, String> out = new java.util.TreeMap<>();
+    for ( org.pentaho.database.model.IDatabaseConnection c : all ) {
+      String name = c.getName();
+      if ( name == null || ( visible != null && !visible.contains( name ) ) ) {
+        continue;
+      }
+      org.pentaho.database.model.IDatabaseType t = c.getDatabaseType();
+      out.put( name, t == null || t.getName() == null ? "" : t.getName() );
+    }
+    return out;
   }
 
   static List<String> catalogs() {
