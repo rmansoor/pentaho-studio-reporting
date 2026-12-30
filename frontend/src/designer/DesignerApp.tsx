@@ -653,7 +653,7 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
           // CWBA-903: read-only, the report as saved, as the viewer runs it
           : !quickMayChange ? <><QuickReadOnlyBanner /><ReportPreview doc={d} full /></>
           : !changes ? <div className="flex flex-1 items-center justify-center"><Spinner label={quickTexts('loading')} /></div>
-            : <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Spinner label={quickTexts('loading')} /></div>}><QuickEditor changes={changes} limited={quick?.mode === 'designer'} keptHeadings={keptHeadings} /></Suspense>)}
+            : <Suspense fallback={<div className="flex flex-1 items-center justify-center"><Spinner label={quickTexts('loading')} /></div>}><QuickEditor changes={changes} limited={quick?.mode === 'designer'} keptHeadings={keptHeadings} fresh={isDraftPath(d.path)} /></Suspense>)}
       <LostDialog lost={asking?.lost ?? null} onAnswer={(goOn) => asking?.answer(goOn)} />
       <RebuildDialog lost={rebuilding?.lost ?? null} onAnswer={(goOn) => rebuilding?.answer(goOn)} />
       <DataDialog open={!!askingData} onAnswer={(goOn) => askingData?.(goOn)} />

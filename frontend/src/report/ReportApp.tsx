@@ -66,6 +66,7 @@ import { AGG_LABEL, SUMMARY_LABEL, defaultSummary, summaryAllowed, describeRepor
 import { quickApi } from '../designer/quickApi';
 import { columnOf, modelLabel, sourceModel } from './columns';
 import { reportTexts as t } from '../i18n/report';
+import { withYearFormats, yearColumns, yearKey } from './yearColumns';
 
 export { sourceModel };
 
@@ -209,7 +210,7 @@ function Drop({ id, children, className, label }: { id: string; children: ReactN
 
 /** @param embedded in the Report Designer, which has the file bar, undo, save and exports, and owns the address */
 /** @param limited a layout edited by hand (CWBA-383): fields can be replaced or removed, nothing gets a new place */
-export function Workspace({ file, spec, model, initialMode, address, embedded = false, limited = false }: { file: WorkspaceFile; spec: ReportSpec; model: MetaModel; initialMode: 'edit' | 'view'; address: FromAddress; embedded?: boolean; limited?: boolean }) {
+export function Workspace({ file, spec, model, initialMode, address, embedded = false, limited = false, fresh = !file.path }: { file: WorkspaceFile; fresh?: boolean; spec: ReportSpec; model: MetaModel; initialMode: 'edit' | 'view'; address: FromAddress; embedded?: boolean; limited?: boolean }) {
   const set = file.doc.set;
   const [mode, setMode] = useState(initialMode);
   const edit = mode === 'edit';
@@ -288,6 +289,24 @@ export function Workspace({ file, spec, model, initialMode, address, embedded = 
     navigator.clipboard?.writeText(url).then(() => toast(t('toolbar.linkCopied')), () => toast(t('toolbar.copyThis', { url })));
   };
   const result = useReportResult(spec, validPromptValues, fromUrl.extraFilters.length ? fromUrl.extraFilters : undefined, file.path);
+  // CWBA-1276: a number column added here that holds years gets a format without a thousands separator, once, as soon
+  // as its values are in (undo takes it off again). Columns a saved report had when it opened stay as they are.
+  const seen = useRef<Set<string> | null>(null);
+  seen.current ??= new Set(fresh ? [] : spec.columns.map(yearKey));
+  // only rows of the current query tell (while one runs, the rows shown are the last query's)
+  const settled = !result.loading && !result.error && !!result.data;
+  const years = useMemo(
+    () => (settled ? yearColumns(spec.columns, result.body?.columns, result.data?.rows, (field) => !!cols.get(field)?.mask) : null),
+    [settled, spec.columns, result.body, result.data, cols],
+  );
+  useEffect(() => {
+    if (!years) return;
+    const queried = new Set(result.body?.columns.map((f) => f.column));
+    const fresh = spec.columns.filter((c) => queried.has(c.column) && !seen.current!.has(yearKey(c)));
+    fresh.forEach((c) => seen.current!.add(yearKey(c)));
+    const added = fresh.filter((c) => years.has(c.id));
+    if (added.length) set((s) => withYearFormats(s, new Set(added.map((c) => c.id))));
+  }, [years, spec.columns, result.body, set]);
   // CWBA-176: {prompt:…} and {field:…} in the title and subtitle, filled as the server fills them
   const firstRow = useCallback((field: string): unknown => {
     const i = result.body?.columns.findIndex((c) => c.column === field) ?? -1;
