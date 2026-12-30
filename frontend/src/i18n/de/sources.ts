@@ -116,7 +116,7 @@ export const sources: Shape<typeof en> = {
     refusedOptions: 'Der Server lehnt Optionen ab, die Code ausführen oder Dateien lesen (zum Beispiel H2 INIT, PostgreSQL socketFactory, MySQL allowLoadLocalInfile), sowie Treiber, die er nicht kennt.',
     sourceScript: 'Die Datenquelle hat ein {language}-Skript, das auf dem Server läuft: Es bleibt unverändert, kann im Web nicht geändert werden, und der Entwurfsmodus führt diese Abfrage nicht aus. Bearbeiten Sie es im Report Designer.',
     queryScript: 'Diese Abfrage hat ein {language}-Skript, das auf dem Server läuft: Es bleibt unverändert, kann im Web nicht geändert werden, und der Entwurfsmodus führt diese Abfrage nicht aus. Bearbeiten Sie es im Report Designer.',
-    saveToRun: 'Speichern Sie den Bericht, um die Abfrage auf einer neuen oder geänderten Verbindung auszuführen.',
+    saveToRun: 'Speichern Sie den Bericht, um die Abfrage auf einer neuen oder geänderten JDBC-Verbindung auszuführen.',
     runHint: 'Führt diesen Text auf der gespeicherten Verbindung mit den Standardwerten der Parameter aus (erste 100 Zeilen).',
     tooLong: 'Eine Abfrage hat höchstens {max} Zeichen',
     badLimit: 'Das Zeilenlimit ist eine ganze Zahl bis 1.000.000 (leer: keins)',

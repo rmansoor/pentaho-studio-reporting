@@ -116,7 +116,7 @@ export const sources: Shape<typeof en> = {
     refusedOptions: 'Le serveur refuse les options qui exécutent du code ou lisent des fichiers (par exemple H2 INIT, PostgreSQL socketFactory, MySQL allowLoadLocalInfile) et les pilotes qu’il ne connaît pas.',
     sourceScript: 'La source de données a un script {language} qui s’exécute sur le serveur : il est conservé tel quel, ne peut pas être modifié sur le web, et le concepteur n’exécute pas cette requête. Modifiez-le dans Report Designer.',
     queryScript: 'Cette requête a un script {language} qui s’exécute sur le serveur : il est conservé tel quel, ne peut pas être modifié sur le web, et le concepteur n’exécute pas cette requête. Modifiez-le dans Report Designer.',
-    saveToRun: 'Enregistrez le rapport pour exécuter la requête sur une connexion nouvelle ou modifiée.',
+    saveToRun: 'Enregistrez le rapport pour exécuter la requête sur une connexion JDBC nouvelle ou modifiée.',
     runHint: 'Exécute ce texte sur la connexion enregistrée avec les valeurs par défaut des paramètres (100 premières lignes).',
     tooLong: 'Une requête compte au plus {max} caractères',
     badLimit: 'La limite de lignes est un nombre entier jusqu’à 1 000 000 (vide : aucune)',

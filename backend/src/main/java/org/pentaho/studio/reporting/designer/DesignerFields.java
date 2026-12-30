@@ -323,6 +323,16 @@ public final class DesignerFields {
 
   /** builder: RD-3.3, a Metadata query in the builder's form (the server builds its MQL); otherwise text is the query. */
   public static ObjectNode test( MasterReport stored, String sourceId, String query, String text, com.fasterxml.jackson.databind.JsonNode builder ) {
+    return test( stored, sourceId, query, text, builder, null );
+  }
+
+  /**
+   * CWBA-1282: {@code jndi}, the server connection shown in the SQL editor when it isn't the saved one (a new source,
+   * or a changed connection): the query runs on that connection, if it is approved now, with every check of a saved
+   * run. Custom JDBC connections still run only once saved (their details pass the JDBC policy on save).
+   */
+  public static ObjectNode test( MasterReport stored, String sourceId, String query, String text, com.fasterxml.jackson.databind.JsonNode builder,
+                                 String jndi ) {
     if ( !Boolean.TRUE.equals( ConnectionRules.mayWriteQueries.get() ) ) {
       throw new SecurityException( "Running queries you write needs the Write Report Queries permission" );
     }
@@ -395,11 +405,38 @@ public final class DesignerFields {
         return r;
       }
     }
-    if ( i < 0 || i >= sources.size() || !( sources.get( i ) instanceof org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory ) ) {
+    boolean storedSql = i >= 0 && i < sources.size()
+      && sources.get( i ) instanceof org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory;
+    org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory df;
+    if ( jndi != null ) {
+      // checked here, now: what the page shows may be out of date
+      String name = jndi.trim();
+      if ( name.isEmpty() || name.length() > 200 || !ConnectionRules.approvedJndi.test( name ) ) {
+        return out.put( "error", "The connection " + name + " isn't approved for reports; an administrator approves connections" );
+      }
+      org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.JndiConnectionProvider provider =
+        new org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.JndiConnectionProvider( name, null, null );
+      if ( storedSql ) {
+        df = (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) sources.get( i );
+        df.setConnectionProvider( provider );
+      } else if ( i < 0 || i >= sources.size() ) {
+        // a source not saved yet: added to the copy only
+        df = new org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory( provider );
+        CompoundDataFactory all = new CompoundDataFactory();
+        sources.forEach( all::add );
+        all.add( df );
+        copy.setDataFactory( all );
+        sources = ReportData.sources( copy.getDataFactory() );
+        // the compound keeps its own copy of each source
+        df = (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) sources.get( sources.size() - 1 );
+      } else {
+        return out.put( "error", "Save the report first: the query runs on a saved SQL, Metadata or MDX data source" );
+      }
+    } else if ( storedSql ) {
+      df = (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) sources.get( i );
+    } else {
       return out.put( "error", "Save the report first: the query runs on a saved SQL, Metadata or MDX data source" );
     }
-    org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory df =
-      (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) sources.get( i );
     if ( text.length() > SqlSources.MAX_TEXT ) {
       return out.put( "error", "A query is at most " + SqlSources.MAX_TEXT + " characters" );
     }

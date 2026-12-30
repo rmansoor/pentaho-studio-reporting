@@ -93,7 +93,8 @@ public class DesignerFieldsResource {
 
   /**
    * RD-3.2: POST …/designer/fields/test {path, source, query, text} — a query being written in the SQL editor, run on
-   * its stored data source's connection (never one from the browser) like the preview. Needs the Write Report Queries
+   * its stored data source's connection like the preview; CWBA-1282: or on {connection: {kind: "jndi", name}}, an
+   * approved server connection not saved yet (a JDBC connection from the browser never runs). Needs the Write Report Queries
    * permission and an approved connection; the query guard applies to authors who aren't administrators.
    */
   @jakarta.ws.rs.POST
@@ -116,10 +117,14 @@ public class DesignerFieldsResource {
       return Json.error( 400, "source and text (or a Metadata query's builder form) are required" );
     }
     testBuilder.set( builder ? req.get( "builder" ) : null );
+    // CWBA-1282: only a server connection's name; a custom JDBC connection runs once saved
+    com.fasterxml.jackson.databind.JsonNode conn = req.path( "connection" );
+    testJndi.set( "jndi".equals( conn.path( "kind" ).asText( "" ) ) && conn.path( "name" ).isTextual() ? conn.get( "name" ).asText() : null );
     try {
       return run( req.path( "path" ).asText( null ), query, true, req.get( "source" ).asText(), req.path( "text" ).asText( "" ), null, req );
     } finally {
       testBuilder.remove();
+      testJndi.remove();
     }
   }
 
@@ -204,6 +209,9 @@ public class DesignerFieldsResource {
   /** RD-3.3: the test request's Metadata builder form, for the run on this thread. */
   private static final ThreadLocal<com.fasterxml.jackson.databind.JsonNode> testBuilder = new ThreadLocal<>();
 
+  /** CWBA-1282: the server connection named in the test request (kind jndi only), for the run on this thread. */
+  private static final ThreadLocal<String> testJndi = new ThreadLocal<>();
+
   /** {@code subReport}: RD-6.1, a sub-report's document id; its own fields (and queries) instead of the report's. {@code req}: the request when it
    * has a body, for the Quick settings in it. */
   private Response run( String path, String query, boolean preview, String testSource, String testText, String subReport, com.fasterxml.jackson.databind.JsonNode req ) {
@@ -253,7 +261,7 @@ public class DesignerFieldsResource {
         }
         ObjectNode out;
         try {
-          out = testText != null ? DesignerFields.test( report, testSource, query, testText, testBuilder.get() )
+          out = testText != null ? DesignerFields.test( report, testSource, query, testText, testBuilder.get(), testJndi.get() )
             : preview ? DesignerFields.preview( report, query, DesignerFields.PREVIEW_ROWS )
             : DesignerFields.fields( report, DesignerFields.TIMEOUT_SECONDS * 1000L, query );
         } catch ( SecurityException denied ) {
