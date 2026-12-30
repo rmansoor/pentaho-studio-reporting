@@ -41,6 +41,11 @@ public class SourceRegistry {
   static java.util.function.Supplier<java.nio.file.Path> file = org.pentaho.studio.common.ApprovedSources::file;
   /** The repository copy kept before RD-3.6, as {json, last author}, or null; replaceable in tests. */
   static java.util.function.Supplier<String[]> legacy = SourceRegistry::legacyCopy;
+  /**
+   * The server's database connections now, as name -> repository id ("" for one without an id), or null when they
+   * can't be listed (CWBA-1295); replaceable in tests.
+   */
+  static java.util.function.Supplier<java.util.Map<String, String>> connections = SourceRegistry::currentConnections;
   /** Whether a user is an administrator (the server's administrator role); replaceable in tests. */
   static java.util.function.Predicate<String> administrator = SourceRegistry::isAdministrator;
 
@@ -61,7 +66,7 @@ public class SourceRegistry {
     java.nio.file.Path f = file.get();
     try {
       if ( java.nio.file.Files.exists( f ) ) {
-        return normalize( Json.parse( java.nio.file.Files.readString( f, StandardCharsets.UTF_8 ) ) );
+        return current( normalize( Json.parse( java.nio.file.Files.readString( f, StandardCharsets.UTF_8 ) ) ) );
       }
       // the allow-list kept in the repository before RD-3.6: imported once, only if an administrator wrote it last
       String[] old = legacy.get();
@@ -79,7 +84,7 @@ public class SourceRegistry {
       JsonNode list = normalize( Json.parse( old[ 0 ] ) );
       store( list );
       LOG.info( "The report data source allow-list was moved from " + PATH + " to " + f );
-      return list;
+      return current( list );
     } catch ( java.io.IOException | RuntimeException e ) {
       throw new IllegalStateException( "Could not read the data source allow-list", e );
     }
@@ -88,7 +93,7 @@ public class SourceRegistry {
   /** Saves the allow-list (the caller has checked the user is an administrator). */
   public void write( JsonNode list ) {
     try {
-      store( normalize( list ) );
+      store( bind( normalize( list ) ) );
       ignoredLegacy = null;
     } catch ( java.io.IOException e ) {
       throw new IllegalStateException( "Could not save the data source allow-list", e );
@@ -126,6 +131,87 @@ public class SourceRegistry {
         }
       } );
     } catch ( Exception e ) {
+      return null;
+    }
+  }
+
+  /**
+   * CWBA-1295: each approved connection is tied to the connection it was approved for. Saving gives every connection
+   * entry its connection's repository id ("" for a connection without one, such as a JNDI name only Tomcat defines);
+   * an id a client sends is not believed. A connection the server doesn't have can't be saved.
+   */
+  private static JsonNode bind( JsonNode list ) {
+    java.util.Map<String, String> now = connections.get();
+    if ( now == null ) {
+      throw new IllegalStateException( "The server's connections can't be listed, so approved connections can't be saved" );
+    }
+    ObjectNode out = list.deepCopy();
+    ArrayNode sql = out.putArray( "sql" );
+    for ( JsonNode s : list.path( "sql" ) ) {
+      String name = Json.text( s, "name", "" );
+      if ( now.containsKey( name ) ) {
+        sql.add( ( (ObjectNode) s.deepCopy() ).put( "id", now.get( name ) ) );
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The connection entries that still count: a connection with that name AND that id exists now. A connection deleted
+   * and made again, or renamed, gets a new id or name, so it isn't allowed until an administrator allows it again.
+   * Entries that no longer count are dropped from the file (logged at INFO), so the other Studio plugins, which read
+   * names from it, stop seeing them too. A list saved before CWBA-1295 has no ids: each name is tied once to the
+   * connection that has it now, and names without a connection are dropped, so the list never grows. Without the
+   * server's connections nothing counts, and nothing is dropped.
+   */
+  private static JsonNode current( JsonNode list ) throws java.io.IOException {
+    java.util.Map<String, String> now = connections.get();
+    ObjectNode out = list.deepCopy();
+    ArrayNode sql = out.putArray( "sql" );
+    if ( now == null ) {
+      LOG.warn( "The server's connections can't be listed, so no connection counts as approved for reports" );
+      return out;
+    }
+    boolean changed = false;
+    for ( JsonNode s : list.path( "sql" ) ) {
+      String name = Json.text( s, "name", "" );
+      String id = now.get( name );
+      if ( !s.has( "id" ) ) {
+        changed = true;
+        if ( id == null ) {
+          LOG.info( "Approved report connection \"" + name + "\" was dropped: no connection has that name now" );
+        } else {
+          LOG.info( "Approved report connection \"" + name + "\" was tied to the connection that has that name now" );
+          sql.add( ( (ObjectNode) s.deepCopy() ).put( "id", id ) );
+        }
+      } else if ( id != null && id.equals( Json.text( s, "id", "" ) ) ) {
+        sql.add( s );
+      } else {
+        changed = true;
+        LOG.info( "Approved report connection \"" + name + "\" was dropped: it was deleted or renamed" );
+      }
+    }
+    if ( changed ) {
+      store( out );
+    }
+    return out;
+  }
+
+  /** The connections in the repository (the system's view, as any user may run a report), or null. */
+  private static java.util.Map<String, String> currentConnections() {
+    try {
+      return SecurityHelper.getInstance().runAsSystem( () -> {
+        org.pentaho.platform.api.repository.datasource.IDatasourceMgmtService ds =
+          PentahoSystem.get( org.pentaho.platform.api.repository.datasource.IDatasourceMgmtService.class, org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession() );
+        if ( ds == null ) {
+          return null;
+        }
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+        ds.getDatasources().forEach( c -> out.put( c.getName(), c.getId() == null ? "" : c.getId() ) );
+        return out;
+      } );
+    } catch ( Exception e ) {
+      LOG.error( "Could not list the server's connections", e );
       return null;
     }
   }
@@ -207,7 +293,10 @@ public class SourceRegistry {
           continue;
         }
         seen.add( name );
-        a.addObject().put( "name", name ).put( "label", Json.text( s, "label", name ).trim() );
+        ObjectNode e = a.addObject().put( "name", name ).put( "label", Json.text( s, "label", name ).trim() );
+        if ( "sql".equals( t ) && s.path( "id" ).isTextual() ) {
+          e.put( "id", s.get( "id" ).asText() ); // CWBA-1295: the connection it was approved for
+        }
       }
     }
     return o;

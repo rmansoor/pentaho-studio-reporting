@@ -30,6 +30,7 @@ class SourceRegistryStorageTest {
   Supplier<Path> file0;
   Supplier<String[]> legacy0;
   Predicate<String> admin0;
+  Supplier<java.util.Map<String, String>> connections0;
   static final String APPROVED = "{\"sql\":[{\"name\":\"SampleData\",\"label\":\"Sample data\"}],\"olap\":[],\"jdbc\":{\"mode\":\"JNDI_ONLY\"}}";
 
   @BeforeEach
@@ -37,6 +38,9 @@ class SourceRegistryStorageTest {
     file0 = SourceRegistry.file;
     legacy0 = SourceRegistry.legacy;
     admin0 = SourceRegistry.administrator;
+    connections0 = SourceRegistry.connections;
+    // the server's connections (CWBA-1295): approvals count only for connections that exist
+    SourceRegistry.connections = () -> java.util.Map.of( "SampleData", "id-sd", "Finance", "id-fin" );
     SourceRegistry.file = () -> dir.resolve( "studio-reporting-settings/sources.json" );
     SourceRegistry.legacy = () -> null;
     SourceRegistry.administrator = "admin"::equals;
@@ -48,6 +52,7 @@ class SourceRegistryStorageTest {
     SourceRegistry.file = file0;
     SourceRegistry.legacy = legacy0;
     SourceRegistry.administrator = admin0;
+    SourceRegistry.connections = connections0;
   }
 
   @Test

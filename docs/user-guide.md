@@ -1437,6 +1437,12 @@ Only the server's JNDI connections, and JDBC addresses for the usual databases (
 Oracle, Db2, HSQLDB, H2, Snowflake, Redshift and Vertica), are accepted, and connection options that can run code or read
 files on the server are refused.
 
+An approved connection stays approved only while it is the same connection. If it is deleted, or renamed, it leaves the
+list, and a new connection made later with the same name isn't approved until you tick it again. (A connection the
+server keeps without an id is approved by its name alone.) The same list is behind **Allow in reports** in the console's
+**Connections and models**. A list saved by an earlier version is tied once to the connections that have those names; a
+name no connection has any more is dropped. Each change is noted in the server log.
+
 **Scripting.** Scriptable data sources are off. To allow administrators to edit them on the web, put a file
 `scripting.json` holding `{"enabled": true}` in `pentaho-solutions/system/studio-reporting-settings`. Any other content,
 or no file, means off. The web designer never runs scripts.
