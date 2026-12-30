@@ -5,7 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sourcesApi } from '@studio/common/lib/api';
+import { SourcesChanged, sourcesApi } from '@studio/common/lib/api';
+import { toast } from '@studio/common/components/ui';
 import type { DataSource, DesignerDocument, DesignerElement } from './designerApi';
 import type { SourcesWithTypes } from './ServerConnections';
 import { SqlEditor } from './SqlEditor';
@@ -86,6 +87,32 @@ describe('server connections first (CWBA-1280)', () => {
     await until(() => save.mock.calls.length === 1);
     expect(save.mock.calls[0][0].sql).toEqual([{ name: 'Sales', label: 'Sales' }, { name: 'Hr', label: 'Hr' }]);
     await until(() => row('Hr')?.getAttribute('aria-selected') === 'true');
+  });
+
+  it('approving saves from the version shown; when someone else saved meanwhile, it is added to their list once more (CWBA-1283)', async () => {
+    info = { ...info, admin: true, version: '"v1"', candidates: { sql: ['Sales', 'Hr', 'Finance'], olap: [] }, types: { Sales: 'PostgreSQL', Hr: 'MySQL' } };
+    const theirs = { sql: [{ name: 'Sales', label: 'Sales' }, { name: 'Finance', label: 'Finance' }], olap: [] };
+    save.mockReset()
+      .mockImplementationOnce(async () => { throw new SourcesChanged('changed', theirs, '"v2"'); })
+      .mockImplementation(async (approved) => { info = { ...info, approved }; return approved; });
+    await open();
+    const approve = [...row('Hr')!.querySelectorAll('button')].find((b) => b.textContent === 'Approve for reports')!;
+    await act(async () => approve.click());
+    await until(() => save.mock.calls.length === 2);
+    expect(save.mock.calls[0][1]).toBe('"v1"');
+    expect(save.mock.calls[1]).toEqual([{ sql: [...theirs.sql, { name: 'Hr', label: 'Hr' }], olap: [] }, '"v2"']);
+    await until(() => row('Hr')?.getAttribute('aria-selected') === 'true');
+  });
+
+  it('says to try again when the list keeps changing (CWBA-1283)', async () => {
+    info = { ...info, admin: true, version: '"v1"', candidates: { sql: ['Sales', 'Hr'], olap: [] }, types: {} };
+    save.mockReset().mockImplementation(async () => { throw new SourcesChanged('changed', { sql: [], olap: [] }, '"v9"'); });
+    await open();
+    const approve = [...row('Hr')!.querySelectorAll('button')].find((b) => b.textContent === 'Approve for reports')!;
+    await act(async () => approve.click());
+    await until(() => vi.mocked(toast).mock.calls.length > 0);
+    expect(vi.mocked(toast).mock.calls.at(-1)).toEqual(['Another administrator is changing the report data sources. Try again in a moment.', 'error']);
+    expect(save).toHaveBeenCalledTimes(2);
   });
 
   it('the search narrows a long list by name or type', async () => {

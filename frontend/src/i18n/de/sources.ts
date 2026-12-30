@@ -89,6 +89,7 @@ export const sources: Shape<typeof en> = {
     searchConnections: 'Verbindungen suchen',
     loadingConnections: 'Verbindungen werden geladen…',
     noneApproved: 'Für Berichte sind noch keine Serververbindungen freigegeben. Wenden Sie sich an einen Administrator.',
+    changedTryAgain: 'Ein anderer Administrator ändert gerade die Berichtsdatenquellen. Versuchen Sie es gleich noch einmal.',
     notInReports: 'in Berichten nicht erlaubt',
     approveForReports: 'Für Berichte freigeben',
     approving: 'Wird freigegeben…',

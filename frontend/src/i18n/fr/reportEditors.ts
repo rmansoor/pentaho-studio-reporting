@@ -364,6 +364,8 @@ export const reportEditors: Shape<typeof en> = {
     title: 'Sources de données des rapports',
     description: 'Connexions et cubes sur lesquels les personnes ayant l’autorisation Write Report Queries peuvent écrire des requêtes.',
     adminOnly: 'Seuls les administrateurs peuvent modifier cette liste.',
+    changedNotice: 'Un autre administrateur a modifié cette liste pendant que vous la modifiiez. Elle affiche maintenant ses modifications, avec les vôtres appliquées par-dessus. Vérifiez-la et choisissez à nouveau Enregistrer.',
+    changedDropped: '{names} a été supprimé sur le serveur et a été omis.',
     boundaryTitle: 'Le compte de base de données est la limite de sécurité.',
     boundaryText: 'Toute personne ayant l’autorisation Write Report Queries peut lire tout ce que voit le compte d’une connexion cochée ; utilisez donc un compte en lecture seule limité à ces données. Les contrôles de requête de Studio (un seul SELECT, paramètres liés) sont une protection supplémentaire : ils ne peuvent pas empêcher une fonction de base de données à effets de bord dans un SELECT. Attribuez l’autorisation à des rôles dans Administration > Users & Roles.',
     sql: 'Connexions de base de données (SQL)',

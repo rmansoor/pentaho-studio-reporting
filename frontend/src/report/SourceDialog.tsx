@@ -1,10 +1,11 @@
 /* SPDX-FileCopyrightText: 2026 CrossWalk Data
  * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { sourcesApi, type SourcesInfo } from '@studio/common/lib/api';
+import { SourcesChanged, sourcesApi, type SourcesInfo } from '@studio/common/lib/api';
+import { reapplySources } from './reapplySources';
 import { Button, ErrorBox, Field, IconButton, Modal, Select, Spinner, Toggle, inputCls } from '@studio/common/components/ui';
 import { ApprovedSourceSelect, CantWriteQueries, QueryPanel, mdxParameter, sqlParameter } from '@studio/common/report/QueryPanel';
 import type { ReportSource } from '@studio/common/lib/types';
@@ -96,13 +97,47 @@ type Approved = SourcesInfo['approved'] & { jdbc?: JdbcSetting };
 /** CWBA-104: administrators choose the connections and catalogs reports may query; CWBA-298: embedded JDBC. */
 export function SourcesAdminDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const info = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, enabled: open });
+  const queryClient = useQueryClient();
   const [list, setList] = useState<Approved>({ sql: [], olap: [] });
   const jdbc: JdbcSetting = list.jdbc ?? { mode: 'ALLOW_LIST', schemes: JDBC_SCHEMES };
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // CWBA-1283: the list this user started from and its version; edits are saved from it, never over someone else's
+  const [base, setBase] = useState<{ approved: Approved; version?: string } | null>(null);
+  const [changed, setChanged] = useState<string | null>(null);
   useEffect(() => {
-    if (info.data) setList(info.data.approved as Approved);
-  }, [info.data]);
+    if (!open) {
+      setBase(null);
+      setChanged(null);
+    } else if (info.data && !base) {
+      setList(info.data.approved as Approved);
+      setBase({ approved: info.data.approved as Approved, version: info.data.version });
+    }
+  }, [open, info.data, base]);
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await sourcesApi.save(list, base?.version);
+      await info.refetch();
+      onClose();
+    } catch (e) {
+      if (e instanceof SourcesChanged && base) {
+        // someone else saved meanwhile: show their list with this user's changes on top, and let them save again
+        const now = await sourcesApi.list().catch(() => null);
+        if (now) queryClient.setQueryData(['report-sources'], now);
+        const fresh = (now?.approved ?? e.approved) as Approved;
+        const { list: merged, dropped } = reapplySources(base.approved, list, fresh, now?.candidates);
+        setList(merged as Approved);
+        setBase({ approved: fresh, version: now?.version ?? e.version });
+        setChanged([t('sources.changedNotice'), ...dropped.map((names) => t('sources.changedDropped', { names }))].join(' '));
+      } else {
+        setError((e as Error).message);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
   const toggle = (type: 'sql' | 'olap', name: string) => setList((l) => ({ ...l, [type]: l[type].some((x) => x.name === name) ? l[type].filter((x) => x.name !== name) : [...l[type], { name, label: name }] }));
   return (
     <Modal open={open} onOpenChange={(o) => !o && onClose()} title={t('sources.title')} width={560}
@@ -110,13 +145,12 @@ export function SourcesAdminDialog({ open, onClose }: { open: boolean; onClose: 
       footer={<>
         <span className="mr-auto text-xs text-danger">{error ?? ''}</span>
         <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button variant="primary" disabled={saving || !info.data?.admin} onClick={async () => {
-          setSaving(true);
-          setError(null);
-          try { await sourcesApi.save(list); await info.refetch(); onClose(); } catch (e) { setError((e as Error).message); } finally { setSaving(false); }
-        }}>{t('common.save')}</Button>
+        <Button variant="primary" disabled={saving || !info.data?.admin} onClick={() => void save()}>{t('common.save')}</Button>
       </>}>
       {info.isLoading && <Spinner label={t('common.loading')} />}
+      {changed && (
+        <p role="alert" data-testid="sources-changed" className="mb-3 rounded border border-[#e0b000] bg-[#fff8e1] p-2 text-xs text-[#5c4400]">{changed}</p>
+      )}
       {info.data && !info.data.admin && <p className="text-sm text-danger">{t('sources.adminOnly')}</p>}
       {(info.data as { notice?: string } | undefined)?.notice && (
         <p role="alert" className="mb-3 rounded border border-[#e0b000] bg-[#fff8e1] p-2 text-xs text-[#5c4400]">{(info.data as { notice?: string }).notice}</p>

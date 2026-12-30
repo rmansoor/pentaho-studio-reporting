@@ -89,6 +89,7 @@ export const sources: Shape<typeof en> = {
     searchConnections: 'Rechercher des connexions',
     loadingConnections: 'Chargement des connexions…',
     noneApproved: 'Aucune connexion du serveur n’est encore approuvée pour les rapports. Demandez à un administrateur.',
+    changedTryAgain: 'Un autre administrateur modifie les sources de données des rapports. Réessayez dans un instant.',
     notInReports: 'non autorisée dans les rapports',
     approveForReports: 'Approuver pour les rapports',
     approving: 'Approbation…',

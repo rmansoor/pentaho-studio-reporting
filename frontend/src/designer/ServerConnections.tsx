@@ -5,7 +5,7 @@ import { Search } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button, cx, toast } from '@studio/common/components/ui';
-import { sourcesApi, type SourcesInfo } from '@studio/common/lib/api';
+import { SourcesChanged, sourcesApi, type SourcesInfo } from '@studio/common/lib/api';
 import { sourcesTexts as t } from '../i18n/sources';
 
 /** The sources answer with each SQL connection's database type (CWBA-1280). */
@@ -36,7 +36,19 @@ export function ServerConnections({ info, loading, value, disabled, onPick }: {
     if (!info) return;
     setApproving(name);
     try {
-      const saved = await sourcesApi.save({ ...info.approved, sql: [...approved, { name, label: name }] });
+      // CWBA-1283: saved from the version shown; when someone else saved meanwhile, added once more to their list
+      const add = (list: SourcesInfo['approved']) => (list.sql.some((a) => a.name === name) ? list : { ...list, sql: [...list.sql, { name, label: name }] });
+      let saved: SourcesInfo['approved'];
+      try {
+        saved = await sourcesApi.save(add(info.approved), info.version);
+      } catch (e) {
+        if (!(e instanceof SourcesChanged)) throw e;
+        try {
+          saved = await sourcesApi.save(add(e.approved), e.version);
+        } catch (again) {
+          throw again instanceof SourcesChanged ? new Error(t('sql.changedTryAgain')) : again;
+        }
+      }
       client.setQueryData<SourcesWithTypes>(['report-sources'], (old) => (old ? { ...old, approved: saved } : old));
       await client.invalidateQueries({ queryKey: ['report-sources'] });
       onPick(name);
