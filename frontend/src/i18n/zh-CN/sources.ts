@@ -89,6 +89,7 @@ export const sources: Shape<typeof en> = {
     searchConnections: '搜索连接',
     loadingConnections: '正在加载连接…',
     noneApproved: '尚未有服务器连接获准用于报表。请联系管理员。',
+    changedTryAgain: '另一位管理员正在更改报表数据源。请稍后重试。',
     notInReports: '不允许用于报表',
     approveForReports: '批准用于报表',
     approving: '正在批准…',

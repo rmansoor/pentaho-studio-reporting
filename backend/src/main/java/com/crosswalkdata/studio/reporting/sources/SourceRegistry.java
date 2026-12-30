@@ -57,8 +57,33 @@ public class SourceRegistry {
     return ignoredLegacy;
   }
 
+  /**
+   * CWBA-1283: one save at a time, and a read never sees half of one. Held by {@link SourcesResource} around a whole
+   * conditional save (compare the version, then write), so two administrators can't overwrite each other.
+   */
+  static final Object LOCK = new Object();
+
+  /**
+   * CWBA-1283: the list's version as a strong HTTP entity tag (quoted SHA-256 of the list as stored and shown,
+   * JDBC policy included). The content is the version: nothing else is stored.
+   */
+  public static String etag( JsonNode list ) {
+    try {
+      byte[] d = java.security.MessageDigest.getInstance( "SHA-256" ).digest( list.toString().getBytes( StandardCharsets.UTF_8 ) );
+      return "\"" + java.util.HexFormat.of().formatHex( d ) + "\"";
+    } catch ( java.security.NoSuchAlgorithmException e ) {
+      throw new IllegalStateException( e );
+    }
+  }
+
   /** The allow-list (empty when none was saved). */
   public JsonNode read() {
+    synchronized ( LOCK ) {
+      return readNow();
+    }
+  }
+
+  private JsonNode readNow() {
     java.nio.file.Path f = file.get();
     try {
       if ( java.nio.file.Files.exists( f ) ) {
@@ -88,6 +113,12 @@ public class SourceRegistry {
 
   /** Saves the allow-list (the caller has checked the user is an administrator). */
   public void write( JsonNode list ) {
+    synchronized ( LOCK ) {
+      writeNow( list );
+    }
+  }
+
+  private void writeNow( JsonNode list ) {
     try {
       store( bind( normalize( list ) ) );
       ignoredLegacy = null;

@@ -364,6 +364,8 @@ export const reportEditors: Shape<typeof en> = {
     title: 'Orígenes de datos de informes',
     description: 'Conexiones y cubos sobre los que pueden escribir consultas las personas con el permiso Write Report Queries.',
     adminOnly: 'Solo los administradores pueden cambiar esta lista.',
+    changedNotice: 'Otro administrador cambió esta lista mientras la editaba. Ahora muestra sus cambios, con los suyos aplicados encima. Revísela y elija Guardar de nuevo.',
+    changedDropped: '{names} se eliminó en el servidor y se omitió.',
     boundaryTitle: 'La cuenta de la base de datos es el límite de seguridad.',
     boundaryText: 'Todas las personas con el permiso Write Report Queries pueden leer todo lo que ve la cuenta de una conexión marcada, así que use una cuenta de solo lectura limitada a esos datos. Las comprobaciones de consultas de Studio (un SELECT, parámetros vinculados) son una protección adicional: no pueden impedir una función de base de datos con efectos secundarios dentro de un SELECT. Asigne el permiso a roles en Administration > Users & Roles.',
     sql: 'Conexiones de base de datos (SQL)',

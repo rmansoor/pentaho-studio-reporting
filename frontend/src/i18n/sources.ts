@@ -95,6 +95,7 @@ export const en = {
     searchConnections: 'Search connections',
     loadingConnections: 'Loading connections…',
     noneApproved: 'No server connections are approved for reports yet. Ask an administrator.',
+    changedTryAgain: 'Another administrator is changing the report data sources. Try again in a moment.',
     notInReports: 'not allowed in reports',
     approveForReports: 'Approve for reports',
     approving: 'Approving…',

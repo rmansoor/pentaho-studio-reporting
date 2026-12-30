@@ -364,6 +364,8 @@ export const reportEditors: Shape<typeof en> = {
     title: 'Datenquellen für Berichte',
     description: 'Verbindungen und Cubes, auf die Personen mit der Berechtigung „Write Report Queries“ Abfragen schreiben dürfen.',
     adminOnly: 'Nur Administratoren können diese Liste ändern.',
+    changedNotice: 'Ein anderer Administrator hat diese Liste geändert, während Sie sie bearbeitet haben. Sie zeigt jetzt seine Änderungen, mit Ihren darüber. Prüfen Sie sie und wählen Sie erneut Speichern.',
+    changedDropped: '{names} wurde auf dem Server gelöscht und weggelassen.',
     boundaryTitle: 'Das Datenbankkonto ist die Sicherheitsgrenze.',
     boundaryText: 'Alle mit der Berechtigung „Write Report Queries“ können alles lesen, was das Konto einer ausgewählten Verbindung sieht. Verwenden Sie daher ein schreibgeschütztes Konto, das auf diese Daten beschränkt ist. Die Abfrageprüfungen von Studio (ein SELECT, gebundene Parameter) sind ein zusätzlicher Schutz: Sie können keine Datenbankfunktion mit Nebenwirkungen innerhalb eines SELECT verhindern. Weisen Sie die Berechtigung unter Administration > Users & Roles Rollen zu.',
     sql: 'Datenbankverbindungen (SQL)',

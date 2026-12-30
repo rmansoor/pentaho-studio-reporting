@@ -372,6 +372,8 @@ export const en = {
     title: 'Report data sources',
     description: 'Connections and cubes that people with the Write Report Queries permission may write queries on.',
     adminOnly: 'Only administrators can change this list.',
+    changedNotice: 'Another administrator changed this list while you were editing. It now shows their changes, with yours applied on top. Check it and choose Save again.',
+    changedDropped: '{names} was deleted on the server and was left out.',
     boundaryTitle: 'The database account is the security boundary.',
     boundaryText: "Everyone with the Write Report Queries permission can read everything a checked connection's account can see, so use a read-only account limited to that data. Studio's query checks (one SELECT, bound parameters) are an extra safeguard: they can't stop a database function with side effects inside a SELECT. Assign the permission to roles in Administration > Users & Roles.",
     sql: 'Database connections (SQL)',

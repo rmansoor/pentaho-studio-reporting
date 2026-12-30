@@ -364,6 +364,8 @@ export const reportEditors: Shape<typeof en> = {
     title: '报表数据源',
     description: '拥有 Write Report Queries 权限的用户可以在其上编写查询的连接和多维数据集。',
     adminOnly: '只有管理员可以更改此列表。',
+    changedNotice: '在您编辑期间，另一位管理员更改了此列表。列表现在显示他们的更改，并在其上应用了您的更改。请检查后再次选择“保存”。',
+    changedDropped: '{names} 已在服务器上删除，已略去。',
     boundaryTitle: '数据库账户是安全边界。',
     boundaryText: '拥有 Write Report Queries 权限的每个人都能读取已勾选连接的账户可见的全部内容，因此请使用仅限这些数据的只读账户。Studio 的查询检查（单个 SELECT、绑定参数）只是额外保护：它们无法阻止 SELECT 中带副作用的数据库函数。请在 Administration > Users & Roles 中将权限分配给角色。',
     sql: '数据库连接（SQL）',

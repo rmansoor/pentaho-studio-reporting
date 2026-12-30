@@ -10,6 +10,8 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.HeaderParam;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.apache.commons.logging.Log;
@@ -56,6 +58,16 @@ public class SourcesResource {
     }
   };
 
+  /** CWBA-1283: who is saving, for the log; replaceable in tests. */
+  static java.util.function.Supplier<String> user = () -> {
+    org.pentaho.platform.api.engine.IPentahoSession s = PentahoSessionHolder.getSession();
+    return s == null ? "an unknown user" : s.getName();
+  };
+  /** Whether the caller may change the list, and the server's connection and catalog names; replaceable in tests. */
+  static java.util.function.BooleanSupplier admin = Access::isAdmin;
+  static java.util.function.Supplier<List<String>> connectionNames = SourcesResource::connections;
+  static java.util.function.Supplier<List<String>> catalogNames = SourcesResource::catalogs;
+
   /** The flags for the Add data source menu that don't depend on the caller (CWBA-1279). */
   static Map<String, Object> plugins() {
     Map<String, Object> out = new LinkedHashMap<>();
@@ -89,7 +101,8 @@ public class SourcesResource {
       // CWBA-1280: each SQL connection's database type, for the Report Designer's list; only name and type, and only
       // for connections the caller may already see (administrators: all; others: the approved ones)
       out.put( "types", types( datasources(), admin ? null : approvedSql( approved ) ) );
-      return Json.ok( out );
+      // CWBA-1283: the list's version, for a conditional save (If-Match)
+      return withTag( Json.ok( out ), SourceRegistry.etag( approved ) );
     } catch ( Exception e ) {
       LOG.error( "Listing report data sources failed", e );
       return Json.error( 500, e.getMessage() );
@@ -99,37 +112,93 @@ public class SourcesResource {
   @PUT
   @Consumes( MediaType.APPLICATION_JSON )
   @Produces( MediaType.APPLICATION_JSON )
-  public Response save( String body ) {
+  public Response save( String body, @HeaderParam( HttpHeaders.IF_MATCH ) String ifMatch ) {
+    Saved r = attempt( body, ifMatch );
+    Response out = r.status == 200 ? Json.ok( r.body ) : r.body != null
+      ? Response.fromResponse( Json.ok( r.body ) ).status( r.status ).build() : Json.error( r.status, r.message );
+    return r.tag == null ? out : withTag( out, r.tag );
+  }
+
+  /** What a save did: its status, the answer's body (or an error message) and the list's version now (CWBA-1283). */
+  static final class Saved {
+    final int status;
+    final Object body;
+    final String message;
+    final String tag;
+
+    Saved( int status, Object body, String message, String tag ) {
+      this.status = status;
+      this.body = body;
+      this.message = message;
+      this.tag = tag;
+    }
+  }
+
+  /** The save without HTTP: the checks, the conditional write and the answer (CWBA-1283). */
+  Saved attempt( String body, String ifMatch ) {
     try {
-      if ( !Access.isAdmin() ) {
-        return Json.error( 403, "Only administrators choose the data sources reports may use" );
+      if ( !admin.getAsBoolean() ) {
+        return new Saved( 403, null, "Only administrators choose the data sources reports may use", null );
       }
       JsonNode req = Json.parse( body );
-      // CWBA-298: a request without the JDBC policy (the approved-sources dialog) keeps the stored one
-      if ( !req.has( "jdbc" ) && registry.read().has( "jdbc" ) && req.isObject() ) {
-        ( (com.fasterxml.jackson.databind.node.ObjectNode) req ).set( "jdbc", registry.read().get( "jdbc" ) );
+      synchronized ( SourceRegistry.LOCK ) {
+        return saveIfCurrent( req, ifMatch );
       }
-      JsonNode list = SourceRegistry.normalize( req );
-      List<String> conns = connections();
-      List<String> cats = catalogs();
-      for ( JsonNode s : list.path( "sql" ) ) {
-        if ( !conns.contains( Json.text( s, "name", "" ) ) ) {
-          throw new Json.BadRequest( "No connection named " + Json.text( s, "name", "" ) );
-        }
-      }
-      for ( JsonNode s : list.path( "olap" ) ) {
-        if ( !cats.contains( Json.text( s, "name", "" ) ) ) {
-          throw new Json.BadRequest( "No Mondrian catalog named " + Json.text( s, "name", "" ) );
-        }
-      }
-      registry.write( list );
-      return Json.ok( registry.read() );
     } catch ( Json.BadRequest e ) {
-      return Json.error( 400, e.getMessage() );
+      return new Saved( 400, null, e.getMessage(), null );
     } catch ( Exception e ) {
       LOG.error( "Saving report data sources failed", e );
-      return Json.error( 500, e.getMessage() );
+      return new Saved( 500, null, e.getMessage(), null );
     }
+  }
+
+  /** The answer to a stale save: what the list is now, and its version, so the client can re-apply and save again. */
+  static final String CHANGED = "Another administrator changed the report data sources. Reload and try again.";
+
+  /**
+   * CWBA-1283: saves only when the list is still the one the client read (If-Match, a strong entity tag compared
+   * exactly); otherwise 409 with the current list and its ETag, and nothing is written. "*" saves whatever the list
+   * is. A save without If-Match (an older Report Designer) is still accepted for one release, with a WARN
+   * (CWBA-1391 refuses it with 428).
+   */
+  private Saved saveIfCurrent( JsonNode req, String ifMatch ) throws Exception {
+    JsonNode current = registry.read();
+    String tag = SourceRegistry.etag( current );
+    String match = ifMatch == null ? null : ifMatch.trim();
+    if ( match == null || match.isEmpty() ) {
+      LOG.warn( "Report data sources saved without If-Match by " + user.get()
+        + " (an older client); this will be refused after the next release (CWBA-1283)" );
+    } else if ( !"*".equals( match ) && !tag.equals( match ) ) {
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put( "error", CHANGED );
+      out.put( "code", "changed" );
+      out.put( "approved", current );
+      return new Saved( 409, out, CHANGED, tag );
+    }
+    // CWBA-298: a request without the JDBC policy (the approved-sources dialog) keeps the stored one
+    if ( !req.has( "jdbc" ) && current.has( "jdbc" ) && req.isObject() ) {
+      ( (com.fasterxml.jackson.databind.node.ObjectNode) req ).set( "jdbc", current.get( "jdbc" ) );
+    }
+    JsonNode list = SourceRegistry.normalize( req );
+    List<String> conns = connectionNames.get();
+    List<String> cats = catalogNames.get();
+    for ( JsonNode s : list.path( "sql" ) ) {
+      if ( !conns.contains( Json.text( s, "name", "" ) ) ) {
+        throw new Json.BadRequest( "No connection named " + Json.text( s, "name", "" ) );
+      }
+    }
+    for ( JsonNode s : list.path( "olap" ) ) {
+      if ( !cats.contains( Json.text( s, "name", "" ) ) ) {
+        throw new Json.BadRequest( "No Mondrian catalog named " + Json.text( s, "name", "" ) );
+      }
+    }
+    registry.write( list );
+    JsonNode saved = registry.read();
+    return new Saved( 200, saved, null, SourceRegistry.etag( saved ) );
+  }
+
+  private static Response withTag( Response r, String tag ) {
+    return Response.fromResponse( r ).header( HttpHeaders.ETAG, tag ).build();
   }
 
   @POST
