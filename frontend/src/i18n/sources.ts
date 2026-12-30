@@ -22,7 +22,6 @@ export const en = {
     script: 'script',
     renameHint: 'Rename and delete queries in the data sources panel.',
     queryLabel: 'Query {name}',
-    saveToRunNew: 'Save the report to run the query on a new data source.',
     named: '{name}: {problem}',
   },
   panel: {
@@ -204,7 +203,7 @@ export const en = {
     denormalized: 'Denormalized (flat rows)',
     legacy: 'Legacy banded',
     script: "This query has a {language} script, which runs on the server; the designer doesn't run it.",
-    runHint: 'Runs this MDX on the saved catalog with the parameters’ defaults (first 100 rows).',
+    runHint: 'Runs this MDX on the chosen catalog with the parameters’ defaults (first 100 rows).',
     chooseApproved: 'Choose an approved catalog',
   },
   cda: {

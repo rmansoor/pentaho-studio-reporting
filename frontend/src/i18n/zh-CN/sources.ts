@@ -16,7 +16,6 @@ export const sources: Shape<typeof en> = {
     script: '脚本',
     renameHint: '请在数据源面板中重命名和删除查询。',
     queryLabel: '查询 {name}',
-    saveToRunNew: '请先保存报表，才能在新数据源上运行查询。',
     named: '{name}：{problem}',
   },
   panel: {
@@ -198,7 +197,7 @@ export const sources: Shape<typeof en> = {
     denormalized: '非规范化（平面行）',
     legacy: '旧版带状',
     script: '此查询有一个 {language} 脚本，在服务器上运行；设计器不运行它。',
-    runHint: '使用参数默认值在已保存的目录上运行此 MDX（前 100 行）。',
+    runHint: '使用参数默认值在所选目录上运行此 MDX（前 100 行）。',
     chooseApproved: '请选择已批准的目录',
   },
   cda: {

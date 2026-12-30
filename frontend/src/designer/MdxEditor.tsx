@@ -80,7 +80,9 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
     setTesting(true);
     setResult(null);
     try {
-      setResult(await fieldsApi.test({ path: doc.path, source: src.id, query: active, text: m.texts[active] ?? '' }));
+      // CWBA-1346: a source not saved yet goes with the request; the server builds it as Apply would and checks it
+      setResult(await fieldsApi.test({ path: doc.path, source: src.id, query: active, text: m.texts[active] ?? '',
+        ...(src.id.startsWith('d') ? {} : { newSource: src }) }));
     } catch (e) {
       setResult({ query: active, notes: [], error: (e as Error).message });
     } finally {
@@ -129,8 +131,8 @@ export function MdxEditor({ doc, sourceId, edit, onClose }: {
         <section aria-label={t('common.queryLabel', { name: active })} className="flex min-w-0 flex-col gap-2">
           {scripted && <p role="note" className="flex gap-1 text-xs text-[#7a5300]"><Lock size={12} className="mt-0.5 shrink-0" /> {t('mdx.script', { language: scripted })}</p>}
           <QueryPanel language="MDX" text={m.texts[active] ?? ''} onChange={setText} readOnly={readOnly} rows={16} parameters={doc.parameters.map((p) => ({ name: p.name, insert: mdxParameter(p.name, p.valueType) }))}
-            onRun={() => void test()} running={testing} canRun={mayWrite && !scripted && src.id.startsWith('d') && !readOnly} result={result}
-            runHint={src.id.startsWith('d') ? t('mdx.runHint') : t('common.saveToRunNew')} />
+            onRun={() => void test()} running={testing} canRun={mayWrite && !scripted && !readOnly} result={result}
+            runHint={t('mdx.runHint')} />
         </section>
       </div>
     </Modal>

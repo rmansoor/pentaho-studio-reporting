@@ -333,6 +333,17 @@ public final class DesignerFields {
    */
   public static ObjectNode test( MasterReport stored, String sourceId, String query, String text, com.fasterxml.jackson.databind.JsonNode builder,
                                  String jndi ) {
+    return test( stored, sourceId, query, text, builder, jndi, null );
+  }
+
+  /**
+   * CWBA-1346: {@code newSource}, a Metadata or MDX data source not saved yet, as the document sends it on Apply. The
+   * server builds it on a copy of the report with the code Apply uses (permission, domain, approved catalog, no
+   * scripts; an olap4j connection only from an approved catalog), with just the query being run, which then takes the
+   * path of a saved source's query.
+   */
+  public static ObjectNode test( MasterReport stored, String sourceId, String query, String text, com.fasterxml.jackson.databind.JsonNode builder,
+                                 String jndi, com.fasterxml.jackson.databind.JsonNode newSource ) {
     if ( !Boolean.TRUE.equals( ConnectionRules.mayWriteQueries.get() ) ) {
       throw new SecurityException( "Running queries you write needs the Write Report Queries permission" );
     }
@@ -345,6 +356,34 @@ public final class DesignerFields {
     out.putArray( "notes" );
     java.util.List<DataFactory> sources = ReportData.sources( copy.getDataFactory() );
     int i = sourceId != null && sourceId.matches( "d[0-9]{1,4}" ) ? Integer.parseInt( sourceId.substring( 1 ) ) : -1;
+    if ( newSource != null && newSource.isObject() && ( i < 0 || i >= sources.size() ) ) {
+      String cls = newSource.path( "class" ).asText( "" );
+      if ( MqlSources.PMD.equals( cls ) || MdxSources.creates( cls ) ) {
+        // only the query being run: its text or builder form comes below, checked as a saved source's
+        ObjectNode a = newSource.deepCopy();
+        a.putArray( "queries" ).add( query );
+        if ( !( a.get( MqlSources.PMD.equals( cls ) ? "mql" : "mdx" ) instanceof ObjectNode ) ) {
+          return out.put( "error", "Save the report first: the query runs on a saved SQL, Metadata or MDX data source" );
+        }
+        ObjectNode part = (ObjectNode) a.get( MqlSources.PMD.equals( cls ) ? "mql" : "mdx" );
+        part.putObject( "texts" ).put( query, "" );
+        if ( part.has( "builder" ) ) {
+          part.putObject( "builder" );
+        }
+        DataFactory made;
+        try {
+          made = MqlSources.PMD.equals( cls ) ? MqlSources.create( "Unsaved", a ) : MdxSources.create( copy, "Unsaved", a );
+        } catch ( DocumentApplier.Refused r ) {
+          return out.put( "error", r.getMessage() );
+        }
+        CompoundDataFactory all = new CompoundDataFactory();
+        sources.forEach( all::add );
+        all.add( made );
+        copy.setDataFactory( all );
+        sources = ReportData.sources( copy.getDataFactory() );
+        i = sources.size() - 1;
+      }
+    }
     if ( i >= 0 && i < sources.size() && sources.get( i ) instanceof org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory ) {
       org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory pmd =
         (org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory) sources.get( i );

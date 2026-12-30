@@ -16,7 +16,6 @@ export const sources: Shape<typeof en> = {
     script: 'Skript',
     renameHint: 'Abfragen benennen Sie im Bereich Datenquellen um oder löschen sie dort.',
     queryLabel: 'Abfrage {name}',
-    saveToRunNew: 'Speichern Sie den Bericht, um die Abfrage auf einer neuen Datenquelle auszuführen.',
     named: '{name}: {problem}',
   },
   panel: {
@@ -198,7 +197,7 @@ export const sources: Shape<typeof en> = {
     denormalized: 'Denormalisiert (flache Zeilen)',
     legacy: 'Gebändert (alt)',
     script: 'Diese Abfrage hat ein {language}-Skript, das auf dem Server läuft; der Entwurfsmodus führt sie nicht aus.',
-    runHint: 'Führt dieses MDX auf dem gespeicherten Katalog mit den Standardwerten der Parameter aus (erste 100 Zeilen).',
+    runHint: 'Führt dieses MDX auf dem gewählten Katalog mit den Standardwerten der Parameter aus (erste 100 Zeilen).',
     chooseApproved: 'Wählen Sie einen freigegebenen Katalog',
   },
   cda: {

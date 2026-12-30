@@ -16,7 +16,6 @@ export const sources: Shape<typeof en> = {
     script: 'script',
     renameHint: 'Renommez et supprimez les requêtes dans le panneau des sources de données.',
     queryLabel: 'Requête {name}',
-    saveToRunNew: 'Enregistrez le rapport pour exécuter la requête sur une nouvelle source de données.',
     named: '{name} : {problem}',
   },
   panel: {
@@ -198,7 +197,7 @@ export const sources: Shape<typeof en> = {
     denormalized: 'Dénormalisé (lignes à plat)',
     legacy: 'En bandes (ancien)',
     script: 'Cette requête a un script {language} qui s’exécute sur le serveur ; le concepteur ne l’exécute pas.',
-    runHint: 'Exécute ce MDX sur le catalogue enregistré avec les valeurs par défaut des paramètres (100 premières lignes).',
+    runHint: 'Exécute ce MDX sur le catalogue choisi avec les valeurs par défaut des paramètres (100 premières lignes).',
     chooseApproved: 'Choisissez un catalogue approuvé',
   },
   cda: {
