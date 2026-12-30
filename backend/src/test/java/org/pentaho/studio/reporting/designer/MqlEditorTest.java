@@ -17,6 +17,7 @@ import org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFa
 
 import java.io.File;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -205,6 +206,29 @@ class MqlEditorTest {
     ObjectNode d = doc( report() );
     ( (ObjectNode) mql( d ).get( "texts" ) ).put( "StatusList", ok );
     assertTrue( refusal( report(), d ).contains( "no such column" ) );
+  }
+
+  /**
+   * CWBA-1274 (regression, not reproduced): a query added to a stored Metadata source and typed as MQL whose condition
+   * names a parameter the report doesn't have yet (so Run fails) is kept by the save with its text, never dropped.
+   */
+  @Test
+  void aNewRawQueryOnAMissingParameterIsKept() throws Exception {
+    String months = "<mql><domain_id>steel-wheels</domain_id><model_id>BV_ORDERS</model_id><selections><selection><view>CAT_ORDERS</view>"
+      + "<column>BC_ORDERS_ORDERDATE</column></selection></selections><constraints><constraint><operator>AND</operator>"
+      + "<condition>[CAT_ORDERS.BC_ORDERS_STATUS] = [param:Year]</condition></constraint></constraints></mql>";
+    MasterReport r = report();
+    ObjectNode doc = doc( r );
+    ( (com.fasterxml.jackson.databind.node.ArrayNode) doc.at( "/report/dataSources/0/queries" ) ).add( "Months" );
+    ( (ObjectNode) mql( doc ).get( "texts" ) ).put( "Months", months );
+    ( (ObjectNode) mql( doc ).get( "builder" ) ).putNull( "Months" ); // the editor's "Edit as MQL"
+    saved( r, doc );
+    assertEquals( months, pmdOf( r ).getQuery( "Months" ) );
+    assertTrue( List.of( pmdOf( r ).getQueryNames() ).containsAll( queries.keySet() ), "the other queries stay" );
+
+    // opened again and saved without a change, it is still there
+    saved( r, doc( r ) );
+    assertEquals( months, pmdOf( r ).getQuery( "Months" ) );
   }
 
   @Test

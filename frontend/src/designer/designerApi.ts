@@ -484,9 +484,9 @@ export interface ParameterPanel {
   fileVersion?: string;
 }
 
-/** RD-4.2: the parameter panel for an edited parameter list and the viewer's values; queries are the saved file's. */
+/** RD-4.2: the parameter panel for an edited parameter list and the viewer's values; queries are the saved file's (CWBA-1274: dataSources gives only the edited sources' query names). */
 export const parametersApi = {
-  preview: (req: { path: string; parameters: ReportParameter[]; values: Record<string, string | string[]> }, signal?: AbortSignal) =>
+  preview: (req: { path: string; parameters: ReportParameter[]; values: Record<string, string | string[]>; dataSources?: { queries: string[] }[] }, signal?: AbortSignal) =>
     sendJson<ParameterPanel>('POST', `${DESIGNER_API}/fields/parameters`, { ...req, ...openQuick(req.path) }, signal),
 };
 
