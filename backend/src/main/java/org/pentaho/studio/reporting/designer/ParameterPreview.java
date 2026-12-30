@@ -77,12 +77,21 @@ final class ParameterPreview {
 
   /** @param current filled with each parameter's final value, as its type (RD-7.1: what the report preview runs with) */
   static ObjectNode panel( MasterReport stored, JsonNode parameters, JsonNode values, Map<String, Object> current ) {
+    return panel( stored, parameters, values, current, Set.of() );
+  }
+
+  /**
+   * @param unsaved the names of queries the browser has added since the last save (CWBA-1274). An edited list may name
+   *                one; it isn't run here, its list says so. Only names: no query, connection or text comes from the
+   *                browser, and every query that runs is the stored report's.
+   */
+  static ObjectNode panel( MasterReport stored, JsonNode parameters, JsonNode values, Map<String, Object> current, Set<String> unsaved ) {
     MasterReport copy;
     synchronized ( stored ) {
       copy = (MasterReport) stored.derive( true );
     }
     if ( parameters != null && parameters.isArray() ) {
-      ParameterSources.apply( copy, DocumentReader.parameterList( copy.getParameterDefinition() ), parameters );
+      ParameterSources.apply( copy, DocumentReader.parameterList( copy.getParameterDefinition() ), parameters, unsaved );
     }
     if ( values != null && !values.isMissingNode() && !values.isNull() && ( !values.isObject() || values.size() > ParameterSources.MAX_PARAMETERS ) ) {
       throw new DocumentApplier.Refused( "values are given by parameter name, at most " + ParameterSources.MAX_PARAMETERS );
@@ -172,7 +181,10 @@ final class ParameterPreview {
         if ( why == null ) {
           org.pentaho.reporting.engine.classic.core.parameters.DefaultListParameter dl =
             (org.pentaho.reporting.engine.classic.core.parameters.DefaultListParameter) l;
-          why = reason( all, dl.getQueryName(), "The list's query", names( copy ) );
+          boolean saved = all.stream().anyMatch( df -> List.of( df.getQueryNames() ).contains( dl.getQueryName() ) );
+          why = !saved && unsaved.contains( dl.getQueryName() )
+            ? "The values come from " + dl.getQueryName() + ", a query added since the report was saved; they show here once the report is saved"
+            : reason( all, dl.getQueryName(), "The list's query", names( copy ) );
           if ( why == null ) {
             lists++;
             try {

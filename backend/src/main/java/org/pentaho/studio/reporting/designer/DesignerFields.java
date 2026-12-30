@@ -323,6 +323,27 @@ public final class DesignerFields {
 
   /** builder: RD-3.3, a Metadata query in the builder's form (the server builds its MQL); otherwise text is the query. */
   public static ObjectNode test( MasterReport stored, String sourceId, String query, String text, com.fasterxml.jackson.databind.JsonNode builder ) {
+    return test( stored, sourceId, query, text, builder, null );
+  }
+
+  /**
+   * CWBA-1282: {@code jndi}, the server connection shown in the SQL editor when it isn't the saved one (a new source,
+   * or a changed connection): the query runs on that connection, if it is approved now, with every check of a saved
+   * run. Custom JDBC connections still run only once saved (their details pass the JDBC policy on save).
+   */
+  public static ObjectNode test( MasterReport stored, String sourceId, String query, String text, com.fasterxml.jackson.databind.JsonNode builder,
+                                 String jndi ) {
+    return test( stored, sourceId, query, text, builder, jndi, null );
+  }
+
+  /**
+   * CWBA-1346: {@code newSource}, a Metadata or MDX data source not saved yet, as the document sends it on Apply. The
+   * server builds it on a copy of the report with the code Apply uses (permission, domain, approved catalog, no
+   * scripts; an olap4j connection only from an approved catalog), with just the query being run, which then takes the
+   * path of a saved source's query.
+   */
+  public static ObjectNode test( MasterReport stored, String sourceId, String query, String text, com.fasterxml.jackson.databind.JsonNode builder,
+                                 String jndi, com.fasterxml.jackson.databind.JsonNode newSource ) {
     if ( !Boolean.TRUE.equals( ConnectionRules.mayWriteQueries.get() ) ) {
       throw new SecurityException( "Running queries you write needs the Write Report Queries permission" );
     }
@@ -335,6 +356,34 @@ public final class DesignerFields {
     out.putArray( "notes" );
     java.util.List<DataFactory> sources = ReportData.sources( copy.getDataFactory() );
     int i = sourceId != null && sourceId.matches( "d[0-9]{1,4}" ) ? Integer.parseInt( sourceId.substring( 1 ) ) : -1;
+    if ( newSource != null && newSource.isObject() && ( i < 0 || i >= sources.size() ) ) {
+      String cls = newSource.path( "class" ).asText( "" );
+      if ( MqlSources.PMD.equals( cls ) || MdxSources.creates( cls ) ) {
+        // only the query being run: its text or builder form comes below, checked as a saved source's
+        ObjectNode a = newSource.deepCopy();
+        a.putArray( "queries" ).add( query );
+        if ( !( a.get( MqlSources.PMD.equals( cls ) ? "mql" : "mdx" ) instanceof ObjectNode ) ) {
+          return out.put( "error", "Save the report first: the query runs on a saved SQL, Metadata or MDX data source" );
+        }
+        ObjectNode part = (ObjectNode) a.get( MqlSources.PMD.equals( cls ) ? "mql" : "mdx" );
+        part.putObject( "texts" ).put( query, "" );
+        if ( part.has( "builder" ) ) {
+          part.putObject( "builder" );
+        }
+        DataFactory made;
+        try {
+          made = MqlSources.PMD.equals( cls ) ? MqlSources.create( "Unsaved", a ) : MdxSources.create( copy, "Unsaved", a );
+        } catch ( DocumentApplier.Refused r ) {
+          return out.put( "error", r.getMessage() );
+        }
+        CompoundDataFactory all = new CompoundDataFactory();
+        sources.forEach( all::add );
+        all.add( made );
+        copy.setDataFactory( all );
+        sources = ReportData.sources( copy.getDataFactory() );
+        i = sources.size() - 1;
+      }
+    }
     if ( i >= 0 && i < sources.size() && sources.get( i ) instanceof org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory ) {
       org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory pmd =
         (org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFactory) sources.get( i );
@@ -395,11 +444,38 @@ public final class DesignerFields {
         return r;
       }
     }
-    if ( i < 0 || i >= sources.size() || !( sources.get( i ) instanceof org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory ) ) {
+    boolean storedSql = i >= 0 && i < sources.size()
+      && sources.get( i ) instanceof org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory;
+    org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory df;
+    if ( jndi != null ) {
+      // checked here, now: what the page shows may be out of date
+      String name = jndi.trim();
+      if ( name.isEmpty() || name.length() > 200 || !ConnectionRules.approvedJndi.test( name ) ) {
+        return out.put( "error", "The connection " + name + " isn't approved for reports; an administrator approves connections" );
+      }
+      org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.JndiConnectionProvider provider =
+        new org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.JndiConnectionProvider( name, null, null );
+      if ( storedSql ) {
+        df = (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) sources.get( i );
+        df.setConnectionProvider( provider );
+      } else if ( i < 0 || i >= sources.size() ) {
+        // a source not saved yet: added to the copy only
+        df = new org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory( provider );
+        CompoundDataFactory all = new CompoundDataFactory();
+        sources.forEach( all::add );
+        all.add( df );
+        copy.setDataFactory( all );
+        sources = ReportData.sources( copy.getDataFactory() );
+        // the compound keeps its own copy of each source
+        df = (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) sources.get( sources.size() - 1 );
+      } else {
+        return out.put( "error", "Save the report first: the query runs on a saved SQL, Metadata or MDX data source" );
+      }
+    } else if ( storedSql ) {
+      df = (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) sources.get( i );
+    } else {
       return out.put( "error", "Save the report first: the query runs on a saved SQL, Metadata or MDX data source" );
     }
-    org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory df =
-      (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) sources.get( i );
     if ( text.length() > SqlSources.MAX_TEXT ) {
       return out.put( "error", "A query is at most " + SqlSources.MAX_TEXT + " characters" );
     }

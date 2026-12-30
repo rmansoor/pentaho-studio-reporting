@@ -40,6 +40,8 @@ public final class DocumentIO {
 
   /** A resource manager that resolves only raw bytes and entries inside a bundle. */
   static ResourceManager confined() {
+    // the engine reads its shared defaults through the first report's manager; this one can't see them (CWBA-1331)
+    com.crosswalkdata.studio.reporting.EngineDefaults.ensure();
     return new ResourceManager( new BundleOnlyBackend() );
   }
 

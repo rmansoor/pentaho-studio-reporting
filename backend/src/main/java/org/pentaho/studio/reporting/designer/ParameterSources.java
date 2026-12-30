@@ -78,6 +78,15 @@ final class ParameterSources {
 
   /** Applies the parameter list's edits; returns how many parameters changed. */
   static int apply( MasterReport report, JsonNode before, JsonNode after ) {
+    return apply( report, before, after, Set.of() );
+  }
+
+  /**
+   * As {@link #apply(MasterReport, JsonNode, JsonNode)}, where a list may also take its values from one of
+   * {@code unsaved}: queries the browser has added since the last save (CWBA-1274, the parameter preview only). These
+   * are names and nothing else; a save checks the list against the stored queries again.
+   */
+  static int apply( MasterReport report, JsonNode before, JsonNode after, Set<String> unsaved ) {
     if ( after == null || after.isMissingNode() || Objects.equals( before, after ) ) {
       return 0;
     }
@@ -92,7 +101,8 @@ final class ParameterSources {
       byName.put( stored[ i ].getName(), stored[ i ] );
       storedJson.put( stored[ i ].getName(), before.get( i ) );
     }
-    Set<String> queries = ReportData.queryNames( report );
+    Set<String> queries = new LinkedHashSet<>( ReportData.queryNames( report ) );
+    queries.addAll( unsaved );
     DefaultParameterDefinition def = new DefaultParameterDefinition();
     if ( report.getParameterDefinition() instanceof DefaultParameterDefinition ) {
       def.setValidator( ( (DefaultParameterDefinition) report.getParameterDefinition() ).getValidator() );

@@ -52,6 +52,15 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
       s.queries = [name];
       s.mql = { ...s.mql, texts: { [name]: '' }, builder: { [name]: emptyMqlQuery(s.mql.domain, startModel(r, s.mql.domain) ?? '') } };
     }
+    // CWBA-1272: a query with nothing in it yet (one added in the data sources panel) opens in the builder, not as MQL
+    if (s?.mql) {
+      const empty = s.queries.filter((name) => !s.mql!.builder[name] && !(s.mql!.texts[name] ?? '').trim());
+      if (empty.length) {
+        const builder = { ...s.mql.builder };
+        for (const name of empty) builder[name] = emptyMqlQuery(s.mql.domain, startModel(r, s.mql.domain) ?? '');
+        s.mql = { ...s.mql, builder };
+      }
+    }
     setSrc(s);
     setActive(s?.queries.find((q) => q === r.query) ?? s?.queries[0] ?? '');
     setResult(null);
@@ -62,6 +71,13 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
     queryKey: ['metaModel', q?.domain, q?.model], queryFn: () => metaApi.model(q!.domain, q!.model), enabled: !!q?.model, staleTime: 600_000,
   });
   const columns = useMemo(() => (model.data?.categories ?? []).flatMap((c) => c.columns.map((col) => ({ ...col, category: c.id }))), [model.data]);
+  // a builder query with no model yet: the domain's only model, when it has just one (CWBA-1272)
+  const onlyModel = m ? (models.data ?? []).filter((mm) => mm.domain === m.domain) : [];
+  const fillModel = q && !q.model && onlyModel.length === 1 ? onlyModel[0].model : null;
+  useEffect(() => {
+    if (!fillModel || !src?.mql) return;
+    setSrc({ ...src, mql: { ...src.mql, builder: { ...src.mql.builder, [active]: emptyMqlQuery(src.mql.domain, fillModel) } } });
+  }, [fillModel, active]); // eslint-disable-line react-hooks/exhaustive-deps
   const byId = (id: string) => columns.find((c) => c.id === id);
   const label = (id: string) => byId(id)?.name ?? id;
   if (!sourceId) return null;
@@ -104,7 +120,9 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
     setTesting(true);
     setResult(null);
     try {
-      setResult(await fieldsApi.test({ path: doc.path, source: src.id, query: active, text: m.texts[active] ?? '', ...(q ? { builder: q } : {}) }));
+      // CWBA-1346: a source not saved yet goes with the request; the server builds it as Apply would and checks it
+      setResult(await fieldsApi.test({ path: doc.path, source: src.id, query: active, text: m.texts[active] ?? '', ...(q ? { builder: q } : {}),
+        ...(src.id.startsWith('d') ? {} : { newSource: src }) }));
     } catch (e) {
       setResult({ query: active, notes: [], error: (e as Error).message });
     } finally {
@@ -249,8 +267,8 @@ export function MqlEditor({ doc, sourceId, edit, onClose }: {
                 value={m.texts[active] ?? ''} onChange={(e) => setText(e.target.value)} />
             </>
           )}
-          <QueryRun onRun={() => void test()} running={testing} canRun={mayWrite && !scripted && src.id.startsWith('d')}
-            hint={src.id.startsWith('d') ? t('mql.runHint') : t('common.saveToRunNew')} />
+          <QueryRun onRun={() => void test()} running={testing} canRun={mayWrite && !scripted}
+            hint={t('mql.runHint')} />
           <QueryRows result={result} />
           {result?.mql && <details className="text-xs"><summary className="cursor-pointer text-ink-soft">{t('mql.built')}</summary><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-sunken p-2 text-xs">{result.mql}</pre></details>}
         </section>

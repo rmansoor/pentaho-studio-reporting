@@ -128,4 +128,14 @@ describe('inspections (RD-12.3)', () => {
     r.children![1].children![0].readOnly = 'kept';
     expect(kinds(input(r, { fields: new Set(['QTY']) }))).toEqual(['field:r.2']);
   });
+
+  it("doesn't count the report's own content.xml as a missing file (CWBA-1275)", () => {
+    // as a new blank report reads: the engine notes where it was read from, and the bundle lists no files
+    const report = el('r', 'master-report', { attributes: { [CORE]: { 'content-base': { $resource: 'content.xml' }, source: { $resource: 'content.xml' } } }, children: [] });
+    expect(inspect({ report, fields: null, checks: new Map(), overlaps: new Set(), md: null, files: new Set() } as unknown as InspectInput).filter((i) => i.kind === 'resource')).toEqual([]);
+    // a file an element really uses is still checked
+    const logo = el('r.0', 'content', { attributes: { [CORE]: { value: { $resource: 'resources/logo.png' } } } });
+    const withLogo = { ...report, children: [logo] };
+    expect(inspect({ report: withLogo, fields: null, checks: new Map(), overlaps: new Set(), md: null, files: new Set() } as unknown as InspectInput).filter((i) => i.kind === 'resource')).toHaveLength(1);
+  });
 });

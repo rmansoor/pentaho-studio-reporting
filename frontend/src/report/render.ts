@@ -43,12 +43,14 @@ export async function renderReport(format: RenderFormat, file: ReportSpec, param
     throw new Error(msg || t('render.failed', { status: String(res.status) }));
   }
   const pages = Number(res.headers.get('X-Page-Count') ?? '') || undefined;
-  return { blob: await res.blob(), pages };
+  // CWBA-1273: the columns don't fit the page even at the smallest font; exported anyway
+  const tooWide = res.headers.get('X-Studio-Too-Wide') === '1';
+  return { blob: await res.blob(), pages, tooWide };
 }
 
 /** Downloads the rendered file, or opens HTML in a new tab (where it can also be printed). */
 export async function exportReport(format: RenderFormat, file: ReportSpec, params: Record<string, string[]>, fileName: string) {
-  const { blob } = await renderReport(format, file, params);
+  const { blob, tooWide } = await renderReport(format, file, params);
   const href = URL.createObjectURL(blob);
   if (format === 'html') {
     if (!window.open(href, '_blank')) throw new Error(t('render.popups'));
@@ -61,4 +63,5 @@ export async function exportReport(format: RenderFormat, file: ReportSpec, param
     a.remove();
   }
   setTimeout(() => URL.revokeObjectURL(href), 60_000);
+  return { tooWide };
 }

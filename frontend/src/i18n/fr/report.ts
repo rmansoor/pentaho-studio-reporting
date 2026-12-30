@@ -226,6 +226,7 @@ export const report: Shape<typeof en> = {
   render: {
     failed: 'Échec du rendu ({status})',
     popups: 'Autorisez les fenêtres pop-up pour ouvrir le rapport',
+    tooWide: 'Les colonnes sont plus larges que la page : certaines valeurs dépassent de leurs cellules. Essayez le format paysage ou moins de colonnes.',
   },
   address: {
     ignored: 'Ignoré dans l’adresse : {parts}.',

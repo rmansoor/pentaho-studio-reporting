@@ -236,4 +236,47 @@ class MdxEditorTest {
     p.setUrl( "jdbc:mondrian:Jdbc=jdbc:postgresql://db/sales;DynamicSchemaProcessor=com.evil.P" );
     assertNotNull( ConnectionRules.runReason( df ) );
   }
+
+  /** CWBA-1346: a new MDX source, as the document sends it before Apply. */
+  static ObjectNode unsavedMdx( String catalog ) {
+    ObjectNode n = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
+    n.put( "id", "new:1" ).put( "class", BandedMDXDataFactory.class.getName() ).putArray( "queries" ).add( "Sales" ).add( "Other" );
+    ObjectNode m = n.putObject( "mdx" ).put( "mode", "banded" ).put( "catalog", catalog );
+    m.putObject( "texts" ).put( "Sales", "" ).put( "Other", "this one isn't checked: only the query being run is" );
+    m.putObject( "scripts" );
+    return n;
+  }
+
+  /** The error of a test run that got as far as running its query (no catalog is set up here). */
+  static boolean reachedTheRun( ObjectNode out ) {
+    String e = out.path( "error" ).asText( "" );
+    return !e.contains( "Save the report first" ) && !e.contains( "approved" ) && !e.contains( "SELECT" ) && !e.contains( "script" )
+      && !e.contains( "rename one" );
+  }
+
+  @Test
+  void aNewMdxSourceRunsBeforeSavingWithEveryCheckOfASavedOne() throws Exception {
+    MasterReport r = DocumentIO.parse( topN );
+    int before = ReportData.sources( r.getDataFactory() ).size();
+    String mdx = "SELECT {[Measures].[Sales]} ON COLUMNS FROM [SteelWheelsSales]";
+    ObjectNode out = DesignerFields.test( r, "new:1", "Sales", mdx, null, null, unsavedMdx( "SteelWheels" ) );
+    assertTrue( reachedTheRun( out ), out.toString() );
+    assertEquals( before, ReportData.sources( r.getDataFactory() ).size() ); // nothing saved
+    // the catalog must be approved now, on the server
+    assertTrue( DesignerFields.test( r, "new:1", "Sales", mdx, null, null, unsavedMdx( "Finance" ) ).get( "error" ).asText().contains( "approved catalog" ) );
+    // the query guard: one SELECT, no DRILLTHROUGH, for authors who aren't administrators
+    for ( String bad : new String[] { "DRILLTHROUGH SELECT {} ON COLUMNS FROM [SteelWheelsSales]", "DROP CUBE [SteelWheelsSales]" } ) {
+      String e = DesignerFields.test( r, "new:1", "Sales", bad, null, null, unsavedMdx( "SteelWheels" ) ).path( "error" ).asText( "" );
+      assertTrue( e.contains( "SELECT" ), bad + ": " + e );
+    }
+    // no scripts from the web
+    ObjectNode scripted = unsavedMdx( "SteelWheels" );
+    scripted.with( "mdx" ).with( "scripts" ).put( "Sales", "return 1" );
+    assertTrue( DesignerFields.test( r, "new:1", "Sales", mdx, null, null, scripted ).get( "error" ).asText().contains( "script" ) );
+    // a name another source answers
+    assertTrue( DesignerFields.test( r, "new:1", "TopNMDX", mdx, null, null, unsavedMdx( "SteelWheels" ) ).get( "error" ).asText().contains( "rename one" ) );
+    // the permission
+    ConnectionRules.mayWriteQueries = () -> false;
+    assertThrows( SecurityException.class, () -> DesignerFields.test( r, "new:1", "Sales", mdx, null, null, unsavedMdx( "SteelWheels" ) ) );
+  }
 }

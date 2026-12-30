@@ -4,7 +4,7 @@
 import { Check, Database, Eye, FileCode2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
-import { Button, Modal, cx, toast } from '@studio/common/components/ui';
+import { Button, Menu, Modal, cx, toast } from '@studio/common/components/ui';
 import { QueryRows } from '@studio/common/report/QueryPanel';
 import { fieldsApi, type DataSource, type DesignerDocument } from './designerApi';
 import type { Op, Edited } from './ops';
@@ -18,6 +18,7 @@ import { PdiEditor } from './PdiEditor';
 import { SequenceEditor } from './SequenceEditor';
 import { CdaEditor } from './CdaEditor';
 import { ScriptEditor } from './ScriptEditor';
+import { addSourceItems } from './addSourceMenu';
 import { sourcesApi } from '@studio/common/lib/api';
 import { sourcesTexts as t } from '../i18n/sources';
 
@@ -58,6 +59,8 @@ export function DataSourcesPanel({ doc, stored, edit }: {
   const access = useQuery({ queryKey: ['report-sources'], queryFn: sourcesApi.list, staleTime: 60_000 });
   const admin = !!access.data?.admin;
   const scripting = admin && !!(access.data as { scripting?: boolean } | undefined)?.scripting;
+  /** CWBA-1279: CDA sources run on the server's CDA plugin; offered only where it is installed. */
+  const cda = !!(access.data as { cda?: boolean } | undefined)?.cda;
   const run = (make: () => Op) => {
     try {
       edit(make());
@@ -74,18 +77,16 @@ export function DataSourcesPanel({ doc, stored, edit }: {
   const sources = r.dataSources ?? [];
   return (
     <section aria-label={t('panel.heading')}>
-      <h3 className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink-soft"><Database size={12} /> {t('panel.heading')}
-        <button aria-label={t('panel.addSql')} title={t('panel.addSql')} className="ml-auto rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditing('new')}>+ SQL</button>
-        <button aria-label={t('panel.addMetadata')} title={t('panel.addMetadata')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingMql('new')}>{t('panel.plusMetadata')}</button>
-        <button aria-label={t('panel.addTable')} title={t('panel.addTableTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingTable('new')}>{t('panel.plusTable')}</button>
-        <button aria-label={t('panel.addOlap')} title={t('panel.addOlapTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingMdx('new')}>+ OLAP</button>
-        <button aria-label={t('panel.addXml')} title={t('panel.addXmlTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingXml('new')}>+ XML</button>
-        <button aria-label={t('panel.addSequence')} title={t('panel.addSequenceTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingSequence('new')}>{t('panel.plusSequence')}</button>
-        <button aria-label={t('panel.addCda')} title={t('panel.addCdaTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingCda('new')}>+ CDA</button>
-        <button aria-label={t('panel.addExternal')} title={t('panel.addExternalTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => run(() => sqlEditOp(r, newExternalSource(), {}))}>{t('panel.plusExternal')}</button>
-        {scripting && <button aria-label={t('panel.addScript')} title={t('panel.addScriptTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingScript('new')}>{t('panel.plusScript')}</button>}
-        {admin && <button aria-label={t('panel.addPdi')} title={t('panel.addPdiTitle')} className="rounded p-0.5 text-xs text-ink-faint hover:bg-sunken hover:text-ink" onClick={() => setEditingPdi('new')}>+ PDI</button>}
-      </h3>
+      <div className="mb-1 flex items-center gap-1">
+        <h3 className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink-soft"><Database size={12} /> {t('panel.heading')}</h3>
+        <span className="ml-auto" />
+        <Menu align="end" trigger={<Button size="sm" variant="ghost" aria-label={t('panel.addDataSource')}><Plus size={13} /> {t('panel.addDataSource')}</Button>}
+          items={addSourceItems({ admin, scripting, cda }, (kind) => ({
+            sql: () => setEditing('new'), metadata: () => setEditingMql('new'), olap: () => setEditingMdx('new'), xml: () => setEditingXml('new'),
+            cda: () => setEditingCda('new'), table: () => setEditingTable('new'), sequence: () => setEditingSequence('new'),
+            external: () => run(() => sqlEditOp(r, newExternalSource(), {})), script: () => setEditingScript('new'), pdi: () => setEditingPdi('new'),
+          })[kind]())} />
+      </div>
       {sources.length === 0 && <p className="text-xs text-ink-faint">{t('panel.none')}</p>}
       {sources.map((s) => (
         <div key={s.id} className="mb-2" data-source={s.id}>

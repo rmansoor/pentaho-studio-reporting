@@ -484,9 +484,9 @@ export interface ParameterPanel {
   fileVersion?: string;
 }
 
-/** RD-4.2: the parameter panel for an edited parameter list and the viewer's values; queries are the saved file's. */
+/** RD-4.2: the parameter panel for an edited parameter list and the viewer's values; queries are the saved file's (CWBA-1274: dataSources gives only the edited sources' query names). */
 export const parametersApi = {
-  preview: (req: { path: string; parameters: ReportParameter[]; values: Record<string, string | string[]> }, signal?: AbortSignal) =>
+  preview: (req: { path: string; parameters: ReportParameter[]; values: Record<string, string | string[]>; dataSources?: { queries: string[] }[] }, signal?: AbortSignal) =>
     sendJson<ParameterPanel>('POST', `${DESIGNER_API}/fields/parameters`, { ...req, ...openQuick(req.path) }, signal),
 };
 
@@ -582,7 +582,7 @@ export const fieldsApi = {
     return sendJson<ReportFields>('GET', `${DESIGNER_API}/fields?path=${encodeURIComponent(path)}${query ? `&query=${encodeURIComponent(query)}` : ''}${report ? `&report=${encodeURIComponent(report)}` : ''}`, undefined, signal);
   },
   /** RD-3.2: a query being written, run on its saved SQL source's connection. */
-  test: (req: { path: string; source: string; query: string; text: string; builder?: MqlQuery }, signal?: AbortSignal) =>
+  test: (req: { path: string; source: string; query: string; text: string; builder?: MqlQuery; connection?: { kind: 'jndi'; name: string }; newSource?: DataSource }, signal?: AbortSignal) =>
     sendJson<QueryPreview & { mql?: string }>('POST', `${DESIGNER_API}/fields/test`, { ...req, ...openQuick(req.path) }, signal),
   preview: (path: string, query: string, signal?: AbortSignal, report?: string) => {
     const quick = openQuick(path);

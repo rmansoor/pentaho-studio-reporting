@@ -12,17 +12,20 @@ const input = 'h-8 w-full rounded-md border border-line bg-surface px-2 text-sm 
 
 /**
  * The parameter preview (RD-4.2, CWBA-252): the parameter panel as a viewer will see it, for the parameter list being
- * edited. Each list's values come from its saved query, run on the server under the data source rules with the other
+ * edited. Each list's values come from its saved query (a query added since the save gets a note instead), run on the server under the data source rules with the other
  * parameters' current values, so a choice in one list updates the lists that depend on it (cascading).
  */
-export function ParameterPreview({ path, fileVersion, parameters }: { path: string; fileVersion: string | null; parameters: ReportParameter[] }) {
+export function ParameterPreview({ path, fileVersion, parameters, queries = [] }: { path: string; fileVersion: string | null; parameters: ReportParameter[]; queries?: string[][] }) {
   const [values, setValues] = useState<Record<string, string | string[]>>({});
   // the viewer's values start again when the parameter list changes
   const key = JSON.stringify(parameters);
+  // CWBA-1274: the names of the edited data sources' queries, so a list on a query added since the last save previews
+  // with a note; only the names go, never a query's text or connection
+  const named = JSON.stringify(queries);
   useEffect(() => setValues({}), [key]);
   const q = useQuery({
-    queryKey: ['parameterPreview', path, fileVersion, key, JSON.stringify(values)],
-    queryFn: ({ signal }) => parametersApi.preview({ path, parameters, values }, signal),
+    queryKey: ['parameterPreview', path, fileVersion, key, named, JSON.stringify(values)],
+    queryFn: ({ signal }) => parametersApi.preview({ path, parameters, values, dataSources: queries.map((q) => ({ queries: q })) }, signal),
     placeholderData: keepPreviousData, retry: false, staleTime: 10_000,
   });
   const set = (name: string, v: string | string[]) => setValues((old) => ({ ...old, [name]: v }));

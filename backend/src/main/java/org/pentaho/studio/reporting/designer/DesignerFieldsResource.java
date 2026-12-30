@@ -93,7 +93,8 @@ public class DesignerFieldsResource {
 
   /**
    * RD-3.2: POST …/designer/fields/test {path, source, query, text} — a query being written in the SQL editor, run on
-   * its stored data source's connection (never one from the browser) like the preview. Needs the Write Report Queries
+   * its stored data source's connection like the preview; CWBA-1282: or on {connection: {kind: "jndi", name}}, an
+   * approved server connection not saved yet (a JDBC connection from the browser never runs). Needs the Write Report Queries
    * permission and an approved connection; the query guard applies to authors who aren't administrators.
    */
   @jakarta.ws.rs.POST
@@ -116,10 +117,16 @@ public class DesignerFieldsResource {
       return Json.error( 400, "source and text (or a Metadata query's builder form) are required" );
     }
     testBuilder.set( builder ? req.get( "builder" ) : null );
+    // CWBA-1282: only a server connection's name; a custom JDBC connection runs once saved
+    com.fasterxml.jackson.databind.JsonNode conn = req.path( "connection" );
+    testJndi.set( "jndi".equals( conn.path( "kind" ).asText( "" ) ) && conn.path( "name" ).isTextual() ? conn.get( "name" ).asText() : null );
+    testNewSource.set( req.path( "newSource" ).isObject() ? req.get( "newSource" ) : null );
     try {
       return run( req.path( "path" ).asText( null ), query, true, req.get( "source" ).asText(), req.path( "text" ).asText( "" ), null, req );
     } finally {
       testBuilder.remove();
+      testJndi.remove();
+      testNewSource.remove();
     }
   }
 
@@ -154,6 +161,12 @@ public class DesignerFieldsResource {
     if ( params != null && !params.isNull() && !params.isArray() ) {
       return Json.error( 400, "parameters is the document's parameter list" );
     }
+    java.util.Set<String> unsaved;
+    try {
+      unsaved = queryNames( req.get( "dataSources" ) );
+    } catch ( DocumentApplier.Refused r ) {
+      return Json.error( 400, r.getMessage() );
+    }
     try {
       IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
       RepositoryFile f = repo.getFile( path );
@@ -172,7 +185,7 @@ public class DesignerFieldsResource {
         MasterReport report = QuickBase.report( repo, f, user(), req );
         ObjectNode out;
         try {
-          out = ParameterPreview.panel( report, params, req.get( "values" ) );
+          out = ParameterPreview.panel( report, params, req.get( "values" ), new java.util.LinkedHashMap<>(), unsaved );
         } catch ( DocumentApplier.Refused r ) {
           return Json.error( 400, r.getMessage() );
         }
@@ -197,6 +210,12 @@ public class DesignerFieldsResource {
 
   /** RD-3.3: the test request's Metadata builder form, for the run on this thread. */
   private static final ThreadLocal<com.fasterxml.jackson.databind.JsonNode> testBuilder = new ThreadLocal<>();
+
+  /** CWBA-1282: the server connection named in the test request (kind jndi only), for the run on this thread. */
+  private static final ThreadLocal<String> testJndi = new ThreadLocal<>();
+
+  /** CWBA-1346: a Metadata or MDX data source not saved yet, as the document has it, for the run on this thread. */
+  private static final ThreadLocal<com.fasterxml.jackson.databind.JsonNode> testNewSource = new ThreadLocal<>();
 
   /** {@code subReport}: RD-6.1, a sub-report's document id; its own fields (and queries) instead of the report's. {@code req}: the request when it
    * has a body, for the Quick settings in it. */
@@ -247,7 +266,7 @@ public class DesignerFieldsResource {
         }
         ObjectNode out;
         try {
-          out = testText != null ? DesignerFields.test( report, testSource, query, testText, testBuilder.get() )
+          out = testText != null ? DesignerFields.test( report, testSource, query, testText, testBuilder.get(), testJndi.get(), testNewSource.get() )
             : preview ? DesignerFields.preview( report, query, DesignerFields.PREVIEW_ROWS )
             : DesignerFields.fields( report, DesignerFields.TIMEOUT_SECONDS * 1000L, query );
         } catch ( SecurityException denied ) {
@@ -282,5 +301,36 @@ public class DesignerFieldsResource {
   private static String user() {
     IPentahoSession s = PentahoSessionHolder.getSession();
     return s == null || s.getName() == null ? "" : s.getName();
+  }
+
+  /** The most data sources, and queries in all, whose names a parameter preview takes from the browser. */
+  static final int MAX_PREVIEW_SOURCES = 100;
+  static final int MAX_PREVIEW_QUERIES = 1000;
+
+  /**
+   * CWBA-1274: the query names in the browser's edited data sources, for the parameter preview of a report not saved
+   * since a query was added. Only the names are read; nothing else in the sources (connection, query text, scripts)
+   * is looked at, so nothing from them can run.
+   */
+  static java.util.Set<String> queryNames( com.fasterxml.jackson.databind.JsonNode sources ) {
+    java.util.Set<String> names = new java.util.LinkedHashSet<>();
+    if ( sources == null || sources.isNull() || sources.isMissingNode() ) {
+      return names;
+    }
+    if ( !sources.isArray() || sources.size() > MAX_PREVIEW_SOURCES ) {
+      throw new DocumentApplier.Refused( "dataSources is the document's data source list, at most " + MAX_PREVIEW_SOURCES );
+    }
+    for ( com.fasterxml.jackson.databind.JsonNode s : sources ) {
+      for ( com.fasterxml.jackson.databind.JsonNode q : s.path( "queries" ) ) {
+        if ( !q.isTextual() || q.asText().isEmpty() || q.asText().length() > 200 ) {
+          throw new DocumentApplier.Refused( "a query name is a text of at most 200 characters" );
+        }
+        names.add( q.asText() );
+        if ( names.size() > MAX_PREVIEW_QUERIES ) {
+          throw new DocumentApplier.Refused( "at most " + MAX_PREVIEW_QUERIES + " queries" );
+        }
+      }
+    }
+    return names;
   }
 }

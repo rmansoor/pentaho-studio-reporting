@@ -226,6 +226,7 @@ export const report: Shape<typeof en> = {
   render: {
     failed: 'Rendern fehlgeschlagen ({status})',
     popups: 'Erlauben Sie Pop-ups, um den Bericht zu öffnen',
+    tooWide: 'Die Spalten sind breiter als die Seite, daher reichen einige Werte über ihre Zellen hinaus. Versuchen Sie das Querformat oder weniger Spalten.',
   },
   address: {
     ignored: 'Aus der Adresse ignoriert: {parts}.',

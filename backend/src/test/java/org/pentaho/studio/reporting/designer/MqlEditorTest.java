@@ -17,6 +17,7 @@ import org.pentaho.reporting.engine.classic.extensions.datasources.pmd.PmdDataFa
 
 import java.io.File;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -207,6 +208,29 @@ class MqlEditorTest {
     assertTrue( refusal( report(), d ).contains( "no such column" ) );
   }
 
+  /**
+   * CWBA-1274 (regression, not reproduced): a query added to a stored Metadata source and typed as MQL whose condition
+   * names a parameter the report doesn't have yet (so Run fails) is kept by the save with its text, never dropped.
+   */
+  @Test
+  void aNewRawQueryOnAMissingParameterIsKept() throws Exception {
+    String months = "<mql><domain_id>steel-wheels</domain_id><model_id>BV_ORDERS</model_id><selections><selection><view>CAT_ORDERS</view>"
+      + "<column>BC_ORDERS_ORDERDATE</column></selection></selections><constraints><constraint><operator>AND</operator>"
+      + "<condition>[CAT_ORDERS.BC_ORDERS_STATUS] = [param:Year]</condition></constraint></constraints></mql>";
+    MasterReport r = report();
+    ObjectNode doc = doc( r );
+    ( (com.fasterxml.jackson.databind.node.ArrayNode) doc.at( "/report/dataSources/0/queries" ) ).add( "Months" );
+    ( (ObjectNode) mql( doc ).get( "texts" ) ).put( "Months", months );
+    ( (ObjectNode) mql( doc ).get( "builder" ) ).putNull( "Months" ); // the editor's "Edit as MQL"
+    saved( r, doc );
+    assertEquals( months, pmdOf( r ).getQuery( "Months" ) );
+    assertTrue( List.of( pmdOf( r ).getQueryNames() ).containsAll( queries.keySet() ), "the other queries stay" );
+
+    // opened again and saved without a change, it is still there
+    saved( r, doc( r ) );
+    assertEquals( months, pmdOf( r ).getQuery( "Months" ) );
+  }
+
   @Test
   void conditionsTheBuilderCantShowAreRawOnly() {
     String head = "<mql><domain_id>d</domain_id><model_id>m</model_id><parameters><parameter name=\"p\" defaultValue=\"&quot;A&quot;|&quot;B &quot;&quot;x&quot;&quot;&quot;\"/></parameters>"
@@ -363,5 +387,45 @@ class MqlEditorTest {
     assertTrue( DesignerFields.test( r, "d0", "Query 1", "<mql><domain_id>finance</domain_id></mql>", null ).get( "error" ).asText().contains( "domain" ) );
     ConnectionRules.mayWriteQueries = () -> false;
     assertThrows( SecurityException.class, () -> DesignerFields.test( r, "d0", "Query 1", "", b ) );
+  }
+
+  /** CWBA-1346: a new Metadata source, as the document sends it before Apply. */
+  static ObjectNode unsavedMql( String domain ) {
+    ObjectNode n = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
+    n.put( "id", "new:1" ).put( "class", MqlSources.PMD ).putArray( "queries" ).add( "Fresh" ).add( "Other" );
+    ObjectNode m = n.putObject( "mql" ).put( "domain", domain );
+    m.putObject( "texts" ).put( "Fresh", "" ).put( "Other", "<not checked>" );
+    m.putObject( "builder" );
+    m.putObject( "scripts" );
+    return n;
+  }
+
+  @Test
+  void aNewMetadataSourceRunsBeforeSavingWithEveryCheckOfASavedOne() throws Exception {
+    MasterReport r = report();
+    int before = ReportData.sources( r.getDataFactory() ).size();
+    ObjectNode b = (ObjectNode) MqlSources.parse( pmdOf( report() ).getQuery( "Query 1" ) );
+    // the builder form: the server builds the MQL (as the user, with the model's checks)
+    ObjectNode out = DesignerFields.test( r, "new:1", "Fresh", "", b, null, unsavedMql( pmdOf( report() ).getDomainId() ) );
+    assertTrue( out.path( "mql" ).asText().contains( "built 6 columns" ), out.toString() );
+    assertFalse( out.path( "error" ).asText( "" ).contains( "Save the report first" ), out.toString() );
+    assertEquals( before, ReportData.sources( r.getDataFactory() ).size() ); // nothing saved
+    // the builder's domain must be the new source's
+    ObjectNode other = unsavedMql( "finance" );
+    assertTrue( DesignerFields.test( r, "new:1", "Fresh", "", b, null, other ).get( "error" ).asText().contains( "domain" ) );
+    // no domain, no source
+    assertTrue( DesignerFields.test( r, "new:1", "Fresh", "", b, null, unsavedMql( "" ) ).get( "error" ).asText().contains( "domain" ) );
+    // no scripts from the web
+    ObjectNode scripted = unsavedMql( pmdOf( report() ).getDomainId() );
+    scripted.with( "mql" ).put( "globalScript", "return 1" );
+    assertTrue( DesignerFields.test( r, "new:1", "Fresh", "", b, null, scripted ).get( "error" ).asText().contains( "script" ) );
+    // raw MQL is read against the server's metadata
+    MqlSources.validate = mql -> "the MQL couldn't be read against the server's metadata";
+    String raw = "<mql><domain_id>" + pmdOf( report() ).getDomainId() + "</domain_id><model_id>M</model_id></mql>";
+    assertTrue( DesignerFields.test( r, "new:1", "Fresh", raw, null, null, unsavedMql( pmdOf( report() ).getDomainId() ) ).get( "error" ).asText().contains( "couldn't be read" ) );
+    MqlSources.validate = mql -> null;
+    // the permission
+    ConnectionRules.mayWriteQueries = () -> false;
+    assertThrows( SecurityException.class, () -> DesignerFields.test( r, "new:1", "Fresh", "", b, null, unsavedMql( pmdOf( report() ).getDomainId() ) ) );
   }
 }
