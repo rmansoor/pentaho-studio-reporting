@@ -58,4 +58,23 @@ describe('parameter preview panel (RD-4.2)', () => {
     expect(el.querySelector('[role="alert"]')!.textContent).toBe("S10_1949 isn't one of the choices");
     expect(el.querySelector('button[aria-pressed="true"]')!.textContent).toBe('Motorcycles');
   });
+
+  it('sends only the names of the edited queries, and shows the note of a list on a query not saved yet (CWBA-1274)', async () => {
+    const sent: unknown[] = [];
+    vi.spyOn(parametersApi, 'preview').mockImplementation(async (req) => {
+      sent.push(req.dataSources);
+      return { parameters: [{ ...base, name: 'Year', label: 'Year', renderType: 'dropdown', layout: null, value: [], choices: [],
+        note: 'The values come from Years, a query added since the report was saved; they show here once the report is saved' }], notes: [] };
+    });
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const params: ReportParameter[] = [{ name: 'Year', class: 'x', valueType: 'java.lang.Integer', mandatory: false }];
+    await act(async () => {
+      root = createRoot(el);
+      root.render(<QueryClientProvider client={new QueryClient()}><ParameterPreview path="/p.prpt" fileVersion="1" parameters={params} queries={[['Query 1', 'Years']]} /></QueryClientProvider>);
+    });
+    await vi.waitFor(() => expect(el.textContent).toContain('a query added since the report was saved'));
+    expect(sent[0]).toEqual([{ queries: ['Query 1', 'Years'] }]);
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+  });
 });

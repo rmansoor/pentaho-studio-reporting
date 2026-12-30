@@ -102,7 +102,7 @@ export function ParameterEditor({ doc, open, edit, onClose }: { doc: DesignerDoc
         <Button variant="ghost" className="mr-auto" onClick={preview}>{previewing ? <><Pencil size={13} /> {t('parameters.edit')}</> : <><Eye size={13} /> {t('parameters.preview')}</>}</Button>
         <Button variant="ghost" onClick={onClose}>{t('parameters.cancel')}</Button><Button onClick={apply}>{t('parameters.apply')}</Button>
       </>}>
-      {previewing ? <ParameterPreview path={doc.path} fileVersion={doc.fileVersion} parameters={ps} /> : (<>
+      {previewing ? <ParameterPreview path={doc.path} fileVersion={doc.fileVersion} parameters={ps} queries={(doc.report.dataSources ?? []).map((s) => s.queries)} /> : (<>
       <ParameterAssistant doc={doc} taken={ps.map((x) => x.name)} onAdd={(proposed) => {
         const all = [...assisted.filter((a) => !proposed.some((p) => p.name === a.name)), ...proposed];
         const added = draftFor(doc, all).parameters.filter((p) => proposed.some((x) => x.name === p.name));

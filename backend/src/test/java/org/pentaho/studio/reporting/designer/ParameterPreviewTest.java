@@ -30,6 +30,8 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.LinkedHashMap;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -179,6 +181,79 @@ class ParameterPreviewTest {
     ( (ObjectNode) html.get( 1 ).with( "attributes" ) ).putObject( "http://reporting.pentaho.org/namespaces/engine/parameter-attributes/html" )
       .put( "onchange", "alert(1)" );
     assertThrows( DocumentApplier.Refused.class, () -> ParameterPreview.panel( r, html, null ) );
+  }
+
+  /**
+   * CWBA-1274: a list on a query added since the last save previews with a note, not a refusal, and the other
+   * parameters still preview; the name must be one of the browser's edited data sources' queries.
+   */
+  @Test
+  void aListOnAQueryAddedSinceTheSaveGetsANote() throws Exception {
+    ConnectionRules.admin = () -> true;
+    MasterReport r = productSales();
+    ObjectNode doc = DocumentSaveTest.doc( productSales );
+    ArrayNode ps = ( (ArrayNode) doc.get( "parameters" ) ).deepCopy();
+    ( (ObjectNode) ps.get( 1 ) ).put( "query", "Months" );
+    // without the name among the edited sources' queries it is refused, as before
+    assertThrows( DocumentApplier.Refused.class, () -> ParameterPreview.panel( r, ps, null ) );
+
+    ArrayNode sources = ( (ArrayNode) doc.at( "/report/dataSources" ) ).deepCopy();
+    ( (ArrayNode) sources.get( 0 ).get( "queries" ) ).add( "Months" );
+    ObjectNode out = ParameterPreview.panel( r, ps, null, new LinkedHashMap<>(), DesignerFieldsResource.queryNames( sources ) );
+    JsonNode code = param( out, "PROD_CODE" );
+    assertTrue( code.get( "note" ).asText().contains( "Months, a query added since the report was saved" ), out.toString() );
+    assertEquals( 0, code.get( "choices" ).size() );
+    assertFalse( code.has( "error" ), out.toString() );
+    assertEquals( List.of( "Classic Cars", "Motorcycles", "Ships", "Planes" ), choices( param( out, "PROD_LINE" ) ), "the other lists still run" );
+  }
+
+  /**
+   * CWBA-1274 guard: the browser's data sources give names only. An edited source whose query of the same name has
+   * other SQL and another connection runs nothing of it: the list shows the stored query's values, and a query only
+   * the browser has isn't run at all.
+   */
+  @Test
+  void theBrowsersDataSourcesRunNothing() throws Exception {
+    ConnectionRules.admin = () -> true;
+    MasterReport r = productSales();
+    ObjectNode doc = DocumentSaveTest.doc( productSales );
+    ArrayNode ps = (ArrayNode) doc.get( "parameters" );
+    String stored = ps.get( 1 ).get( "query" ).asText();
+    List<String> expected = choices( param( ParameterPreview.panel( r, ps, null ), "PROD_CODE" ) );
+    assertFalse( expected.isEmpty() );
+
+    ArrayNode sources = ( (ArrayNode) doc.at( "/report/dataSources" ) ).deepCopy();
+    ObjectNode src = (ObjectNode) sources.get( 0 );
+    ObjectNode sql = src.with( "sql" );
+    sql.putObject( "connection" ).put( "kind", "jdbc" ).put( "driver", "org.hsqldb.jdbc.JDBCDriver" )
+      .put( "url", "jdbc:hsqldb:mem:cwba1274other" ).put( "user", "SA" ).put( "password", "" );
+    sql.with( "texts" ).put( stored, "SELECT 'FROM_BROWSER' AS PRODUCTCODE, 'x' AS PRODUCTNAME FROM PRODUCTS" );
+    sql.with( "texts" ).put( "Only in the browser", "SELECT 'FROM_BROWSER' AS PRODUCTCODE FROM PRODUCTS" );
+    ( (ArrayNode) src.get( "queries" ) ).add( "Only in the browser" );
+    ArrayNode edited = ps.deepCopy();
+    ObjectNode out = ParameterPreview.panel( r, edited, null, new LinkedHashMap<>(), DesignerFieldsResource.queryNames( sources ) );
+    assertEquals( expected, choices( param( out, "PROD_CODE" ) ), "the stored query ran, not the browser's text" );
+
+    ( (ObjectNode) edited.get( 1 ) ).put( "query", "Only in the browser" );
+    ObjectNode other = ParameterPreview.panel( r, edited, null, new LinkedHashMap<>(), DesignerFieldsResource.queryNames( sources ) );
+    JsonNode code = param( other, "PROD_CODE" );
+    assertEquals( 0, code.get( "choices" ).size(), other.toString() );
+    assertFalse( other.toString().contains( "FROM_BROWSER" ), other.toString() );
+    // nothing in the stored report changed
+    assertFalse( List.of( ReportData.queryNames( r ).toArray() ).contains( "Only in the browser" ) );
+  }
+
+  /** CWBA-1274: the names are checked: a list of sources, names as short texts. */
+  @Test
+  void theBrowsersQueryNamesAreChecked() {
+    assertTrue( DesignerFieldsResource.queryNames( null ).isEmpty() );
+    assertEquals( Set.of( "A", "B" ), DesignerFieldsResource.queryNames( Json.MAPPER.createArrayNode()
+      .add( Json.MAPPER.createObjectNode().set( "queries", Json.MAPPER.createArrayNode().add( "A" ).add( "B" ) ) ) ) );
+    assertThrows( DocumentApplier.Refused.class, () -> DesignerFieldsResource.queryNames( Json.MAPPER.createObjectNode() ) );
+    assertThrows( DocumentApplier.Refused.class, () -> DesignerFieldsResource.queryNames( Json.MAPPER.createArrayNode()
+      .add( Json.MAPPER.createObjectNode().set( "queries", Json.MAPPER.createArrayNode().add( 7 ) ) ) ) );
+    assertThrows( DocumentApplier.Refused.class, () -> DesignerFieldsResource.queryNames( Json.MAPPER.createArrayNode()
+      .add( Json.MAPPER.createObjectNode().set( "queries", Json.MAPPER.createArrayNode().add( "x".repeat( 201 ) ) ) ) ) );
   }
 
   /** Values from the browser are converted to their parameters' declared types; bad ones are errors, not used. */
