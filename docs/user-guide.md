@@ -217,6 +217,16 @@ are kept in the report's address, so a link can open the report already filtered
 decimal, Short, Long or ISO date, or your own, up to 10 decimals); **Link…**; **Hide repeated values**; for numbers a
 **Sparkline in total rows** (bars or a line) and **Conditional formatting**; **Reset formatting**.
 
+**Default** number format. A field's own format from its data model or dataset is used first (for example `#,###.##`
+shows decimals only where a value has them, and `0` shows an id as 1003). Without one: whole numbers get a thousands
+separator (1,003), except a year-like field (Year, a whole number without a format) which shows as 2022, and its Format
+tab says **Number (0)**; decimal numbers keep their decimals, and get no currency sign unless you choose **Currency**.
+Floating-point values (a DOUBLE column) are shown as they are, 1.3 and not 1. The screen and the printed report (PDF,
+HTML, Excel) show the same; a report saved before its model's format changed keeps the old format until it is saved again.
+
+**Column headings** that come from the data model follow the reader's language in the viewer and in exports, when the
+model has names in that language. A heading you typed under **Header text** is kept as typed.
+
 **Conditional formatting** (numbers only, up to 10 rules a column):
 
 - **Value is** greater than, at least, less than, at most, equal to, not equal to, or between values.
@@ -425,8 +435,9 @@ they are, and can be deleted as a whole. **Edit in Report Designer** downloads t
 A report's data comes from its data sources, each with one or more queries. The report uses one query (the one with the
 selected radio button in **Data › Data sources**); parameters and sub-reports can use the others.
 
-**+ SQL**, **+ Metadata**, **+ Table**, **+ OLAP**, **+ XML**, **+ Sequence**, **+ CDA** and **+ External** add a data source.
-Administrators also see **+ PDI**, and **+ Script** while scripting is allowed. Each data source has an edit button,
+**Add data source** opens one menu of the kinds, each with a line on what it is for: **SQL**, **Metadata**, **OLAP**,
+**XML** and **CDA** (when the CDA plugin is installed) read data from somewhere; **Table**, **Sequence** and **External**
+make or receive it; administrators also see **PDI transformation**, and **Script** while scripting is allowed. Each data source has an edit button,
 **Add a query** and delete; each query has **Rename**, **Preview the first rows** (the first 100) and **Delete**. A new or
 renamed query is saved before it can be previewed. A data source has at most 200 queries.
 
@@ -580,8 +591,10 @@ What was checked for both reports:
 
 **The SQL editor's fields**
 
-- **Connection**: **Server (JNDI)**, one of the approved connections, or **JDBC** (address, driver, user and password)
-  where the server allows it. A saved password is shown only as *saved*, with **Replace…**.
+- **Server connection**: the server's connections (the ones in the console's **Connections and models**), each with its
+  database type. Approved ones can be chosen; an administrator also sees the others, marked *not allowed in reports*,
+  with **Approve for reports**. **Custom connection (advanced)**, folded away, takes a JDBC address, driver, user and
+  password where the server allows it. A saved password is shown only as *saved*, with **Replace…**.
 - **Query**: one `SELECT` (up to 20,000 characters, at most 20 parameters). `${name}` is a parameter. Backslashes aren't
   allowed.
 - **Row limit** (up to 1,000,000; empty means none) and **Timeout (s)** (up to 3,600).
@@ -1431,7 +1444,9 @@ under **Administration › Users & Roles**. See [Who can do what](#who-can-do-wh
 
 **Approved data sources.** Reports may query only the connections and Mondrian catalogs an administrator approved. Open
 an SQL or OLAP data source's connection list and choose **Approved data sources…**, tick the ones reports may use, and
-save. Until then the lists are empty. A connection's database account should be read-only. The list is kept in
+save. Until then the lists are empty. If another administrator saved the list while you had the dialog open, your Save
+is refused with *Another administrator changed this list while you were editing*; the dialog then shows their list with
+your ticks kept, and **Save** again stores both. A connection's database account should be read-only. The list is kept in
 `pentaho-solutions/system/studio-reporting-settings/sources.json`, next to the server; edit it only through the dialog.
 Only the server's JNDI connections, and JDBC addresses for the usual databases (PostgreSQL, MySQL, MariaDB, SQL Server,
 Oracle, Db2, HSQLDB, H2, Snowflake, Redshift and Vertica), are accepted, and connection options that can run code or read
