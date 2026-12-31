@@ -37,6 +37,6 @@ describe('report assistants send the console language (CWBA-1415)', () => {
     await assistantApi.formula('write', '/home/a.prpt', 'Umsatz in Großbuchstaben', '');
     setLanguage('zh-CN');
     await assistantApi.sql('explain', '/home/a.prpt', 'd0', '', 'SELECT 1', null);
-    expect(sent.map((s) => s.body.language)).toEqual(['de-DE', 'zh-CN']);
+    expect(sent.map((s) => s.body.language)).toEqual(['de-Latn-DE', 'zh-CN']);
   });
 });

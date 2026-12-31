@@ -20,6 +20,8 @@ class AssistantLanguageTest {
     assertEquals( Locale.forLanguageTag( "zh-CN" ), ReportAssistant.language( "zh-CN", Locale.ENGLISH ) );
     assertEquals( Locale.forLanguageTag( "de-AT" ), ReportAssistant.language( " de_AT ", Locale.ENGLISH ) );
     assertEquals( Locale.FRENCH, ReportAssistant.language( "fr", Locale.ENGLISH ) );
+    // what the console sends for "de" (Intl maximizes it)
+    assertEquals( Locale.forLanguageTag( "de-Latn-DE" ), ReportAssistant.language( "de-Latn-DE", Locale.ENGLISH ) );
   }
 
   @Test
