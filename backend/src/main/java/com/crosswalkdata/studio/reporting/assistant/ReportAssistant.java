@@ -12,8 +12,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Drafts a report from a description (CWBA-1007). The language model sees names and descriptions only, never data
@@ -101,6 +103,46 @@ public final class ReportAssistant {
     "If the message includes an error from a previous attempt, fix what caused it.",
     "",
     DATA_RULE );
+
+  // ------------------------------------------------------------------ the author's language (CWBA-1415)
+
+  /** A language tag the console may send: en, en-US, zh-CN, sr-Latn-RS. */
+  private static final Pattern LANGUAGE_TAG = Pattern.compile( "[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8}){0,3}" );
+
+  /**
+   * The author's language: the console's UI language when the browser sends a well-formed tag ({@code "language":
+   * "en-US"}), else {@code fallback} (the session's locale), else English.
+   */
+  static Locale language( String tag, Locale fallback ) {
+    if ( tag != null && LANGUAGE_TAG.matcher( tag.trim() ).matches() ) {
+      Locale l = Locale.forLanguageTag( tag.trim().replace( '_', '-' ) );
+      if ( !l.getLanguage().isEmpty() ) {
+        return l;
+      }
+    }
+    return fallback == null || fallback.getLanguage().isEmpty() ? Locale.ENGLISH : fallback;
+  }
+
+  /**
+   * What the system prompt says about the author's language. The prompts say "in the author's language"; without
+   * this the model guessed it from field names (CWBA-1415: Spanish, Russian and German for an English author).
+   */
+  static String languageRule( Locale author ) {
+    String name = author.getDisplayName( Locale.ENGLISH );
+    String tag = author.toLanguageTag();
+    return String.join( "\n",
+      "",
+      "",
+      "The author's language is " + name + " (" + tag + "), the language of their screen. Write every explanation, note,",
+      "label, title and question in " + name + ", whatever language the field names, table names, formulas or the catalog",
+      "are in. Never answer in any other language." );
+  }
+
+  /** {@code model} with the author's language added to every system prompt it is given (CWBA-1415). */
+  static Model inLanguage( Model model, Locale author ) {
+    String rule = languageRule( author );
+    return ( system, user, schema ) -> model.complete( system + rule, user, schema );
+  }
 
   /** The text of a catalog for the prompt: JSON, with '<' escaped so no name can close the block. */
   static String block( String tag, Object value ) {

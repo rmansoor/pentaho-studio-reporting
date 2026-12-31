@@ -114,4 +114,18 @@ class FormulaAssistantResourceTest {
     assertEquals( "You've used 2 assistant requests this hour across report drafting, formulas, parameters and SQL. Try again later.",
       ( (Map<?, ?>) over.body() ).get( "error" ) );
   }
+
+  /** CWBA-1415: the formula assistant answers in the console's language, sent with the request. */
+  @Test
+  void toldTheAuthorsLanguageFromTheConsole() {
+    ReportAssistantResource r = resource( 20 );
+    r.sessionLocale = () -> java.util.Locale.GERMAN;
+    String b = ( (com.fasterxml.jackson.databind.node.ObjectNode) Json.parse( body( "explain", null, "=UPPER([REGION])" ) ) ).put( "language", "en-US" )
+      .toString();
+    r.formula( b, true );
+    assertTrue( model.systems.get( 0 ).contains( "The author's language is English (United States) (en-US)" ), model.systems.get( 0 ) );
+    // no language sent: the session's
+    r.formula( body( "write", "margin %", null ), true );
+    assertTrue( model.systems.get( 1 ).contains( "The author's language is German" ), model.systems.get( 1 ) );
+  }
 }

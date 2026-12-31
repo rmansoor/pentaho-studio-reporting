@@ -14,6 +14,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
+import org.pentaho.platform.util.messages.LocaleHelper;
 import org.pentaho.studio.common.ai.AiSettings;
 import org.pentaho.studio.common.ai.AiSettingsStore;
 import org.pentaho.studio.common.ai.Providers;
@@ -121,6 +122,26 @@ public class ReportAssistantResource {
   /** CWBA-1015: Quick's formula check for a set of field names, and Quick's function names (tests give their own). */
   Function<Set<String>, FormulaAssistant.Checker> quickEngine = names -> f -> CalcColumns.assistantCheck( f, names );
   Supplier<List<String>> quickFunctions = CalcColumns::functionNames;
+
+  /**
+   * CWBA-1415: the author's language when the console doesn't send one: the session's locale (tests give their own).
+   */
+  Supplier<Locale> sessionLocale = ReportAssistantResource::sessionLocale;
+
+  static Locale sessionLocale() {
+    try {
+      org.pentaho.platform.api.engine.IPentahoSession session = PentahoSessionHolder.getSession();
+      return session != null && session.getLocale() != null ? session.getLocale() : LocaleHelper.getLocale();
+    } catch ( RuntimeException | LinkageError e ) {
+      return Locale.ENGLISH;
+    }
+  }
+
+  /** The model for {@code ai}, told the author's language: the request's {@code language}, else the session's (CWBA-1415). */
+  ReportAssistant.Model model( AiSettings ai, JsonNode in ) {
+    String tag = in.path( "language" ).isTextual() ? in.get( "language" ).asText() : null;
+    return ReportAssistant.inLanguage( models.apply( ai ), ReportAssistant.language( tag, sessionLocale.get() ) );
+  }
 
   /** A report's SQL source: its tables and columns (no rows), the report's parameters, and the checks for a query. */
   interface SqlSource {
@@ -489,7 +510,7 @@ public class ReportAssistantResource {
     long tokensIn = 0;
     long tokensOut = 0;
     try {
-      ReportAssistant.Model m = models.apply( ai );
+      ReportAssistant.Model m = model( ai, in );
       Map<String, Object> picked = null;
       if ( domain.isEmpty() ) {
         ReportAssistant.Outcome p = ReportAssistant.pick( m, request, data.readable() );
@@ -638,7 +659,7 @@ public class ReportAssistantResource {
         audit.record( who, path, asked, "refused", "report not readable", 0, 0, 0, provider );
         return Reply.error( 403, "You can't open that report." );
       }
-      ReportAssistant.Outcome o = FormulaAssistant.help( models.apply( g.ai() ), engine, mode, request, formula, fields, functions.get() );
+      ReportAssistant.Outcome o = FormulaAssistant.help( model( g.ai(), in ), engine, mode, request, formula, fields, functions.get() );
       String action = Json.text( o.answer(), "action", "" );
       String detail = "ask".equals( action ) ? Json.text( o.answer(), "question", "" )
         : "unfixed".equals( action ) ? Json.text( o.answer().path( "error" ), "message", "" ) : null;
@@ -706,7 +727,7 @@ public class ReportAssistantResource {
     String provider = g.provider();
     try {
       FormulaAssistant.Checker check = quickEngine.apply( FormulaAssistant.names( fields[0] ) );
-      ReportAssistant.Outcome o = FormulaAssistant.help( FormulaAssistant.Editor.QUICK, models.apply( g.ai() ), check, mode, request,
+      ReportAssistant.Outcome o = FormulaAssistant.help( FormulaAssistant.Editor.QUICK, model( g.ai(), in ), check, mode, request,
         formula, fields[0], quickFunctions.get() );
       String action = Json.text( o.answer(), "action", "" );
       String detail = "ask".equals( action ) ? Json.text( o.answer(), "question", "" )
@@ -773,7 +794,7 @@ public class ReportAssistantResource {
         audit.record( who, path, asked, "refused", "report not readable", 0, 0, 0, provider );
         return Reply.error( 403, "You can't open that report." );
       }
-      ReportAssistant.Outcome o = ParameterAssistant.help( models.apply( g.ai() ), engine, request, fields, functions.get() );
+      ReportAssistant.Outcome o = ParameterAssistant.help( model( g.ai(), in ), engine, request, fields, functions.get() );
       String action = Json.text( o.answer(), "action", "" );
       String detail = "ask".equals( action ) ? Json.text( o.answer(), "question", "" )
         : "unchecked".equals( action ) ? String.join( "; ", Json.MAPPER.convertValue( o.answer().path( "errors" ), String[].class ) )
@@ -852,7 +873,7 @@ public class ReportAssistantResource {
         audit.record( who, path, asked, "refused", "report not readable", 0, 0, 0, provider );
         return Reply.error( 403, "You can't open that report." );
       }
-      ReportAssistant.Outcome o = SqlAssistant.help( models.apply( g.ai() ), opened.checker(), mode, request, sql, error, opened.tables(),
+      ReportAssistant.Outcome o = SqlAssistant.help( model( g.ai(), in ), opened.checker(), mode, request, sql, error, opened.tables(),
         opened.parameters() );
       String action = Json.text( o.answer(), "action", "" );
       String detail = "ask".equals( action ) ? Json.text( o.answer(), "question", "" )
