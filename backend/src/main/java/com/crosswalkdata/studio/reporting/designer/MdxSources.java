@@ -21,6 +21,7 @@ import org.pentaho.reporting.engine.classic.extensions.datasources.mondrian.Jndi
 import org.pentaho.reporting.engine.classic.extensions.datasources.mondrian.LegacyBandedMDXDataFactory;
 import com.crosswalkdata.studio.reporting.sources.QueryGuard;
 import org.pentaho.studio.util.Json;
+import com.crosswalkdata.studio.reporting.sources.SourceQuery;
 
 import java.beans.BeanInfo;
 import java.beans.Introspector;
@@ -75,57 +76,9 @@ final class MdxSources {
     }
   };
 
-  /**
-   * CWBA-815: the DataSource of a catalog's connect string ({@code Provider=mondrian;DataSource="Healthcare"}), read as
-   * Mondrian reads it: a quoted value is unquoted (a doubled quote inside is one quote), a ';' inside quotes is kept.
-   */
+  /** CWBA-815: the DataSource of a catalog's connect string, read as Mondrian reads it ({@link SourceQuery#dataSourceOf}). */
   static String dataSourceOf( String info ) {
-    if ( info == null || info.isBlank() ) {
-      return null;
-    }
-    int i = 0;
-    int n = info.length();
-    while ( i < n ) {
-      int eq = info.indexOf( '=', i );
-      if ( eq < 0 ) {
-        return null;
-      }
-      String key = info.substring( i, eq ).trim();
-      StringBuilder value = new StringBuilder();
-      int j = eq + 1;
-      while ( j < n && info.charAt( j ) == ' ' ) {
-        j++;
-      }
-      if ( j < n && ( info.charAt( j ) == '"' || info.charAt( j ) == '\'' ) ) {
-        char q = info.charAt( j++ );
-        for ( ; j < n; j++ ) {
-          char c = info.charAt( j );
-          if ( c == q && j + 1 < n && info.charAt( j + 1 ) == q ) {
-            value.append( q );
-            j++;
-          } else if ( c == q ) {
-            j++;
-            break;
-          } else {
-            value.append( c );
-          }
-        }
-        while ( j < n && info.charAt( j ) != ';' ) {
-          j++;
-        }
-      } else {
-        int end = info.indexOf( ';', j );
-        end = end < 0 ? n : end;
-        value.append( info, j, end );
-        j = end;
-      }
-      if ( key.equalsIgnoreCase( "DataSource" ) ) {
-        String name = value.toString().trim();
-        return name.isEmpty() ? null : name;
-      }
-      i = j + 1;
-    }
-    return null;
+    return SourceQuery.dataSourceOf( info );
   }
 
   private MdxSources() {
