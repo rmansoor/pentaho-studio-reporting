@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
 
 import { expect, test } from '@playwright/test';
-import { NEW_REPORT, json, mockServer, on } from './harness';
+import { LOCALE, NEW_REPORT, json, mockServer, on } from './harness';
 
 /*
  * CWBA-1007 in the browser with a pretend server and a stubbed assistant: New report › Describe it sends the
@@ -64,7 +64,7 @@ test('Describe it: the draft is shown to read, and made only on Create', async (
   const summary = dialog.getByRole('region', { name: 'The draft' });
   for (const s of ['Claims', 'Paid by region', 'Region, with subtotals', 'Paid (sum)', 'Totals only, without detail rows', 'A4, landscape', 'Bar chart: Paid by Region']) await expect(summary).toContainText(s);
   // only the description went; the data was left to the assistant
-  expect(asked[1]).toEqual({ request: 'paid by region, all years, totals only, landscape, a bar chart' });
+  expect(asked[1]).toEqual({ request: 'paid by region, all years, totals only, landscape, a bar chart', language: LOCALE });
   expect(created).toBeNull();
 
   await create.click();

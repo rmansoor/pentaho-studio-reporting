@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
 
 import { expect, test } from '@playwright/test';
-import { ORIGIN, json, mockServer, on } from './harness';
+import { LOCALE, ORIGIN, json, mockServer, on } from './harness';
 import { md } from '../../src/designer/charts.fixture';
 
 /*
@@ -59,6 +59,7 @@ test('the SQL editor’s assistant: Write, Use, and a refused proposal; nothing 
   await assistant.getByRole('button', { name: 'Use this query' }).click();
   await expect(page.getByRole('textbox', { name: 'SQL', exact: true })).toHaveValue('SELECT REGION, SUM(TOTAL) AS TOTAL\nFROM ORDERS\nGROUP BY REGION');
   // only the request, the report and the source went: no SQL text for a write, no rows; and nothing was run
-  expect(Object.keys(asked[1]).sort()).toEqual(['mode', 'path', 'request', 'source']);
+  expect(Object.keys(asked[1]).sort()).toEqual(['language', 'mode', 'path', 'request', 'source']);
+  expect(asked[1]!.language).toBe(LOCALE);
   expect(server.requests.some((r) => r.includes('/fields/test'))).toBe(false);
 });

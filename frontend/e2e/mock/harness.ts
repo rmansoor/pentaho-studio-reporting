@@ -20,6 +20,8 @@ export type Handler = (route: Route, url: URL) => Promise<boolean | void> | bool
 
 /** A repository path as Pentaho writes it in /api/repos addresses. */
 export const repoId = (path: string) => encodeURIComponent(':' + path.split('/').filter(Boolean).join(':')).replace(/%3A/g, ':');
+/** The locale the pretend server gives the signed-in user. */
+export const LOCALE = 'en-US';
 export const NEW_REPORT = `${ORIGIN}/pentaho/content/studio-reporting/resources/web/index.html?type=designer&new`;
 
 export interface MockServer {
@@ -47,6 +49,8 @@ export async function mockServer(page: Page): Promise<MockServer> {
       return route.fulfill({ body: readFileSync(join(DIST, 'index.html')), contentType: 'text/html' });
     }
     if (url.pathname === '/pentaho/api/csrf/token') return route.fulfill({ status: 204 });
+    // the signed-in user's locale, pinned so requests that carry it (CWBA-1415: the assistants' language) are predictable
+    if (url.pathname === '/pentaho/api/system/locale') return route.fulfill({ body: LOCALE, contentType: 'text/plain' });
     if (url.pathname === '/pentaho/api/session/userName') return route.fulfill({ body: 'admin', contentType: 'text/plain' });
     if (url.pathname === '/pentaho/api/authorization/action/isauthorized') return route.fulfill({ body: 'true', contentType: 'text/plain' });
     return route.fulfill({ status: 404, body: '{}', contentType: 'application/json' });
