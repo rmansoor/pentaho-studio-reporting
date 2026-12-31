@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
 
 import { expect, test } from '@playwright/test';
-import { ORIGIN, json, mockServer, on } from './harness';
+import { LOCALE, ORIGIN, json, mockServer, on } from './harness';
 import { md } from '../../src/designer/charts.fixture';
 
 /*
@@ -53,7 +53,7 @@ test('the parameter editor’s assistant: Propose, Add to the list, Apply, Save'
   await assistant.getByRole('button', { name: 'Propose' }).click();
   await expect(assistant).toContainText('Viewers choose one or more regions.');
   await expect(assistant).toContainText('chosen from the values of REGION');
-  expect(asked).toEqual([{ path: PATH, request: 'let viewers pick regions' }]);
+  expect(asked).toEqual([{ path: PATH, request: 'let viewers pick regions', language: LOCALE }]);
 
   await assistant.getByRole('button', { name: 'Add to the list' }).click();
   await expect(page.getByRole('listbox', { name: 'Parameters' }).getByRole('option', { name: /Regions/ })).toBeVisible();

@@ -110,4 +110,12 @@ class ParameterAssistantResourceTest {
     assertEquals( 200, r.parameters( body( "region" ), true ).status() );
     assertEquals( 429, r.formula( FormulaAssistantResourceTest.body( "write", "margin %", null ), true ).status() );
   }
+
+  /** CWBA-1415: proposed labels and the explanation come in the console's language. */
+  @Test
+  void toldTheAuthorsLanguageFromTheConsole() {
+    var b = (com.fasterxml.jackson.databind.node.ObjectNode) Json.parse( body( "a date range and a region" ) );
+    resource( 20 ).parameters( b.put( "language", "zh-CN" ).toString(), true );
+    assertTrue( model.systems.get( 0 ).contains( "The author's language is Chinese (China) (zh-CN)" ), model.systems.get( 0 ) );
+  }
 }

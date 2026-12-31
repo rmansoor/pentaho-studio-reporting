@@ -132,4 +132,15 @@ class SqlAssistantResourceTest {
     ReportAssistantResource.Reply over = r.formula( FormulaAssistantResourceTest.body( "write", "margin %", null ), true );
     assertEquals( 429, over.status() );
   }
+
+  /** CWBA-1415: the SQL helper answers (and asks) in the console's language. */
+  @Test
+  void toldTheAuthorsLanguageFromTheConsole() {
+    ReportAssistantResource r = resource( 20 );
+    r.sessionLocale = () -> java.util.Locale.ENGLISH;
+    var b = (com.fasterxml.jackson.databind.node.ObjectNode) Json.parse( body( "write", "number of encounters per facility", null ) );
+    r.sql( b.put( "language", "es-ES" ).toString(), true );
+    assertTrue( model.systems.get( 0 ).contains( "The author's language is Spanish (Spain) (es-ES)" ), model.systems.get( 0 ) );
+    assertTrue( model.systems.get( 0 ).startsWith( SqlAssistant.INSTRUCTIONS ) );
+  }
 }

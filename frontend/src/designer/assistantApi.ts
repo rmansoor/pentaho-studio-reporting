@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: 2026 CrossWalk Data
  * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
 
+import { currentLocale } from '@studio/common/lib/i18n';
 import type { ModelRef } from '@studio/common/lib/types';
 import { DESIGNER_API, sendJson } from './designerApi';
 import type { AssistantAnswer } from './assistantDraft';
@@ -77,27 +78,33 @@ export interface DraftReply { answer: AssistantAnswer; data?: { domain: string; 
 
 const API = `${DESIGNER_API}/assistant`;
 
+/**
+ * CWBA-1415: the console's language, sent with every assistant request so the model answers in it. Without it the
+ * model guessed the author's language from field names and answered in Spanish, Russian or German.
+ */
+const language = () => ({ language: currentLocale() });
+
 export const assistantApi = {
   status: () => sendJson<AssistantStatus>('GET', `${API}/status`),
   /** A draft on `data`, or on data the assistant picks from what the author may read; `previous` to change one. */
   draft: (request: string, data: Pick<ModelRef, 'domain' | 'model'> | null, previous?: unknown, signal?: AbortSignal) =>
-    sendJson<DraftReply>('POST', `${API}/draft`, { request, ...(data ? { data: { domain: data.domain, model: data.model } } : {}), ...(previous ? { previous } : {}) }, signal),
+    sendJson<DraftReply>('POST', `${API}/draft`, { request, ...language(), ...(data ? { data: { domain: data.domain, model: data.model } } : {}), ...(previous ? { previous } : {}) }, signal),
   /** The fields are the stored report's at `path`, read on the server as the author; never sent from here. */
   formula: (mode: FormulaMode, path: string, request: string, formula: string, signal?: AbortSignal) =>
-    sendJson<{ answer: FormulaAnswer }>('POST', `${API}/formula`, { mode, path, ...(request.trim() ? { request: request.trim() } : {}), ...(formula.trim() ? { formula } : {}) }, signal),
+    sendJson<{ answer: FormulaAnswer }>('POST', `${API}/formula`, { mode, path, ...language(), ...(request.trim() ? { request: request.trim() } : {}), ...(formula.trim() ? { formula } : {}) }, signal),
   /**
    * CWBA-1015: for a quick report's calculated column. A quick report may not be saved yet, so its fields are sent:
    * names and words only (no values), the ones the author already sees in the dialog.
    */
   quickFormula: (mode: FormulaMode, fields: QuickFormulaField[], request: string, formula: string, signal?: AbortSignal) =>
-    sendJson<{ answer: FormulaAnswer }>('POST', `${API}/quick-formula`, { mode, fields, ...(request.trim() ? { request: request.trim() } : {}), ...(formula.trim() ? { formula } : {}) }, signal),
+    sendJson<{ answer: FormulaAnswer }>('POST', `${API}/quick-formula`, { mode, fields, ...language(), ...(request.trim() ? { request: request.trim() } : {}), ...(formula.trim() ? { formula } : {}) }, signal),
   /** CWBA-1009: parameters for the stored report at `path` (its fields read on the server, as the author). */
   parameters: (path: string, request: string, signal?: AbortSignal) =>
-    sendJson<{ answer: ParameterAnswer }>('POST', `${API}/parameters`, { path, request: request.trim() }, signal),
+    sendJson<{ answer: ParameterAnswer }>('POST', `${API}/parameters`, { path, request: request.trim(), ...language() }, signal),
   /** CWBA-1010: the stored source `source` of the report at `path`; its tables are read on the server, as the author. `error` is the author's own test error, for fix. */
   sql: (mode: FormulaMode, path: string, source: string, request: string, sql: string, error: string | null, signal?: AbortSignal) =>
     sendJson<{ answer: SqlAnswer }>('POST', `${API}/sql`, {
-      mode, path, source, ...(request.trim() ? { request: request.trim() } : {}), ...(sql.trim() ? { sql } : {}), ...(error ? { error: error.slice(0, 500) } : {}),
+      mode, path, source, ...language(), ...(request.trim() ? { request: request.trim() } : {}), ...(sql.trim() ? { sql } : {}), ...(error ? { error: error.slice(0, 500) } : {}),
     }, signal),
   settings: () => sendJson<AssistantSettingsView>('GET', `${API}/settings`),
   turn: (enabled: boolean) => sendJson<AssistantSettingsView>('PUT', `${API}/settings`, { enabled }),

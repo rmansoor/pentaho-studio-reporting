@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
 
 import { expect, test } from '@playwright/test';
-import { ORIGIN, json, mockServer, on } from './harness';
+import { LOCALE, ORIGIN, json, mockServer, on } from './harness';
 import { md } from '../../src/designer/charts.fixture';
 
 /*
@@ -54,14 +54,15 @@ test('the formula editor’s assistant: Write, Use, and a refused proposal', asy
   await assistant.getByRole('button', { name: 'Fix it' }).click();
   await expect(assistant.getByRole('alert')).toHaveText('The report engine refused this formula: NOSUCH isn’t a formula function');
   await expect(assistant.getByRole('button', { name: 'Use this formula' })).toHaveCount(0);
-  expect(asked[0]).toEqual({ mode: 'fix', path: PATH, formula: '=([Revenue] - [Cost]' });
+  expect(asked[0]).toEqual({ mode: 'fix', path: PATH, language: LOCALE, formula: '=([Revenue] - [Cost]' });
 
   await assistant.getByRole('textbox').fill('green when revenue is above cost, else red');
   await assistant.getByRole('button', { name: 'Write' }).click();
   await expect(assistant).toContainText('Green when revenue is above cost, else red.');
   await assistant.getByRole('button', { name: 'Use this formula' }).click();
   await expect(editor.locator('textarea')).toHaveValue('=IF([Revenue] > [Cost]; "#008000"; "#c00000")');
-  // only the request, the formula and the report's path went: never fields or values
-  expect(Object.keys(asked[1]).sort()).toEqual(['formula', 'mode', 'path', 'request']);
+  // only the request, the formula, the report's path and the console's language (CWBA-1415) went: never fields or values
+  expect(Object.keys(asked[1]).sort()).toEqual(['formula', 'language', 'mode', 'path', 'request']);
+  expect(asked[1]!.language).toBe(LOCALE);
   await expect(editor.getByRole('button', { name: 'Save formula' })).toBeEnabled();
 });

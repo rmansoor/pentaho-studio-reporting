@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
 
 import { expect, test } from '@playwright/test';
-import { ORIGIN, json, mockServer, on } from './harness';
+import { LOCALE, ORIGIN, json, mockServer, on } from './harness';
 
 /*
  * CWBA-1015 in the browser with a pretend server and a stubbed assistant: the formula assistant in a quick report's
@@ -70,7 +70,8 @@ test('Quick’s calculated column: the assistant writes, Use fills the box, a re
 
   // names and words only: the model's fields with their labels and descriptions, never values
   const sent = asked[1]!;
-  expect(Object.keys(sent).sort()).toEqual(['fields', 'formula', 'mode', 'request']);
+  expect(Object.keys(sent).sort()).toEqual(['fields', 'formula', 'language', 'mode', 'request']);
+  expect(sent.language).toBe(LOCALE);
   expect(sent.fields).toEqual([
     { name: 'REGION', label: 'Region', from: 'model', type: 'STRING', description: 'Where the claim was made' },
     { name: 'PAID', label: 'Paid', from: 'model', type: 'NUMERIC' },

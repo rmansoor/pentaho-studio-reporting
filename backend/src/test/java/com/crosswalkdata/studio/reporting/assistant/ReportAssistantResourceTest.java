@@ -202,4 +202,18 @@ class ReportAssistantResourceTest {
     assertFalse( settings.read().enabled() );
     assertNull( settings.read().updatedBy() );
   }
+
+  /** CWBA-1415: drafts too: the console's language, else the session's. */
+  @Test
+  void draftsAreToldTheAuthorsLanguage() throws Exception {
+    turnOn();
+    model = new ReportAssistantTest.FakeModel( ReportAssistantTest.GOOD, ReportAssistantTest.GOOD );
+    ReportAssistantResource r = resource();
+    r.sessionLocale = () -> java.util.Locale.ITALIAN;
+    String b = body( "monthly sales by region", SALES );
+    r.draft( b.substring( 0, b.length() - 1 ) + ",\"language\":\"de-DE\"}", true );
+    assertTrue( model.systems.get( 0 ).contains( "The author's language is German (Germany) (de-DE)" ), model.systems.get( 0 ) );
+    r.draft( b, true );
+    assertTrue( model.systems.get( 1 ).contains( "The author's language is Italian (it)" ), model.systems.get( 1 ) );
+  }
 }

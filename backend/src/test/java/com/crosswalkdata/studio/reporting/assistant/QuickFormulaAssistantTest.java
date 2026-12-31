@@ -206,4 +206,14 @@ class QuickFormulaAssistantTest {
     assertEquals( "The formula is too long", tooLong.path( "message" ).asText() );
     assertEquals( "The formula is empty", FormulaAssistant.check( f -> null, "", Set.of(), 10 ).path( "message" ).asText() );
   }
+
+  /** CWBA-1415: Quick's calculated-column assistant answers in the console's language. */
+  @Test
+  void toldTheAuthorsLanguageFromTheConsole() {
+    ObjectNode b = (ObjectNode) Json.parse( body( "write", "margin %", null, fields( "" ) ) );
+    resource( 20 ).quickFormula( b.put( "language", "fr-FR" ).toString(), true );
+    String system = model.systems.get( 0 );
+    assertTrue( system.contains( "The author's language is French (France) (fr-FR)" ), system );
+    assertTrue( system.contains( "WITHOUT a leading \"=\"" ), "the quick editor's own rules stay" );
+  }
 }
