@@ -71,6 +71,22 @@ public final class SourceQuery {
     return f;
   }
 
+  /**
+   * The DataSource of a catalog's connect string, read as Mondrian reads it (quoted values, a ';' inside quotes), with
+   * the platform's {@link org.pentaho.platform.util.ConnectString} (CWBA-892); null when it has none or can't be read.
+   */
+  public static String dataSourceOf( String info ) {
+    if ( info == null || info.isBlank() ) {
+      return null;
+    }
+    try {
+      String name = org.pentaho.platform.util.ConnectString.parse( info ).get( "DataSource" );
+      return name == null || name.isBlank() ? null : name.trim();
+    } catch ( IllegalArgumentException e ) {
+      return null;
+    }
+  }
+
   /** The JNDI data source a published Mondrian catalog reads from ("DataSource=SampleData;..." in its info). */
   static String catalogDataSource( String catalog ) {
     org.pentaho.platform.plugin.action.mondrian.catalog.IMondrianCatalogService svc = org.pentaho.platform.engine.core.system.PentahoSystem.get(
@@ -81,13 +97,11 @@ public final class SourceQuery {
     if ( c == null ) {
       throw new Json.BadRequest( "Mondrian catalog " + catalog + " not found" );
     }
-    for ( String part : String.valueOf( c.getDataSourceInfo() ).split( ";" ) ) {
-      String[] kv = part.split( "=", 2 );
-      if ( kv.length == 2 && "DataSource".equalsIgnoreCase( kv[ 0 ].trim() ) ) {
-        return kv[ 1 ].trim().replaceAll( "^\"|\"$", "" );
-      }
+    String jndi = dataSourceOf( c.getDataSourceInfo() );
+    if ( jndi == null ) {
+      throw new Json.BadRequest( "Mondrian catalog " + catalog + " has no JNDI data source" );
     }
-    throw new Json.BadRequest( "Mondrian catalog " + catalog + " has no JNDI data source" );
+    return jndi;
   }
 
   /** For a .prpt: the same SQL data source on the plain JNDI connection Report Designer knows. */

@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -120,5 +121,17 @@ class SourceQueryTest {
     assertThrows( SecurityException.class, () -> reg.requireApproved( "sql", "Hibernate" ) );
     assertThrows( SecurityException.class, () -> SourceQuery.factory( Json.parse( "{\"type\":\"sql\",\"name\":\"Hibernate\",\"query\":\"SELECT 1 FROM T\"}" ), reg ) );
     assertThrows( Json.BadRequest.class, () -> reg.requireApproved( "script", "x" ) );
+  }
+
+  /** CWBA-892: a catalog's DataSource is read with the platform's ConnectString, as Mondrian reads it. */
+  @Test
+  void aCatalogsDataSourceIsReadAsTheEngineReadsIt() {
+    assertEquals( "SampleData", SourceQuery.dataSourceOf( "Provider=mondrian;DataSource=SampleData;EnableXmla=false" ) );
+    assertEquals( "My;Source", SourceQuery.dataSourceOf( "Provider=mondrian;DataSource='My;Source'" ) );
+    assertEquals( "it's", SourceQuery.dataSourceOf( "DataSource='it''s';Provider=mondrian" ) );
+    assertEquals( "Second", SourceQuery.dataSourceOf( "DataSource=First;datasource=Second" ), "the engine reads the last one" );
+    assertNull( SourceQuery.dataSourceOf( "Provider=mondrian" ) );
+    assertNull( SourceQuery.dataSourceOf( "DataSource='unclosed" ) );
+    assertNull( SourceQuery.dataSourceOf( "  " ) );
   }
 }
