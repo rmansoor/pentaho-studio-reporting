@@ -73,14 +73,14 @@ public final class SourceQuery {
 
   /**
    * The DataSource of a catalog's connect string, read as Mondrian reads it (quoted values, a ';' inside quotes), with
-   * the platform's {@link org.pentaho.platform.util.ConnectString} (CWBA-892); null when it has none or can't be read.
+   * the platform's {@link org.pentaho.platform.api.util.ConnectString} (CWBA-892); null when it has none or can't be read.
    */
   public static String dataSourceOf( String info ) {
     if ( info == null || info.isBlank() ) {
       return null;
     }
     try {
-      String name = org.pentaho.platform.util.ConnectString.parse( info ).get( "DataSource" );
+      String name = org.pentaho.platform.api.util.ConnectString.parse( info ).get( "DataSource" );
       return name == null || name.isBlank() ? null : name.trim();
     } catch ( IllegalArgumentException e ) {
       return null;
