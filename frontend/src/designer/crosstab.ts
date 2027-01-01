@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: LicenseRef-CrossWalk-Proprietary */
 
 import type { CrosstabColumn, CrosstabDefinition, CrosstabMeasure, DesignerDocument, DesignerElement, DesignerMetadata, ReportField } from './designerApi';
-import { CORE } from './canvasStyle';
+import { CORE, WIZARD } from './canvasStyle';
 import { newId, type Op } from './ops';
 import { elementsTexts as t } from '../i18n/elements';
 
@@ -166,7 +166,7 @@ export function crosstabParts(e: DesignerElement): { others: CrosstabPart[]; row
   return { ...out, details: child(body, /^details-header$/), cell: (row, column) => cells.find((c) => key(c.attributes[XT]?.['row-field']) === row && key(c.attributes[XT]?.['column-field']) === column) };
 }
 
-export const WIZARD = 'http://reporting.pentaho.org/namespaces/engine/attributes/wizard';
+export { WIZARD };
 
 /** What the property sheet doesn't change inside a crosstab (Crosstabs.looks on the server), because it comes from the definition; or undefined. */
 export function fixedInCrosstab(selected: DesignerElement[], namespace: string | undefined, name: string): string | undefined {

@@ -145,7 +145,7 @@ public class QuickResource {
       }
       boolean mayChange = repository.get().hasAccess( path, EnumSet.of( RepositoryFilePermission.WRITE ) );
       ObjectNode out = Json.MAPPER.createObjectNode();
-      out.set( "settings", mayChange ? QuickSettings.full( report, o.settings ) : o.settings.deepCopy() );
+      out.set( "settings", forReader( mayChange ? QuickSettings.full( report, o.settings ) : o.settings.deepCopy() ) );
       out.put( "mayChange", mayChange );
       if ( mayChange ) {
         keptHeadings( o.settings, out );
@@ -154,6 +154,27 @@ public class QuickResource {
       out.put( "lastModified", f.getLastModifiedDate() == null ? 0L : f.getLastModifiedDate().getTime() );
       return new Answer( 200, out );
     } );
+  }
+
+  /** The reader's language, as the field list uses it (CWBA-1413); tests replace it. */
+  static java.util.function.Supplier<String> locale = () -> org.pentaho.platform.util.messages.LocaleHelper.getLocale().toString();
+
+  /**
+   * CWBA-1413: headings that follow the model in the reader's language, as the report shows them when it runs and as
+   * Quick's field list shows the fields. As stored when the model can't be read.
+   */
+  static JsonNode forReader( JsonNode settings ) {
+    String domain = Json.text( settings, "domain", "" );
+    String model = Json.text( settings, "model", "" );
+    if ( domain.isEmpty() || model.isEmpty() || settings.hasNonNull( "source" ) ) {
+      return settings;
+    }
+    try {
+      return ModelHeadings.forReader( settings, models.apply( domain, model ), locale.get() );
+    } catch ( RuntimeException e ) {
+      LOG.debug( "No model for the headings of " + domain + "/" + model, e );
+      return settings;
+    }
   }
 
   /** The model of a Quick report, as the user may read it (CWBA-518); tests replace it. */

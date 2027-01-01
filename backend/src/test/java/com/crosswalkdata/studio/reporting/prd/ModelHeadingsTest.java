@@ -27,6 +27,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** CWBA-518: headings that are the model's names follow the reader's language; typed ones stay as typed. */
@@ -34,6 +35,31 @@ public class ModelHeadingsTest {
   @BeforeAll
   static void boot() {
     ClassicEngineBoot.getInstance().start();
+  }
+
+  /** CWBA-1413: what Quick shows a reader: the model's name in their language where the heading follows the model. */
+  @Test
+  void aReaderSeesTheModelsNamesInTheirLanguage() {
+    JsonNode f = file( col( "a", "LC_CATEGORY", "Lab Category", "true" ) + "," + col( "b", "LC_RESULTS", "My results", "false" )
+      + "," + col( "c", "LC_ABNORMAL", "Abnormal Results", "true" ) + "," + col( "d", "CALC_1", "Share", "true" ),
+      col( "g", "LC_RESULTS", "Lab Results", "true" ) );
+    for ( String reader : new String[] { "de_DE", "de" } ) {
+      JsonNode seen = ModelHeadings.forReader( f, model(), reader );
+      assertEquals( "Laborbereich", seen.at( "/columns/0/caption" ).asText(), reader );
+      // typed by the author: as typed
+      assertEquals( "My results", seen.at( "/columns/1/caption" ).asText(), reader );
+      // no German name: the model's own
+      assertEquals( "Abnormal Results", seen.at( "/columns/2/caption" ).asText(), reader );
+      // not a field of the model: as stored
+      assertEquals( "Share", seen.at( "/columns/3/caption" ).asText(), reader );
+      assertEquals( "Laborwerte", seen.at( "/groups/0/caption" ).asText(), reader );
+      // the mark stays, and the stored settings are untouched
+      assertTrue( seen.at( "/columns/0/modelLabel" ).asBoolean() );
+      assertEquals( "Lab Category", f.at( "/columns/0/caption" ).asText() );
+    }
+    // an English reader sees them as stored: the same settings
+    assertSame( f, ModelHeadings.forReader( f, model(), "en_US" ) );
+    assertSame( f, ModelHeadings.forReader( f, null, "de_DE" ) );
   }
 
   /** "Meridian Clinical" in short: two fields with English and German names, one with English only. */

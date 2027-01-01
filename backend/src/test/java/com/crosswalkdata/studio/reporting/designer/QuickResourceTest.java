@@ -114,6 +114,38 @@ class QuickResourceTest {
     }
   }
 
+  /** CWBA-1413: Quick shows a German reader the model's German names, as the report does when it runs. */
+  @Test
+  void quickShowsHeadingsThatFollowTheModelInTheReadersLanguage() throws Exception {
+    java.util.function.BiFunction<String, String, org.pentaho.metadata.model.LogicalModel> models = QuickResource.models;
+    java.util.function.Supplier<String> locale = QuickResource.locale;
+    byte[] before = prpt;
+    try {
+      ObjectNode settings = QuickReports.ALL.get( "grouped" ).deepCopy();
+      settings.put( "domain", "meridian.xmi" ).put( "model", "MODEL_1" );
+      ( (ObjectNode) settings.at( "/columns/0" ) ).put( "column", "LC_CATEGORY" ).put( "caption", "Lab Category" ).put( "modelLabel", true );
+      prpt = QuickAgain.make( settings );
+      QuickResource.models = ( d, m ) -> com.crosswalkdata.studio.reporting.prd.ModelHeadingsTest.model();
+      QuickResource.locale = () -> "de_DE";
+      Answer a = QuickResource.settingsOf( PATH );
+      assertEquals( 200, a.status(), a.body().toString() );
+      assertEquals( "Laborbereich", a.body().at( "/settings/columns/0/caption" ).asText(), a.body().at( "/settings/columns" ).toString() );
+      assertTrue( a.body().at( "/settings/columns/0/modelLabel" ).asBoolean() );
+      // the author's English, for an English reader; as stored when the model can't be read
+      QuickResource.locale = () -> "en_US";
+      assertEquals( "Lab Category", QuickResource.settingsOf( PATH ).body().at( "/settings/columns/0/caption" ).asText() );
+      QuickResource.locale = () -> "de_DE";
+      QuickResource.models = ( d, m ) -> {
+        throw new IllegalStateException( "no access" );
+      };
+      assertEquals( "Lab Category", QuickResource.settingsOf( PATH ).body().at( "/settings/columns/0/caption" ).asText() );
+    } finally {
+      QuickResource.models = models;
+      QuickResource.locale = locale;
+      prpt = before;
+    }
+  }
+
   @Test
   void theSettingsComeWithTheVersionTheyAreFrom() {
     Answer a = QuickResource.settingsOf( PATH );
