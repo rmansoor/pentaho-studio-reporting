@@ -34,8 +34,9 @@ describe('adding a chart while its fields are read (RD-8.2)', () => {
   let hook: ReturnType<typeof useAddChart>;
   let answer: (f: ReportFields) => void;
   let fail: () => void;
+  let meta = md;
   const Probe = ({ focus }: { focus: string | null }) => {
-    hook = useAddChart({ doc: viewOf(history.doc, focus), md, current: () => history.doc, edit: (op) => { history.do(op); }, onAdded: (id) => { added.push(id); } });
+    hook = useAddChart({ doc: viewOf(history.doc, focus), md: meta, current: () => history.doc, edit: (op) => { history.do(op); }, onAdded: (id) => { added.push(id); } });
     return null;
   };
   const client = new QueryClient();
@@ -45,6 +46,7 @@ describe('adding a chart while its fields are read (RD-8.2)', () => {
 
   beforeEach(() => {
     client.clear();
+    meta = md;
     history = new History(doc());
     added = [];
     root = createRoot(document.createElement('div'));
@@ -68,6 +70,19 @@ describe('adding a chart while its fields are read (RD-8.2)', () => {
     expect(chartOf(header()[0].children![0])!.primary!.properties).toMatchObject({ categoryColumn: 'Product', valueColumn: 'Sales' });
     expect(added).toEqual([header()[0].children![0].id]);
     expect(hook.adding).toBe(false);
+  });
+
+  /** CWBA-1442: a new chart's series are named as people read the value column; the fields are still read by name. */
+  it('names the new chart\'s series by the value column\'s label', async () => {
+    meta = { ...md, expressions: md.expressions!.filter((x) => !x.class.endsWith('.PieChartExpression')) };
+    await show(null);
+    let done!: Promise<unknown>;
+    await act(async () => { done = hook.add(TYPE, header()[0]); });
+    await act(async () => {
+      answer({ notes: [], fields: [{ name: 'LC_cr_PRODUCT', type: 'java.lang.String', source: 'table', label: 'Product Name' }, { name: 'LC_cr_RATING', type: 'java.lang.Integer', source: 'table', label: 'Rating' }] });
+      await done;
+    });
+    expect(chartOf(header()[0].children![0])!.primary!.properties).toEqual({ categoryColumn: 'LC_cr_PRODUCT', valueColumn: 'LC_cr_RATING', seriesName: 'Rating' });
   });
 
   it('adds nothing when another part of the report was opened meanwhile', async () => {
