@@ -251,12 +251,26 @@ export interface DesignLayout {
  * Asks again while the server is busy with this user's other requests (429, refused before it starts): it opens two
  * reports at a time for each user, and after a save the document, the canvas and the fields are all read again (CWBA-429).
  */
+/** The longest Retry-After (seconds) a busy server may ask for and still be retried here; longer is a limit, not a moment (CWBA-1450). */
+const RETRY_WITHIN = 3;
+
+/** A refusal that says when to ask again (the Retry-After header, in seconds). */
+class LaterError extends ApiError {
+  retryAfter: number;
+  constructor(status: number, message: string, retryAfter: number) {
+    super(status, message);
+    this.retryAfter = retryAfter;
+  }
+}
+
 async function whenFree<T>(ask: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   for (let wait = 200; ; wait *= 2) {
     try {
       return await ask();
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 429) || wait > 3200 || signal?.aborted) throw e;
+      // CWBA-1450: the assistant's hourly limit says when to ask again; retrying it only repeats the refusal
+      if (e instanceof LaterError && e.retryAfter > RETRY_WITHIN) throw e;
       await new Promise((r) => setTimeout(r, wait));
       signal?.throwIfAborted();
     }
@@ -279,7 +293,9 @@ async function sendOnce<T>(method: 'GET' | 'POST' | 'PUT', url: string, body?: u
     } catch {
       /* plain text */
     }
-    throw new ApiError(res.status, msg.startsWith('<') ? `${res.status} ${res.statusText}` : msg);
+    const shown = msg.startsWith('<') ? `${res.status} ${res.statusText}` : msg;
+    const later = Number(res.headers.get('Retry-After'));
+    throw later > 0 ? new LaterError(res.status, shown, later) : new ApiError(res.status, shown);
   }
   return JSON.parse(text) as T;
 }

@@ -111,8 +111,27 @@ class FormulaAssistantResourceTest {
     assertEquals( 200, r.formula( body( "write", "margin %", null ), true ).status() );
     ReportAssistantResource.Reply over = r.draft( "{\"request\":\"sales\",\"data\":{\"domain\":\"sales.xmi\",\"model\":\"BV_SALES\"}}", true );
     assertEquals( 429, over.status() );
-    assertEquals( "You've used 2 assistant requests this hour across report drafting, formulas, parameters and SQL. Try again later.",
+    assertEquals( "You've used 2 assistant requests this hour across report drafting, formulas, parameters and SQL. You can ask again in 60 minutes.",
       ( (Map<?, ?>) over.body() ).get( "error" ) );
+  }
+
+  /** CWBA-1450: the hourly-limit refusal says when the next request is allowed, in its text and as Retry-After, so the page doesn't retry it. */
+  @Test
+  void theHourlyLimitSaysWhenItResets() {
+    ReportAssistantResource r = resource( 2 );
+    assertEquals( 200, r.formula( body( "write", "margin %", null ), true ).status() );
+    now.addAndGet( 5 * 60_000L );
+    assertEquals( 200, r.formula( body( "write", "margin %", null ), true ).status() );
+    now.addAndGet( 5 * 60_000L + 30_000L );
+    ReportAssistantResource.Reply over = r.formula( body( "write", "margin %", null ), true );
+    assertEquals( 429, over.status() );
+    // the first request leaves the hour 49.5 minutes from now: the text rounds up, the header is exact
+    assertEquals( "You've used 2 assistant requests this hour across report drafting, formulas, parameters and SQL. You can ask again in 50 minutes.",
+      ( (Map<?, ?>) over.body() ).get( "error" ) );
+    assertEquals( 2970L, over.retryAfter() );
+    assertEquals( Map.of( "Retry-After", "2970" ), over.headers() );
+    // other refusals carry no Retry-After: the page may retry those
+    assertEquals( Map.of(), ReportAssistantResource.Reply.error( 429, "busy" ).headers() );
   }
 
   /** CWBA-1415: the formula assistant answers in the console's language, sent with the request. */
