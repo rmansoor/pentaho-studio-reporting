@@ -3,8 +3,8 @@
 
 package com.crosswalkdata.studio.reporting.meta;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import org.pentaho.platform.api.engine.IPentahoSession;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.platform.util.messages.LocaleHelper;
 
 import java.util.Locale;
@@ -30,7 +30,7 @@ public final class NoFieldAccess extends SecurityException {
 
   /** The console's language from the session first (a dashboard's queries run on other threads), as NoDataAccess does. */
   static Locale language() {
-    IPentahoSession session = PentahoSessionHolder.getSession();
+    IPentahoSession session = PlatformAccess.session();
     Object chosen = session == null ? null : session.getAttribute( IPentahoSession.ATTRIBUTE_LOCALE_OVERRIDE );
     if ( chosen != null && !chosen.toString().isBlank() ) {
       return Locale.forLanguageTag( chosen.toString().trim().replace( '_', '-' ) );

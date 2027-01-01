@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.designer;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
@@ -46,15 +47,15 @@ public class DesignerFormatResource {
     if ( path == null || !path.startsWith( "/" ) || !path.toLowerCase().endsWith( ".prpt" ) ) {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
     }
-    String user = org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession() == null ? ""
-      : org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession().getName();
+    String user = PlatformAccess.session() == null ? ""
+      : PlatformAccess.session().getName();
     java.util.concurrent.Semaphore slot = OpenLimit.acquire( user );
     if ( slot == null ) {
       return Json.error( 429, OpenLimit.busyMessage() );
     }
     try {
       org.pentaho.platform.api.repository2.unified.IUnifiedRepository repo =
-        org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
+        PlatformAccess.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
       org.pentaho.platform.api.repository2.unified.RepositoryFile f = repo.getFile( path );
       if ( f == null || f.isFolder() ) {
         return Json.error( 404, "No such report: " + path );

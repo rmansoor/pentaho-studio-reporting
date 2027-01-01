@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.pentaho.studio.common.TableBackgroundAction;
@@ -69,7 +70,7 @@ public class ReportBackgroundAction extends TableBackgroundAction {
 
   Summaries summaries = ( day, lineage, who, path, t ) -> com.crosswalkdata.studio.reporting.assistant.SummaryRun.server( day ).run( lineage, who, path, t );
   java.util.function.Supplier<String> owner = () -> {
-    org.pentaho.platform.api.engine.IPentahoSession s = org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession();
+    org.pentaho.platform.api.engine.IPentahoSession s = PlatformAccess.session();
     return s == null ? null : s.getName();
   };
 
@@ -107,7 +108,7 @@ public class ReportBackgroundAction extends TableBackgroundAction {
 
   /** The repository, as the schedule's owner. */
   java.util.function.Supplier<org.pentaho.platform.api.repository2.unified.IUnifiedRepository> repository =
-    () -> org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
+    () -> PlatformAccess.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
 
   /** The Quick report the schedule runs: the scheduler gives its path among the job's values. */
   static String inputPath( Map<String, Object> jobParams ) {

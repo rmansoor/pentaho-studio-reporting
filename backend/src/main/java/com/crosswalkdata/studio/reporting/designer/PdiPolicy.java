@@ -3,11 +3,10 @@
 
 package com.crosswalkdata.studio.reporting.designer;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.pdi.TransformationFiles;
 import org.pentaho.studio.pdi.TransformationPolicy;
 import org.pentaho.studio.pdi.TransformationRules;
@@ -83,7 +82,7 @@ final class PdiPolicy {
 
   private static byte[] readAsUser( String path ) {
     try {
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, PentahoSessionHolder.getSession() );
+      IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class, PlatformAccess.session() );
       RepositoryFile f = repo == null ? null : repo.getFile( path );
       if ( f == null || f.isFolder() || f.getFileSize() > MAX_BYTES ) {
         return null;

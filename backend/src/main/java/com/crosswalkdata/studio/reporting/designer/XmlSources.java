@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.designer;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -10,8 +11,6 @@ import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.reporting.engine.classic.core.DataFactory;
 import org.pentaho.reporting.engine.classic.core.DataRow;
 import org.pentaho.reporting.engine.classic.core.ReportDataFactoryException;
@@ -321,8 +320,8 @@ final class XmlSources {
 
   private static byte[] fromRepository( String path ) {
     try {
-      IPentahoSession session = PentahoSessionHolder.getSession();
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class, session );
+      IPentahoSession session = PlatformAccess.session();
+      IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class, session );
       RepositoryFile f = repo == null ? null : repo.getFile( path );
       if ( f == null || f.isFolder() || f.getFileSize() > MAX_BYTES ) {
         return null;

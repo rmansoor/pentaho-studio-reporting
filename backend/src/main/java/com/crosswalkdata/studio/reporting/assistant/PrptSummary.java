@@ -3,13 +3,13 @@
 
 package com.crosswalkdata.studio.reporting.assistant;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPentahoSession;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.reporting.engine.classic.core.AttributeNames;
 import org.pentaho.reporting.engine.classic.core.Band;
 import org.pentaho.reporting.engine.classic.core.Element;
@@ -215,7 +215,7 @@ public class PrptSummary implements Function<Map<String, Object>, Map<String, Ob
       notes.keep( params, null, null ); // the run failed: its own message says so, and the last summary is old
       return null;
     }
-    IPentahoSession session = PentahoSessionHolder.getSession();
+    IPentahoSession session = PlatformAccess.session();
     String owner = session == null ? null : session.getName();
     Object path = params.get( INPUT_FILE );
     if ( owner == null || path == null ) {

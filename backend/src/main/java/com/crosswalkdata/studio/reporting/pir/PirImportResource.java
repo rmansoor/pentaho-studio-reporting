@@ -3,13 +3,13 @@
 
 package com.crosswalkdata.studio.reporting.pir;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import com.crosswalkdata.studio.reporting.meta.MetadataResource;
 import com.crosswalkdata.studio.reporting.sources.Access;
 import org.pentaho.studio.util.Json;
@@ -232,7 +232,7 @@ public class PirImportResource {
   // ------------------------------------------------------------------------------------------------- platform
 
   static Repo platformRepo() {
-    IUnifiedRepository r = PentahoSystem.get( IUnifiedRepository.class );
+    IUnifiedRepository r = PlatformAccess.get( IUnifiedRepository.class );
     return new Repo() {
       @Override
       public Boolean isFolder( String path ) {

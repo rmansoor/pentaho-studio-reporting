@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.designer;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.ws.rs.Consumes;
@@ -20,7 +21,6 @@ import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.api.repository2.unified.RepositoryFilePermission;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.util.messages.LocaleHelper;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import com.crosswalkdata.studio.reporting.designer.DesignerPreviewResource.Answer;
@@ -53,7 +53,7 @@ import java.util.function.Supplier;
 @Path( "/studio-reporting/api/designer/quick" )
 public class QuickResource {
   private static final Log LOG = LogFactory.getLog( QuickResource.class );
-  static Supplier<IUnifiedRepository> repository = () -> PentahoSystem.get( IUnifiedRepository.class );
+  static Supplier<IUnifiedRepository> repository = () -> PlatformAccess.get( IUnifiedRepository.class );
 
   @GET
   @Path( "settings" )

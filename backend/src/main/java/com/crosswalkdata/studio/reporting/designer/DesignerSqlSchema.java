@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.designer;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -69,7 +70,7 @@ public final class DesignerSqlSchema {
    */
   public static Opened open( String path, String sourceId ) throws Exception {
     org.pentaho.platform.api.repository2.unified.IUnifiedRepository repo =
-      org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
+      PlatformAccess.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
     org.pentaho.platform.api.repository2.unified.RepositoryFile f = repo.getFile( path );
     if ( f == null || f.isFolder() ) {
       throw new Unavailable( 403, "You can't open that report." );
@@ -77,7 +78,7 @@ public final class DesignerSqlSchema {
     if ( f.getFileSize() > DocumentIO.MAX_BYTES ) {
       throw new Unavailable( 413, "The report is too large to open in the web designer" );
     }
-    org.pentaho.platform.api.engine.IPentahoSession session = org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession();
+    org.pentaho.platform.api.engine.IPentahoSession session = PlatformAccess.session();
     MasterReport report = QuickBase.report( repo, f, session == null || session.getName() == null ? "" : session.getName(), null );
     try {
       JsonNode tables = read( report, sourceId );

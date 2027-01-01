@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.sources;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.pentaho.reporting.engine.classic.core.DataFactory;
 import org.pentaho.reporting.engine.classic.core.DataRow;
@@ -91,11 +92,11 @@ public final class SourceQuery {
 
   /** The JNDI data source a published Mondrian catalog reads from ("DataSource=SampleData;..." in its info). */
   static String catalogDataSource( String catalog ) {
-    org.pentaho.platform.plugin.action.mondrian.catalog.IMondrianCatalogService svc = org.pentaho.platform.engine.core.system.PentahoSystem.get(
+    org.pentaho.platform.plugin.action.mondrian.catalog.IMondrianCatalogService svc = PlatformAccess.get(
       org.pentaho.platform.plugin.action.mondrian.catalog.IMondrianCatalogService.class, "IMondrianCatalogService",
-      org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession() );
+      PlatformAccess.session() );
     org.pentaho.platform.plugin.action.mondrian.catalog.MondrianCatalog c =
-      svc == null ? null : svc.getCatalog( catalog, org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession() );
+      svc == null ? null : svc.getCatalog( catalog, PlatformAccess.session() );
     if ( c == null ) {
       throw new Json.BadRequest( "Mondrian catalog " + catalog + " not found" );
     }

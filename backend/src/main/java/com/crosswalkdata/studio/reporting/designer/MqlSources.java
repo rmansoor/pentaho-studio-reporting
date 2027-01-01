@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.designer;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -58,8 +59,8 @@ final class MqlSources {
   /** Why raw MQL can't be used (the platform's metadata reads it for the user), or null; replaceable in tests. */
   static Function<String, String> validate = mql -> {
     try {
-      org.pentaho.metadata.repository.IMetadataDomainRepository repo = org.pentaho.platform.engine.core.system.PentahoSystem.get(
-        org.pentaho.metadata.repository.IMetadataDomainRepository.class, org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession() );
+      org.pentaho.metadata.repository.IMetadataDomainRepository repo = PlatformAccess.get(
+        org.pentaho.metadata.repository.IMetadataDomainRepository.class, PlatformAccess.session() );
       new org.pentaho.metadata.query.model.util.QueryXmlHelper().fromXML( repo, mql );
       return null;
     } catch ( Exception e ) {

@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.sources;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -17,8 +18,6 @@ import jakarta.ws.rs.core.Response;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.repository.datasource.IDatasourceMgmtService;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.plugin.action.olap.IOlapService;
 import com.crosswalkdata.studio.reporting.prd.ReportCompiler;
 import org.pentaho.studio.util.Json;
@@ -50,7 +49,7 @@ public class SourcesResource {
    */
   static java.util.function.BooleanSupplier cdaInstalled = () -> {
     try {
-      org.pentaho.platform.api.engine.IPluginManager pm = PentahoSystem.get( org.pentaho.platform.api.engine.IPluginManager.class );
+      org.pentaho.platform.api.engine.IPluginManager pm = PlatformAccess.get( org.pentaho.platform.api.engine.IPluginManager.class );
       return pm != null && pm.getRegisteredPlugins() != null && pm.getRegisteredPlugins().contains( "cda" );
     } catch ( RuntimeException | LinkageError e ) {
       LOG.debug( "couldn't list the server's plugins", e );
@@ -265,7 +264,7 @@ public class SourcesResource {
   }
 
   static List<String> connections() {
-    IDatasourceMgmtService ds = PentahoSystem.get( IDatasourceMgmtService.class, PentahoSessionHolder.getSession() );
+    IDatasourceMgmtService ds = PlatformAccess.get( IDatasourceMgmtService.class, PlatformAccess.session() );
     try {
       List<String> out = new ArrayList<>();
       if ( ds != null ) {
@@ -278,7 +277,7 @@ public class SourcesResource {
   }
 
   static List<org.pentaho.database.model.IDatabaseConnection> datasources() {
-    IDatasourceMgmtService ds = PentahoSystem.get( IDatasourceMgmtService.class, PentahoSessionHolder.getSession() );
+    IDatasourceMgmtService ds = PlatformAccess.get( IDatasourceMgmtService.class, PlatformAccess.session() );
     try {
       return ds == null ? List.of() : ds.getDatasources();
     } catch ( Exception e ) {
@@ -312,9 +311,9 @@ public class SourcesResource {
   }
 
   static List<String> catalogs() {
-    IOlapService olap = PentahoSystem.get( IOlapService.class, "IOlapService", PentahoSessionHolder.getSession() );
+    IOlapService olap = PlatformAccess.get( IOlapService.class, "IOlapService", PlatformAccess.session() );
     try {
-      return olap == null ? List.of() : olap.getCatalogNames( PentahoSessionHolder.getSession() );
+      return olap == null ? List.of() : olap.getCatalogNames( PlatformAccess.session() );
     } catch ( Exception e ) {
       throw new IllegalStateException( "Could not list the Mondrian catalogs", e );
     }
