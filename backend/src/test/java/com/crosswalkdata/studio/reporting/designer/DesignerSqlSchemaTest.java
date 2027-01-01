@@ -12,6 +12,7 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -55,5 +56,43 @@ class DesignerSqlSchemaTest {
     assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables( "SELECT * FROM ORDERS o, PAYROLL p", SCHEMA ) );
     // the right name in another schema
     assertEquals( List.of( "SALES.ORDERS" ), DesignerSqlSchema.unknownTables( "SELECT * FROM SALES.ORDERS", SCHEMA ) );
+  }
+
+  /** CWBA-1453: the FROM in EXTRACT, TRIM, SUBSTRING, OVERLAY and POSITION is part of the function, not a table. */
+  @Test
+  void aFromInsideAFunctionIsNotATable() {
+    assertEquals( List.of(), DesignerSqlSchema.unknownTables(
+      "SELECT PRODUCTCODE, SUM(TOTAL) FROM PUBLIC.ORDERS WHERE EXTRACT(MONTH FROM ORDERDATE) = ${Month} GROUP BY PRODUCTCODE", SCHEMA ) );
+    assertEquals( List.of(), DesignerSqlSchema.unknownTables( "SELECT TRIM(LEADING '0' FROM CODE), TRIM(BOTH FROM NAME) FROM ORDERS", SCHEMA ) );
+    assertEquals( List.of(), DesignerSqlSchema.unknownTables( "SELECT SUBSTRING(NAME FROM 2 FOR 3) FROM CUSTOMERS", SCHEMA ) );
+    assertEquals( List.of(), DesignerSqlSchema.unknownTables( "SELECT OVERLAY(NAME PLACING 'x' FROM 2 FOR 1) FROM CUSTOMERS", SCHEMA ) );
+    assertEquals( List.of(), DesignerSqlSchema.unknownTables( "SELECT POSITION('a' IN NAME), EXTRACT(YEAR FROM (ORDERDATE)) FROM ORDERS", SCHEMA ) );
+    // nested, and a function inside a subquery
+    assertEquals( List.of(), DesignerSqlSchema.unknownTables(
+      "SELECT * FROM (SELECT EXTRACT(DAY FROM CAST(SUBSTRING(CODE FROM 1 FOR 10) AS DATE)) AS D FROM ORDERS) q", SCHEMA ) );
+    // the problem the assistant gets
+    assertNull( DesignerSqlSchema.problem( "SELECT ID FROM ORDERS WHERE EXTRACT(MONTH FROM ORDERDATE) = ${Month}", java.util.Set.of( "Month" ), SCHEMA ) );
+  }
+
+  /** CWBA-1453: tables in subqueries, parenthesised joins and CTEs are still checked; strings and comments still don't count. */
+  @Test
+  void tablesInsideParenthesesAreStillChecked() {
+    assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables( "SELECT * FROM (SELECT * FROM PAYROLL) q", SCHEMA ) );
+    assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables( "SELECT * FROM ORDERS o JOIN (SELECT ID FROM PAYROLL) p ON p.ID = o.ID", SCHEMA ) );
+    assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables( "SELECT * FROM ORDERS WHERE ID IN (SELECT ID FROM PAYROLL)", SCHEMA ) );
+    assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables( "SELECT * FROM ORDERS WHERE EXISTS(SELECT 1 FROM PAYROLL)", SCHEMA ) );
+    assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables( "SELECT COALESCE((SELECT MAX(X) FROM PAYROLL), 0) FROM ORDERS", SCHEMA ) );
+    assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables( "SELECT * FROM (ORDERS o JOIN PAYROLL p ON p.ID = o.ID)", SCHEMA ) );
+    assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables(
+      "WITH big AS (SELECT * FROM PAYROLL) SELECT * FROM big", SCHEMA ) );
+    assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables(
+      "WITH big (a, b) AS (SELECT A, B FROM PAYROLL) SELECT EXTRACT(YEAR FROM a) FROM big", SCHEMA ) );
+    // a function around a subquery doesn't hide it
+    assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables( "SELECT * FROM ORDERS WHERE TOTAL > ABS((SELECT MIN(X) FROM PAYROLL))", SCHEMA ) );
+    // a parenthesis in a string, a comment or a quoted name doesn't change the depth
+    assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables( "SELECT TRIM(')' FROM NAME) FROM ORDERS o JOIN PAYROLL p ON 1 = 1", SCHEMA ) );
+    assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables( "SELECT UPPER(NAME /* ) */) FROM ORDERS, PAYROLL", SCHEMA ) );
+    assertEquals( List.of( "PAYROLL" ), DesignerSqlSchema.unknownTables( "SELECT \"a(b\" FROM ORDERS JOIN PAYROLL ON 1 = 1", SCHEMA ) );
+    assertEquals( List.of(), DesignerSqlSchema.unknownTables( "SELECT 'EXTRACT(x FROM PAYROLL' FROM ORDERS", SCHEMA ) );
   }
 }
