@@ -128,6 +128,9 @@ turn the assistant on and see the requests (see [For administrators](#for-admini
 The illustrated guide has a step-by-step section for every assistant, with what is sent to the AI provider in each case:
 see [The AI assistant](report-designer-guide.md#the-ai-assistant).
 
+For when to use each assistant, how to ask, and how to check its answers, with worked examples on the sample data, see
+[Getting the most from the Report assistant](assistant-best-practices.md).
+
 ## Quick reports
 
 A Quick report is a `.prpt` that keeps Quick settings inside it. In the designer's toolbar, the **Quick | Designer**
