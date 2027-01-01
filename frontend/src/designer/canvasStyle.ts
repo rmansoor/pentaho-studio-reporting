@@ -12,6 +12,8 @@ import type { DataSource, DesignerElement, DocValue, ReportField } from './desig
  */
 
 export const CORE = 'http://reporting.pentaho.org/namespaces/engine/attributes/core';
+/** The engine's wizard attributes (a label that names a field's metadata, CWBA-518/1413). */
+export const WIZARD = 'http://reporting.pentaho.org/namespaces/engine/attributes/wizard';
 /** The engine's inheritable text styles the canvas follows. */
 export const INHERITED = ['font', 'font-size', 'font-bold', 'font-italic', 'font-underline', 'font-strikethrough', 'paint', 'alignment', 'vertical-alignment'];
 
@@ -148,7 +150,12 @@ export function designText(el: DesignerElement, names?: ReadonlyMap<string, stri
   const core = el.attributes[CORE] ?? {};
   const field = str(core.field);
   switch (el.type) {
-    case 'label':
+    case 'label': {
+      // CWBA-1413: a heading that follows the model shows the field's name in the reader's language, as when it runs
+      const followed = modelHeading(el);
+      if (followed && names?.has(followed)) return names.get(followed)!;
+      return str(core.value) ?? '';
+    }
     case 'resource-label':
       return str(core.value) ?? str(core['resource-identifier']) ?? '';
     case 'text-field':
@@ -177,6 +184,16 @@ export function designText(el: DesignerElement, names?: ReadonlyMap<string, stri
     default:
       return field ?? str(core.value) ?? '';
   }
+}
+
+/**
+ * The field whose name from the model a label shows when the report runs (the engine's metadata attributes, which
+ * Quick sets on headings that follow the model), or undefined.
+ */
+export function modelHeading(el: DesignerElement): string | undefined {
+  const wizard = el.attributes[WIZARD];
+  // booleans come as the engine writes them: "true"
+  return wizard?.['allow-metadata-attributes'] === 'true' ? str(wizard['label-for']) : undefined;
 }
 
 /** Shapes drawn without text. */

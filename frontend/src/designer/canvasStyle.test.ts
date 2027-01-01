@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { DesignerElement } from './designerApi';
-import { CORE, chartLabel, cssFor, designText, fieldLabels, fieldOf, fontFamily, inherit, modelLabels, mqlModels, pageWidth } from './canvasStyle';
+import { CORE, WIZARD, chartLabel, cssFor, designText, fieldLabels, fieldOf, fontFamily, inherit, modelLabels, mqlModels, pageWidth } from './canvasStyle';
 
 const el = (type: string, styles: Record<string, string> = {}, core: Record<string, string> = {}): DesignerElement => ({
   id: 'x', type, attributes: { [CORE]: core }, styles, attributeExpressions: {}, styleExpressions: {},
@@ -43,6 +43,17 @@ describe('band canvas styles (RD-1.2)', () => {
     expect(designText(el('text-field'))).toBe('(no field)');
     expect(designText(el('message', {}, { value: '$(page) of $(totalPages)' }))).toBe('$(page) of $(totalPages)');
     expect(designText(el('content'))).toBe('image');
+  });
+
+  it('CWBA-1413: a heading that follows the model shows the field\'s name in the reader\'s language, as the report does', () => {
+    const heading = (wizard: Record<string, string>) => ({ ...el('label', {}, { value: 'Lab Category' }), attributes: { [CORE]: { value: 'Lab Category' }, [WIZARD]: wizard } });
+    const names = new Map([['LC_CATEGORY', 'Laborbereich']]);
+    expect(designText(heading({ 'label-for': 'LC_CATEGORY', 'allow-metadata-attributes': 'true' }), names)).toBe('Laborbereich');
+    // stored text: without the metadata attributes, a field the model doesn't name, or no names yet
+    expect(designText(heading({ 'label-for': 'LC_CATEGORY' }), names)).toBe('Lab Category');
+    expect(designText(heading({ 'label-for': 'LC_OTHER', 'allow-metadata-attributes': 'true' }), names)).toBe('Lab Category');
+    expect(designText(heading({ 'label-for': 'LC_CATEGORY', 'allow-metadata-attributes': 'true' }))).toBe('Lab Category');
+    expect(designText(el('label', {}, { value: 'Lab Category' }), names)).toBe('Lab Category');
   });
 
   it('CWBA-454: a field shows its name from the field list, else its id', () => {
