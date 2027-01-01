@@ -52,6 +52,9 @@ export const reportEditors: Shape<typeof en> = {
       notFirst: 'Todas menos la primera',
       notLast: 'Todas menos la última',
     },
+    useCompanyLogo: 'Usar el logotipo de la empresa',
+    companyLogo: 'Logotipo de la empresa ({name})',
+    companyLogoNone: 'Logotipo de la empresa (ninguno publicado)',
   },
   page: {
     legend: 'Página',

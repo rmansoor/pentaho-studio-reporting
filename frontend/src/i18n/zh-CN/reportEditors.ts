@@ -52,6 +52,9 @@ export const reportEditors: Shape<typeof en> = {
       notFirst: '除第一页外',
       notLast: '除最后一页外',
     },
+    useCompanyLogo: '使用公司徽标',
+    companyLogo: '公司徽标（{name}）',
+    companyLogoNone: '公司徽标（未发布）',
   },
   page: {
     legend: '页面',

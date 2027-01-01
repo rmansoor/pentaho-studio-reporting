@@ -83,6 +83,8 @@ final class ReportExport {
     AbstractReportProcessor processor( MasterReport report, OutputStream out, HtmlPictures pictures ) throws Exception {
       switch ( this ) {
         case PDF:
+          // CWBA-1493: the brand as the PDF's Creator; this report is the export's own copy, never saved
+          com.crosswalkdata.studio.reporting.prd.BrandReports.forPdf( report );
           return new PageableReportProcessor( report, new PdfOutputProcessor( report.getConfiguration(), out, report.getResourceManager() ) );
         case XLSX:
         case XLS:
