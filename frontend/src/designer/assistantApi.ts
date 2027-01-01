@@ -102,9 +102,11 @@ export const assistantApi = {
   parameters: (path: string, request: string, signal?: AbortSignal) =>
     sendJson<{ answer: ParameterAnswer }>('POST', `${API}/parameters`, { path, request: request.trim(), ...language() }, signal),
   /** CWBA-1010: the stored source `source` of the report at `path`; its tables are read on the server, as the author. `error` is the author's own test error, for fix. */
-  sql: (mode: FormulaMode, path: string, source: string, request: string, sql: string, error: string | null, signal?: AbortSignal) =>
+  /** CWBA-1448: {parameters} are the report's parameter names as the editor has them, saved or not (names only). */
+  sql: (mode: FormulaMode, path: string, source: string, request: string, sql: string, error: string | null, parameters: string[], signal?: AbortSignal) =>
     sendJson<{ answer: SqlAnswer }>('POST', `${API}/sql`, {
       mode, path, source, ...language(), ...(request.trim() ? { request: request.trim() } : {}), ...(sql.trim() ? { sql } : {}), ...(error ? { error: error.slice(0, 500) } : {}),
+      parameters,
     }, signal),
   settings: () => sendJson<AssistantSettingsView>('GET', `${API}/settings`),
   turn: (enabled: boolean) => sendJson<AssistantSettingsView>('PUT', `${API}/settings`, { enabled }),

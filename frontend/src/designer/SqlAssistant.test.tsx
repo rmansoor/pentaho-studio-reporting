@@ -9,6 +9,7 @@ import { sourcesApi } from '@studio/common/lib/api';
 import { assistantApi } from './assistantApi';
 import { fieldsApi, type DataSource, type DesignerDocument, type DesignerElement } from './designerApi';
 import type { Op } from './ops';
+import { SaveStateContext, type SaveState } from './saveState';
 import { SqlEditor } from './SqlEditor';
 
 vi.mock('@studio/common/components/ui', async (original) => ({
@@ -43,11 +44,11 @@ describe('the SQL editor’s assistant (CWBA-1010)', () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  const open = async (edit: (op: Op) => boolean = () => true, stored: DataSource[] = [source]) => {
+  const open = async (edit: (op: Op) => boolean = () => true, stored: DataSource[] = [source], d: DesignerDocument = doc, saved: SaveState = { dirty: false, saving: false }) => {
     host = document.body.appendChild(document.createElement('div'));
     root = createRoot(host);
     await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <SqlEditor doc={doc} sourceId="d0" stored={stored} edit={edit} onClose={() => {}} /></QueryClientProvider>));
+      <SaveStateContext.Provider value={saved}><SqlEditor doc={d} sourceId="d0" stored={stored} edit={edit} onClose={() => {}} /></SaveStateContext.Provider></QueryClientProvider>));
     await settle();
   };
 
@@ -67,7 +68,7 @@ describe('the SQL editor’s assistant (CWBA-1010)', () => {
     await until(() => !!request());
     await type(request()!, 'sales per region');
     await click('Write');
-    expect(ask).toHaveBeenCalledWith('write', '/home/suzy/a.prpt', 'd0', 'sales per region', '', null, expect.anything());
+    expect(ask).toHaveBeenCalledWith('write', '/home/suzy/a.prpt', 'd0', 'sales per region', '', null, [], expect.anything());
     await until(() => text().includes('Sales per region.'));
     expect(editor().value).toBe('SELECT * FROM ORDERS');
     await click('Use this query');
@@ -76,6 +77,34 @@ describe('the SQL editor’s assistant (CWBA-1010)', () => {
     expect(edit).not.toHaveBeenCalled();
     await click('Apply');
     expect(JSON.stringify(edit.mock.calls[0])).toContain('SELECT REGION, SUM(TOTAL) FROM ORDERS GROUP BY REGION');
+  });
+
+  /** CWBA-1448: the server reads the saved report, so the editor sends its parameters, a new unsaved one included. */
+  it('sends the report\'s parameters as the editor has them, saved or not', async () => {
+    ask.mockResolvedValue({ answer: { action: 'sql', sql: 'SELECT 1', explanation: 'x' } });
+    const plain = 'org.pentaho.reporting.engine.classic.core.parameters.PlainParameter';
+    await open(undefined, [source], { ...doc, parameters: [{ name: 'Year', class: plain, valueType: 'java.lang.Integer', mandatory: false },
+      { name: 'Month', class: plain, valueType: 'java.lang.Integer', mandatory: false }] });
+    await until(() => !!request());
+    await type(request()!, 'sales in ${Year} and ${Month}');
+    await click('Write');
+    expect(ask).toHaveBeenCalledWith('write', '/home/suzy/a.prpt', 'd0', 'sales in ${Year} and ${Month}', '', null, ['Year', 'Month'], expect.anything());
+  });
+
+  /** CWBA-1448/1449: with unsaved changes the assistant says it reads the saved report and offers Save. */
+  it('says it reads the saved report while there are unsaved changes, and Save saves', async () => {
+    const save = vi.fn();
+    await open(undefined, [source], doc, { dirty: true, saving: false, save });
+    await until(() => !!request());
+    const note = () => document.querySelector('section[aria-label="SQL assistant"] [role="note"]');
+    expect(note()?.textContent).toContain('The assistant reads the saved report. Save first to include your changes.');
+    await act(async () => [...note()!.querySelectorAll('button')].find((b) => b.textContent === 'Save')!.click());
+    expect(save).toHaveBeenCalledOnce();
+    await act(async () => root.unmount());
+    host.remove();
+    await open(undefined, [source], doc, { dirty: false, saving: false, save });
+    await until(() => !!request());
+    expect(note()).toBeNull();
   });
 
   it('after a failed run, Fix sends the query and that error', async () => {
@@ -87,7 +116,7 @@ describe('the SQL editor’s assistant (CWBA-1010)', () => {
     await click('Run query');
     await until(() => !!button('Fix it'));
     await click('Fix it');
-    expect(ask).toHaveBeenCalledWith('fix', '/home/suzy/a.prpt', 'd0', '', 'SELECT * FROM ORDERS', 'Column "REGOIN" not found', expect.anything());
+    expect(ask).toHaveBeenCalledWith('fix', '/home/suzy/a.prpt', 'd0', '', 'SELECT * FROM ORDERS', 'Column "REGOIN" not found', [], expect.anything());
   });
 
   it('a query that failed the checks is shown with why and can’t be used', async () => {

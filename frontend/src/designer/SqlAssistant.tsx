@@ -7,6 +7,7 @@ import { Button, ErrorBox, Spinner, cx, inputCls } from '@studio/common/componen
 import { assistantTexts as t } from '../i18n/assistant';
 import { assistantApi, type FormulaMode, type SqlAnswer } from './assistantApi';
 import { useAssistantStatus } from './ReportAssistant';
+import { SavedReportNotice } from './saveState';
 
 /**
  * The SQL editor's assistant (CWBA-1010): writes a query from a sentence, explains the one in the editor, or fixes it
@@ -14,8 +15,10 @@ import { useAssistantStatus } from './ReportAssistant';
  * only a query that passes the read-only rules and names the connection's own tables. "Use this query" only puts it in
  * the editor: nothing runs until the author's Run query, and nothing is saved until Apply and Save.
  */
-export function SqlAssistant({ path, source, sql, failure, onUse }: {
+export function SqlAssistant({ path, source, sql, failure, parameters, onUse }: {
   path: string;
+  /** CWBA-1448: the report's parameter names as the editor has them, saved or not, so a new one may be used at once. */
+  parameters: string[];
   /** The saved source's id (d0, d1…). */
   source: string;
   sql: string;
@@ -41,7 +44,7 @@ export function SqlAssistant({ path, source, sql, failure, onUse }: {
     setError(null);
     setAnswer(null);
     try {
-      const r = await assistantApi.sql(mode, path, source, mode === 'write' ? request : '', mode === 'write' ? '' : sql, mode === 'fix' ? failure : null, ctl.signal);
+      const r = await assistantApi.sql(mode, path, source, mode === 'write' ? request : '', mode === 'write' ? '' : sql, mode === 'fix' ? failure : null, parameters, ctl.signal);
       if (!ctl.signal.aborted) setAnswer(r.answer);
     } catch (e) {
       if (!ctl.signal.aborted) setError(e);
@@ -51,6 +54,7 @@ export function SqlAssistant({ path, source, sql, failure, onUse }: {
   };
   return (
     <section aria-label={t('sqlTitle')} className="rounded-lg border border-line bg-sunken/40 p-3">
+      <SavedReportNotice />
       <label className="block">
         <span className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink-soft"><Sparkles size={13} aria-hidden="true" /> {t('sqlAsk')}</span>
         <input className={inputCls} value={request} maxLength={1000} placeholder={t('sqlPlaceholder')}

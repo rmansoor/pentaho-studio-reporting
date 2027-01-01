@@ -191,7 +191,7 @@ export function SqlEditor({ doc, sourceId, stored, edit, onClose }: {
               {sql.globalScript ? t('sql.sourceScript', { language: sql.globalScript }) : t('sql.queryScript', { language: scripted })}</p>
           )}
           {mayWrite && !readOnly && !scripted && !connectionChanged && src.id.startsWith('d') && (
-            <SqlAssistant path={doc.path} source={src.id} sql={sql.texts[active] ?? ''} failure={result?.query === active ? result.error ?? null : null}
+            <SqlAssistant path={doc.path} source={src.id} sql={sql.texts[active] ?? ''} failure={result?.query === active ? result.error ?? null : null} parameters={params}
               onUse={(text) => { setText(active, text); setResult(null); }} />
           )}
           <QueryPanel language="SQL" text={sql.texts[active] ?? ''} onChange={(t) => setText(active, t)} readOnly={readOnly} parameters={params.map((name) => ({ name, insert: sqlParameter(name) }))}

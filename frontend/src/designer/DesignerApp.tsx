@@ -60,6 +60,7 @@ import { designerTexts as t } from '../i18n/designer';
 import { elementsTexts } from '../i18n/elements';
 import { assistantTexts } from '../i18n/assistant';
 import { AssistantQuickDialog, AssistantSettingsDialog, useAssistantStatus } from './ReportAssistant';
+import { SaveStateContext } from './saveState';
 
 /** The server's answer when a draft's first Save names a file that is there (DesignerResource save-as, CWBA-856). */
 const ALREADY_THERE = /already there/i;
@@ -551,6 +552,7 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
   const locked = readOnlyParts(v.report);
   const lockedSources = (v.report.dataSources ?? []).filter((s) => s.restricted);
   return (
+    <SaveStateContext.Provider value={{ dirty: dirty || !!initial.draft, saving, save: exploreOnly ? undefined : () => void save() }}>
     <div className="flex min-h-0 flex-1 flex-col">
       {v.problems?.length ? <ProblemsBanner problems={v.problems} /> : null}
       {(locked.length > 0 || lockedSources.length > 0) && <ReadOnlyBanner path={v.path} parts={locked} restrictedSources={lockedSources.map((s) => s.label)} onSelect={setSelected} />}
@@ -721,6 +723,7 @@ function Editor({ initial, onDirty, onReplaced, onSavedAs }: {
       <ImageDialog open={!!pendingImage} files={imageFiles(d)} onCancel={() => setPendingImage(null)}
         onChoose={(value) => { if (pendingImage) place(pendingImage.t, pendingImage.band, pendingImage.at, value); setPendingImage(null); }} />
     </div>
+    </SaveStateContext.Provider>
   );
 }
 

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { assistantApi, type ProposedParameter } from './assistantApi';
 import type { DesignerDocument } from './designerApi';
 import type { Op } from './ops';
+import { SaveStateContext, type SaveState } from './saveState';
 import { ParameterEditor } from './ParameterEditor';
 
 vi.mock('@studio/common/components/ui', async (original) => ({
@@ -39,10 +40,10 @@ describe('the parameter editor’s assistant (CWBA-1009)', () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  const render = async (edit: (op: Op) => void, d = doc) => {
+  const render = async (edit: (op: Op) => void, d = doc, saved: SaveState = { dirty: false, saving: false }) => {
     root = createRoot(document.body.appendChild(document.createElement('div')));
     await act(async () => root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ParameterEditor doc={d} open edit={edit} onClose={() => {}} />
+      <SaveStateContext.Provider value={saved}><ParameterEditor doc={d} open edit={edit} onClose={() => {}} /></SaveStateContext.Provider>
     </QueryClientProvider>));
     await settle();
   };
@@ -53,6 +54,25 @@ describe('the parameter editor’s assistant (CWBA-1009)', () => {
     ask.mockReset();
   });
   afterEach(async () => { await act(async () => root.unmount()); document.body.innerHTML = ''; on = true; });
+
+  /** CWBA-1449: the parameter assistant reads the saved report's query and columns: say so while there are unsaved changes. */
+  it('says it reads the saved report while there are unsaved changes, and Save saves', async () => {
+    const save = vi.fn();
+    const note = () => document.querySelector('section[aria-label="Parameter assistant"] [role="note"]');
+    await render(vi.fn(), doc, { dirty: true, saving: true, save });
+    await until(() => !!request());
+    expect(note()?.textContent).toContain('The assistant reads the saved report. Save first to include your changes.');
+    expect(note()!.querySelector('button')!.disabled).toBe(true); // already saving
+    await act(async () => root.unmount());
+    await render(vi.fn(), doc, { dirty: true, saving: false, save });
+    await until(() => !!request());
+    await act(async () => note()!.querySelector('button')!.click());
+    expect(save).toHaveBeenCalledOnce();
+    await act(async () => root.unmount());
+    await render(vi.fn(), doc);
+    await until(() => !!request());
+    expect(note()).toBeNull();
+  });
 
   it('proposes parameters, adds them to the list, and Apply wires them into the query as one step', async () => {
     ask.mockResolvedValue({ answer: { action: 'parameters', parameters: [regions], explanation: 'A region filter.' } });
