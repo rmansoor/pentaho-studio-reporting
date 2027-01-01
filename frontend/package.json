@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "check:text-size": "node scripts/check-text-size.mjs src",
+    "l10n:check": "node node_modules/@studio/common/scripts/l10n/l10n.mjs check",
     "test:e2e:mock": "playwright test -c playwright.mock.config.ts"
   },
   "dependencies": {
