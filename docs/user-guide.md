@@ -120,6 +120,9 @@ Every draft is shown to you before anything changes.
 Each user may ask 20 times an hour, drafts, formulas, parameters and SQL together. Administrators turn the assistant on and see the requests (see
 [For administrators](#for-administrators)).
 
+For when to use each assistant, how to ask, and how to check its answers, with worked examples on the sample data, see
+[Getting the most from the Report assistant](assistant-best-practices.md).
+
 ## Quick reports
 
 A Quick report is a `.prpt` that keeps Quick settings inside it. In the designer's toolbar, the **Quick | Designer**
