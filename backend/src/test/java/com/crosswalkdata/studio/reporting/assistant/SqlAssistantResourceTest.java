@@ -3,6 +3,8 @@
 
 package com.crosswalkdata.studio.reporting.assistant;
 
+import com.crosswalkdata.studio.reporting.designer.DesignerSqlSchema;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,7 +70,8 @@ class SqlAssistantResourceTest {
         throw new ReportAssistantResource.NoReport( refuse, refuse == 403 ? "The SQL helper needs the Write Report Queries permission"
           : "The connection jdbc/X isn't approved for report queries" );
       }
-      return new ReportAssistantResource.SqlOpened( SqlAssistantTest.TABLES, List.of( "Region" ), SqlAssistantTest.RULES );
+      return new ReportAssistantResource.SqlOpened( SqlAssistantTest.TABLES, List.of( "Region" ),
+        names -> sql -> DesignerSqlSchema.problem( sql, names, SqlAssistantTest.TABLES ) );
     };
     return r;
   }
@@ -94,6 +97,70 @@ class SqlAssistantResourceTest {
     AssistantAudit.Entry e = audit.all().get( 0 );
     assertEquals( List.of( "suzy", "/home/suzy/a.prpt", "sql write: sales per region", "sql" ), List.of( e.user(), e.data(), e.request(), e.outcome() ) );
     assertTrue( e.detail().startsWith( "SELECT REGION" ) );
+  }
+
+  static final String BY_YEAR = SqlAssistantTest.answer( "sql", "SELECT REGION, SUM(TOTAL) AS TOTAL FROM ORDERS WHERE YEAR_ID = ${Year} GROUP BY REGION",
+    "Totals per region for the year in ${Year}." );
+
+  static String withParameters( String body, String... names ) {
+    var b = (com.fasterxml.jackson.databind.node.ObjectNode) Json.parse( body );
+    var a = b.putArray( "parameters" );
+    for ( String n : names ) {
+      a.add( n );
+    }
+    return b.toString();
+  }
+
+  /**
+   * CWBA-1448: the editor sends the report's parameters as they are in the editor, saved or not, so a query that uses a
+   * parameter added but not saved yet is offered (Apply, Run query and Save check it again against what is saved).
+   */
+  @Test
+  void usesTheEditorsUnsavedParametersAndAuditsThatItDid() {
+    model = new ReportAssistantTest.FakeModel( BY_YEAR, BY_YEAR );
+    ReportAssistantResource r = resource( 20 );
+    ReportAssistantResource.Reply ok = r.sql( withParameters( body( "write", "totals per region in ${Year}", null ), "Region", "Year" ), true );
+    assertEquals( 200, ok.status() );
+    JsonNode answer = (JsonNode) ( (Map<?, ?>) ok.body() ).get( "answer" );
+    assertEquals( "sql", answer.path( "action" ).asText(), answer.toString() );
+    // the model is told about the editor's parameters
+    assertTrue( model.users.get( 0 ).contains( "\"parameters\":[\"Region\",\"Year\"]" ), model.users.get( 0 ) );
+    AssistantAudit.Entry e = audit.all().get( 0 );
+    // the audit says unsaved parameters were used, without naming them
+    assertEquals( "sql write: totals per region in ${Year} (with unsaved parameters)", e.request() );
+    assertEquals( "sql", e.outcome() );
+  }
+
+  @Test
+  void withoutTheEditorsParametersTheSavedOnesApply() {
+    model = new ReportAssistantTest.FakeModel( BY_YEAR, BY_YEAR );
+    ReportAssistantResource.Reply r = resource( 20 ).sql( body( "write", "totals per region in ${Year}", null ), true );
+    JsonNode answer = (JsonNode) ( (Map<?, ?>) r.body() ).get( "answer" );
+    assertEquals( "unchecked", answer.path( "action" ).asText() );
+    assertEquals( "${Year} is not a declared parameter", answer.path( "error" ).asText() );
+    assertEquals( "sql write: totals per region in ${Year}", audit.all().get( 0 ).request() );
+  }
+
+  @Test
+  void theSameParametersAsSavedAreNotMarkedUnsaved() {
+    resource( 20 ).sql( withParameters( body( "write", "sales per region", null ), "Region" ), true );
+    assertEquals( "sql write: sales per region", audit.all().get( 0 ).request() );
+  }
+
+  @Test
+  void theEditorsParametersAreNamesOnlyAndCapped() {
+    ReportAssistantResource r = resource( 20 );
+    assertEquals( 400, r.sql( body( "write", "x", null ).replace( "}", ",\"parameters\":\"Year\"}" ), true ).status() );
+    assertEquals( 400, r.sql( body( "write", "x", null ).replace( "}", ",\"parameters\":[1]}" ), true ).status() );
+    assertEquals( 400, r.sql( withParameters( body( "write", "x", null ), "Ye}ar" ), true ).status() );
+    assertEquals( 400, r.sql( withParameters( body( "write", "x", null ), "" ), true ).status() );
+    assertEquals( 400, r.sql( withParameters( body( "write", "x", null ), "a\nb" ), true ).status() );
+    assertEquals( 400, r.sql( withParameters( body( "write", "x", null ), "x".repeat( 101 ) ), true ).status() );
+    assertEquals( 400, r.sql( withParameters( body( "write", "x", null ), java.util.stream.IntStream.range( 0, 201 ).mapToObj( i -> "p" + i )
+      .toArray( String[]::new ) ), true ).status() );
+    // a report's parameter names may have spaces, as in Report Designer
+    assertEquals( 200, r.sql( withParameters( body( "write", "x", null ), "Region", "Order year" ), true ).status() );
+    assertEquals( 1, model.users.size(), "only the good request reached the model" );
   }
 
   @Test

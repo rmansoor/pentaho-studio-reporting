@@ -58,8 +58,9 @@ test('the SQL editor’s assistant: Write, Use, and a refused proposal; nothing 
   await expect(assistant).toContainText('Sales per region.');
   await assistant.getByRole('button', { name: 'Use this query' }).click();
   await expect(page.getByRole('textbox', { name: 'SQL', exact: true })).toHaveValue('SELECT REGION, SUM(TOTAL) AS TOTAL\nFROM ORDERS\nGROUP BY REGION');
-  // only the request, the report and the source went: no SQL text for a write, no rows; and nothing was run
-  expect(Object.keys(asked[1]).sort()).toEqual(['language', 'mode', 'path', 'request', 'source']);
+  // only the request, the report, the source and its parameter names went: no SQL text for a write, no rows; and nothing was run
+  expect(Object.keys(asked[1]).sort()).toEqual(['language', 'mode', 'parameters', 'path', 'request', 'source']);
+  expect(asked[1]!.parameters).toEqual([]); // the report's parameter names (CWBA-1448), none here
   expect(asked[1]!.language).toBe(LOCALE);
   expect(server.requests.some((r) => r.includes('/fields/test'))).toBe(false);
 });

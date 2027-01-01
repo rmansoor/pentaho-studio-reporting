@@ -27,6 +27,7 @@ import com.crosswalkdata.studio.reporting.sources.Access;
 import org.pentaho.studio.util.Json;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -132,7 +133,7 @@ public class ReportAssistantResource {
   SqlSource sqlSource = ( path, source ) -> {
     try {
       DesignerSqlSchema.Opened o = DesignerSqlSchema.open( path, source );
-      return new SqlOpened( o.tables(), o.parameters(), o.checker()::apply );
+      return new SqlOpened( o.tables(), o.parameters(), names -> sql -> DesignerSqlSchema.problem( sql, names, o.tables() ) );
     } catch ( DesignerSqlSchema.Unavailable e ) {
       throw new NoReport( e.status, e.getMessage() );
     }
@@ -167,7 +168,38 @@ public class ReportAssistantResource {
     SqlOpened open( String path, String source ) throws Exception;
   }
 
-  record SqlOpened( JsonNode tables, List<String> parameters, SqlAssistant.Checker checker ) {
+  /**
+   * A stored report's SQL source: its connection's tables, the saved report's parameter names, and the checks for a
+   * query given the parameter names it may use (CWBA-1448: the editor's, when it sends them).
+   */
+  record SqlOpened( JsonNode tables, List<String> parameters, Function<Set<String>, SqlAssistant.Checker> rules ) {
+  }
+
+  /** CWBA-1448: at most this many parameter names from the editor, each at most {@link #MAX_PARAMETER_NAME} characters. */
+  static final int MAX_PARAMETERS = 200;
+  static final int MAX_PARAMETER_NAME = 100;
+
+  /**
+   * The report's parameter names as the editor has them, saved or not ({@code parameters}: names only), or null when the
+   * request has none. A name is what {@code ${name}} may hold: no closing brace and no control characters.
+   */
+  static List<String> editorParameters( JsonNode in ) {
+    if ( !in.has( "parameters" ) ) {
+      return null;
+    }
+    JsonNode ps = in.get( "parameters" );
+    if ( !ps.isArray() || ps.size() > MAX_PARAMETERS ) {
+      throw new IllegalArgumentException( "parameters must be a list of at most " + MAX_PARAMETERS + " parameter names" );
+    }
+    Set<String> out = new LinkedHashSet<>();
+    for ( JsonNode p : ps ) {
+      String n = p.isTextual() ? p.asText() : "";
+      if ( n.isEmpty() || n.length() > MAX_PARAMETER_NAME || n.indexOf( '}' ) >= 0 || n.chars().anyMatch( Character::isISOControl ) ) {
+        throw new IllegalArgumentException( "parameters must be parameter names" );
+      }
+      out.add( n );
+    }
+    return List.copyOf( out );
   }
 
   public ReportAssistantResource() {
@@ -878,6 +910,12 @@ public class ReportAssistantResource {
     if ( !source.matches( "d[0-9]{1,4}" ) ) {
       return Reply.error( 400, "source must name one of the report's data sources" );
     }
+    List<String> editor;
+    try {
+      editor = editorParameters( in );
+    } catch ( IllegalArgumentException e ) {
+      return Reply.error( 400, e.getMessage() );
+    }
     String asked = "sql " + mode.name().toLowerCase( Locale.ROOT ) + ": " + ( request == null || request.isBlank() ? "" : request );
     Gate g = gate( who, path, asked, () -> SqlAssistant.checkInput( mode, request, sql, error ) );
     if ( g.refused() != null ) {
@@ -895,8 +933,14 @@ public class ReportAssistantResource {
         audit.record( who, path, asked, "refused", "report not readable", 0, 0, 0, provider );
         return Reply.error( 403, "You can't open that report." );
       }
-      ReportAssistant.Outcome o = SqlAssistant.help( model( g.ai(), in ), opened.checker(), mode, request, sql, error, opened.tables(),
-        opened.parameters() );
+      // CWBA-1448: the editor's parameters when it sends them, so one added but not saved yet may be used; the audit says
+      // so (not which): Apply, Run query and Save check the query again against the saved report
+      List<String> parameters = editor == null ? opened.parameters() : editor;
+      if ( editor != null && !new LinkedHashSet<>( editor ).equals( new LinkedHashSet<>( opened.parameters() ) ) ) {
+        asked += " (with unsaved parameters)";
+      }
+      ReportAssistant.Outcome o = SqlAssistant.help( model( g.ai(), in ), opened.rules().apply( new LinkedHashSet<>( parameters ) ), mode, request,
+        sql, error, opened.tables(), parameters );
       String action = Json.text( o.answer(), "action", "" );
       String detail = "ask".equals( action ) ? Json.text( o.answer(), "question", "" )
         : "unchecked".equals( action ) ? Json.text( o.answer(), "error", "" )

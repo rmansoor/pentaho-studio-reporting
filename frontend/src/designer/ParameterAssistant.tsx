@@ -9,6 +9,7 @@ import { assistantApi, type ParameterAnswer, type ProposedParameter } from './as
 import type { DesignerDocument } from './designerApi';
 import { draftFor, type DraftNote } from './parameterDraft';
 import { useAssistantStatus } from './ReportAssistant';
+import { SavedReportNotice } from './saveState';
 
 const OP_TEXT: Record<NonNullable<ProposedParameter['filter']>['op'], string> = { '=': '=', '>=': '≥', '<=': '≤', in: '∈' };
 
@@ -67,6 +68,7 @@ export function ParameterAssistant({ doc, taken, onAdd }: {
   const notes = proposal?.action === 'parameters' ? draftFor(doc, proposal.parameters).notes : [];
   return (
     <section aria-label={t('paramTitle')} className="mb-3 rounded-lg border border-line bg-sunken/40 p-3">
+      <SavedReportNotice />
       <label className="block">
         <span className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink-soft"><Sparkles size={13} aria-hidden="true" /> {t('paramAsk')}</span>
         <input className={inputCls} value={request} maxLength={1000} placeholder={t('paramPlaceholder')}
