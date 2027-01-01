@@ -968,6 +968,169 @@ All 17 chart types on the same four rows. For each one: add a chart, choose its 
 
 *Screenshot 09-05*
 
+## The AI assistant
+
+The designer has an AI assistant that can draft a report, write formulas, propose parameters, write SQL, and add a short
+summary to scheduled reports. It only proposes: nothing in your report changes until you choose to use what it wrote,
+and **Undo** takes it back.
+
+**Before you can use it**, an administrator must do two things (see [For administrators](user-guide.md#for-administrators)
+in the user guide):
+
+1. Set an AI provider for all assistants under **Administration › AI providers** in the console. No provider, no
+   assistant: the designer works the same without it.
+2. In the designer, choose **More › Report assistant settings** and tick **Turn on the report assistant**.
+
+You need **Create Content** to use it (and **Write Report Queries** for the SQL assistant). Each user may ask 20 times an
+hour, all the assistants together. It answers in the language of the designer's screen.
+
+**Check every answer.** The assistant is a language model and can be wrong, even when what it proposes passes the checks
+below: a formula can be valid and still work out the wrong thing, and a query can run and still count the wrong rows.
+Read the explanation, run the preview, and compare a figure or two with what you know.
+
+For when to use each assistant, how to ask, and how to check its answers, with worked examples on the sample data, see
+[Getting the most from the Report assistant](assistant-best-practices.md).
+
+### What is sent to the AI provider
+
+The provider is a service outside the server (for example OpenAI), unless your administrator set up one of your own.
+Nothing is sent until you choose **Draft**, **Write**, **Explain**, **Fix it** or **Propose**, or a ticked schedule runs.
+Your report's **rows are never sent**. What is sent:
+
+| Assistant | Sent with every request |
+|---|---|
+| Describe it, and Quick's **Assistant** | Your sentence; the names, descriptions and types of the fields of the data you may use. To change a draft or a Quick report, also its current layout: columns, groups, totals, page, chart, and the **values in its filters** (for example *Region in Northeast, West*) |
+| Formula assistant (designer and Quick) | Your sentence; the formula in the editor; the engine's error; the names, labels, types (and in Quick the descriptions) of the report's fields |
+| Parameter assistant | Your sentence; the names and types of the report's fields, parameters and system values. Not the query |
+| SQL assistant | Your sentence; the query in the editor; for **Fix it**, the error your **Run query** got; the names and types of the connection's tables and columns, and the report's parameter names |
+| Scheduled summaries | Real figures: the report's grand totals and the previous run's. With **Group names**, the names and totals of the ten largest groups too |
+
+So a value can still leave the server when you put it there yourself: a filter value, a value written in a formula or
+query (`WHERE region = 'West'`), or a database error that quotes one. Scheduled summaries are the one part that sends
+figures from the data, and only for schedules an administrator ticked.
+
+Every request is written to the request list in **Report assistant settings** (the user, the report, the first 300
+characters of the request, the outcome, calls and tokens). Only administrators see it.
+
+### Draft a report from a description
+
+**Where:** **New › Report**, choose **Describe it**. In a Quick report, **Assistant** in the toolbar changes the open
+report the same way.
+
+**What to type:** one or two sentences, for example *monthly paid claims by region, subtotal per region, landscape* or
+*lab results by lab category with the number of abnormal results per category and a grand total*. Choose the data, or
+leave it to the assistant, which picks from the data you may use.
+
+**What you get:** a summary of the draft (data, columns, groups, filters, totals, page, chart) or a question when it needs
+one. **Change the draft** sends another sentence; **Discard** drops it. **Create report** makes it and opens it in Quick.
+In Quick, **Apply** changes the report as one step that **Undo** reverts.
+
+**Limits:** it can only use fields of that data; a draft naming anything else is refused. A request has at most 1,000
+characters. Quick's **Assistant** isn't offered once the layout was edited by hand in Designer mode.
+
+![The New report dialog with Describe it](images/designer-guide/ai-01-describe-it.jpg)
+
+### Write, explain and fix formulas
+
+**Where:** the formula editor (the **f** beside any property, a function's formula, a condition). The **Formula
+assistant** is at the top.
+
+**What to type:** what the formula should work out, for example *margin as a percentage of revenue* or *the facility
+name in upper case*, then **Write**. **Explain** says in plain words what the formula in the editor does. **Fix it**
+appears when the formula fails.
+
+**What you get:** a formula and a short explanation. **Use this formula** puts it in the editor; nothing is saved until
+**Save formula**.
+
+**Limits:** every proposal is checked by the reporting engine first and may use only this report's fields. When the
+engine refuses it twice, it is shown with the engine's error and can't be used. A formula has at most 10,000 characters.
+The check says a formula is valid, not that it is right: use **Evaluate against the report's first row**.
+
+![The Formula assistant wrote =UPPER([FACILITY_NAME]) and Use this formula put it in the editor](images/designer-guide/ai-02-formula-write.jpg)
+
+### Build parameters from a description
+
+**Where:** **Edit** beside Parameters (the parameter editor). The **Parameter assistant** is at the top. It works on the
+saved report: save first if you changed its query.
+
+**What to type:** which parameters the report should ask for, for example *a date range on the order date and a region
+filter*, then **Propose**.
+
+**What you get:** each parameter with its type, where its choices come from, its default and the filter it puts on the
+query, and a short explanation. **Add to the list** puts them in the editor to review. **Apply** adds them as one step
+(**Undo** reverts). When the query is SQL the designer can change, it also adds the filter to the query and a query for
+each list of choices.
+
+**Limits:** at most 8 parameters per proposal. Columns must be columns of the report's query, names must be new, and
+defaults must fit the type; a proposal that fails is shown with what's wrong and can't be added. For other queries the
+parameters are added without filters, and the assistant says so: add them to the query yourself.
+
+![The Parameter assistant proposing a Provider name filter](images/designer-guide/ai-03-parameter-proposal.jpg)
+
+### SQL helper for SQL data sources
+
+**Where:** a saved SQL data source's editor (**Data** tab, the source's pencil). The **SQL assistant** is above the
+query. The connection must be approved for reports and saved, and you need **Write Report Queries**.
+
+**What to type:** what the query should return, for example *number of encounters per facility* or *total sales per
+region this year, largest first*, then **Write**. **Explain** describes the query in the editor. **Fix it** appears after
+**Run query** failed.
+
+**What you get:** a query and an explanation, or a question back. **Use this query** puts it in the editor; nothing runs
+until **Run query**, and nothing is saved until **Apply** and **Save**.
+
+**Limits:** a proposal must be a single read-only SELECT that passes the same rules as queries you write, and may name
+only the connection's tables. A request to change data (*delete all encounters*) gets a question or a refusal, never a
+query. A query has at most 20,000 characters. What a query can read is still decided by the connection's database
+account.
+
+![The SQL assistant's query, put in the editor with Use this query](images/designer-guide/ai-04-sql-write.jpg)
+
+### Formula help in Quick's calculated columns
+
+**Where:** in a Quick report, **Add calculated column** (or a calculated column's **Edit calculation…**), with
+**Calculation: Formula**. The assistant is above the formula box.
+
+**What to type:** for example *how far the result value is above the reference high*, then **Write**; **Explain** works on
+the formula in the box.
+
+**What you get:** a formula over Quick's fields and an explanation. **Use this formula** fills the box only; the column
+changes when you choose **Add column** or save it, and **Undo** removes it.
+
+**Limits:** checked by Quick's own formula check, and may name only the report's fields (at most 400 are sent). A quick
+report may not be saved yet, so its fields are sent from the dialog.
+
+![The calculated column "Above high" added from the assistant's formula](images/designer-guide/ai-05-quick-calc-added.jpg)
+
+### A summary paragraph in scheduled reports
+
+**Where:** an administrator ticks the schedule under **Scheduled summaries** in **More › Report assistant settings**
+(and **Group names** if group names may go to the provider). You don't type anything: the summary is written on every
+run.
+
+**What you get:** a short paragraph labelled "Summary written by the AI assistant" with the date, in the schedule's
+email. For a Quick report it also goes at the top of the report. For a Report Designer report (`.prpt`), it goes in the
+email only and the report file is unchanged; its figures are the numbers printed in the report footer (and with Group
+names, in the first group's footer).
+
+**Limits:** the summary is kept only when every number in it is a figure the report shows, a difference from the last
+run, or a percentage change. Otherwise, or when the assistant is off, over the server's daily limit (50 by default) or
+doesn't answer, the report carries a one-line "Summary skipped" note instead. A `.prpt` with no numbers in its report
+footer gets "Summary skipped: the report shows no totals". The report itself is always delivered. A schedule drops off
+the list when its owner or report changes. Numbers that pass the check can still be described wrongly (for example a
+total called an average): read the summary against the report.
+
+![Report assistant settings: provider, Scheduled summaries and the request list](images/designer-guide/ai-06-assistant-settings.jpg)
+
+### The summary on the Schedules page
+
+**Where:** the console's **Schedules** page. The schedule's owner sees the last run's summary, or its "Summary skipped"
+line, under the schedule's name, so a schedule that only saves to a folder still shows it.
+
+**Limits:** only the last run's. The note goes when the schedule is no longer ticked or a run fails.
+
+![Summaries under two schedules on the Schedules page](images/designer-guide/ai-07-schedules-note.jpg)
+
 ## Coverage: every feature tried on 2026-12-16
 
 The list comes from the designer's code, its user guide and its merged changes. *Works* means tried here on a Metadata report. A feature with a problem names the Jira issue. "Since #93" means: with that pull request of pentaho-studio-reporting; all of them are in current builds.
@@ -1154,6 +1317,7 @@ These were not in the designer on 2026-12-16 and are now. The [user guide](user-
 | Styles and style files, texts in other languages, report files | [Styles](user-guide.md#styles), [Texts in other languages](user-guide.md#texts-in-other-languages), [Report files](user-guide.md#report-files) |
 | The Checks tab | [Checking a report](user-guide.md#checking-a-report) |
 | Quick and Designer modes over one file | [Quick reports](user-guide.md#quick-reports) |
+| The AI assistant: drafts, formulas, parameters, SQL, Quick calculated columns, scheduled summaries | [The AI assistant](#the-ai-assistant) in this guide; [The report assistant](user-guide.md#the-report-assistant) |
 
 ## Problems found while building, now fixed
 

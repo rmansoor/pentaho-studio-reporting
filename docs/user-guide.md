@@ -106,7 +106,8 @@ To change an existing report, open it from **Files** (the row's menu, **Edit**, 
 ### The report assistant
 
 The assistant drafts a Quick report from a description. It is sent the names and descriptions of the fields in the data
-you may use, and never the data itself. It can only use fields of that data; a draft naming anything else is refused.
+you may use, never its rows. To change a Quick report it is also sent the report's layout, including the values in its
+filters. It can only use fields of that data; a draft naming anything else is refused.
 Every draft is shown to you before anything changes.
 
 - In **New › Report**, choose **Describe it** (see above).
@@ -116,9 +117,16 @@ Every draft is shown to you before anything changes.
 - In Quick, choose **Assistant** in the bar, and say what should change, for example *add a subtotal per country and make
   the page landscape*. Choose **Draft**, read the summary, then **Apply**. Apply changes the report as one step:
   **Undo** puts it back. The assistant isn't offered in Quick when the layout was edited by hand in Designer.
+- In Quick's **Add calculated column** dialog (Calculation: **Formula**), use the formula assistant above the formula box:
+  **Write** or **Explain**, then **Use this formula**, which only fills the box. The column changes when you add or save it,
+  and **Undo** removes it.
 
-Each user may ask 20 times an hour, drafts, formulas, parameters and SQL together. Administrators turn the assistant on and see the requests (see
-[For administrators](#for-administrators)).
+Each user may ask 20 times an hour, drafts, formulas, parameters and SQL together. Answers come in the language of the
+designer's screen. They can be wrong even when they pass the checks: read them and check the preview. Administrators
+turn the assistant on and see the requests (see [For administrators](#for-administrators)).
+
+The illustrated guide has a step-by-step section for every assistant, with what is sent to the AI provider in each case:
+see [The AI assistant](report-designer-guide.md#the-ai-assistant).
 
 ## Quick reports
 
