@@ -235,9 +235,13 @@ public final class DesignerSqlSchema {
     while ( cm.find() ) {
       ctes.add( bare( cm.group( 1 ) ) );
     }
+    boolean[] inFunction = inFunction( s );
     List<String> named = new ArrayList<>();
     Matcher m = FROM.matcher( s );
     while ( m.find() ) {
+      if ( inFunction[ m.start() ] ) {
+        continue; // CWBA-1453: EXTRACT(MONTH FROM d), TRIM(x FROM y), SUBSTRING(s FROM 2)…: not a table
+      }
       named.add( m.group( 1 ) );
       Matcher n = NEXT.matcher( s );
       int at = m.end();
@@ -259,6 +263,58 @@ public final class DesignerSqlSchema {
       }
     }
     return unknown;
+  }
+
+  /** Words before "(" that open a group or a subquery, not a function's arguments. */
+  private static final Set<String> NOT_FUNCTIONS = Set.of( "from", "join", "as", "in", "exists", "on", "and", "or", "not", "where",
+    "select", "with", "lateral", "any", "all", "some", "union", "intersect", "except", "minus", "having", "when", "then", "else",
+    "by", "values", "using", "is", "like", "between", "case", "distinct", "recursive" );
+  private static final Pattern QUERY_START = Pattern.compile( "(?i)\\s*(?:select|with)\\b" );
+
+  /**
+   * CWBA-1453: for each position of {@code s} (strings and comments already blanked), whether it is inside a function's
+   * parentheses with no subquery in between. A "(" right after a word that isn't a keyword opens a function's arguments,
+   * unless what follows is a SELECT or WITH; quoted names are skipped, so a "(" in them doesn't count.
+   */
+  static boolean[] inFunction( String s ) {
+    boolean[] out = new boolean[ s.length() + 1 ];
+    java.util.ArrayDeque<Boolean> open = new java.util.ArrayDeque<>();
+    boolean hidden = false;
+    for ( int i = 0; i < s.length(); i++ ) {
+      char c = s.charAt( i );
+      if ( c == '"' || c == '`' || c == '[' ) {
+        int end = s.indexOf( c == '[' ? ']' : c, i + 1 );
+        int to = end < 0 ? s.length() - 1 : end;
+        for ( int j = i; j <= to; j++ ) {
+          out[ j ] = hidden;
+        }
+        i = to;
+        continue;
+      }
+      if ( c == '(' ) {
+        open.push( hidden );
+        hidden = !QUERY_START.matcher( s ).region( i + 1, s.length() ).lookingAt() && ( hidden || afterFunctionName( s, i ) );
+      } else if ( c == ')' && !open.isEmpty() ) {
+        out[ i ] = hidden;
+        hidden = open.pop();
+        continue;
+      }
+      out[ i ] = hidden;
+    }
+    out[ s.length() ] = hidden;
+    return out;
+  }
+
+  private static boolean afterFunctionName( String s, int paren ) {
+    int end = paren;
+    while ( end > 0 && Character.isWhitespace( s.charAt( end - 1 ) ) ) {
+      end--;
+    }
+    int start = end;
+    while ( start > 0 && ( Character.isLetterOrDigit( s.charAt( start - 1 ) ) || s.charAt( start - 1 ) == '_' || s.charAt( start - 1 ) == '$' ) ) {
+      start--;
+    }
+    return start < end && !Character.isDigit( s.charAt( start ) ) && !NOT_FUNCTIONS.contains( s.substring( start, end ).toLowerCase( Locale.ROOT ) );
   }
 
   private static boolean listed( JsonNode schema, String schemaName, String table ) {
