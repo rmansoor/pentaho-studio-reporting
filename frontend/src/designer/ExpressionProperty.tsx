@@ -17,13 +17,17 @@ const label = 'flex flex-col gap-1 text-xs text-ink-soft';
  * One property of an expression with the editor its role and type ask for (RD-5.2's function editor; RD-8.1 adds
  * colours, fonts, lists of texts and lengths of time for charts and their data).
  */
-export function ExpressionProperty({ p, value, put, fields, groups, id }: {
+export function ExpressionProperty({ p, value, put, fields, groups, id, names, others }: {
   p: ExpressionPropertyInfo;
   value: unknown;
   /** undefined or '' leaves the property to the engine's default. */
   put: (value: string | undefined) => void;
   fields: string[];
   groups: string[];
+  /** CWBA-1442: the names people read for fields ("Rating"); a field is still stored by its own name. */
+  names?: ReadonlyMap<string, string>;
+  /** CWBA-1442: fields that aren't the report's columns (report.date, parameters, env:: values), offered after them. */
+  others?: ReadonlySet<string>;
   /** Unique on the page. */
   id: string;
 }) {
@@ -35,21 +39,27 @@ export function ExpressionProperty({ p, value, put, fields, groups, id }: {
     case 'boolean':
       return <label title={title} className="flex items-center gap-1 text-sm"><input type="checkbox" checked={(text || p.default) === 'true'} onChange={(e) => put(e.target.checked ? 'true' : 'false')} /> {p.label}</label>;
     case 'field':
-    case 'group':
+    case 'group': {
+      const shown = editor === 'field' ? names?.get(text) : undefined;
       return (
         <label className={label} title={title}>{name}
           <input id={id} aria-label={p.label} list={`${id}-list`} className={input} value={text} onChange={(e) => put(e.target.value)} />
-          <datalist id={`${id}-list`}>{(editor === 'group' ? groups : fields).map((o) => <option key={o} value={o} />)}</datalist>
+          <datalist id={`${id}-list`}>{(editor === 'group' ? groups : fields).map((o) => <option key={o} value={o} label={editor === 'field' ? names?.get(o) : undefined} />)}</datalist>
+          {shown && <span className="truncate text-ink" title={t('expression.storedAs', { name: text })}>{shown}</span>}
         </label>
       );
+    }
     case 'fields': {
       const items = listOf(value);
       return (
         <div className={label} title={title}>{name}
-          <Items name={p.label} items={items} put={(x) => put(textArray(x))} />
+          <Items name={p.label} items={items} put={(x) => put(textArray(x))} names={names} />
           <select aria-label={t('expression.addTo', { name: p.label })} className={input} value="" onChange={(e) => e.target.value && put(textArray([...items, e.target.value]))}>
             <option value="">{t('expression.addField')}</option>
-            {fields.filter((x) => !items.includes(x)).map((x) => <option key={x} value={x}>{x}</option>)}
+            {fieldOptions(fields.filter((x) => !items.includes(x) && !others?.has(x)), names)}
+            {others && fields.some((x) => others.has(x) && !items.includes(x)) && (
+              <optgroup label={t('expression.otherValues')}>{fieldOptions(fields.filter((x) => others.has(x) && !items.includes(x)), names)}</optgroup>
+            )}
           </select>
         </div>
       );
@@ -125,14 +135,23 @@ export function ExpressionProperty({ p, value, put, fields, groups, id }: {
   }
 }
 
-function Items({ name, items, put }: { name: string; items: string[]; put: (items: string[]) => void }) {
+/** A field by the name people read, its stored name in the tooltip (CWBA-1442). */
+function fieldOptions(fields: string[], names: ReadonlyMap<string, string> | undefined) {
+  return fields.map((x) => <option key={x} value={x} title={names?.has(x) ? t('expression.storedAs', { name: x }) : undefined}>{names?.get(x) ?? x}</option>);
+}
+
+function Items({ name, items, put, names }: { name: string; items: string[]; put: (items: string[]) => void; names?: ReadonlyMap<string, string> }) {
   return (
     <ul aria-label={name} className="flex flex-wrap gap-1">
-      {items.map((x, k) => (
-        <li key={`${x}-${k}`} className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 font-mono text-xs text-ink">
-          {x}<button aria-label={t('expression.remove', { name: x })} onClick={() => put(items.filter((_, j) => j !== k))}><X size={11} /></button>
-        </li>
-      ))}
+      {items.map((x, k) => {
+        const shown = names?.get(x);
+        return (
+          <li key={`${x}-${k}`} title={shown ? t('expression.storedAs', { name: x }) : undefined}
+            className={cx('flex items-center gap-1 rounded border border-line px-1.5 py-0.5 text-xs text-ink', !shown && 'font-mono')}>
+            {shown ?? x}<button aria-label={t('expression.remove', { name: shown ?? x })} onClick={() => put(items.filter((_, j) => j !== k))}><X size={11} /></button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
