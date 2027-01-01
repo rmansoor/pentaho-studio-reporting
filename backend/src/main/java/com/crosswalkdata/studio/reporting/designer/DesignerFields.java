@@ -453,8 +453,8 @@ public final class DesignerFields {
       if ( name.isEmpty() || name.length() > 200 || !ConnectionRules.approvedJndi.test( name ) ) {
         return out.put( "error", "The connection " + name + " isn't approved for reports; an administrator approves connections" );
       }
-      org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.JndiConnectionProvider provider =
-        new org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.JndiConnectionProvider( name, null, null );
+      // CWBA-1414: found as the platform finds a saved report's connection (repository connections included)
+      org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.ConnectionProvider provider = ConnectionRules.serverConnection( name );
       if ( storedSql ) {
         df = (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory) sources.get( i );
         df.setConnectionProvider( provider );
