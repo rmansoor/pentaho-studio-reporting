@@ -75,6 +75,8 @@ export const en = {
   },
   expression: {
     addField: 'Add a field…',
+    otherValues: 'Other values',
+    storedAs: 'Stored as {name}',
     addTo: 'Add to {name}',
     addColor: 'Add a color',
     remove: 'Remove {name}',

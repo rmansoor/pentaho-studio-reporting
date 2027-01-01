@@ -69,6 +69,8 @@ export const properties: Shape<typeof en> = {
   },
   expression: {
     addField: '添加字段…',
+    otherValues: '其他值',
+    storedAs: '存储为 {name}',
     addTo: '添加到 {name}',
     addColor: '添加颜色',
     remove: '移除 {name}',

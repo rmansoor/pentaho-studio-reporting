@@ -130,6 +130,17 @@ describe('the chart dialog model (RD-8.1)', () => {
     expect(changeCollector(bars, 'primary', null, md, fields)).toEqual(bars);
   });
 
+  /** CWBA-1442: a new chart's series are named as people read the value column; the columns are still read by their own names. */
+  it('names a new chart\'s series by the value column\'s label', () => {
+    const cols = [{ name: 'LC_cr_PRODUCT_NAME', type: 'java.lang.String', source: 'table' }, { name: 'LC_cr_RATING', type: 'java.lang.Integer', source: 'table' }];
+    const names = new Map([['LC_cr_RATING', 'Rating'], ['LC_cr_PRODUCT_NAME', 'Product Name']]);
+    const d = newChart(P('BarLineChartExpression'), md, chartFields(cols, names));
+    expect(d.primary).toEqual({ class: P('collectors.CategorySetDataCollector'),
+      properties: { categoryColumn: 'LC_cr_PRODUCT_NAME', valueColumn: 'LC_cr_RATING', seriesName: 'Rating' } });
+    // without labels, as before
+    expect(newChart(P('BarLineChartExpression'), md, chartFields(cols)).primary?.properties?.seriesName).toBe('LC_cr_RATING');
+  });
+
   it('still adds a chart when the report has no columns to read', () => {
     const d = newChart(P('PieChartExpression'), md, none);
     expect(d.primary).toEqual({ class: P('collectors.PieDataSetCollector'), properties: {} });

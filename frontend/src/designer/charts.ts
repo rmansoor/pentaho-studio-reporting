@@ -110,18 +110,22 @@ export function changeType(part: ChartPart | null, cls: string, md: DesignerMeta
 }
 
 /** The report's columns a new chart can read: texts (or dates) to name things, numbers to draw. */
-export interface ChartFields { labels: string[]; numbers: string[]; dates: string[] }
+export interface ChartFields {
+  labels: string[]; numbers: string[]; dates: string[];
+  /** CWBA-1442: the names people read ("Rating"), for a new chart's series names; a field is still read by its own name. */
+  names?: ReadonlyMap<string, string>;
+}
 
 /** Numbers that name a row rather than measure it: YEAR_ID, ORDERNUMBER, ZIPCODE... */
 const NAMES_A_ROW = /(^|_|\b)(id|key|year|month|day|quarter|qtr|code|zip)$|(id|number|code)$/i;
 
-export function chartFields(fields: ReportField[]): ChartFields {
+export function chartFields(fields: ReportField[], names?: ReadonlyMap<string, string>): ChartFields {
   const columns = fields.filter((f) => f.source === 'table');
   const of = (type: string) => columns.filter((f) => elementTypeFor(f.type) === type).map((f) => f.name);
   const numbers = of('number-field');
-  const names = numbers.filter((n) => NAMES_A_ROW.test(n));
+  const rows = numbers.filter((n) => NAMES_A_ROW.test(n));
   const dates = of('date-field');
-  return { labels: [...of('text-field'), ...dates, ...names], numbers: [...numbers.filter((n) => !names.includes(n)), ...names], dates };
+  return { labels: [...of('text-field'), ...dates, ...rows], numbers: [...numbers.filter((n) => !rows.includes(n)), ...rows], dates, ...(names ? { names } : {}) };
 }
 
 /** What a collector's fields mean, whatever the collector calls them. */
@@ -146,9 +150,10 @@ function fieldsFor(cls: string, r: Roles, f: ChartFields): Record<string, string
   const label = r.label ?? f.labels[0];
   const others = f.numbers.filter((n) => !values.includes(n));
   const x = r.x ?? others[0] ?? values[0];
-  // the series' names: a column's, or the value columns' own
-  const series = r.series && r.series !== label ? { seriesColumn: r.series } : { seriesName: textArray(values) };
-  const one = r.series ? { seriesColumn: r.series } : { seriesName: values[0] };
+  // the series' names: a column's, or the value columns' own, as people read them (CWBA-1442)
+  const named = (v: string) => f.names?.get(v) ?? v;
+  const series = r.series && r.series !== label ? { seriesColumn: r.series } : { seriesName: textArray(values.map(named)) };
+  const one = r.series ? { seriesColumn: r.series } : { seriesName: values[0] === undefined ? undefined : named(values[0]) };
   const y = values[0];
   switch (short(cls)) {
     case 'CategorySetDataCollector':

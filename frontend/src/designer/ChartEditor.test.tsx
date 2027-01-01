@@ -127,4 +127,42 @@ describe('the chart dialog (RD-8.1)', () => {
     const after = apply(d, edits[0]).doc.report.children![0].subreports![0].children![0].children![0];
     expect(chartOf(after)!.primary!.properties!.valueColumn).toBe('Profit');
   });
+
+  /** CWBA-1442: fields by the names people read, stored by their own; the report's columns before other values. */
+  it('shows fields by their labels, keeps their names, and offers other values after the columns', async () => {
+    vi.spyOn(fieldsApi, 'get').mockResolvedValue({ notes: [], fields: [
+      { name: 'report.date', type: 'java.util.Date', source: 'parameter' },
+      { name: 'LC_cr_PRODUCT_NAME', type: 'java.lang.String', source: 'table', label: 'Product Name' },
+      { name: 'LC_cr_RATING', type: 'java.lang.Integer', source: 'table', label: 'Rating' },
+      { name: 'env::locale', type: 'java.lang.String', source: 'environment', label: 'Locale' },
+    ] });
+    const pie = chartElement();
+    const ns = 'http://reporting.pentaho.org/namespaces/engine/classic/legacy/charting/1.0';
+    const el = { ...pie, attributes: { [ns]: { ...pie.attributes[ns], 'primary-dataset-expression': { $expression: { class: P('collectors.PieDataSetCollector'),
+      properties: { valueColumn: 'LC_cr_RATING', seriesColumn: 'LC_cr_PRODUCT_NAME' } } } } } };
+    const d = doc({ children: [header('r.0', el)] });
+    await open(d, d.report.children![0].children![0]);
+    await vi.waitFor(() => expect(document.querySelector('[aria-label="Add to seriesColumn"] option[value="LC_cr_RATING"]')).not.toBeNull());
+
+    // a one-field box: its value stays the name; the label is shown under it, the name in the tooltip
+    expect(field<HTMLInputElement>('valueColumn').value).toBe('LC_cr_RATING');
+    const caption = field<HTMLInputElement>('valueColumn').parentElement!.querySelector('span[title]')!;
+    expect([caption.textContent, caption.getAttribute('title')]).toEqual(['Rating', 'Stored as LC_cr_RATING']);
+    expect(document.querySelector('#chart-primary-valueColumn-list option[value="LC_cr_RATING"]')!.getAttribute('label')).toBe('Rating');
+
+    // a list of fields: chips and choices by label, the report's columns first, other values in their own group
+    const chip = field('seriesColumn').querySelector('li')!;
+    expect([chip.textContent, chip.getAttribute('title')]).toEqual(['Product Name', 'Stored as LC_cr_PRODUCT_NAME']);
+    const add = field<HTMLSelectElement>('Add to seriesColumn');
+    expect([...add.querySelectorAll(':scope > option')].map((o) => o.textContent)).toEqual(['Add a field…', 'Rating']);
+    const other = add.querySelector('optgroup')!;
+    expect(other.label).toBe('Other values');
+    expect([...other.querySelectorAll('option')].map((o) => [o.value, o.textContent])).toEqual([['report.date', 'report.date'], ['env::locale', 'Locale']]);
+
+    // choosing Rating stores its name
+    await type('Add to seriesColumn', 'LC_cr_RATING');
+    expect([...field('seriesColumn').querySelectorAll('li')].map((x) => x.textContent)).toEqual(['Product Name', 'Rating']);
+    await act(async () => button('Apply').click());
+    expect(JSON.stringify(edits[0])).toContain('LC_cr_PRODUCT_NAME,LC_cr_RATING');
+  });
 });

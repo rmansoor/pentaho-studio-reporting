@@ -69,6 +69,8 @@ export const properties: Shape<typeof en> = {
   },
   expression: {
     addField: 'Añadir un campo…',
+    otherValues: 'Otros valores',
+    storedAs: 'Se guarda como {name}',
     addTo: 'Añadir a {name}',
     addColor: 'Añadir un color',
     remove: 'Quitar {name}',

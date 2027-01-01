@@ -10,6 +10,7 @@ import { fieldsApi, type DesignerDocument, type DesignerElement, type DesignerMe
 import { ExpressionProperty } from './ExpressionProperty';
 import { FormulaEditor } from './FormulaEditor';
 import { infoOf, withProperty } from './functions';
+import { useFieldNames } from './fieldNames';
 import { specsOf } from './groups';
 import { apply, type Op, type Edited } from './ops';
 import { elementsTexts as tx } from '../i18n/elements';
@@ -36,10 +37,16 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
   const [writing, setWriting] = useState<{ name: string; label: string } | null>(null);
   const active = doc.report.query ?? null;
   const fields = useQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, active, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, active, doc.focus), staleTime: Infinity, retry: false });
+  // CWBA-1442: the report's columns first, by the names people read; report.date, parameters, env:: values after them
+  const listed = useMemo(() => (fields.data?.fields ?? []).filter((x) => x.source !== 'expression'), [fields.data]);
   const fieldNames = useMemo(() => [...new Set([
-    ...(fields.data?.fields ?? []).filter((x) => x.source !== 'expression').map((x) => x.name),
+    ...listed.filter((x) => x.source === 'table').map((x) => x.name),
+    ...listed.map((x) => x.name),
     ...(doc.report.expressions ?? []).flatMap((x) => (x.name ? [x.name] : [])),
-  ])], [fields.data, doc.report.expressions]);
+  ])], [listed, doc.report.expressions]);
+  const columnSet = useMemo(() => new Set(listed.filter((x) => x.source === 'table').map((x) => x.name)), [listed]);
+  const others = useMemo(() => new Set(fieldNames.filter((x) => !columnSet.has(x))), [fieldNames, columnSet]);
+  const names = useFieldNames(doc, fields.data?.fields);
   const columns = useMemo(() => chartFields(fields.data?.fields ?? []), [fields.data]);
   const groupNames = useMemo(() => specsOf(doc.report).map((g) => g.name).filter(Boolean), [doc.report]);
   const op = useMemo(() => (draft ? chartOp(el, draft) : null), [el, draft]);
@@ -78,7 +85,7 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
         {part && partRows(partInfo, expert).map(([g, rows]) => (
           <Group key={g} name={g}>
             {rows.map((p) => (
-              <ExpressionProperty key={`${part.class}-${p.name}`} id={`chart-${side}-${p.name}`} p={p} value={part.properties?.[p.name]} put={(v) => set(withProperty(part, p.name, v))} fields={fieldNames} groups={groupNames} />
+              <ExpressionProperty key={`${part.class}-${p.name}`} id={`chart-${side}-${p.name}`} p={p} value={part.properties?.[p.name]} put={(v) => set(withProperty(part, p.name, v))} fields={fieldNames} groups={groupNames} names={names} others={others} />
             ))}
           </Group>
         ))}
@@ -122,7 +129,7 @@ export function ChartEditor({ doc, el, md, edit, onClose }: {
                   {rows.map((p) => (
                     <div key={`${draft.chart.class}-${p.name}`} className="flex min-w-0 flex-col gap-1">
                       <ExpressionProperty id={`chart-look-${p.name}`} p={p} value={draft.chart.properties?.[p.name]}
-                        put={(v) => setDraft({ ...draft, chart: withProperty(draft.chart, p.name, v) })} fields={fieldNames} groups={groupNames} />
+                        put={(v) => setDraft({ ...draft, chart: withProperty(draft.chart, p.name, v) })} fields={fieldNames} groups={groupNames} names={names} others={others} />
                       {p.name in formulas ? (
                         <button type="button" aria-label={tx('charts.formulaFor', { label: p.label })} title={formulas[p.name]} onClick={() => setWriting({ name: p.name, label: p.label })}
                           className="truncate text-left font-mono text-xs text-accent hover:underline">ƒ {formulas[p.name] || tx('charts.empty')}</button>

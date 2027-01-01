@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '@studio/common/components/ui';
 import { chartFields, firstType, newChart, withChart } from './charts';
+import { fieldNames } from './fieldNames';
 import { fieldsApi, type DesignerDocument, type DesignerElement, type DesignerMetadata, type ElementTypeInfo, type ReportField } from './designerApi';
 import { lockedBy, type Op, type Edited } from './ops';
 import { insertOp, paletteElement } from './paletteModel';
@@ -47,11 +48,15 @@ export function useAddChart({ doc, md, current, edit, onAdded }: {
     const focus = doc.focus ?? null;
     const query = doc.report.query ?? null;
     let fields: ReportField[] = [];
+    let names: ReadonlyMap<string, string> = new Map();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const read = client.fetchQuery({ queryKey: ['designerFields', doc.path, doc.fileVersion, query, doc.focus ?? ''], queryFn: ({ signal }) => fieldsApi.get(doc.path, signal, query, doc.focus), staleTime: Infinity, retry: false })
         .then((f) => f.fields, () => []);
       fields = await Promise.race([read, new Promise<ReportField[]>((done) => { timer = setTimeout(() => done([]), CHART_FIELDS_MS); })]);
+      // CWBA-1442: a new chart's series are named as people read the fields ("Rating"); a slow model names nothing
+      clearTimeout(timer);
+      names = await Promise.race([fieldNames(client, doc, fields), new Promise<ReadonlyMap<string, string>>((done) => { timer = setTimeout(() => done(new Map()), CHART_FIELDS_MS); })]);
     } finally {
       clearTimeout(timer);
       busy.current = false;
@@ -63,7 +68,7 @@ export function useAddChart({ doc, md, current, edit, onAdded }: {
     const report = current().report;
     const now = find(report, band.id);
     if (!now || lockedBy(report, now.id)) return toast(tx('chart.bandGone'), 'error');
-    const el = withChart(paletteElement(t, at), newChart(type, md, chartFields(fields)));
+    const el = withChart(paletteElement(t, at), newChart(type, md, chartFields(fields, names)));
     if (edit(insertOp(now, el)) !== false) onAdded(el.id);
   }, [client, current, doc, edit, md, onAdded]);
   return { add, adding };
