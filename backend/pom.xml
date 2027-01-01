@@ -26,6 +26,8 @@
     <pentaho.version>11.0.0.1-259</pentaho.version>
     <!-- build.sh passes the sibling pentaho-studio-common checkout's VERSION -->
     <studio-common.version>0.6.0</studio-common.version>
+    <!-- the server's (WEB-INF/lib), for ServerConnectionTest only -->
+    <spring-security.version>6.5.11</spring-security.version>
     <jackson.version>2.17.2</jackson.version>
     <!-- the server's Guava and its failureaccess; build.sh reads them from the server's jars, as it does Jackson's -->
     <guava.version>33.7.2-jre</guava.version>
@@ -162,7 +164,31 @@
             <!-- the XML parser the web app finds first; it refuses some settings the JDK's own parser takes -->
             <additionalClasspathElement>${pentaho.lib}/xercesImpl-2.12.2.jar</additionalClasspathElement>
           </additionalClasspathElements>
+          <!-- CWBA-1414: runs alone (below), with PentahoSystem loadable -->
+          <excludes>
+            <exclude>**/ServerConnectionTest.java</exclude>
+          </excludes>
         </configuration>
+        <executions>
+          <!--
+            CWBA-1414: the platform's connection lookup (PentahoSystem, which needs Spring Security) in a JVM of its own.
+            With Spring Security loadable the reporting engine takes the platform's session-bound data cache, which the
+            other tests have no session for, so they don't get it.
+          -->
+          <execution>
+            <id>platform-connections</id>
+            <goals><goal>test</goal></goals>
+            <configuration>
+              <excludes combine.self="override"/>
+              <includes>
+                <include>**/ServerConnectionTest.java</include>
+              </includes>
+              <additionalClasspathElements combine.children="append">
+                <additionalClasspathElement>${pentaho.lib}/spring-security-core-${spring-security.version}.jar</additionalClasspathElement>
+              </additionalClasspathElements>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>

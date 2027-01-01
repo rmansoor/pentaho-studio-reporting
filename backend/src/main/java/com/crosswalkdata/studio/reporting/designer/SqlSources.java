@@ -241,7 +241,7 @@ final class SqlSources {
       if ( name.isEmpty() || name.length() > 200 || !ConnectionRules.approvedJndi.test( name ) ) {
         throw new DocumentApplier.Refused( where + ": the connection " + name + " isn't approved for reports; an administrator approves connections" );
       }
-      return new JndiConnectionProvider( name, null, null );
+      return ConnectionRules.serverConnection( name );
     }
     if ( "jdbc".equals( kind ) ) {
       DriverConnectionProvider d = new DriverConnectionProvider();

@@ -347,10 +347,11 @@ class SqlEditorTest {
     ConnectionRules.approvedJndi = Set.of( "Other" )::contains; // the stored one (SampleData) isn't approved now
     ObjectNode out = DesignerFields.test( r, "d0", "Query 1", "SELECT 1 FROM CUSTOMER_W_TER", null, "Other" );
     assertTrue( reachedTheConnection( out ), out.toString() );
-    Object kept = ( (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory)
-      ReportData.sources( r.getDataFactory() ).get( 0 ) ).getConnectionProvider();
-    // the stored report keeps its own connection
-    assertFalse( kept instanceof JndiConnectionProvider && "Other".equals( ( (JndiConnectionProvider) kept ).getConnectionPath() ) );
+    org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.ConnectionProvider kept =
+      ( (org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory)
+        ReportData.sources( r.getDataFactory() ).get( 0 ) ).getConnectionProvider();
+    // the stored report keeps its own connection (CWBA-1414: whichever JNDI provider class carries the name)
+    assertEquals( "SampleData", SqlSources.connection( kept ).get( "name" ).asText() );
   }
 
   @Test

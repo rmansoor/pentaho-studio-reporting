@@ -12,6 +12,7 @@ import org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.Si
 import com.crosswalkdata.studio.reporting.sources.Access;
 import com.crosswalkdata.studio.reporting.sources.JdbcPolicy;
 import com.crosswalkdata.studio.reporting.sources.SourceRegistry;
+import org.pentaho.reporting.platform.plugin.connection.PentahoJndiDatasourceConnectionProvider;
 
 import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
@@ -53,6 +54,18 @@ final class ConnectionRules {
   static Supplier<Boolean> admin = Access::isAdmin;
 
   private ConnectionRules() {
+  }
+
+  /**
+   * CWBA-1414: a server connection picked by name, found as the platform finds the connection of a report it loads
+   * (its data source service: repository connections, then JNDI). The engine's own JNDI provider does a plain JNDI
+   * lookup, which finds only container data sources. Callers check the name is approved first; queries run on it
+   * read-only ({@link ReadOnlyConnections}).
+   */
+  static PentahoJndiDatasourceConnectionProvider serverConnection( String name ) {
+    PentahoJndiDatasourceConnectionProvider p = new PentahoJndiDatasourceConnectionProvider();
+    p.setJndiName( name );
+    return p;
   }
 
   /** Why the designer may not run a data source's queries (its embedded connection), or null. */

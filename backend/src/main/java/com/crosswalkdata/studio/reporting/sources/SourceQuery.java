@@ -12,9 +12,11 @@ import org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.Jn
 import org.pentaho.reporting.engine.classic.core.modules.misc.datafactory.sql.SQLReportDataFactory;
 import org.pentaho.reporting.engine.classic.extensions.datasources.mondrian.BandedMDXDataFactory;
 import org.pentaho.reporting.platform.plugin.connection.PentahoCubeFileProvider;
+import org.pentaho.reporting.platform.plugin.connection.PentahoJndiDatasourceConnectionProvider;
 import org.pentaho.reporting.platform.plugin.connection.PentahoMondrianConnectionProvider;
 import org.pentaho.reporting.platform.plugin.connection.PentahoMondrianDataSourceProvider;
 import com.crosswalkdata.studio.reporting.meta.MqlFormula;
+import org.pentaho.studio.common.sql.ReadOnlyJdbc;
 import org.pentaho.studio.util.Json;
 
 import javax.swing.table.TableModel;
@@ -108,7 +110,7 @@ public final class SourceQuery {
   public static DataFactory forExport( DataFactory df ) {
     if ( df instanceof SQLReportDataFactory && ( (SQLReportDataFactory) df ).getConnectionProvider() instanceof ReadOnlyJndi ) {
       SQLReportDataFactory in = (SQLReportDataFactory) df;
-      SQLReportDataFactory out = new SQLReportDataFactory( new JndiConnectionProvider( ( (ReadOnlyJndi) in.getConnectionProvider() ).getConnectionPath(), null, null ) );
+      SQLReportDataFactory out = new SQLReportDataFactory( new JndiConnectionProvider( ( (ReadOnlyJndi) in.getConnectionProvider() ).getJndiName(), null, null ) );
       for ( String q : in.getQueryNames() ) {
         out.setQuery( q, in.getQuery( q ), null, null );
       }
@@ -207,19 +209,21 @@ public final class SourceQuery {
     }
   }
 
-  /** The approved JNDI connection, made read-only before any query runs on it. */
-  public static final class ReadOnlyJndi extends JndiConnectionProvider {
+  /**
+   * The approved server connection, made read-only before any query runs on it. CWBA-1414: looked up as the platform
+   * looks up a report's connection (repository connections, then JNDI), not by a plain JNDI lookup, which finds only
+   * container data sources; the connection is read-only and rolled back when closed ({@link ReadOnlyJdbc}).
+   */
+  public static final class ReadOnlyJndi extends PentahoJndiDatasourceConnectionProvider {
     private static final long serialVersionUID = 1L;
 
     public ReadOnlyJndi( String name ) {
-      super( name, null, null );
+      setJndiName( name );
     }
 
     @Override
     public Connection createConnection( String user, String password ) throws SQLException {
-      Connection c = super.createConnection( user, password );
-      c.setReadOnly( true );
-      return c;
+      return ReadOnlyJdbc.connection( super.createConnection( user, password ) );
     }
   }
 }
