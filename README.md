@@ -116,3 +116,5 @@ python3 -m unittest discover -s scripts                     # offline self-tests
 Standard library only; PDF needs `pdftotext` (poppler) and is skipped without it. The fixture server is the
 :8090 sample server (Steel Wheels); its test reports live in `/home/admin/Studio split test`.
 
+
+<!-- CWBA-1318 probe: docs-only change, do not merge -->
