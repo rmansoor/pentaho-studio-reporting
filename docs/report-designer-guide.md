@@ -988,6 +988,9 @@ hour, all the assistants together. It answers in the language of the designer's 
 below: a formula can be valid and still work out the wrong thing, and a query can run and still count the wrong rows.
 Read the explanation, run the preview, and compare a figure or two with what you know.
 
+For when to use each assistant, how to ask, and how to check its answers, with worked examples on the sample data, see
+[Getting the most from the Report assistant](assistant-best-practices.md).
+
 ### What is sent to the AI provider
 
 The provider is a service outside the server (for example OpenAI), unless your administrator set up one of your own.
