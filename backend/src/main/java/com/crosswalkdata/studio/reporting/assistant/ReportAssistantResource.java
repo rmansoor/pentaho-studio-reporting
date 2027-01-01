@@ -86,13 +86,32 @@ public class ReportAssistantResource {
   }
 
   /** A status and a JSON body, turned into a Response at the edge (the tests have no JAX-RS runtime). */
-  record Reply( int status, Object body ) {
+  record Reply( int status, Object body, long retryAfter ) {
+    Reply( int status, Object body ) {
+      this( status, body, 0 );
+    }
+
     static Reply error( int status, String message ) {
       return new Reply( status, Map.of( "error", message ) );
     }
 
+    /**
+     * CWBA-1450: the hourly limit's refusal says in Retry-After (seconds) when the next request is allowed, so the page
+     * doesn't retry it as it retries a server that is only busy for a moment (a 429 without Retry-After).
+     */
+    Map<String, String> headers() {
+      return retryAfter > 0 ? Map.of( "Retry-After", String.valueOf( retryAfter ) ) : Map.of();
+    }
+
     Response response() {
-      return status == 200 ? Json.ok( body ) : Json.error( status, String.valueOf( ( (Map<?, ?>) body ).get( "error" ) ) );
+      Response r = status == 200 ? Json.ok( body ) : Json.error( status, String.valueOf( ( (Map<?, ?>) body ).get( "error" ) ) );
+      Map<String, String> h = headers();
+      if ( h.isEmpty() ) {
+        return r;
+      }
+      Response.ResponseBuilder b = Response.fromResponse( r );
+      h.forEach( b::header );
+      return b.build();
     }
   }
 
@@ -599,9 +618,12 @@ public class ReportAssistantResource {
     }
     if ( !quota.take( who ) ) {
       audit.record( who, named, request, "over-quota", null, 0, 0, 0, provider );
-      // CWBA-1008: one quota for drafts and formulas, and the message says so
-      return new Gate( Reply.error( 429, "You've used " + quota.limit()
-        + " assistant requests this hour across report drafting, formulas, parameters and SQL. Try again later." ), null, null );
+      // CWBA-1008: one quota for drafts and formulas, and the message says so; CWBA-1450: and when the next request is allowed
+      long wait = Math.max( 1, quota.waitMillis( who ) );
+      long minutes = ( wait + 59_999 ) / 60_000;
+      return new Gate( new Reply( 429, Map.of( "error", "You've used " + quota.limit()
+        + " assistant requests this hour across report drafting, formulas, parameters and SQL. You can ask again in "
+        + ( minutes == 1 ? "1 minute." : minutes + " minutes." ) ), ( wait + 999 ) / 1000 ), null, null );
     }
     return new Gate( null, ai, provider );
   }

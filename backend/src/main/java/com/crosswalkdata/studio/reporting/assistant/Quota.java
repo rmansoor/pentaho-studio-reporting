@@ -38,4 +38,17 @@ final class Quota {
     times.addLast( now );
     return true;
   }
+
+  /** CWBA-1450: how long until the user may make another request (0 when they may now): until their oldest request leaves the hour. */
+  synchronized long waitMillis( String user ) {
+    Deque<Long> times = used.get( user );
+    if ( times == null ) {
+      return 0;
+    }
+    long now = clock.getAsLong();
+    while ( !times.isEmpty() && times.peekFirst() <= now - HOUR ) {
+      times.removeFirst();
+    }
+    return times.size() < limit ? 0 : times.peekFirst() + HOUR - now;
+  }
 }
