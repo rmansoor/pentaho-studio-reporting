@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.designer;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -118,7 +119,7 @@ public final class LinkTargets {
 
   private static boolean readableInRepository( String path ) {
     org.pentaho.platform.api.repository2.unified.IUnifiedRepository repo =
-      org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
+      PlatformAccess.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
     if ( repo == null ) {
       return false;
     }

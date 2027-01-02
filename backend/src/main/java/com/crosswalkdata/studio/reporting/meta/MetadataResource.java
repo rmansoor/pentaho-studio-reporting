@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.meta;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -28,8 +29,6 @@ import org.pentaho.metadata.query.model.Parameter;
 import org.pentaho.metadata.query.model.Query;
 import org.pentaho.metadata.query.model.Selection;
 import org.pentaho.metadata.repository.IMetadataDomainRepository;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.plugin.action.pentahometadata.MetadataQueryComponent;
 import org.pentaho.platform.util.messages.LocaleHelper;
 import org.pentaho.studio.common.NoDataAccess;
@@ -54,7 +53,7 @@ public class MetadataResource {
   public static final int HARD_ROW_LIMIT = 50_000;
 
   protected IMetadataDomainRepository repo() {
-    IMetadataDomainRepository r = PentahoSystem.get( IMetadataDomainRepository.class, PentahoSessionHolder.getSession() );
+    IMetadataDomainRepository r = PlatformAccess.get( IMetadataDomainRepository.class, PlatformAccess.session() );
     if ( r == null ) {
       throw new IllegalStateException( "Metadata domain repository is not available" );
     }

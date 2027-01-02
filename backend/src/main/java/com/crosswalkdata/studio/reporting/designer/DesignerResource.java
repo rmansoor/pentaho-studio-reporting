@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.designer;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.Consumes;
@@ -19,7 +20,6 @@ import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.util.messages.LocaleHelper;
 import org.pentaho.studio.util.Json;
 
@@ -47,7 +47,7 @@ public class DesignerResource {
   static java.util.function.BooleanSupplier mayCreate = () -> {
     org.pentaho.platform.api.engine.IAuthorizationPolicy p;
     try {
-      p = PentahoSystem.get( org.pentaho.platform.api.engine.IAuthorizationPolicy.class );
+      p = PlatformAccess.get( org.pentaho.platform.api.engine.IAuthorizationPolicy.class );
     } catch ( NoClassDefFoundError noPlatform ) {
       return true;
     }
@@ -80,7 +80,7 @@ public class DesignerResource {
       return Json.error( 429, OpenLimit.busyMessage() );
     }
     try {
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class );
       RepositoryFile f = repo.getFile( path );
       if ( f == null || f.isFolder() ) {
         // also what a user without read permission gets: the repository hides the file
@@ -157,7 +157,7 @@ public class DesignerResource {
       return Json.error( 429, OpenLimit.busyMessage() );
     }
     try {
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class );
       RepositoryFile f = repo.getFile( path );
       if ( f == null || f.isFolder() ) {
         return Json.error( 404, "No such report: " + path );
@@ -229,11 +229,11 @@ public class DesignerResource {
     boolean draft = path == null || path.isBlank();
     String title = Json.text( req, "title", null );
     if ( template == null || template.isBlank() ) {
-      return response( draft ? createDraft( () -> PentahoSystem.get( IUnifiedRepository.class ), currentUser(), title, "Started in the web Report Designer", BlankReport::create )
-        : createReport( () -> PentahoSystem.get( IUnifiedRepository.class ), path, "Created in the web Report Designer", BlankReport::create ) );
+      return response( draft ? createDraft( () -> PlatformAccess.get( IUnifiedRepository.class ), currentUser(), title, "Started in the web Report Designer", BlankReport::create )
+        : createReport( () -> PlatformAccess.get( IUnifiedRepository.class ), path, "Created in the web Report Designer", BlankReport::create ) );
     }
     // RD-12.1: from a template, read before anything is created (a template the user can't read makes no report)
-    IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+    IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class );
     byte[] bytes;
     try {
       bytes = ReportTemplates.bytes( repo, template );
@@ -256,7 +256,7 @@ public class DesignerResource {
   @Produces( MediaType.APPLICATION_JSON )
   public Response templates() {
     try {
-      return Json.ok( ReportTemplates.list( PentahoSystem.get( IUnifiedRepository.class ) ) );
+      return Json.ok( ReportTemplates.list( PlatformAccess.get( IUnifiedRepository.class ) ) );
     } catch ( Exception e ) {
       String id = UUID.randomUUID().toString().substring( 0, 8 );
       LOG.error( "Listing the report templates failed [" + id + "]", e );
@@ -277,7 +277,7 @@ public class DesignerResource {
       return Json.error( 400, "The request isn't valid JSON" );
     }
     try {
-      String path = ReportTemplates.save( PentahoSystem.get( IUnifiedRepository.class ), Json.text( req, "path", null ),
+      String path = ReportTemplates.save( PlatformAccess.get( IUnifiedRepository.class ), Json.text( req, "path", null ),
         Json.text( req, "name", null ), req.path( "replace" ).asBoolean( false ) );
       ObjectNode out = Json.MAPPER.createObjectNode();
       out.put( "path", path );
@@ -342,7 +342,7 @@ public class DesignerResource {
       return Json.error( 429, OpenLimit.busyMessage() );
     }
     try {
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class );
       RepositoryFile f = repo.getFile( path );
       if ( f == null || f.isFolder() ) {
         return Json.error( 404, "No such report: " + path );
@@ -512,7 +512,7 @@ public class DesignerResource {
       return Json.error( 429, OpenLimit.busyMessage() );
     }
     try {
-      return response( saveAs( () -> PentahoSystem.get( IUnifiedRepository.class ), user, req ) );
+      return response( saveAs( () -> PlatformAccess.get( IUnifiedRepository.class ), user, req ) );
     } finally {
       OpenLimit.release( slots );
     }
@@ -614,7 +614,7 @@ public class DesignerResource {
 
   static String currentUser() {
     try {
-      org.pentaho.platform.api.engine.IPentahoSession s = org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession();
+      org.pentaho.platform.api.engine.IPentahoSession s = PlatformAccess.session();
       return s == null || s.getName() == null ? "" : s.getName();
     } catch ( RuntimeException e ) {
       return "";

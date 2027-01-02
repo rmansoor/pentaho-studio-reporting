@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.prd;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.pentaho.metadata.query.model.Query;
 import org.pentaho.metadata.query.model.util.QueryXmlHelper;
@@ -146,7 +147,7 @@ public class ReportCompiler {
 
   public static JsonNode readRepositoryJson( String path ) {
     org.pentaho.platform.api.repository2.unified.IUnifiedRepository repo =
-      org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
+      PlatformAccess.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
     org.pentaho.platform.api.repository2.unified.RepositoryFile f = repo == null ? null : repo.getFile( path );
     if ( f == null || f.isFolder() ) {
       throw new Json.BadRequest( "Sub-report not found (or not readable): " + path );
@@ -328,7 +329,7 @@ public class ReportCompiler {
   }
 
   static String sessionUser() {
-    org.pentaho.platform.api.engine.IPentahoSession s = org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession();
+    org.pentaho.platform.api.engine.IPentahoSession s = PlatformAccess.session();
     return s == null ? "" : s.getName();
   }
 
@@ -356,7 +357,7 @@ public class ReportCompiler {
       throw new Json.BadRequest( "The logo must be a PNG, JPEG or GIF image" );
     }
     org.pentaho.platform.api.repository2.unified.IUnifiedRepository repo =
-      org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
+      PlatformAccess.get( org.pentaho.platform.api.repository2.unified.IUnifiedRepository.class );
     org.pentaho.platform.api.repository2.unified.RepositoryFile f = repo == null ? null : repo.getFile( path );
     if ( f == null || f.isFolder() ) {
       throw new Json.BadRequest( "Logo not found: " + path );

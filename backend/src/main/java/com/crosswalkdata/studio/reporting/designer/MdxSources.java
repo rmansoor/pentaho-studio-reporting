@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.designer;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -67,9 +68,9 @@ final class MdxSources {
   /** A catalog's JNDI data source (from the platform's Mondrian catalog), or null; replaceable in tests. */
   static Function<String, String> catalogJndi = name -> {
     try {
-      org.pentaho.platform.plugin.action.mondrian.catalog.IMondrianCatalogService s = org.pentaho.platform.engine.core.system.PentahoSystem.get(
-        org.pentaho.platform.plugin.action.mondrian.catalog.IMondrianCatalogService.class, org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession() );
-      org.pentaho.platform.plugin.action.mondrian.catalog.MondrianCatalog c = s == null ? null : s.getCatalog( name, org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession() );
+      org.pentaho.platform.plugin.action.mondrian.catalog.IMondrianCatalogService s = PlatformAccess.get(
+        org.pentaho.platform.plugin.action.mondrian.catalog.IMondrianCatalogService.class, PlatformAccess.session() );
+      org.pentaho.platform.plugin.action.mondrian.catalog.MondrianCatalog c = s == null ? null : s.getCatalog( name, PlatformAccess.session() );
       return dataSourceOf( c == null ? null : c.getDataSourceInfo() );
     } catch ( RuntimeException | LinkageError e ) {
       return null;

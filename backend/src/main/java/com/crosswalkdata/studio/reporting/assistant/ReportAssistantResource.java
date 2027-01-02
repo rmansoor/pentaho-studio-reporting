@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.assistant;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -13,7 +14,6 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
 import org.pentaho.platform.util.messages.LocaleHelper;
 import org.pentaho.studio.common.ai.AiSettings;
 import org.pentaho.studio.common.ai.AiSettingsStore;
@@ -150,7 +150,7 @@ public class ReportAssistantResource {
 
   static Locale sessionLocale() {
     try {
-      org.pentaho.platform.api.engine.IPentahoSession session = PentahoSessionHolder.getSession();
+      org.pentaho.platform.api.engine.IPentahoSession session = PlatformAccess.session();
       return session != null && session.getLocale() != null ? session.getLocale() : LocaleHelper.getLocale();
     } catch ( RuntimeException | LinkageError e ) {
       return Locale.ENGLISH;
@@ -223,7 +223,7 @@ public class ReportAssistantResource {
       public JsonNode describe( String domain, String model ) throws Exception {
         return Json.MAPPER.valueToTree( new MetadataResource().describeModel( domain, model ) );
       }
-    }, () -> PentahoSessionHolder.getSession().getName(), Access::isAdmin, Access::isAuthor, QUOTA, AUDIT, CLOCK,
+    }, () -> PlatformAccess.session().getName(), Access::isAdmin, Access::isAuthor, QUOTA, AUDIT, CLOCK,
       ReportAssistantResource::storedFields, () -> FormulaAssistant.functionNames( DesignerFormulas.functions( Locale.ENGLISH ) ),
       FormulaAssistant.ENGINE );
   }
@@ -370,7 +370,7 @@ public class ReportAssistantResource {
 
   SummaryStore summaryStore = SummaryRun.STORE;
   QuickSchedules quickSchedules = () -> {
-    org.pentaho.platform.api.scheduler2.IScheduler s = org.pentaho.platform.engine.core.system.PentahoSystem.get(
+    org.pentaho.platform.api.scheduler2.IScheduler s = PlatformAccess.get(
       org.pentaho.platform.api.scheduler2.IScheduler.class, "IScheduler2", null );
     if ( s == null ) {
       throw new IllegalStateException( "the scheduler isn't available" );

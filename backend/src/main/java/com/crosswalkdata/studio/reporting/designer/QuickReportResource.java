@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.designer;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.ws.rs.Consumes;
@@ -18,7 +19,6 @@ import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import com.crosswalkdata.studio.reporting.designer.DesignerPreviewResource.Answer;
 import com.crosswalkdata.studio.reporting.prd.QuickReportConversion;
 import org.pentaho.studio.util.Json;
@@ -57,7 +57,7 @@ public class QuickReportResource {
   private final java.util.function.BooleanSupplier quickInPrpt;
 
   public QuickReportResource() {
-    this( QuickReportConversion::convert, () -> PentahoSystem.get( IUnifiedRepository.class ), com.crosswalkdata.studio.reporting.sources.Access::isAdmin,
+    this( QuickReportConversion::convert, () -> PlatformAccess.get( IUnifiedRepository.class ), com.crosswalkdata.studio.reporting.sources.Access::isAdmin,
       QuickSettings::enabled );
   }
 
@@ -120,7 +120,7 @@ public class QuickReportResource {
   }
 
   Schedules schedules = () -> {
-    org.pentaho.platform.api.scheduler2.IScheduler s = PentahoSystem.get( org.pentaho.platform.api.scheduler2.IScheduler.class, "IScheduler2", null );
+    org.pentaho.platform.api.scheduler2.IScheduler s = PlatformAccess.get( org.pentaho.platform.api.scheduler2.IScheduler.class, "IScheduler2", null );
     java.util.Map<String, java.util.List<String>> out = new java.util.HashMap<>();
     if ( s == null ) {
       throw new IllegalStateException( "the scheduler isn't available" );

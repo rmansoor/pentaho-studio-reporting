@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.designer.layout;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.Consumes;
@@ -18,8 +19,6 @@ import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import com.crosswalkdata.studio.reporting.designer.DocumentIO;
 import com.crosswalkdata.studio.reporting.designer.OpenLimit;
@@ -74,7 +73,7 @@ public class DesignerLayoutResource {
       return Json.error( 400, "path must be a repository path to a .prpt file" );
     }
     try {
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class );
       RepositoryFile f = repo.getFile( path );
       if ( f == null || f.isFolder() ) {
         return Json.error( 404, "No such report: " + path );
@@ -147,7 +146,7 @@ public class DesignerLayoutResource {
   }
 
   private static String user() {
-    IPentahoSession s = PentahoSessionHolder.getSession();
+    IPentahoSession s = PlatformAccess.session();
     return s == null || s.getName() == null ? "" : s.getName();
   }
 }

@@ -3,9 +3,9 @@
 
 package com.crosswalkdata.studio.reporting.assistant;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.studio.util.Json;
 
 import java.io.IOException;
@@ -31,7 +31,7 @@ public class AssistantSettings {
   private final Supplier<Path> file;
 
   public AssistantSettings() {
-    this( () -> Path.of( PentahoSystem.getApplicationContext().getSolutionPath( PATH ) ) );
+    this( () -> Path.of( PlatformAccess.applicationContext().getSolutionPath( PATH ) ) );
   }
 
   public AssistantSettings( Supplier<Path> file ) {

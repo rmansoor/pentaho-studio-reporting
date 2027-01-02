@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.designer;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -16,8 +17,6 @@ import jakarta.ws.rs.core.Response;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.platform.util.messages.LocaleHelper;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.studio.util.Json;
@@ -110,7 +109,7 @@ public class DesignerFormulaResource {
       return Json.error( 429, OpenLimit.busyMessage() );
     }
     try {
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class );
       RepositoryFile f = repo.getFile( path );
       if ( f == null || f.isFolder() ) {
         return Json.error( 404, "No such report: " + path );
@@ -167,7 +166,7 @@ public class DesignerFormulaResource {
   }
 
   private static String user() {
-    IPentahoSession s = PentahoSessionHolder.getSession();
+    IPentahoSession s = PlatformAccess.session();
     return s == null || s.getName() == null ? "" : s.getName();
   }
 }

@@ -33,6 +33,14 @@ cp "$ROOT/plugin/plugin.xml" "$ROOT/plugin/plugin.spring.xml" "$OUT/"
 cp "$ROOT"/plugin/resources/messages*.properties "$OUT/resources/"
 cp "$ROOT/backend/target/studio-reporting-backend.jar" "$COMMON_JAR" "$OUT/lib/"
 cp -R "$ROOT/frontend/dist/." "$OUT/resources/web/"
+# CWBA-1287: platform-access ships once, in the server's WEB-INF/lib; a copy in the plugin's lib would load a second
+# PlatformBridge class. Fail when lib/ holds the jar, or any jar with its classes.
+for j in "$OUT"/lib/*.jar; do
+  case "$(basename "$j")" in platform-access*.jar) echo "ERROR: $j must not be bundled (platform-access is the server's)" >&2; exit 1;; esac
+  if unzip -Z1 "$j" | grep '^com/crosswalkdata/platform/access/' >/dev/null; then
+    echo "ERROR: $j holds com/crosswalkdata/platform/access (platform-access is the server's)" >&2; exit 1
+  fi
+done
 # The plugin's manifest, so the server reads the permissions its items need (CWBA-1116: the reporting runtime's), with
 # this build's version and the studio-common version it carries.
 python3 - "$ROOT/helix-plugin.json" "$OUT/helix-plugin.json" "$(tr -d ' \t\r\n' < "$ROOT/VERSION")" "${COMMON_VERSION:-}" <<'PY'

@@ -3,8 +3,8 @@
 
 package com.crosswalkdata.studio.reporting.sources;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import org.pentaho.platform.api.engine.IAuthorizationPolicy;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 
 /** Who may do what with report data sources (CWBA-104). */
 public final class Access {
@@ -34,7 +34,7 @@ public final class Access {
   }
 
   private static boolean allowed( String action ) {
-    IAuthorizationPolicy p = PentahoSystem.get( IAuthorizationPolicy.class );
+    IAuthorizationPolicy p = PlatformAccess.get( IAuthorizationPolicy.class );
     return p != null && p.isAllowed( action );
   }
 }

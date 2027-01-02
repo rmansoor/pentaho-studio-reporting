@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.prd;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.POST;
@@ -130,7 +131,7 @@ public class ReportRenderResource {
 
   /** The signed-in user, or null outside a request. */
   static String sessionUser() {
-    org.pentaho.platform.api.engine.IPentahoSession s = org.pentaho.platform.engine.core.system.PentahoSessionHolder.getSession();
+    org.pentaho.platform.api.engine.IPentahoSession s = PlatformAccess.session();
     return s == null || s.getName() == null || s.getName().isBlank() ? null : s.getName();
   }
 
@@ -141,7 +142,7 @@ public class ReportRenderResource {
   static List<String> roles( String user ) {
     try {
       org.pentaho.platform.api.engine.IUserRoleListService service =
-        org.pentaho.platform.engine.core.system.PentahoSystem.get( org.pentaho.platform.api.engine.IUserRoleListService.class );
+        PlatformAccess.get( org.pentaho.platform.api.engine.IUserRoleListService.class );
       return service == null ? null : service.getRolesForUser( null, user );
     } catch ( RuntimeException | LinkageError e ) {
       return null;

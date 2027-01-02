@@ -3,14 +3,13 @@
 
 package com.crosswalkdata.studio.reporting.sources;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
 import org.pentaho.platform.api.repository2.unified.data.simple.SimpleRepositoryFileData;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
-import org.pentaho.platform.engine.security.SecurityHelper;
 import org.pentaho.studio.common.ApprovedSources;
 import org.pentaho.studio.util.Json;
 
@@ -138,8 +137,8 @@ public class SourceRegistry {
   /** The repository copy and who changed it last (its newest version's author, else its creator), or null. */
   private static String[] legacyCopy() {
     try {
-      return SecurityHelper.getInstance().runAsSystem( () -> {
-        IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      return PlatformAccess.security().runAsSystem( () -> {
+        IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class );
         RepositoryFile f = repo == null ? null : repo.getFile( PATH );
         if ( f == null ) {
           return null;
@@ -206,9 +205,9 @@ public class SourceRegistry {
 
   private static boolean isAdministrator( String user ) {
     try {
-      String role = PentahoSystem.get( String.class, "singleTenantAdminAuthorityName", null );
+      String role = PlatformAccess.get( String.class, "singleTenantAdminAuthorityName", null );
       org.pentaho.platform.api.engine.IUserRoleListService roles =
-        PentahoSystem.get( org.pentaho.platform.api.engine.IUserRoleListService.class );
+        PlatformAccess.get( org.pentaho.platform.api.engine.IUserRoleListService.class );
       return role != null && roles != null && roles.getRolesForUser( null, user ).contains( role );
     } catch ( RuntimeException | LinkageError e ) {
       return false;

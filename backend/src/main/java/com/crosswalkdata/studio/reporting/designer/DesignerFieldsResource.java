@@ -3,6 +3,7 @@
 
 package com.crosswalkdata.studio.reporting.designer;
 
+import com.crosswalkdata.platform.access.PlatformAccess;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -15,8 +16,6 @@ import org.apache.commons.logging.LogFactory;
 import org.pentaho.platform.api.engine.IPentahoSession;
 import org.pentaho.platform.api.repository2.unified.IUnifiedRepository;
 import org.pentaho.platform.api.repository2.unified.RepositoryFile;
-import org.pentaho.platform.engine.core.system.PentahoSessionHolder;
-import org.pentaho.platform.engine.core.system.PentahoSystem;
 import org.pentaho.reporting.engine.classic.core.MasterReport;
 import org.pentaho.studio.util.Json;
 
@@ -168,7 +167,7 @@ public class DesignerFieldsResource {
       return Json.error( 400, r.getMessage() );
     }
     try {
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class );
       RepositoryFile f = repo.getFile( path );
       if ( f == null || f.isFolder() ) {
         return Json.error( 404, "No such report: " + path );
@@ -227,7 +226,7 @@ public class DesignerFieldsResource {
       return Json.error( 400, "query must name one of the report's queries" );
     }
     try {
-      IUnifiedRepository repo = PentahoSystem.get( IUnifiedRepository.class );
+      IUnifiedRepository repo = PlatformAccess.get( IUnifiedRepository.class );
       RepositoryFile f = repo.getFile( path );
       if ( f == null || f.isFolder() ) {
         return Json.error( 404, "No such report: " + path );
@@ -299,7 +298,7 @@ public class DesignerFieldsResource {
   }
 
   private static String user() {
-    IPentahoSession s = PentahoSessionHolder.getSession();
+    IPentahoSession s = PlatformAccess.session();
     return s == null || s.getName() == null ? "" : s.getName();
   }
 
