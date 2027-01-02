@@ -38,6 +38,7 @@ public final class ReportOutput {
   public static void write( MasterReport report, String format, OutputStream out ) throws Exception {
     switch ( format ) {
       case "pdf":
+        BrandReports.forPdf( report ); // CWBA-1493: the brand as the PDF's Creator (not for a .prpt)
         PdfReportUtil.createPDF( report, out );
         break;
       case "xlsx":

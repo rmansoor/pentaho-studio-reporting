@@ -1509,6 +1509,8 @@
  "reportEditors.ts": {
   "bands.change": "5cc2ea7b*",
   "bands.chooseLogo": "609dcd6d*",
+  "bands.companyLogo": "3c90a3c9*",
+  "bands.companyLogoNone": "b0f1308a*",
   "bands.legend": "7b93f4aa*",
   "bands.logoTitle": "04cd5612*",
   "bands.noLogo": "80f92287*",
@@ -1534,6 +1536,7 @@
   "bands.tokens.text": "9c0659c6*",
   "bands.tokens.title": "98249b63*",
   "bands.tokens.user": "ec2687bc*",
+  "bands.useCompanyLogo": "9958b32a*",
   "calc.addColumn": "5c922182*",
   "calc.addTitle": "dcac26e2*",
   "calc.calculation": "9de6c0d4*",

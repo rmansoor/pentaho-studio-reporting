@@ -44,6 +44,7 @@ import { useFileDocument } from '@studio/common/lib/useFile';
 import type { MetaColumn, MetaModel, ModelRef, ReportColumn, ReportFilter, ReportGroup, ReportSource, ReportSpec, SummaryType } from '@studio/common/lib/types';
 import { ReportFilterDialog } from './ReportFilterDialog';
 import { BandsSetup } from './BandsSetup';
+import { useCompanyBrandName } from './companyBrand';
 import { PageSetup } from './PageSetup';
 import { ColumnRules } from './ColumnRules';
 import { ColumnFormat } from './ColumnFormat';
@@ -857,6 +858,7 @@ function GeneralPanel({ spec, onChange, limited = false }: { spec: ReportSpec; o
   const o = spec.options;
   const opt = (p: Partial<ReportSpec['options']>) => onChange({ options: { ...o, ...p } });
   const [insertInto, setInsertInto] = useState<'title' | 'subtitle'>('title');
+  const company = useCompanyBrandName();
   return (
     <div className="overflow-auto p-3">
       <Field label={t('general.template')}><Select value={o.template} onChange={(template) => opt({ template })} options={(['clean', 'banded', 'compact', 'corporate'] as const).map((value) => ({ value, label: t(`general.templates.${value}`) }))} /></Field>
@@ -886,7 +888,7 @@ function GeneralPanel({ spec, onChange, limited = false }: { spec: ReportSpec; o
       <Toggle checked={o.showGrandTotal} onChange={(showGrandTotal) => opt({ showGrandTotal })} label={t('general.grandTotal')} />
       <Toggle checked={o.showRowNumbers} onChange={(showRowNumbers) => opt({ showRowNumbers })} label={t('general.rowNumbers')} />
       <PageSetup page={o.page} onChange={(page) => opt({ page })} />
-      <BandsSetup bands={o.bands} onChange={(bands) => opt({ bands })} />
+      <BandsSetup bands={o.bands} company={company} onChange={(bands) => opt({ bands })} />
       <div className="mt-2"><Toggle label={t('general.onlyTotals')} checked={!!o.hideDetails} onChange={(v) => opt({ hideDetails: v || undefined })} /></div>
       {limited ? <p className="mt-3 text-xs text-ink-soft">{limitedNote()}</p> : <>
         <LayoutEditor spec={spec} onChange={onChange} />

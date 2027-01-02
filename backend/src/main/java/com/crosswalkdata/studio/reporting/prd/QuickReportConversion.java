@@ -95,7 +95,9 @@ public final class QuickReportConversion {
       out.add( "Sub-reports are copied in: " + list( subs ) + ". Later changes to the originals don't reach the copies." );
     }
     JsonNode bands = file.path( "options" ).path( "bands" );
-    if ( ReportBands.showsTitle( bands ) && !Json.text( bands, "logo", "" ).isBlank() ) {
+    if ( ReportBands.showsTitle( bands ) && bands.path( "companyLogo" ).asBoolean( false ) ) {
+      out.add( "The company logo is copied in. A new brand doesn't reach the copy." );
+    } else if ( ReportBands.showsTitle( bands ) && !Json.text( bands, "logo", "" ).isBlank() ) {
       out.add( "The logo is copied in. A new logo in the repository doesn't reach the copy." );
     }
     if ( SourceQuery.has( file ) && "sql".equals( Json.text( file.path( "source" ), "type", "" ) ) ) {
