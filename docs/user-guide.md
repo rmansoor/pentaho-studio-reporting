@@ -258,6 +258,10 @@ model has names in that language. A heading you typed under **Header text** is k
 - **Title & page bands**: the title band (title, subtitle, logo up to 2 MB), and a page header and footer with left,
   centre and right parts. Each part can show the report title, *Page X of Y*, the run date, the date and time, the user,
   or the filters used, and prints on every page, the first, the last, all but the first, or all but the last.
+  When the server has a published brand (Administration › Branding), **Use company logo** puts the brand's company
+  logo in the title band instead of a file. The report keeps only that it uses the company logo, so a new brand
+  reaches every such report at once; without a brand it prints no logo and still runs. With a brand, the PDFs Studio
+  Reporting makes name it as their Creator (in the PDF's document properties).
 - **Layout**: a table, or a **Crosstab** (rows, columns, a summed measure and a total column).
 - **Sub-reports**: another saved Quick report on the same data model, embedded under each row or above or below each
   group, with its filters set from the row. For invoices and statements. Up to 5.

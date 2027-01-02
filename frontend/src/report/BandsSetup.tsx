@@ -21,29 +21,43 @@ export const DEFAULT_HEADER: PageBand = { left: { token: 'title' }, center: NONE
 export const DEFAULT_FOOTER: PageBand = { left: { token: 'filters' }, center: NONE, right: { token: 'page' }, pages: 'all' };
 const SIDES = ['left', 'center', 'right'] as const;
 
-/** CWBA-94: title band (title, subtitle, logo) and page header/footer slots. */
-export function BandsSetup({ bands, onChange }: { bands: ReportBands | undefined; onChange: (b: ReportBands | undefined) => void }) {
+/**
+ * The bands with CWBA-1493's `companyLogo`: the title band shows the server's company logo, read when the report runs
+ * (the brand pack's reports.companyLogo), so a new brand reaches every report. It replaces `logo`; choosing one clears
+ * the other. An older plugin ignores the field and prints no logo.
+ */
+export type Bands = ReportBands & { companyLogo?: boolean };
+
+/**
+ * CWBA-94: title band (title, subtitle, logo) and page header/footer slots. `company` is the published brand's name
+ * (null without one): only then is "Use company logo" offered.
+ */
+export function BandsSetup({ bands, company, onChange }: { bands: Bands | undefined; company: string | null; onChange: (b: Bands | undefined) => void }) {
   const [pickLogo, setPickLogo] = useState(false);
-  const b: ReportBands = bands ?? { title: false };
-  const set = (p: Partial<ReportBands>) => {
+  const b: Bands = bands ?? { title: false };
+  const set = (p: Partial<Bands>) => {
     const next = { ...b, ...p };
-    onChange(!next.title && !next.header && !next.footer && !next.logo ? undefined : next);
+    onChange(!next.title && !next.header && !next.footer && !next.logo && !next.companyLogo ? undefined : next);
   };
+  const shown = b.companyLogo
+    ? company ? t('bands.companyLogo', { name: company }) : t('bands.companyLogoNone')
+    : b.logo ? b.logo.split('/').pop() : t('bands.noLogo');
   return (
     <fieldset className="mt-3 rounded-lg border border-line p-2">
       <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-ink-soft">{t('bands.legend')}</legend>
       <Toggle checked={b.title} onChange={(title) => set({ title })} label={t('bands.titleBand')} />
       {b.title && (
         <div className="mb-2 flex items-center gap-1 text-xs">
-          <span className="min-w-0 flex-1 truncate text-ink-soft" title={b.logo}>{b.logo ? b.logo.split('/').pop() : t('bands.noLogo')}</span>
-          <Button size="sm" variant="ghost" onClick={() => setPickLogo(true)}>{b.logo ? t('bands.change') : t('bands.chooseLogo')}</Button>
-          {b.logo && <Button size="sm" variant="ghost" onClick={() => set({ logo: undefined })}>{t('common.remove')}</Button>}
+          <span className="min-w-0 flex-1 truncate text-ink-soft" title={b.companyLogo ? shown : b.logo}>{shown}</span>
+          <Button size="sm" variant="ghost" onClick={() => setPickLogo(true)}>{b.logo || b.companyLogo ? t('bands.change') : t('bands.chooseLogo')}</Button>
+          {company && !b.companyLogo && <Button size="sm" variant="ghost" onClick={() => set({ companyLogo: true, logo: undefined })}>{t('bands.useCompanyLogo')}</Button>}
+          {(b.logo || b.companyLogo) && <Button size="sm" variant="ghost" onClick={() => set(b.companyLogo ? { companyLogo: undefined } : { logo: undefined })}>{t('common.remove')}</Button>}
         </div>
       )}
       <BandEditor label={t('bands.pageHeader')} band={b.header} fallback={DEFAULT_HEADER} onChange={(header) => set({ header })} />
       <BandEditor label={t('bands.pageFooter')} band={b.footer} fallback={DEFAULT_FOOTER} onChange={(footer) => set({ footer })} />
       <p className="mt-1 text-xs text-ink-faint">{t('bands.printNote')}</p>
-      <FileDialog open={pickLogo} onOpenChange={setPickLogo} mode="open" extensions={['png', 'jpg', 'jpeg', 'gif']} title={t('bands.logoTitle')} onChoose={(logo) => { set({ logo }); setPickLogo(false); }} />
+      <FileDialog open={pickLogo} onOpenChange={setPickLogo} mode="open" extensions={['png', 'jpg', 'jpeg', 'gif']} title={t('bands.logoTitle')} onChoose={(logo) => { set({ logo, companyLogo: undefined }); setPickLogo(false); }} />
     </fieldset>
   );
 }

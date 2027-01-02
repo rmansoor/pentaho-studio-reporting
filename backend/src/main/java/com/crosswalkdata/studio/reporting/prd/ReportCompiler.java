@@ -339,10 +339,18 @@ public class ReportCompiler {
   /**
    * The title band's logo, read from the repository as the current user (so repository permissions apply)
    * and embedded in the report: it renders without a further lookup and travels into the .prpt copy.
+   * {@code companyLogo: true} (CWBA-1493) is the server's company logo instead, read from the published brand at
+   * each run; none when the server has no brand, and the report still runs.
    */
   static byte[] logo( JsonNode bands ) {
+    if ( !bands.path( "title" ).asBoolean( true ) ) {
+      return null;
+    }
+    if ( bands.path( "companyLogo" ).asBoolean( false ) ) {
+      return BrandReports.companyLogo();
+    }
     String path = Json.text( bands, "logo", null );
-    if ( path == null || path.isBlank() || !bands.path( "title" ).asBoolean( true ) ) {
+    if ( path == null || path.isBlank() ) {
       return null;
     }
     if ( !path.toLowerCase( Locale.ROOT ).matches( ".*\\.(png|jpe?g|gif)$" ) ) {
