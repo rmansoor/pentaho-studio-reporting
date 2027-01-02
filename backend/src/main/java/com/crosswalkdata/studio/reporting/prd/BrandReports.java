@@ -16,8 +16,8 @@ import org.pentaho.reporting.engine.classic.core.MasterReport;
  *   {@link #CREATOR} (pentaho-reporting helix/11.1, CWBA-1493) just before a PDF is made, never for a .prpt.</li>
  * </ul>
  * The Helix default, a brand that can't be read and a server without {@code PublishedBrand} (older core) give no logo
- * and the engine's own Creator. A core without {@code companyLogo()} / {@code pdfCreator()} gives the light word mark
- * (else the mark) and the brand's name.
+ * and the engine's own Creator. A core from before {@code companyLogo()} / {@code pdfCreator()} (platform #864) gives
+ * the light word mark and the brand's name, which is what those give for a pack without report settings.
  */
 public final class BrandReports {
   /** The engine's report-level setting for the PDF's Creator; an engine without it ignores it. */
@@ -45,7 +45,12 @@ public final class BrandReports {
       return null;
     }
     try {
-      PublishedBrand.Logo logo = b.wordmark() != null ? b.wordmark() : b.mark();
+      PublishedBrand.Logo logo;
+      try {
+        logo = b.companyLogo();
+      } catch ( NoSuchMethodError e ) { // a core from before platform #864
+        logo = b.wordmark();
+      }
       return logo == null ? null : logo.bytes();
     } catch ( RuntimeException | LinkageError e ) {
       LOG.warn( "Studio Reporting: the company logo can't be read, so the report has none: " + e );
@@ -60,7 +65,12 @@ public final class BrandReports {
       return null;
     }
     try {
-      String name = b.name();
+      String name;
+      try {
+        name = b.pdfCreator();
+      } catch ( NoSuchMethodError e ) { // a core from before platform #864
+        name = b.name();
+      }
       return name == null || name.isBlank() ? null : name.trim();
     } catch ( RuntimeException | LinkageError e ) {
       LOG.warn( "Studio Reporting: the brand's PDF Creator can't be read, so the engine's is used: " + e );

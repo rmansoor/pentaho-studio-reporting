@@ -50,6 +50,19 @@ class BrandReportsTest {
     assertArrayEquals( PNG, BrandReports.companyLogo() );
   }
 
+  /** Another 1 x 1 PNG: the pack's own company logo (reports.companyLogo). */
+  static final byte[] PDF_LOGO = Base64.getDecoder().decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==" );
+
+  @Test
+  void thePacksReportSettingsWinOverTheNameAndWordMark() {
+    PublishedBrand acme = PublishedBrand.of( "Acme Analytics", "Acme", Map.of( "accent", "#0b6e4f" ), List.of(), null,
+      PublishedBrand.Logo.of( PNG ), null, "Acme Reports", PublishedBrand.Logo.of( PDF_LOGO ) );
+    PublishedBrand.setProvider( () -> acme );
+    assertArrayEquals( PDF_LOGO, BrandReports.companyLogo() );
+    assertEquals( "Acme Reports", BrandReports.pdfCreator() );
+  }
+
   @Test
   void theHelixDefaultHasNoCompanyLogo() {
     PublishedBrand.setProvider( PublishedBrand::helix );
